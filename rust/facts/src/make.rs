@@ -438,6 +438,19 @@ pub struct Outcome {
     pub note: String,
 }
 
+/// Whether a resource has passages for the English models, and for the many-languages ones.
+pub fn languages(st: &Store, t: &Target) -> Result<(bool, bool)> {
+    let own = resource_language(st, t.resource_id);
+    let found: Vec<String> = pieces(st, t)?
+        .iter()
+        .filter_map(|p| passage_language(p, own.as_deref()))
+        .collect();
+    Ok((
+        found.iter().any(|l| l == "en"),
+        found.iter().any(|l| l != "en"),
+    ))
+}
+
 /// A resource read (again, when `force` or its text changed), what it states and the questions it answers put in:
 /// its English passages by the English models, the others by the many-languages models, each family loaded only
 /// when the resource has passages for it.
@@ -450,14 +463,7 @@ pub fn read(
     by: &str,
     via: &str,
 ) -> Result<Outcome> {
-    let pieces = pieces(st, t)?;
-    let own = resource_language(st, t.resource_id);
-    let languages: Vec<Option<String>> = pieces
-        .iter()
-        .map(|p| passage_language(p, own.as_deref()))
-        .collect();
-    let english = languages.iter().flatten().any(|l| l == "en");
-    let other = languages.iter().flatten().any(|l| l != "en");
+    let (english, other) = languages(st, t)?;
     let go = |en: Option<&mut dyn Models>, many: Option<&mut dyn Models>| {
         run(st, en, many, t, force, run_id, by, via)
     };

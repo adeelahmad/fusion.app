@@ -25,6 +25,8 @@ import {readProfile} from '../thing/Profile';
 import {countsChanged} from '../shell/counts';
 import {FaceEditor} from './FaceEditor';
 import {FamilyPart} from './Family';
+import {DatesPart} from './Birthdays';
+import {Disc} from './Disc';
 import {PapersLine} from './Papers';
 import {HowKnown, PersonRank, rankText, usePeopleGraph} from './PeopleGraph';
 import {VoiceSuggestions} from './Suggestions';
@@ -78,12 +80,6 @@ export function useEveryone() {
   }};
 }
 
-export function Disc({name, image}: {name: string; image?: string | null}) {
-  let [gone, setGone] = useState(false);
-  return image && !gone ? <img className="fu-rowdisc" src={image} alt="" loading="lazy" onError={() => setGone(true)} />
-    : <span className="fu-rowdisc" aria-hidden>{name.startsWith('Unknown') ? '?' : name.slice(0, 1).toUpperCase()}</span>;
-}
-
 const known = (p: Someone) => [p.voice && 'voice', p.faces && (p.faces.n ? plural(p.faces.n, 'picture') : 'face'), p.text && 'name in text'].filter(Boolean).join(', ').replace(/^./, c => c.toUpperCase());
 const heard = (p: Someone) => (p.voice ? `${p.voice.minutes < 1 ? 'Under 1' : Math.round(p.voice.minutes)} min in ${p.voice.files}` : p.text ? `Talked about in ${p.text.files}` : '');
 
@@ -122,7 +118,7 @@ function PersonCard({p, onRename, onMerge, onForget}: {p: Someone; onRename: () 
         {v && <Act icon="close" onPress={onForget}>Forget the voice</Act>}
       </CardHead>
       <div className="fu-personabout"><Disc name={p.name} image={p.faces?.image} /><p>{about}{about ? '.' : ''}</p></div>
-      {v && !v.auto && <div className="fu-personhome"><PapersLine name={p.name} /><FamilyPart name={p.name} /></div>}
+      {v && !v.auto && <div className="fu-personhome"><DatesPart name={p.name} /><PapersLine name={p.name} /><FamilyPart name={p.name} /></div>}
       <div className="fu-folds">
         <Fold store={store} first={first} id="who" title="Who they are" note={g?.cluster?.name}>{() => (
           <>

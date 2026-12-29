@@ -187,8 +187,9 @@ struct Saved {
 #[derive(Debug, Clone, PartialEq)]
 enum Answer {
     Waiting,
-    /// Where the page sends the browser: the client's redirect URI with the code, or with the error.
-    Done(String),
+    /// The code is made when the page picks the answer up: it's good for two minutes from then.
+    Allowed,
+    Denied,
 }
 
 /// An authorization request waiting for the owner.
@@ -611,6 +612,12 @@ impl OAuth {
                        "resource": p.resource, "at": p.at})
             })
             .collect();
+        // allowed here, and the page the app opened hasn't gone on yet
+        let finishing: Vec<Value> = lock(&self.pending)
+            .iter()
+            .filter(|p| p.answer == Answer::Allowed)
+            .map(|p| json!({"id": p.id, "client": p.client.name, "at": p.at}))
+            .collect();
         let s = lock(&self.saved);
         let mut apps: Vec<Value> = Vec::new();
         for g in &s.grants {
@@ -623,28 +630,49 @@ impl OAuth {
                              "used": g.used, "expires": g.refresh_expires}),
             );
         }
-        json!({"requests": requests, "apps": apps})
+        json!({"requests": requests, "finishing": finishing, "apps": apps})
     }
 
     /// The owner's answer to a request (Allow or Deny, in the app).
     pub fn answer(&self, request: &str, allow: bool) -> Result<(), String> {
         self.sweep();
-        let p = lock(&self.pending)
-            .iter()
+        let mut pending = lock(&self.pending);
+        let p = pending
+            .iter_mut()
             .find(|p| p.id == request && p.answer == Answer::Waiting)
-            .cloned()
             .ok_or("this request has ended or was already answered: connect again from the app")?;
-        let to = if allow {
-            (self.log)(&format!("MCP: OAuth: {} was allowed", p.client.name));
-            self.code_for(&p)?
+        p.answer = if allow {
+            Answer::Allowed
         } else {
-            (self.log)(&format!("MCP: OAuth: {} was denied", p.client.name));
-            Self::error_redirect(&p, "access_denied", "The owner denied the request")
+            Answer::Denied
         };
-        if let Some(q) = lock(&self.pending).iter_mut().find(|q| q.id == request) {
-            q.answer = Answer::Done(to);
-        }
+        (self.log)(&format!(
+            "MCP: OAuth: {} was {}",
+            p.client.name,
+            if allow { "allowed" } else { "denied" }
+        ));
         Ok(())
+    }
+
+    /// Where an answered request's page goes, given once: the client's redirect URI with a code, or with the
+    /// error. None: there's no such request, or it waits for its answer.
+    fn pick_up(&self, request: &str) -> Option<Result<String, String>> {
+        let p = {
+            let mut pending = lock(&self.pending);
+            let i = pending
+                .iter()
+                .position(|p| same(&p.id, request) && p.answer != Answer::Waiting)?;
+            pending.remove(i)
+        };
+        Some(if p.answer == Answer::Allowed {
+            self.code_for(&p)
+        } else {
+            Ok(Self::error_redirect(
+                &p,
+                "access_denied",
+                "The owner denied the request",
+            ))
+        })
     }
 
     /// End a connection (all of one client's tokens).
@@ -1117,11 +1145,31 @@ async fn get_authorize(
         Ok(scope) => p.scope = scope,
         Err(e) => return fail(&p, "invalid_scope", &e),
     }
+    o.sweep();
+    // the same request again (the page reloaded, or loaded twice by the browser): not a second one to answer
+    let again = lock(&o.pending)
+        .iter()
+        .find(|q| {
+            p.state.is_some()
+                && q.state == p.state
+                && q.challenge == p.challenge
+                && q.client.id == p.client.id
+                && q.redirect_uri == p.redirect_uri
+                && q.scope == p.scope
+                && q.resource == p.resource
+        })
+        .cloned();
+    if let Some(q) = again {
+        return match o.pick_up(&q.id) {
+            Some(Ok(to)) => redirect(&to),
+            Some(Err(e)) => error_page(&e),
+            None => authorize_page(&o, &q, ""),
+        };
+    }
     let Ok(id) = random_b64(32, base64::engine::general_purpose::URL_SAFE_NO_PAD) else {
         return error_page("no random bytes");
     };
     p.id = id;
-    o.sweep();
     {
         let mut pending = lock(&o.pending);
         while pending.len() >= MAX_REQUESTS {
@@ -1136,6 +1184,9 @@ async fn get_authorize(
     authorize_page(&o, &p, "")
 }
 
+/// The page a request waits on. Its script is only a convenience, and Continue does the same without it: a proxy in
+/// front may stop scripts. Cloudflare's Rocket Loader did (it rewrites them to run from a file of its own, which the
+/// page's security policy refuses): `data-cfasync="false"` keeps it off this one.
 fn authorize_page(o: &OAuth, p: &Pending, problem: &str) -> Response {
     let nonce = random_b64(16, base64::engine::general_purpose::STANDARD_NO_PAD)
         .unwrap_or_else(|_| "n".into())
@@ -1152,13 +1203,16 @@ fn authorize_page(o: &OAuth, p: &Pending, problem: &str) -> Response {
 read: search and read your recordings, files and people.</p>{datasets}{problem}\
 <div class=\"box\"><p><strong>Allow it in Fusion:</strong> on your computer, open \
 <a href=\"{app}\" target=\"_blank\" rel=\"noopener\">Fusion › Settings › MCP and remote access</a> and press \
-<em>Allow</em>. This page goes on by itself.</p><p class=\"note\" id=\"wait\">Waiting for your answer…</p></div>\
+<em>Allow</em>. This page goes on by itself. If it doesn't, press Continue.</p>\
+<p class=\"note\" id=\"wait\" role=\"status\">Waiting for your answer…</p>\
+<form method=\"post\" action=\"/oauth/authorize\"><input type=\"hidden\" name=\"request\" value=\"{id}\">\
+<button type=\"submit\" name=\"action\" value=\"continue\">Continue</button></form></div>\
 <form method=\"post\" action=\"/oauth/authorize\" class=\"box\"><input type=\"hidden\" name=\"request\" \
 value=\"{id}\"><label for=\"token\">Or paste your MCP token (Settings › MCP and remote access):</label>\
 <input id=\"token\" name=\"token\" type=\"password\" autocomplete=\"off\" autofocus>\
 <button type=\"submit\" name=\"action\" value=\"allow\">Allow</button>\
 <button type=\"submit\" name=\"action\" value=\"deny\">Deny</button></form>\
-<script nonce=\"{nonce}\">(function(){{var id={idj};function poll(){{fetch('/oauth/authorize/wait?request='+\
+<script data-cfasync=\"false\" nonce=\"{nonce}\">(function(){{var id={idj};function poll(){{fetch('/oauth/authorize/wait?request='+\
 encodeURIComponent(id),{{cache:'no-store'}}).then(function(r){{return r.json()}}).then(function(v){{\
 if(v.redirect){{location.replace(v.redirect);return}}if(v.state==='ended'){{document.getElementById('wait')\
 .textContent='This request has ended. Go back to the app you came from and connect again.';return}}\
@@ -1183,18 +1237,17 @@ async fn get_wait(State(gate): St, Query(q): Query<HashMap<String, String>>) -> 
     };
     o.sweep();
     let id = q.get("request").map(String::as_str).unwrap_or("");
-    let mut pending = lock(&o.pending);
-    let Some(i) = pending.iter().position(|p| same(&p.id, id)) else {
-        return json_ok(StatusCode::OK, json!({"state": "ended"}));
-    };
-    match pending[i].answer.clone() {
-        Answer::Waiting => json_ok(StatusCode::OK, json!({"state": "waiting"})),
-        Answer::Done(to) => {
-            // given once: the request is over
-            pending.remove(i);
-            json_ok(StatusCode::OK, json!({"state": "done", "redirect": to}))
-        }
+    if let Some(to) = o.pick_up(id) {
+        return match to {
+            Ok(to) => json_ok(StatusCode::OK, json!({"state": "done", "redirect": to})),
+            Err(e) => oauth_error(StatusCode::INTERNAL_SERVER_ERROR, "server_error", &e),
+        };
     }
+    let waiting = lock(&o.pending).iter().any(|p| same(&p.id, id));
+    json_ok(
+        StatusCode::OK,
+        json!({"state": if waiting { "waiting" } else { "ended" }}),
+    )
 }
 
 async fn post_authorize(State(gate): St, Form(f): Form<HashMap<String, String>>) -> Response {
@@ -1203,11 +1256,21 @@ async fn post_authorize(State(gate): St, Form(f): Form<HashMap<String, String>>)
     };
     o.sweep();
     let id = f.get("request").map(String::as_str).unwrap_or("");
-    let Some(p) = lock(&o.pending)
-        .iter()
-        .find(|p| same(&p.id, id) && p.answer == Answer::Waiting)
-        .cloned()
-    else {
+    let action = f.get("action").map(String::as_str).unwrap_or("");
+    // answered in the app already: go on with that answer (but Deny here still denies)
+    if action == "deny"
+        && let Some(p) = lock(&o.pending).iter_mut().find(|p| same(&p.id, id))
+    {
+        p.answer = Answer::Denied;
+        (o.log)(&format!("MCP: OAuth: {} was denied", p.client.name));
+    }
+    if let Some(to) = o.pick_up(id) {
+        return match to {
+            Ok(to) => redirect(&to),
+            Err(e) => error_page(&e),
+        };
+    }
+    let Some(p) = lock(&o.pending).iter().find(|p| same(&p.id, id)).cloned() else {
         return error_page(
             "this request has ended or was answered: connect again from the app you came from",
         );
@@ -1216,13 +1279,13 @@ async fn post_authorize(State(gate): St, Form(f): Form<HashMap<String, String>>)
         lock(&o.pending).retain(|q| q.id != p.id);
         redirect(&to)
     };
-    if f.get("action").map(String::as_str) == Some("deny") {
-        (o.log)(&format!("MCP: OAuth: {} was denied", p.client.name));
-        return done(OAuth::error_redirect(
+    let token = f.get("token").map(|t| t.trim()).unwrap_or("");
+    if action == "continue" || token.is_empty() {
+        return authorize_page(
+            &o,
             &p,
-            "access_denied",
-            "The owner denied the request",
-        ));
+            "Fusion is still waiting for your answer: press Allow in Fusion's settings, or paste your MCP token.",
+        );
     }
     if o.failed_recently() {
         return authorize_page(
@@ -1231,7 +1294,6 @@ async fn post_authorize(State(gate): St, Form(f): Form<HashMap<String, String>>)
             "Too many wrong tokens: allow it in Fusion instead, or try again in ten minutes.",
         );
     }
-    let token = f.get("token").map(|t| t.trim()).unwrap_or("");
     if !gate.mcp_token_is(token) {
         lock(&o.failures).push(Instant::now());
         return authorize_page(&o, &p, "That isn't your MCP token.");

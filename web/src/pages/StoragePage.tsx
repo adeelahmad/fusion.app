@@ -32,6 +32,7 @@ import {JobProgress} from '../components/bits';
 import {Explorer} from '../components/Explorer';
 import {ErrorNote, Loading, Page, PageHeader, Section} from '../components/Page';
 import {downloadText} from '../download';
+import {HomePlace, WhatItUses} from '../storage/HomePlace';
 
 interface Remote {name: string; type: string; options: Record<string, any>; store: boolean; part_of: string | null}
 interface Overview {
@@ -83,11 +84,13 @@ export default function StoragePage() {
   };
   return (
     <Page>
-      <PageHeader title="Storage" description="Where recordings can live besides this computer, through rclone: watch a folder on any remote, keep an encrypted store, and the caches that keep recently used recordings near."
+      <PageHeader title="Storage" description="Where Fusion keeps everything on this computer and how much it may take, and where recordings can live besides, through rclone: watch a folder on any remote, keep an encrypted store, and the caches that keep recently used recordings near."
         actions={<>
           <Button variant="secondary" isDisabled={!o.rclone.path} onPress={() => setStoreOpen(true)}><Lock /><Text>New secure store</Text></Button>
           <Button variant="accent" isDisabled={!o.rclone.path} onPress={() => setSetup({})}><Add /><Text>Add a remote</Text></Button>
         </>} />
+      <HomePlace />
+      <WhatItUses />
       <Section title="rclone">
         {o.rclone.path ? (
           <div className={style({display: 'flex', flexDirection: 'column', gap: 4, font: 'body-sm'})}>
@@ -385,7 +388,7 @@ function LocalStorage() {
   };
   let pct = l.limit ? Math.min(100, (l.used / l.limit) * 100) : 0;
   return (
-    <Section title="Local storage" description="The most room Fusion's own files may take on this computer: the mirror, derived and made files, datasets, fine-tuning and the node inbox. The catalogue and other databases, the search indexes and the models don't count. At the limit Fusion makes room as below; when it can't, transcription and new files stop with a message saying why.">
+    <Section title="Local storage" description="The most room Fusion's own files may take on this computer: the mirror, derived and made files, datasets, fine-tuning and the node inbox. The catalogue and other databases, the search indexes and the models don't count: What Fusion uses, above, has a limit on everything. At the limit Fusion makes room as below; when it can't, transcription and new files stop with a message saying why.">
       <div className={style({display: 'flex', flexDirection: 'column', gap: 12, maxWidth: 640})}>
         {l.limit
           ? <Meter label="Used" value={pct} variant={l.full ? 'negative' : pct > 90 ? 'notice' : 'informative'} valueLabel={`${size(l.used)} of ${size(l.limit)}`} styles={style({width: 'full'})} />

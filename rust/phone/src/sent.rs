@@ -12,7 +12,7 @@ use sha1::{Digest, Sha1};
 
 use crate::client::{Client, Problem};
 use crate::outbox;
-use crate::page::Choice;
+use crate::page::{Choice, Go};
 use crate::store::Folder;
 
 /// A name that's new to Fusion is made.
@@ -27,6 +27,9 @@ pub struct With {
     pub tags: Vec<String>,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub collection: String,
+    /// The folder on the computer it goes to (ADR-194); "": with what devices sent.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub into: String,
 }
 
 impl With {
@@ -46,6 +49,22 @@ impl With {
             .filter(|s| !s.is_empty())
             .collect();
         all.join(", ")
+    }
+}
+
+/// What goes with a file added on this screen: on somebody's documents, it's theirs; in a
+/// folder of the computer, it goes there.
+pub fn on(go: &Go) -> With {
+    match go {
+        Go::Papers { person, .. } if !person.is_empty() => With {
+            people: vec![person.clone()],
+            ..With::default()
+        },
+        Go::Folder { path, .. } => With {
+            into: path.clone(),
+            ..With::default()
+        },
+        _ => With::default(),
     }
 }
 
@@ -252,6 +271,7 @@ mod tests {
             people: vec!["Sana".into()],
             tags: vec!["rent".into()],
             collection: "House".into(),
+            into: String::new(),
         }
     }
 

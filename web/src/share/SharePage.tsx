@@ -18,7 +18,7 @@ import '../make/make.css';
 import './share.css';
 
 interface File {ref: string; kind: string; name: string; title: string; level: string}
-interface Pack {name: string; size: number; made: number; path: string}
+interface Pack {name: string; size: number; made: number; path: string; locked?: boolean}
 interface All {levels: {id: string; name: string}[]; files: File[]; packages: Pack[]}
 interface Look {items: (File & {file: boolean; words: boolean; found: string[]; shows: boolean})[]; people: {name: string; files: number}[]}
 interface Done {name: string; size: number; files: number; left_out: (File & {why: string})[]}
@@ -181,7 +181,7 @@ export default function SharePage() {
       </section>
       <List title="Packages" note={packages.length ? String(packages.length) : ''} empty={packages.length ? undefined : 'None yet. A package is a zip with a page that opens in any browser.'}>
         {packages.map(p => (
-          <Row key={p.name} icon="doc" title={p.name} meta={`${size(p.size)}, made ${ago(p.made)}. ${p.path}`}><div className="fu-shareacts">
+          <Row key={p.name} icon="doc" title={p.name} meta={`${size(p.size)}, made ${ago(p.made)}. ${p.locked ? 'It’s locked here. Save it to get one that opens anywhere.' : p.path}`}><div className="fu-shareacts">
             <a className="fu-btn fu-sm" href={open(p)} download={p.name}>Save it</a>
             <Act onPress={() => del(open(p)).then(all.reload, oops)}>Remove</Act>
           </div></Row>

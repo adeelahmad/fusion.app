@@ -478,7 +478,7 @@ fn a_damaged_zip_says_so() -> Any {
     let p = d.0.join("Part 1 of 1.zip");
     std::fs::write(&p, &whole[..whole.len() / 2])?;
     let e = Export::open(&[p]).err().unwrap_or_default();
-    assert!(e.contains("Download it from Apple again"), "{e}");
+    assert!(e.contains("Download it again"), "{e}");
     Ok(())
 }
 
@@ -540,5 +540,167 @@ fn photos_through_a_helper() -> Any {
     };
     let e = p.fetch(&gone, &d.0.join("y"), &mut |_| true);
     assert!(matches!(e, Err(Trouble::End(m)) if m.contains("Allow Full Access")));
+    Ok(())
+}
+
+/// Google's JSON for a picture.
+fn google(title: &str, at: i64, more: &str) -> Vec<u8> {
+    format!(
+        r#"{{"title":"{title}","description":"","photoTakenTime":{{"timestamp":"{at}"}},
+        "geoData":{{"latitude":0.0,"longitude":0.0}}{more}}}"#
+    )
+    .into_bytes()
+}
+
+#[test]
+fn googles_download() -> Any {
+    let d = Dir::new("takeout")?;
+    let (summer, plain, live, moves, dark, long) = (
+        jpeg(Some("2019:07:14 12:00:00"), "summer"),
+        jpeg(None, "scan"),
+        jpeg(None, "live"),
+        jpeg(None, "live video"),
+        jpeg(None, "edited"),
+        jpeg(None, "long name"),
+    );
+    let twin = jpeg(None, "twin");
+    let y19 = "Takeout/Google Photos/Photos from 2019";
+    let album = "Takeout/Google Photos/Summer 2019";
+    // a name Google cut at 47, and its JSON at 46
+    let whole = "A very long name that somebody gave to a picture once.jpg";
+    let cut = "A very long name that somebody gave to a pictur.jpg";
+    let one = zip(
+        &[
+            (&format!("{y19}/IMG_1.jpg"), &summer),
+            (
+                &format!("{y19}/IMG_1.jpg.supplemental-metadata.json"),
+                &google(
+                    "IMG_1.jpg",
+                    1_563_105_600,
+                    r#","favorited":true,"people":[{"name":"John"}],"geoDataExif":{"latitude":52.37,"longitude":4.89}"#,
+                ),
+            ),
+            (&format!("{y19}/IMG_1(1).jpg"), &twin),
+            (
+                &format!("{y19}/IMG_1.jpg.supplemental-metadata(1).json"),
+                &google("IMG_1.jpg", 1_546_300_800, r#","archived":true"#),
+            ),
+            (&format!("{y19}/IMG_2.HEIC"), &live),
+            (&format!("{y19}/IMG_2.MP4"), &moves),
+            (&format!("{y19}/IMG_3.jpg"), &plain),
+            (&format!("{y19}/IMG_3-edited.jpg"), &dark),
+            (&format!("{y19}/{cut}"), &long),
+            (
+                &format!("{y19}/A very long name that somebody gave to a pictu.json"),
+                &google(whole, 1_563_300_000, ""),
+            ),
+        ],
+        false,
+    )?;
+    let two = zip(
+        &[
+            // told about in one zip, there in the other
+            (
+                &format!("{y19}/IMG_2.HEIC.supplemental-metada.json"),
+                &google("IMG_2.HEIC", 1_563_200_000, ""),
+            ),
+            (
+                &format!("{y19}/IMG_3.jpg.json"),
+                &google(
+                    "IMG_3.jpg",
+                    1_563_210_000,
+                    r#","description":"The old pier""#,
+                )
+                .into_iter()
+                .collect::<Vec<_>>(),
+            ),
+            (
+                &format!("{album}/metadata.json"),
+                br#"{"title":"Summer 2019","access":"protected"}"#,
+            ),
+            (&format!("{album}/IMG_1.jpg"), &summer),
+            (
+                &format!("{album}/IMG_1.jpg.supplemental-metadata.json"),
+                &google("IMG_1.jpg", 1_563_105_600, ""),
+            ),
+            (
+                &format!("{y19}/gone.jpg.supplemental-metadata.json"),
+                &google("gone.jpg", 1_563_105_601, ""),
+            ),
+            (
+                &format!("{y19}/binned.jpg.supplemental-metadata.json"),
+                &google("binned.jpg", 1_563_105_602, r#","trashed":true"#),
+            ),
+            (
+                "Takeout/Google Photos/user-generated-memory-titles.json",
+                b"{}",
+            ),
+            ("Takeout/Drive/holiday.jpg", &plain),
+        ],
+        false,
+    )?;
+    let from = d.0.join("in");
+    std::fs::create_dir_all(&from)?;
+    std::fs::write(from.join("takeout-20260101T101010Z-001.zip"), one)?;
+    std::fs::write(from.join("takeout-20260101T101010Z-003.zip"), two)?;
+    let (mut e, plan) = Export::open(&[from])?;
+    assert!(plan.google);
+    assert_eq!(plan.parts_missing, ["takeout-20260101T101010Z-002.zip"]);
+    assert_eq!(plan.missing, ["gone.jpg"]);
+    assert_eq!(plan.albums, 1);
+    assert_eq!(plan.things.len(), 5, "{:#?}", plan.things);
+
+    let to = d.0.join("out");
+    let r = bring(&to, &mut e, &plan.things, &plan.missing, Want::default())?;
+    assert_eq!((r.of, r.here, r.live, r.before), (5, 5, 1, 1), "{r:?}");
+    assert_eq!((r.favourites, r.albums, r.undated), (1, 1, 0), "{r:?}");
+    let all = names(&to);
+    for n in [
+        "2019/2019-07/IMG_1.jpg",
+        "2019/2019-07/IMG_1.jpg.xmp",
+        "2019/2019-01/IMG_1(1).jpg",
+        "2019/2019-07/IMG_2.HEIC",
+        "Live Photo videos/2019/2019-07/IMG_2.MP4",
+        "2019/2019-07/IMG_3-edited.jpg",
+        "2019/2019-07/A very long name that somebody gave to a picture once.jpg",
+    ] {
+        assert!(all.iter().any(|x| x == n), "{n} in {all:#?}");
+    }
+    let said = std::fs::read_to_string(to.join("2019/2019-07/IMG_1.jpg.xmp"))?;
+    for w in ["John", "Summer 2019", "<xmp:Rating>5", "52,22.2"] {
+        assert!(said.contains(w), "{w} in {said}");
+    }
+    let said = std::fs::read_to_string(to.join("2019/2019-07/IMG_3-edited.jpg.xmp"))?;
+    assert!(said.contains("The old pier"), "{said}");
+    let list = std::fs::read_to_string(to.join(LIST))?;
+    assert!(list.contains(r#""archived":true"#), "{list}");
+    // again: nothing new
+    let r = bring(&to, &mut e, &plan.things, &plan.missing, Want::default())?;
+    assert_eq!((r.new, r.here), (0, 5));
+    Ok(())
+}
+
+#[test]
+fn a_year_is_not_an_album() -> Any {
+    let d = Dir::new("takeout-de")?;
+    let from = d.0.join("Takeout/Google Fotos");
+    for (dir, title) in [
+        ("Fotos von 2020", "Fotos von 2020"),
+        ("Paris 2019", "Paris 2019"),
+    ] {
+        let f = from.join(dir);
+        std::fs::create_dir_all(&f)?;
+        std::fs::write(
+            f.join("Metadaten.json"),
+            format!(r#"{{"title":"{title}"}}"#),
+        )?;
+        std::fs::write(f.join("a.jpg"), jpeg(None, title))?;
+        std::fs::write(f.join("a.jpg.json"), google("a.jpg", 1_580_000_000, ""))?;
+    }
+    let (_, plan) = Export::open(&[d.0.join("Takeout")])?;
+    assert!(plan.google);
+    let mut albums: Vec<_> = plan.things.iter().flat_map(|t| t.albums.clone()).collect();
+    albums.dedup();
+    assert_eq!(albums, ["Paris 2019"]);
     Ok(())
 }

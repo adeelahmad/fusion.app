@@ -20,6 +20,7 @@ use std::time::{Duration, Instant};
 
 use pycompat::{Dict, Py};
 
+pub mod busy;
 pub mod monitor;
 
 #[cfg(windows)]
@@ -153,6 +154,7 @@ pub fn macos_thermal_state() -> Option<&'static str> {
 #[cfg(target_os = "macos")]
 mod soc {
     //! Apple Silicon SoC metrics from macmon, sampled in a thread of their own (a sample blocks).
+    use std::sync::atomic::{AtomicU64, Ordering};
     use std::sync::{Arc, Mutex};
     use std::time::Duration;
 
@@ -163,13 +165,16 @@ mod soc {
     pub struct AppleSilicon {
         pub latest: Arc<Mutex<Dict>>,
         pub error: Arc<Mutex<String>>,
+        /// Milliseconds to rest between two samples.
+        pub rest: Arc<AtomicU64>,
     }
 
     impl AppleSilicon {
         pub fn start(interval: Duration) -> Option<AppleSilicon> {
             let latest = Arc::new(Mutex::new(Dict::new()));
             let error = Arc::new(Mutex::new(String::new()));
-            let (l, e) = (latest.clone(), error.clone());
+            let rest = Arc::new(AtomicU64::new(0));
+            let (l, e, r) = (latest.clone(), error.clone(), rest.clone());
             let ms = u32::try_from(interval.as_millis()).unwrap_or(2000);
             std::thread::Builder::new()
                 .name("pytts-soc".into())
@@ -195,10 +200,15 @@ mod soc {
                                 std::thread::sleep(Duration::from_secs(5));
                             }
                         }
+                        std::thread::sleep(Duration::from_millis(r.load(Ordering::Relaxed)));
                     }
                 })
                 .ok()?;
-            Some(AppleSilicon { latest, error })
+            Some(AppleSilicon {
+                latest,
+                error,
+                rest,
+            })
         }
 
         pub fn latest(&self) -> Dict {
@@ -306,6 +316,20 @@ impl Vitals {
             } else {
                 None
             },
+        }
+    }
+
+    /// Leave the machine's own meters alone for this long between two of their samples (Apple Silicon, whose meters
+    /// are read in a thread of their own; elsewhere they're read by [`Vitals::sample`] alone).
+    #[cfg_attr(
+        not(target_os = "macos"),
+        expect(unused_variables, reason = "only a Mac has such a thread")
+    )]
+    pub fn rest(&self, between: Duration) {
+        #[cfg(target_os = "macos")]
+        if let Some(soc) = self.soc.as_ref() {
+            let ms = u64::try_from(between.as_millis()).unwrap_or(0);
+            soc.rest.store(ms, std::sync::atomic::Ordering::Relaxed);
         }
     }
 

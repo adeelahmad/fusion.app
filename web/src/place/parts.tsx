@@ -129,11 +129,11 @@ export function CardHead({type, title, meta, children}: {type?: ReactNode; title
   );
 }
 
-export function Act({icon, children, href, onPress, main, disabled}: {icon?: LineIcon; children: ReactNode; href?: string; onPress?: () => void; main?: boolean; disabled?: boolean}) {
+export function Act({icon, children, href, onPress, main, disabled, label}: {icon?: LineIcon; children: ReactNode; href?: string; onPress?: () => void; main?: boolean; disabled?: boolean; /** Said by a screen reader in place of a short word many rows share. */ label?: string}) {
   let inside = <>{icon && <Line name={icon} size={18} />}{children}</>;
   let cls = `fu-btn fu-sm${main ? ' fu-on' : ''}`;
-  return href ? <a className={cls} href={href} onClick={e => go(e, href)}>{inside}</a>
-    : <button type="button" className={cls} disabled={disabled} onClick={onPress}>{inside}</button>;
+  return href ? <a className={cls} href={href} aria-label={label} onClick={e => go(e, href)}>{inside}</a>
+    : <button type="button" className={cls} disabled={disabled} aria-label={label} onClick={onPress}>{inside}</button>;
 }
 
 /** One part of a card, folded: its name and a word on what's in it. What's inside is made the first time it opens,

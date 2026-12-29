@@ -37,6 +37,17 @@ pub struct Type {
     pub renews: bool,
 }
 
+impl Type {
+    /// The words that say most, for the owner to see what Fusion goes by.
+    pub fn says(&self) -> Vec<&'static str> {
+        self.words
+            .iter()
+            .filter(|(_, n)| *n >= 0.5)
+            .map(|(w, _)| *w)
+            .collect()
+    }
+}
+
 /// What a type's words must add up to.
 pub const ENOUGH: f64 = 1.0;
 /// How much more a word counts in the file's name or an email's subject.
@@ -123,14 +134,6 @@ pub const TYPES: &[Type] = &[
 
 pub fn type_of(id: &str) -> Option<&'static Type> {
     TYPES.iter().find(|t| t.id == id)
-}
-
-/// A section's name; the owner's own is its own name.
-pub fn section_name(id: &str) -> &str {
-    SECTIONS
-        .iter()
-        .find(|(s, _)| *s == id)
-        .map_or(id, |(_, n)| n)
 }
 
 /// A field a document may carry: its key, what it's called, `text` / `date` / `id`, whether it's kept hidden, and the
@@ -542,18 +545,17 @@ fn alternatives(words: &[&str]) -> String {
 
 /// Each field's label at the start of a line, then what follows it. A label may be given twice, in two languages
 /// ("Date of expiry / Date d'expiration").
-static LABELS: LazyLock<Vec<(&'static Field, Regex)>> = LazyLock::new(|| {
-    FIELDS
-        .iter()
-        .map(|f| {
-            let p = format!(
-                r"(?i)^\W{{0,3}}(?:{})(?:\s*/[^:\d]{{2,40}})?(?:\s*(?:\.?[:#=]|\.\s|\s[-–]\s)\s*|\s{{2,}}|\s*$|\s+)(.*)$",
-                alternatives(f.labels)
-            );
-            (f, re(&p))
-        })
-        .collect()
-});
+static LABELS: LazyLock<Vec<(&'static Field, Regex)>> =
+    LazyLock::new(|| FIELDS.iter().map(|f| (f, re(&label(f.labels)))).collect());
+
+/// A label at the start of a line, and what follows it.
+fn label(words: &[&str]) -> String {
+    format!(
+        r"(?i)^\W{{0,3}}(?:{})(?:\s*/[^:\d]{{2,40}})?(?:\s*(?:\.?[:#=]|\.\s|\s[-–]\s)\s*|\s{{2,}}|\s*$|\s+)(.*)$",
+        alternatives(words)
+    )
+}
+
 /// Where the next label on the same line starts ("Name: Ann Lee  Date of birth: 4 May 2015").
 static NEXT: LazyLock<Regex> = LazyLock::new(|| {
     let labels: Vec<&str> = FIELDS.iter().flat_map(|f| f.labels).copied().collect();
@@ -613,8 +615,8 @@ fn is_label(line: &str) -> bool {
     })
 }
 
-fn read_value(f: &Field, text: &str) -> Option<(String, bool)> {
-    match f.kind {
+fn read_value(kind: &str, text: &str) -> Option<(String, bool)> {
+    match kind {
         "date" => dates::parse(text),
         "id" => number(text).map(|v| (v, true)),
         _ => words(text).map(|v| (v, true)),
@@ -622,7 +624,7 @@ fn read_value(f: &Field, text: &str) -> Option<(String, bool)> {
 }
 
 /// A field's value: beside its label, else on one of the next two lines.
-fn value_of(f: &'static Field, r: &Regex, lines: &[&str]) -> Option<(String, bool)> {
+fn value_of(kind: &str, r: &Regex, lines: &[&str]) -> Option<(String, bool)> {
     for (i, l) in lines.iter().enumerate() {
         let Some(c) = r.captures(l) else { continue };
         let rest = c.get(1).map_or("", |m| m.as_str());
@@ -632,8 +634,8 @@ fn value_of(f: &'static Field, r: &Regex, lines: &[&str]) -> Option<(String, boo
             let marked = l[..l.len() - rest.len()]
                 .trim_end()
                 .ends_with([':', '#', '=']);
-            if (marked || f.kind != "text")
-                && let Some(v) = read_value(f, beside)
+            if (marked || kind != "text")
+                && let Some(v) = read_value(kind, beside)
             {
                 return Some(v);
             }
@@ -643,7 +645,7 @@ fn value_of(f: &'static Field, r: &Regex, lines: &[&str]) -> Option<(String, boo
             if is_label(below) {
                 continue;
             }
-            if let Some(v) = read_value(f, cut(below)) {
+            if let Some(v) = read_value(kind, cut(below)) {
                 return Some(v);
             }
         }
@@ -729,28 +731,63 @@ pub(crate) fn has(text: &str, word: &str) -> bool {
     false
 }
 
-/// A document's fields, for the type it is.
-pub fn fields(t: &Type, text: &str, today: &str) -> Vec<Value> {
+/// A field a kind of document has: one of [`FIELDS`], or the owner's own.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Def {
+    pub key: String,
+    pub label: String,
+    pub kind: String,
+    pub secret: bool,
+}
+
+/// The fields a type has as Fusion knows it.
+pub fn defs(t: &Type) -> Vec<Def> {
+    t.fields
+        .iter()
+        .filter_map(|k| field_of(k))
+        .map(def)
+        .collect()
+}
+
+pub fn def(f: &Field) -> Def {
+    Def {
+        key: f.key.into(),
+        label: f.label.into(),
+        kind: f.kind.into(),
+        secret: f.secret,
+    }
+}
+
+/// A document's fields, for the kind it is (`id`: a built-in type's, else the owner's).
+pub fn fields(id: &str, defs: &[Def], text: &str, today: &str) -> Vec<Value> {
     let lines = lines_of(text);
     let lines: Vec<&str> = lines.iter().map(String::as_str).collect();
     let mut out: Vec<Value> = Vec::new();
-    for key in t.fields {
-        let Some((f, r)) = LABELS.iter().find(|(f, _)| f.key == *key) else {
-            continue;
-        };
-        if let Some((value, sure)) = value_of(f, r, &lines) {
-            out.push(made(f, value, sure));
+    for d in defs {
+        let known = LABELS.iter().find(|(f, _)| f.key == d.key);
+        // the owner's own word for it first
+        let own = known
+            .is_none_or(|(f, _)| f.label != d.label)
+            .then(|| Regex::new(&label(&[d.label.as_str()])).ok())
+            .flatten()
+            .and_then(|r| value_of(&d.kind, &r, &lines));
+        if let Some((value, sure)) =
+            own.or_else(|| known.and_then(|(_, r)| value_of(&d.kind, r, &lines)))
+        {
+            out.push(made(d, value, sure));
         }
     }
-    let id_like = t.section == "identity" || t.id == "visa";
+    let has = |k: &str| defs.iter().find(|d| d.key == k);
+    let t = type_of(id);
+    let id_like = t.is_some_and(|t| t.section == "identity" || t.id == "visa");
     if id_like
         && !out.iter().any(|x| x.key == "name")
-        && let (Some(v), Some(f)) = (name_in_two(&lines), field_of("name"))
+        && let (Some(v), Some(f)) = (name_in_two(&lines), has("name"))
     {
         out.push(made(f, v, true));
     }
     // the machine-readable lines are checked, so they win
-    if matches!(t.id, "passport" | "id_card" | "visa")
+    if matches!(id, "passport" | "id_card" | "visa")
         && let Some(m) = mrz::find(text, today)
     {
         let full = format!("{} {}", m.given, m.surname);
@@ -760,7 +797,7 @@ pub fn fields(t: &Type, text: &str, today: &str) -> Vec<Value> {
             ("born", m.born),
             ("expires", m.expires),
         ] {
-            let (Some(v), Some(f)) = (v.filter(|v| !v.is_empty()), field_of(key)) else {
+            let (Some(v), Some(f)) = (v.filter(|v| !v.is_empty()), has(key)) else {
                 continue;
             };
             match out.iter_mut().find(|x| x.key == key) {
@@ -784,38 +821,67 @@ pub fn fields(t: &Type, text: &str, today: &str) -> Vec<Value> {
             }
         }
     }
-    out.sort_by_key(|x| t.fields.iter().position(|k| *k == x.key));
+    out.sort_by_key(|x| defs.iter().position(|d| d.key == x.key));
     out
 }
 
-fn made(f: &Field, value: String, sure: bool) -> Value {
+fn made(f: &Def, value: String, sure: bool) -> Value {
     Value {
-        key: f.key.into(),
-        label: f.label.into(),
-        kind: f.kind.into(),
+        key: f.key.clone(),
+        label: f.label.clone(),
+        kind: f.kind.clone(),
         value,
         secret: f.secret,
         sure,
     }
 }
 
-/// What a document is, by its name and its words; None when nothing says enough.
-pub fn read(name: &str, text: &str, today: &str) -> Option<Read> {
-    let stem = name
-        .rsplit_once('.')
-        .map_or(name, |(a, b)| if b.len() <= 5 { a } else { name });
-    let named = fold(&PUNCT.replace_all(stem, " "));
-    let head: String = text.chars().take(6000).collect();
-    let body = fold(&head);
+/// A file's name and the start of its words, as they're compared.
+pub(crate) struct Folded {
+    name: String,
+    body: String,
+}
+
+impl Folded {
+    pub(crate) fn new(name: &str, text: &str) -> Folded {
+        let stem = name
+            .rsplit_once('.')
+            .map_or(name, |(a, b)| if b.len() <= 5 { a } else { name });
+        let head: String = text.chars().take(6000).collect();
+        Folded {
+            name: fold(&PUNCT.replace_all(stem, " ")),
+            body: fold(&head),
+        }
+    }
+
+    /// What a word counts for here, more in the name; 0 when it isn't there.
+    pub(crate) fn weigh(&self, word: &str, counts: f64) -> f64 {
+        if has(&self.name, word) {
+            counts * IN_NAME
+        } else if has(&self.body, word) {
+            counts
+        } else {
+            0.0
+        }
+    }
+}
+
+/// The type whose words fit best, among those `keep` lets through: its score and the words that said so.
+pub(crate) fn best(
+    said: &Folded,
+    text: &str,
+    today: &str,
+    keep: &dyn Fn(&Type) -> bool,
+) -> Option<(f64, &'static Type, Vec<&'static str>)> {
     let coded = mrz::find(text, today);
     let mut best: Option<(f64, &'static Type, Vec<&'static str>)> = None;
-    for t in TYPES {
+    for t in TYPES.iter().filter(|t| keep(t)) {
         let mut score = 0.0;
         let mut because = Vec::new();
         for (w, n) in t.words {
-            let in_name = has(&named, w);
-            if in_name || has(&body, w) {
-                score += if in_name { n * IN_NAME } else { *n };
+            let counts = said.weigh(w, *n);
+            if counts > 0.0 {
+                score += counts;
                 because.push((*n, *w));
             }
         }
@@ -836,9 +902,12 @@ pub fn read(name: &str, text: &str, today: &str) -> Option<Read> {
             ));
         }
     }
-    let (score, kind, because) = best?;
-    let fields = fields(kind, text, today);
-    // a lease has a line for each tenant: the field keeps the first, and everyone on it is whose it is
+    best
+}
+
+/// The names on a document, whose it is: a lease has a line for each tenant, so the field keeps the first and
+/// everyone on it is here.
+pub(crate) fn names_on(fields: &[Value], text: &str) -> Vec<String> {
     let mut on_it: Vec<String> = fields
         .iter()
         .filter(|f| f.key == "name")
@@ -849,19 +918,27 @@ pub fn read(name: &str, text: &str, today: &str) -> Option<Read> {
     {
         let lines = lines_of(text);
         for l in &lines {
-            if let Some((v, _)) = value_of(f, r, &[l.as_str()])
+            if let Some((v, _)) = value_of(f.kind, r, &[l.as_str()])
                 && !on_it.contains(&v)
             {
                 on_it.push(v);
             }
         }
     }
-    let names = on_it
+    on_it
         .iter()
         .flat_map(|v| v.split([',', '&', ';']).flat_map(|x| x.split(" and ")))
         .map(|x| x.trim().to_string())
         .filter(|x| !x.is_empty())
-        .collect();
+        .collect()
+}
+
+/// What a document is as Fusion knows it, by its name and its words; None when nothing says enough. With what the
+/// owner changed: `setup::Setup::read`.
+pub fn read(name: &str, text: &str, today: &str) -> Option<Read> {
+    let (score, kind, because) = best(&Folded::new(name, text), text, today, &|_| true)?;
+    let fields = fields(kind.id, &defs(kind), text, today);
+    let names = names_on(&fields, text);
     Some(Read {
         kind,
         score,

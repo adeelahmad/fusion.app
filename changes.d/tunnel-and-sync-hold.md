@@ -1,0 +1,2 @@
+- Your own web address for Fusion no longer drops every few seconds on some networks: its two connections go to different Cloudflare servers, and a server that already has one is passed over instead of setting everything up again.
+- Two syncs with another machine at the same moment no longer undo each other's work. Recordings an earlier version brought only in part come back whole at the next sync.

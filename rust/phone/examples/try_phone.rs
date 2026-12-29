@@ -16,12 +16,13 @@ use fusion_phone::client::{Account, Answer, Call, Client, Http, Problem, pair};
 use fusion_phone::kept::{Kept, notice};
 use fusion_phone::keyboard::Order;
 use fusion_phone::links::{self, Link};
+use fusion_phone::offline::Offline;
 use fusion_phone::quick::{self, Quick, With};
 use fusion_phone::screens::{self, Here};
 use fusion_phone::store::{Folder, Secrets};
 use fusion_phone::talk::{Fusion, RATE, Stage, Talk};
 use fusion_phone::when::Clock;
-use fusion_phone::{link, narrow, now_ms, outbox, review, sent, sync, tape};
+use fusion_phone::{link, narrow, now_ms, outbox, outside, review, sent, sync, tape};
 use serde_json::{Value, json};
 
 struct Dial(String);
@@ -163,6 +164,7 @@ fn run(args: &[String]) -> Result<Value, String> {
     std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     let (folder, secrets, http) = (Folder::new(dir), Token(dir.join("token")), Dial(at.clone()));
     let kept = Kept::new(&dir.join("kept"), "test");
+    let offline = Offline::new(&dir.join("offline"), "test");
     let client = || {
         let account = folder.account().ok_or("not paired")?;
         let token = secrets.token().ok_or("no token")?;
@@ -237,6 +239,7 @@ fn run(args: &[String]) -> Result<Value, String> {
             let go = serde_json::from_str(&words).map_err(|e| e.to_string())?;
             let account = folder.account();
             let waiting = outbox::waiting(&folder);
+            let files = offline.all();
             let here = Here {
                 account: account.as_ref(),
                 clock: Clock {
@@ -244,6 +247,7 @@ fn run(args: &[String]) -> Result<Value, String> {
                     offset: |_| 0,
                 },
                 waiting: &waiting,
+                offline: &files,
             };
             json!(match client() {
                 Ok(c) => {
@@ -258,6 +262,21 @@ fn run(args: &[String]) -> Result<Value, String> {
                 }
                 Err(_) => screens::at_once(&go, &here),
             })
+        }
+        // a file kept on the device, taken off it, and what's in the one kept
+        "keep-file" => {
+            let v: Value = serde_json::from_str(&words).map_err(|e| e.to_string())?;
+            let of = |k: &str| v[k].as_str().unwrap_or_default();
+            offline.keep(&client()?, of("call"), of("name"))?;
+            json!({})
+        }
+        "let-go" => {
+            offline.let_go(&words)?;
+            json!({})
+        }
+        "kept-file" => {
+            let at = offline.at(&words).ok_or("not kept")?;
+            json!({"text": std::fs::read_to_string(at).map_err(|e| e.to_string())?})
         }
         // what a sheet to pick from lists
         "choices" => {
@@ -293,6 +312,25 @@ fn run(args: &[String]) -> Result<Value, String> {
             };
             json!(quick::run(&q, &with))
         }
+        // what the widgets, a notice and the device's search get (ADR-187)
+        "outside" => {
+            outside::Outside::change(&folder, |o| o.notices = true)?;
+            let (account, c) = (folder.account().ok_or("not paired")?, client()?);
+            let said = |p: Problem| format!("{p:?}");
+            let clock = Clock {
+                now: now_ms() / 1000,
+                offset: |_| 0,
+            };
+            let l = outside::look(&folder, &c, &account, &clock).map_err(said)?;
+            let glance = std::fs::read(dir.join(outside::GLANCE)).map_err(|e| e.to_string())?;
+            let all = outside::entries(&c).map_err(said)?;
+            json!({
+                "glance": serde_json::from_slice::<Value>(&glance).map_err(|e| e.to_string())?,
+                "notice": l.notice.map(|n| json!([n.title, n.body, n.decide])),
+                "due": l.due.iter().map(|d| json!([d.text, d.day])).collect::<Vec<_>>(),
+                "search": all.iter().map(|e| json!([e.link, e.title, e.text])).collect::<Vec<_>>(),
+            })
+        }
         // a link another app opens, and where its answer would go once the owner says yes
         "link" => match links::parse(&words)? {
             Link::Pair(_) => json!({"pair": true}),
@@ -314,6 +352,18 @@ fn run(args: &[String]) -> Result<Value, String> {
             let from = Path::new(&words);
             let name = from.file_name().unwrap_or_default().to_string_lossy();
             outbox::copy(&folder, &format!("k{}", now_ms()), &name, from)?;
+            json!(outbox::waiting(&folder).len())
+        }
+        // a file added from a folder's own screen: it goes to that folder
+        "keep-in" => {
+            let v: Value = serde_json::from_str(&words).map_err(|e| e.to_string())?;
+            let from = Path::new(v["file"].as_str().unwrap_or_default());
+            let go: fusion_phone::page::Go =
+                serde_json::from_value(v["screen"].clone()).map_err(|e| e.to_string())?;
+            let name = from.file_name().unwrap_or_default().to_string_lossy();
+            let id = format!("k{}", now_ms());
+            sent::put(&folder, std::slice::from_ref(&id), &[], &sent::on(&go))?;
+            outbox::copy(&folder, &id, &name, from)?;
             json!(outbox::waiting(&folder).len())
         }
         // a recording as it's made: each part sent as soon as it's there. `left`: the app is closed before it's stopped

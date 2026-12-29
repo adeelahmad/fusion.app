@@ -49,7 +49,12 @@ pub const FEATURES: &[&str] = &[
     "assistant",
     "backup",
     "bench",
+    // people's birthdays and other days (ADR-193)
+    "birthdays",
+    // morning and evening briefings, and the calendar (ADR-200, ADR-201)
+    "briefing",
     "budget",
+    "calendar",
     "capture",
     // what you owe people, and what to ask them (ADR-144)
     "catch-up",

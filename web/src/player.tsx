@@ -1,12 +1,13 @@
 // One audio element for the whole app: search results, people's feeds and the recording page all play
-// through it, so a clip keeps playing while you move around. The bar at the bottom shows what's playing.
+// through it, so a clip keeps playing while you move around, in the player that floats over the page (floating.tsx)
+// whenever the page's own player is out of sight. The keyboard's media keys and the system's Now Playing work it
+// (mediakeys.ts).
 // Two helps for hard-to-hear recordings, kept per viewer: Voice boost (in the browser, on the way out: the speech
 // band lifted and evened out so quiet and far voices come up, a limiter so nothing clips) and Clean noise (a
 // copy Fusion makes with the noise taken down; played from where you are once it's ready).
 // The element is a video element (it plays sound as an audio element does): a video recording played on its page
-// shows its picture there, the same element moved into the page's screen so it plays on; elsewhere the picture
-// floats in a corner until it's closed (the sound goes on). Lists and search results play a video's sound, as before.
-import {Icon} from './ui/fusion';
+// shows its picture there, the same element moved into the page's screen so it plays on; elsewhere the picture is in
+// the floating player until it's closed (the sound goes on). Lists and search results play a video's sound, as before.
 import {createContext, ReactNode, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState} from 'react';
 import {get, logActivity} from './api';
 import {ActionButton} from '@react-spectrum/s2/ActionButton';
@@ -15,8 +16,8 @@ import {Text} from '@react-spectrum/s2/Text';
 import {ToggleButton} from '@react-spectrum/s2/ToggleButton';
 import {Tooltip, TooltipTrigger} from '@react-spectrum/s2/Tooltip';
 import {style} from '@react-spectrum/s2/style' with {type: 'macro'};
-import {clock, stem} from './format';
-import {navigate, useLocation} from './router';
+import {stem} from './format';
+import {changeKeys, dropKeys, holdKeys, keysAt, keysPlaying, watchPageMedia, type Keys} from './mediakeys';
 
 export interface Track {
   id: number;
@@ -24,7 +25,26 @@ export interface Track {
   duration?: number | null;
   /** A video recording played on its page: its picture plays too (lists and search results play its sound). */
   video?: boolean;
+  /** Anything else that plays (a file nobody transcribed, something Fusion made): where its sound or video is. It has
+   * no waveform, captions or clean copy, and its id is below zero (`fileTrack`). */
+  src?: string;
+  /** The page it's on, when that isn't a recording's. */
+  href?: string;
 }
+
+/** A file that isn't a recording in the catalogue, to play: `ref` is its resource (x12). */
+export function fileTrack(ref: string, name: string, src: string, video: boolean, href = `/resource/${ref}`): Track {
+  let n = Number(ref.slice(1)) || 0;
+  return {id: -(n * 2 + (ref[0] === 'm' ? 1 : 2)), name, src, video, href};
+}
+
+/** The page a track is on, at the moment it's at. */
+export function hrefOf(t: Track, at: number) {
+  return t.href ?? `/file/${t.id}?t=${Math.floor(at)}`;
+}
+
+/** What a track is called (a file's name without its ending). */
+export const titleOf = (t: Track) => (t.src ? t.name : stem(t.name));
 
 /** What plays a video recording's picture (GET /api/files/{id}/video): the original as it is, or a copy the browser
  * plays, made once in the background (`making`, how far in `progress`); `ready` when it plays now, `error` why not. */
@@ -36,6 +56,10 @@ export interface Picture {
   progress: number | null;
   error: string | null;
 }
+
+/** The app's player, to the media keys. */
+const PLAYER = {};
+const nowPlaying = (t: Track) => ({title: titleOf(t), picture: t.video && !t.src ? `/api/files/${t.id}/poster.jpg` : undefined});
 
 let theElement: HTMLVideoElement | null = null;
 
@@ -132,7 +156,11 @@ interface PlayerValue {
   watch: () => void;
   /** A video page's screen for the picture while that recording plays (a ref callback: the cleanup takes it out). */
   screen: (id: number, node: HTMLElement) => () => void;
-  /** The corner's place for the picture elsewhere (a ref callback). */
+  /** A page's own player for a recording (a ref callback): while it's in sight, nothing floats. */
+  controls: (id: number, node: HTMLElement) => () => void;
+  /** What's playing has its own player or screen in sight on this page. */
+  inSight: boolean;
+  /** The floating player's place for the picture (a ref callback). */
   corner: (node: HTMLElement | null) => (() => void) | undefined;
   /** The corner's picture was closed (the sound goes on). */
   pictureHidden: boolean;
@@ -143,6 +171,15 @@ interface PlayerValue {
   /** What the captions are made from, as a query (the page's edits and its Translation switch). */
   setCaptionQuery: (q: string) => void;
   fullscreen: () => void;
+  /** The picture in a window of its own, over every app: whether this browser can, whether it is, and turn it. */
+  canPop: boolean;
+  popped: boolean;
+  pop: () => void;
+  /** The list a page shows, so Next and Previous go through it once something in it plays (`usePlayList`). */
+  list: (tracks: Track[]) => () => void;
+  /** To the next or the one before in the list it was played from (null: there's none). */
+  next: (() => void) | null;
+  previous: (() => void) | null;
 }
 
 const PlayerContext = createContext<PlayerValue | null>(null);
@@ -153,6 +190,13 @@ export function usePlayer() {
     throw new Error('usePlayer outside PlayerProvider');
   }
   return v;
+}
+
+/** Next and Previous (the media keys and the floating player's) go through these once one of them plays. */
+export function usePlayList(tracks: Track[]) {
+  let {list} = usePlayer();
+  let key = tracks.map(t => t.id).join();
+  useEffect(() => list(tracks), [list, key]);
 }
 
 export function PlayerProvider({children}: {children: ReactNode}) {
@@ -190,6 +234,12 @@ export function PlayerProvider({children}: {children: ReactNode}) {
   let [captions, setCaptionsState] = useState(() => kept('fu-captions') !== '0');
   let [captionQuery, setCaptionQuery] = useState('');
   let hevc = useMemo(() => !!ref.current && playsHevc(ref.current), []);
+  // the list on the page now, and the one that what's playing was played from
+  let listed = useRef<Track[]>([]);
+  let [queue, setQueue] = useState<Track[]>([]);
+  // the pages' own players and screens, and which are in sight
+  let [sights, setSights] = useState<{node: HTMLElement; id: number; seen: boolean}[]>([]);
+  let [popped, setPopped] = useState(false);
 
   /** The voice boost on the way out (made the first time it's wanted, from a click: browsers start sound then). */
   let shape = useCallback((b: Boost) => {
@@ -260,9 +310,15 @@ export function PlayerProvider({children}: {children: ReactNode}) {
 
   // Clean noise: once Fusion has the copy (made on the first ask, a minute or so), play it from here on
   let trackId = track?.id;
-  let pictureId = track?.video ? track.id : null;
+  let file = track?.src;
+  let pictureId = track?.video && !file ? track.id : null;  // (a recording's; another file's video is just played)
+  let shownId = track?.video ? track.id : null;
   useEffect(() => {
     if (trackId == null) {
+      return;
+    }
+    if (file) {
+      setCleanState('off');
       return;
     }
     if (pictureId != null) {
@@ -307,7 +363,7 @@ export function PlayerProvider({children}: {children: ReactNode}) {
       stop = true;
       clearTimeout(timer);
     };
-  }, [trackId, cleanWanted, swap, pictureId]);
+  }, [trackId, cleanWanted, swap, pictureId, file]);
 
   // A video's picture: what plays it, asked when it starts playing with its picture (which starts the copy a
   // browser plays when the original isn't one; asked again every 2 s while that's made)
@@ -374,34 +430,54 @@ export function PlayerProvider({children}: {children: ReactNode}) {
     }
   };
 
-  // Where the element is: the playing video's page screen, else the corner (elsewhere, unless it was closed), else
-  // out of sight. It's moved with appendChild, which keeps it playing; never made again.
-  let slots = useRef<{shown: number | null; page: {id: number; node: HTMLElement} | null; corner: HTMLElement | null}>(
-    {shown: null, page: null, corner: null});
+  // Where the element is: the floating player's place for it (there only while the page's own screen is out of sight,
+  // and unless the picture was closed), else the playing video's page screen, else out of sight (also while it has a
+  // window of its own: taking it out of the page would close that). It's moved with appendChild, which keeps it
+  // playing; never made again.
+  let slots = useRef<{shown: number | null; page: {id: number; node: HTMLElement} | null; corner: HTMLElement | null; popped: boolean}>(
+    {shown: null, page: null, corner: null, popped: false});
   let place = useCallback(() => {
     let v = ref.current;
     let s = slots.current;
-    let to = s.shown != null && s.page?.id === s.shown ? s.page.node : s.shown != null && s.corner ? s.corner : home.current;
+    let to = s.shown == null || s.popped ? home.current : s.corner ?? (s.page?.id === s.shown ? s.page.node : home.current);
     if (v && to && v.parentElement !== to) {
       to.appendChild(v);
     }
+    if (v && !document.fullscreenElement) {
+      v.controls = s.shown != null && s.shown < 0 && !!to && to === s.page?.node;  // (a plain file's page has no others)
+    }
   }, []);
   useLayoutEffect(() => {
-    slots.current.shown = pictureId;
+    slots.current.shown = shownId;
     place();
-  }, [pictureId, place]);
+  }, [shownId, place]);
+  let watchSight = useCallback((id: number, node: HTMLElement) => {
+    setSights(l => [...l, {node, id, seen: true}]);
+    // (under the row on top counts as out of sight; a third of it is enough to see it by)
+    let o = new IntersectionObserver(es => {
+      let seen = es[es.length - 1].intersectionRatio >= 0.3;
+      setSights(l => (l.some(s => s.node === node && s.seen !== seen) ? l.map(s => (s.node === node ? {...s, seen} : s)) : l));
+    }, {threshold: [0, 0.3], rootMargin: '-64px 0px 0px 0px'});
+    o.observe(node);
+    return () => {
+      o.disconnect();
+      setSights(l => l.filter(s => s.node !== node));
+    };
+  }, []);
   let screen = useCallback((id: number, node: HTMLElement) => {
     slots.current.page = {id, node};
     setPictureHidden(false);
     place();
+    let unwatch = watchSight(id, node);
     // (taken out now, before the page takes its screen away: it never leaves the document, so it plays on)
     return () => {
       if (slots.current.page?.node === node) {
         slots.current.page = null;
       }
       place();
+      unwatch();
     };
-  }, [place]);
+  }, [place, watchSight]);
   let corner = useCallback((node: HTMLElement | null) => {
     if (!node) {
       return undefined;
@@ -449,10 +525,11 @@ export function PlayerProvider({children}: {children: ReactNode}) {
       if (v) {
         v.controls = document.fullscreenElement === v;
       }
+      place();
     };
     document.addEventListener('fullscreenchange', change);
     return () => document.removeEventListener('fullscreenchange', change);
-  }, []);
+  }, [place]);
   let fullscreen = useCallback(() => {
     let v = ref.current as (HTMLVideoElement & {webkitEnterFullscreen?: () => void}) | null;
     if (!v) {
@@ -464,12 +541,31 @@ export function PlayerProvider({children}: {children: ReactNode}) {
       v.webkitEnterFullscreen?.();  // (Safari on iPhone)
     }
   }, []);
+  // a window of its own over every app (the browser's picture in picture)
+  let canPop = !!document.pictureInPictureEnabled && !!ref.current?.requestPictureInPicture;
+  let pop = useCallback(() => {
+    let v = ref.current;
+    if (!v) {
+      return;
+    }
+    if (document.pictureInPictureElement === v) {
+      document.exitPictureInPicture().catch(() => {});
+      return;
+    }
+    slots.current.popped = true;
+    place();
+    v.requestPictureInPicture().catch(() => {
+      slots.current.popped = false;
+      place();
+      setError('This picture can’t have a window of its own yet: try again once it plays');
+    });
+  }, [place]);
   let peek = useCallback((id: number) => {
     get<Picture>(`/api/files/${id}/video?peek=1${hevc ? '&hevc=1' : ''}`)
       .then(r => peeked.current.set(id, r), () => {});
   }, [hevc]);
 
-  let play = useCallback((t: Track, at?: number) => {
+  let playIn = useCallback((t: Track, at: number | undefined, from: Track[]) => {
     let a = ref.current;
     if (!a) {
       return;
@@ -477,6 +573,7 @@ export function PlayerProvider({children}: {children: ReactNode}) {
     setError('');
     if (!track || track.id !== t.id) {
       setTrack(t);
+      setQueue(from.some(x => x.id === t.id) ? from : []);
       setTime(at || 0);
       setDuration(t.duration || 0);
       setCopyFor(null);
@@ -485,7 +582,7 @@ export function PlayerProvider({children}: {children: ReactNode}) {
       pendingSeek.current = at ?? null;
       // a video whose page said its picture plays now: that from the start (else the sound, as before, until it does)
       let known = t.video ? peeked.current.get(t.id) : undefined;
-      a.src = known?.video && known.ready ? `/media/${t.id}?video=1${hevc ? '&hevc=1' : ''}` : `/media/${t.id}`;
+      a.src = t.src ? t.src : known?.video && known.ready ? `/media/${t.id}?video=1${hevc ? '&hevc=1' : ''}` : `/media/${t.id}`;
       a.playbackRate = rate;
       a.load();
       if (boost !== 'off') {
@@ -505,18 +602,104 @@ export function PlayerProvider({children}: {children: ReactNode}) {
         setError("This recording can't be played here");
       }
     });
-    if (logged.current !== t.id) {
+    if (!t.src && logged.current !== t.id) {
       logged.current = t.id;
       logActivity('play', t.id);
     }
   }, [track, rate, boost, shape, hevc]);
+  let play = useCallback((t: Track, at?: number) => playIn(t, at, listed.current), [playIn]);
+  let list = useCallback((tracks: Track[]) => {
+    listed.current = tracks;
+    return () => {
+      if (listed.current === tracks) {
+        listed.current = [];
+      }
+    };
+  }, []);
+
+  let seek = (t: number) => {
+    let a = ref.current;
+    if (a) {
+      a.currentTime = Math.max(0, t);
+      setTime(a.currentTime);
+    }
+  };
+  let skip = (by: number) => {
+    let a = ref.current;
+    if (a) {
+      a.currentTime = Math.max(0, Math.min((a.duration || Infinity), a.currentTime + by));
+      setTime(a.currentTime);
+    }
+  };
+  let stop = () => {
+    let a = ref.current;
+    if (a) {
+      a.pause();
+      a.removeAttribute('src');
+      a.load();
+    }
+    dropKeys(PLAYER);
+    setTrack(null);
+    setQueue([]);
+    setPlaying(false);
+    setTime(0);
+    setCopyFor(null);
+    setPictureBroken(false);
+    logged.current = null;
+  };
+  let where = track ? queue.findIndex(t => t.id === track.id) : -1;
+  let after = where >= 0 ? queue[where + 1] : undefined;
+  let before = where > 0 ? queue[where - 1] : undefined;
+  let next = after ? () => playIn(after!, undefined, queue) : null;
+  // (as music players do: a few seconds in, Previous starts this one again)
+  let previous = where >= 0 && queue.length > 1 ? () => (before && (ref.current?.currentTime ?? 0) < 4 ? playIn(before, undefined, queue) : seek(0)) : null;
+  // what the media keys do: always as the player is now
+  let keysNow = useRef<{next: typeof next; previous: typeof previous; stop: () => void}>({next, previous, stop});
+  keysNow.current = {next, previous, stop};
+  let keys = useMemo<Keys>(() => ({
+    play: () => void ref.current?.play().catch(() => setError("This recording can't be played here")),
+    pause: () => ref.current?.pause(), stop: () => keysNow.current.stop(), seek, skip,
+    next: next ? () => keysNow.current.next?.() : undefined, previous: previous ? () => keysNow.current.previous?.() : undefined
+  }), [!!next, !!previous]);
+  let tellAt = () => {
+    let a = ref.current;
+    if (a) {
+      keysAt(PLAYER, a.currentTime, a.duration, a.playbackRate);
+    }
+  };
+  useEffect(() => {
+    if (track && playing) {
+      holdKeys(PLAYER, nowPlaying(track), keys);
+      tellAt();
+    } else if (track) {
+      changeKeys(PLAYER, nowPlaying(track), keys);
+    }
+  }, [track, playing, keys]);
+  useEffect(() => watchPageMedia(mediaElement()), []);
 
   // the element's events (it isn't React's: it's made once and moved around)
   let on = useRef<Record<string, () => void>>({});
   on.current = {
-    play: () => setPlaying(true),
-    pause: () => setPlaying(false),
-    ended: () => setPlaying(false),
+    play: () => {
+      setPlaying(true);
+    },
+    pause: () => {
+      setPlaying(false);
+      keysPlaying(PLAYER, false);
+      tellAt();
+    },
+    ended: () => {
+      setPlaying(false);
+      keysPlaying(PLAYER, false);
+    },
+    seeked: () => tellAt(),
+    ratechange: () => tellAt(),
+    enterpictureinpicture: () => setPopped(true),
+    leavepictureinpicture: () => {
+      setPopped(false);
+      slots.current.popped = false;
+      place();
+    },
     timeupdate: () => setTime(ref.current?.currentTime ?? 0),
     loadedmetadata: () => {
       let a = ref.current;
@@ -530,6 +713,7 @@ export function PlayerProvider({children}: {children: ReactNode}) {
         a.currentTime = pendingSeek.current;
         pendingSeek.current = null;
       }
+      tellAt();
       let src = a.getAttribute('src') || '';
       if (src.includes('video=1') && a.videoWidth === 0) {
         pictureFailed(src);  // (a picture this browser doesn't decode, its sound playing alone)
@@ -578,40 +762,15 @@ export function PlayerProvider({children}: {children: ReactNode}) {
       }
     },
     pause: () => ref.current?.pause(),
-    seek: (t: number) => {
-      let a = ref.current;
-      if (a) {
-        a.currentTime = Math.max(0, t);
-        setTime(a.currentTime);
-      }
-    },
-    skip: (by: number) => {
-      let a = ref.current;
-      if (a) {
-        a.currentTime = Math.max(0, Math.min((a.duration || Infinity), a.currentTime + by));
-        setTime(a.currentTime);
-      }
-    },
+    seek,
+    skip,
     setRate: (r: number) => {
       setRateState(r);
       if (ref.current) {
         ref.current.playbackRate = r;
       }
     },
-    stop: () => {
-      let a = ref.current;
-      if (a) {
-        a.pause();
-        a.removeAttribute('src');
-        a.load();
-      }
-      setTrack(null);
-      setPlaying(false);
-      setTime(0);
-      setCopyFor(null);
-      setPictureBroken(false);
-      logged.current = null;
-    },
+    stop,
     boost,
     setBoost: (b: Boost) => {
       setBoostState(b);
@@ -644,9 +803,12 @@ export function PlayerProvider({children}: {children: ReactNode}) {
       keep('fu-captions', on ? '1' : '0');
     },
     setCaptionQuery,
-    fullscreen
+    fullscreen, canPop, popped, pop, list, next, previous,
+    controls: watchSight,
+    inSight: !!track && sights.some(s => s.id === track!.id && s.seen)
   }), [track, playing, time, duration, rate, error, play, boost, clean, cleanError, shape, trackId, shown, pictureBroken,
-    peek, screen, corner, pictureHidden, captions, fullscreen]);
+    peek, screen, corner, pictureHidden, captions, fullscreen,
+    canPop, popped, pop, list, queue, sights, watchSight]);
 
   return (
     <PlayerContext.Provider value={value}>
@@ -657,99 +819,14 @@ export function PlayerProvider({children}: {children: ReactNode}) {
 }
 
 
-/** The bar at the bottom while something plays (hidden on that recording's own page: it has its own player). */
-export function MiniPlayer() {
-  let p = usePlayer();
-  let {pathname} = useLocation();
-  if (!p.track || pathname === `/file/${p.track.id}` || pathname.startsWith('/embed/')) {
-    return null;
-  }
-  let href = `/file/${p.track.id}?t=${Math.floor(p.time)}`;
-  return (
-    <>
-      {p.track.video && !p.pictureHidden && <Corner href={href} name={p.track.name} />}
-      <div className="fu-player" role="region" aria-label="Player">
-        <button type="button" className="fu-play" aria-label={p.playing ? 'Pause' : 'Play'} onClick={p.toggle}>
-          <Icon name={p.playing ? 'pause' : 'play'} size={18} />
-        </button>
-        <a className="fu-ptitle" href={href} onClick={e => {
-          e.preventDefault();
-          navigate(href);
-        }}>{stem(p.track.name)}</a>
-        <span className="fu-pstate">{`${clock(p.time)} of ${clock(p.duration)}${p.playing ? '' : ' · paused'}`}</span>
-        {p.error && <span className="fu-perror">{p.error}</span>}
-        <MiniWave id={p.track.id} share={p.duration ? Math.min(1, p.time / p.duration) : 0}>
-          <input type="range" aria-label="Position" min={0} max={Math.max(1, p.duration)} step={1} aria-valuetext={`${clock(p.time)} of ${clock(p.duration)}`}
-            value={Math.min(p.time, p.duration || p.time)} onChange={e => p.seek(Number(e.target.value))} />
-        </MiniWave>
-        <button type="button" className="fu-iconbtn" aria-label="Back 5 seconds" title="Back 5 seconds" onClick={() => p.skip(-5)}><Icon name="back" /></button>
-        <button type="button" className="fu-iconbtn" aria-label="Forward 5 seconds" title="Forward 5 seconds" onClick={() => p.skip(5)}><Icon name="forward" /></button>
-        <VoiceControls />
-        <button type="button" className="fu-iconbtn" aria-label="Stop and close the player" title="Stop and close" onClick={p.stop}><Icon name="close" /></button>
-      </div>
-    </>
-  );
-}
-
-/** The bars the bar's waveform has. */
-const BARS = 160;
-
-/** The sound's shape behind the bar's slider: where it's loud, where nobody speaks, and what has been played. Without
- * it (still being worked out, or a file with no sound) the slider is an ordinary one. */
-function MiniWave({id, share, children}: {id: number; share: number; children: ReactNode}) {
-  let [got, setGot] = useState<{id: number; peaks: number[]} | null>(null);
-  useEffect(() => {
-    let ctl = new AbortController();
-    get<{peaks: number[]} | null>(`/api/files/${id}/peaks?n=${BARS}`, ctl.signal)
-      .then(d => !ctl.signal.aborted && setGot(d?.peaks?.length ? {id, peaks: d.peaks} : null), () => {});
-    return () => ctl.abort();
-  }, [id]);
-  let path = useMemo(() => {
-    let peaks = got?.peaks || [];
-    let top = Math.max(1, ...peaks);
-    return peaks.map((v, i) => {
-      let h = Math.max(1.5, v / top * 30);
-      return `M${i * 3 + 1.5} ${(32 - h) / 2}v${h.toFixed(1)}`;
-    }).join('');
-  }, [got]);
-  let shown = got?.id === id;
-  let wide = (got?.peaks.length || 1) * 3;
-  return (
-    <span className="fu-pwave" data-shown={shown || undefined}>
-      {shown && (
-        <>
-          <svg viewBox={`0 0 ${wide} 32`} preserveAspectRatio="none" aria-hidden className="fu-pwave-rest"><path d={path} /></svg>
-          <svg viewBox={`0 0 ${wide} 32`} preserveAspectRatio="none" aria-hidden className="fu-pwave-played"
-            style={{clipPath: `inset(0 ${(1 - share) * 100}% 0 0)`}}><path d={path} /></svg>
-        </>
-      )}
-      {children}
-    </span>
-  );
-}
-
-/** The picture of the video playing, small in a corner while you're elsewhere: open it to go back to the recording,
- * close it and the sound goes on (the bar below still has it). */
-function Corner({href, name}: {href: string; name: string}) {
-  let p = usePlayer();
-  return (
-    <div className="fu-corner" role="region" aria-label="Video">
-      <div className="fu-corner-slot" ref={p.corner} />
-      <button type="button" className="fu-corner-open" aria-label={`Back to ${stem(name)}`} title="Back to the recording"
-        onClick={() => navigate(href)} />
-      <button type="button" className="fu-corner-close" aria-label="Close the picture (the sound goes on)"
-        title="Close the picture (the sound goes on)" onClick={p.hidePicture}><Icon name="close" size={16} /></button>
-    </div>
-  );
-}
-
 /** Voice boost (a menu: off, boost, strong, whisper) and Clean noise (on or off), for the player bar and the
  * recording page; kept for this browser. */
 export function VoiceControls() {
   let p = usePlayer();
   let label = BOOSTS.find(b => b[0] === p.boost)?.[1] || 'Off';
-  let watching = !!p.track?.video;  // (Clean noise is a copy of the sound alone: not while a video's picture plays)
-  let cleanTip = watching ? 'Not while the video plays: the clean copy is the sound alone'
+  let file = !!p.track?.src;
+  let watching = !!p.track?.video || file;  // (Clean noise is a copy of the sound alone: not while a video's picture plays)
+  let cleanTip = file ? 'For transcribed recordings only' : watching ? 'Not while the video plays: the clean copy is the sound alone'
     : p.clean === 'making' ? 'Cleaning the noise out: Fusion is making a clean copy (a minute or so); it plays from where you are once ready'
     : p.clean === 'on' ? 'Playing a copy with the noise taken down'
       : p.clean === 'error' ? `The clean copy couldn't be made: ${p.cleanError}` : 'Take the noise down (Fusion makes a clean copy)';

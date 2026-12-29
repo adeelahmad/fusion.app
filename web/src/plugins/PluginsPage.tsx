@@ -15,7 +15,7 @@ import {refreshScreens} from './PluginFrame';
 import {Empty, ErrorNote, Loading, Page, PageHeader, Section} from '../components/Page';
 
 interface Setting {type: string; default?: unknown; label?: string; choices?: unknown[]}
-interface PluginNode {id: string; kind: string; role: string; title: string; runs: 'wasm' | 'program'; program: string[]}
+interface PluginNode {id: string; kind: string; role: string; title: string; runs: string; program: string | null}
 interface Plugin {
   id: string; name: string; version: string; description: string; dir: string; nodes: PluginNode[];
   settings: Record<string, Setting>; permissions: {network: string[]; api?: string[]}; programs: boolean; programs_allowed: boolean;
@@ -31,6 +31,17 @@ const small = style({font: 'body-xs', color: 'neutral-subdued'});
 
 function list(items: string[]) {
   return items.length ? items.join(', ') : 'none';
+}
+
+/** Where a node runs, in words. `program` is the command line it starts, if it starts one. */
+function runsIn(n: PluginNode) {
+  if (n.runs === 'wasm') {
+    return 'runs in Fusion’s sandbox';
+  }
+  if (n.program) {
+    return `runs the program ${n.program}`;
+  }
+  return n.runs === 'mcp' ? 'calls an MCP server' : 'calls a web address';
 }
 
 function SettingField({p, k, s, onSave}: {p: Plugin; k: string; s: Setting; onSave: (k: string, v: unknown) => void}) {
@@ -177,7 +188,7 @@ function PluginCard({p, sandbox, reload}: {p: Plugin; sandbox: string | null; re
         {p.nodes.map(n => (
           <li key={n.id}>
             <span className={style({font: 'ui', fontWeight: 'bold'})}>{n.title}</span>{' '}
-            <span className={small}>{n.role} · {n.runs === 'wasm' ? 'runs in Fusion’s sandbox' : `runs the program ${n.program.join(' ')}`}</span>
+            <span className={small}>{n.role} · {runsIn(n)}</span>
           </li>
         ))}
       </ul>

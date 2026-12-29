@@ -413,6 +413,7 @@ impl Film {
             .chain(crate::blur::steps())
             .chain(crate::enlarge::steps())
             .chain(crate::listen::steps())
+            .chain(crate::cut::steps())
             .find(|s| s.spec().kind == kind)
             .ok_or_else(|| fail(kind))?;
         run_step(&*step, &self.env, &self.r, params, inputs, &Kept::default())
@@ -781,5 +782,123 @@ async fn a_call_with_two_sides_and_how_loud_it_is() -> Result<()> {
         "{:?}",
         d.data
     );
+    Ok(())
+}
+
+#[test]
+fn lines_left_out_take_their_pause_with_them() {
+    use crate::cut::kept;
+    let lines = [
+        said(1.0, 3.0, "Wren", "Hello."),
+        said(3.5, 5.0, "Tom", "Um, one second."),
+        said(5.5, 8.0, "Wren", "The budget is next."),
+        said(20.0, 22.0, "Tom", "Right."),
+    ];
+    let end = 25.0;
+    let near = |got: Vec<(f64, f64)>, want: &[(f64, f64)]| {
+        assert_eq!(got.len(), want.len(), "{got:?} {want:?}");
+        for (g, w) in got.iter().zip(want) {
+            assert!(
+                (g.0 - w.0).abs() < 1e-6 && (g.1 - w.1).abs() < 1e-6,
+                "{got:?} {want:?}"
+            );
+        }
+    };
+    // the line and the short pause after it go; what's left has the pause that was before it
+    near(
+        kept(&lines, &[(3.5, 5.0)], false, 0.0, end),
+        &[(0.0, 3.5), (5.5, end)],
+    );
+    // two in a row, one stretch; a long pause after the last one stays
+    near(
+        kept(&lines, &[(3.5, 5.0), (5.5, 8.0)], false, 0.0, end),
+        &[(0.0, 3.5), (8.0, end)],
+    );
+    // only the ones picked
+    near(kept(&lines, &[(5.5, 8.0)], true, 0.0, end), &[(5.35, 8.15)]);
+    // silences: at the start, between lines and at the end
+    near(
+        kept(&lines, &[], false, 1.0, end),
+        &[(0.0, 8.5), (19.5, 23.0)],
+    );
+    near(
+        kept(&lines, &[], false, 0.5, end),
+        &[(0.5, 8.25), (19.75, 22.5)],
+    );
+    // the silence a line leaves behind is one silence
+    near(
+        kept(&lines, &[(5.5, 8.0)], false, 1.0, end),
+        &[(0.0, 5.5), (19.5, 23.0)],
+    );
+    // somebody talking over the line that goes is kept whole
+    let over = [
+        said(0.0, 4.0, "Wren", "Long"),
+        said(3.0, 5.0, "Tom", "Yes"),
+        said(5.0, 6.0, "Wren", "So"),
+    ];
+    near(
+        kept(&over, &[(3.0, 5.0)], false, 0.0, 6.0),
+        &[(0.0, 4.0), (5.0, 6.0)],
+    );
+    // nothing picked, nothing cut
+    near(kept(&lines, &[(9.0, 9.0)], false, 0.0, end), &[(0.0, end)]);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_video_cut_by_its_words_stays_together() -> Result<()> {
+    let Some(f) = a_film("cut")? else {
+        return Ok(());
+    };
+    // a line every half second; every other one goes, so there are many cuts to drift over
+    let mut inputs = Values::default();
+    let line = |i: u32| (f64::from(i) * 0.5, f64::from(i) * 0.5 + 0.5);
+    let lines: Vec<Value> = (0..12)
+        .map(|i| json!({"t0": line(i).0, "t1": line(i).1, "text": format!("Line {i}.")}))
+        .collect();
+    inputs.insert("transcript".into(), json!({"lines": lines}));
+    let gone: Vec<Value> = (0..12)
+        .filter(|i| i % 2 == 1)
+        .map(|i| json!([line(i).0, line(i).1]))
+        .collect();
+    let out = f
+        .run("media.cut", json!({"lines": gone}), inputs.clone())
+        .await?;
+    let d = &out.derivatives[0];
+    assert_eq!(
+        (d.kind.as_str(), d.mime.as_deref()),
+        ("cut", Some("video/mp4"))
+    );
+    let file = d.file.as_deref().ok_or_else(|| fail("no file"))?;
+    let long = crate::clips::duration_said(&f.said(file)?).unwrap_or(0.0);
+    assert!(
+        (long - 5.0).abs() < 0.15,
+        "3 s of lines and the 2 s after them: {long}"
+    );
+    // what's at 2.7 s of the copy was at 5.2 s: the same picture
+    let original = f.r.path.clone().ok_or_else(|| fail("no path"))?;
+    let (was, is) = (f.picture(Path::new(&original), 5.2)?, f.picture(file, 2.7)?);
+    let apart = was
+        .iter()
+        .zip(&is)
+        .map(|(a, b)| f64::from(a.abs_diff(*b)))
+        .sum::<f64>()
+        / was.len() as f64;
+    assert!(apart < 8.0, "the picture is {apart} away");
+    // nothing asked for, nothing found, nothing left: said plainly
+    for (params, says) in [
+        (json!({}), "nothing to cut"),
+        (json!({"lines": [[5, 2]]}), "when it starts"),
+        (
+            json!({"lines": [[7.5, 7.6]], "keep": "these"}),
+            "nothing would be left",
+        ),
+        (json!({"quiet_s": 60}), "nothing in it is cut"),
+    ] {
+        let e = f.run("media.cut", params, inputs.clone()).await.err();
+        assert!(
+            e.as_ref().is_some_and(|e| e.to_string().contains(says)),
+            "{says}: {e:?}"
+        );
+    }
     Ok(())
 }

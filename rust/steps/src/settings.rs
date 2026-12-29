@@ -25,7 +25,7 @@
 //!
 //! The runner reads it as it starts. Keys this build doesn't know are kept when the settings are saved.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use fusion_config::Env;
 use fusion_flow::Lanes;
@@ -177,14 +177,7 @@ pub fn save(home: &Path, changes: &Map<String, Value>) -> Result<FlowSettings, S
     Ok(load(home))
 }
 
-/// Where made things go: flows.json's `made_dir` (`~` expanded, relative to the home), else `<home>/made`. They stay readable in a
-/// locked archive: the person opens them.
+/// Where made things go: flows.json's `made_dir` (`~` expanded, relative to the home), else `<home>/made`.
 pub fn made_store(home: &Path, env: &Env) -> DerivedStore {
-    let set = load(home).made_dir;
-    let set = set.trim();
-    if set.is_empty() {
-        return DerivedStore::new(home.join("made")).readable_files();
-    }
-    let p = PathBuf::from(fusion_config::path::expanduser(set, env));
-    DerivedStore::new(if p.is_absolute() { p } else { home.join(p) }).readable_files()
+    DerivedStore::made(home, env)
 }

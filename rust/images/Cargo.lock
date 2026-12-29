@@ -209,6 +209,7 @@ name = "fusion-images"
 version = "0.1.0"
 dependencies = [
  "flate2",
+ "heif-oxide",
  "image",
  "kamadak-exif",
  "objc2-core-foundation",
@@ -271,6 +272,16 @@ name = "hashbrown"
 version = "0.17.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "735eaa21a6a5ffb2e84362faaeb90c05ba8e19797ca30428478cb6ea3a4921bc"
+
+[[package]]
+name = "heif-oxide"
+version = "0.4.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b4bd5f2f96e07f6e57be8775d10dd335c5edbd0691ab4f460c3d06c5294ef90e"
+dependencies = [
+ "rust_h265",
+ "thiserror",
+]
 
 [[package]]
 name = "iana-time-zone"
@@ -614,6 +625,12 @@ name = "regex-syntax"
 version = "0.8.12"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d902046e6a28a1e4c3cab97258a0ce11e994903f01c2d97a9447a0b3df85f4f6"
+
+[[package]]
+name = "rust_h265"
+version = "0.5.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "136c8cbd70fc2e95b3d40a089a06f8af6a5d913aae29954ef26faf78369773f6"
 
 [[package]]
 name = "rustversion"

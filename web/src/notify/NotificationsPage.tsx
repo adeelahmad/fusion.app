@@ -1,5 +1,5 @@
-// Settings › Notifications: what Fusion tells you, and how (in the bell, as pop-ups, both or not at all), voices to
-// follow, quiet hours, grouping, low space, and the collections and watched folders that have their own way.
+// Settings › Notifications: what Fusion tells you, and how (on your phone and watch, in the bell, as pop-ups, both or
+// not at all), which email is important, voices to follow, quiet hours, grouping, low space, and the collections and watched folders that have their own way.
 import {useEffect, useMemo, useState} from 'react';
 import {Button} from '@react-spectrum/s2/Button';
 import {ComboBox, ComboBoxItem} from '@react-spectrum/s2/ComboBox';
@@ -15,6 +15,8 @@ import {parseTime, Time} from '@internationalized/date';
 import {post, useApi, Collection} from '../api';
 import {ErrorNote, Loading, Page, PageHeader, Section} from '../components/Page';
 import {channel} from '../channel';
+import {ImportantMail} from './ImportantMail';
+import {PhoneNotices} from './PhoneNotices';
 import {Level, LEVEL_LABEL, LEVELS, NotifySettings, popupPermission, saveSettings, useNotifySettings} from './notes';
 
 function timeOf(hm: string): Time {
@@ -66,7 +68,9 @@ export default function NotificationsPage() {
     <Page>
       <PageHeader before={<Breadcrumbs><Breadcrumb href="/settings">Settings</Breadcrumb><Breadcrumb>Notifications</Breadcrumb></Breadcrumbs>}
         title="Notifications"
-        description="What Fusion tells you, and how: in the bell at the top, as pop-ups, or both. A collection or a watched folder can have its own way (its bell button)." />
+        description="What Fusion tells you, and how: on your phone and watch, in the bell at the top, and as pop-ups. A collection or a watched folder can have its own way (its bell button)." />
+      <PhoneNotices />
+      <ImportantMail />
       <Section title="Pop-ups" description={notes.data?.desktop
         ? 'The desktop app is showing pop-ups itself while it’s open; this browser leaves them to it.'
         : 'While Fusion is open in this browser: a note in the corner while you’re on the page, the system’s notification when you’re not. The desktop app shows them itself.'}>

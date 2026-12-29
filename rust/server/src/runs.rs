@@ -438,7 +438,8 @@ fn retry(me: &Arc<Runtime>, req: &Request) -> Result<Reply> {
     ));
     if let Some(w) = w {
         let all: Vec<String> = paths.iter().chain(&far).cloned().collect();
-        let n = w.retry(&all);
+        fusion_reads::rest::asked();
+        let n = w.by_hand(&all);
         let paused = w.status().get_str("paused").is_some_and(Py::truthy);
         return Ok(Reply::ok(dict([
             ("queued", int(i64::try_from(n).unwrap_or(0))),
@@ -564,7 +565,8 @@ fn add(me: &Arc<Runtime>, req: &Request) -> Result<Reply> {
     let Some(w) = watcher(me) else {
         return Err(value_error("not watching"));
     };
-    let n = w.retry(&files);
+    fusion_reads::rest::asked();
+    let n = w.by_hand(&files);
     let by = match at(&data, "by") {
         v if v.truthy() => v.to_str(),
         _ => "the app".into(),

@@ -212,6 +212,18 @@ pub fn things(st: &Store, cid: i64) -> Result<Vec<(String, Option<f64>)>> {
     .collect())
 }
 
+/// The collections a thing that isn't a file is in (`c`).
+pub fn holding(st: &Store, target: &str) -> Result<Vec<Dict>> {
+    if !SCHEMA.present(st)? {
+        return Ok(Vec::new());
+    }
+    db::all(
+        st,
+        "SELECT collection_id AS c FROM collection_things WHERE target = ? ORDER BY at",
+        &[s(target)],
+    )
+}
+
 /// Every collection inside this one, however deep.
 fn inside(st: &Store, cid: i64) -> Result<Vec<i64>> {
     Ok(db::rows(

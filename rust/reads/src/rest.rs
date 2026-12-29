@@ -6,6 +6,11 @@
 //!   going until it's dropped;
 //! - [`Work::hold`] between two items (no transaction open, no model in hand): it stands there while paused;
 //! - [`state`] to only look.
+//!
+//! The computer being busy with something else (ADR-185, `fusion_vitals::busy`) slows the same work down, then holds
+//! it, by [`set_ease`]. Only work Fusion started by itself gives way: what [`begin`] returns does; what [`start`]
+//! returns (something the person asked for) and jobs don't; what [`steady`] returns (a backup) gets slower but goes on,
+//! or a computer that's busy all day would never have one.
 
 use std::collections::BTreeMap;
 use std::sync::{Condvar, Mutex, MutexGuard, PoisonError};
@@ -20,9 +25,40 @@ pub enum How {
     Now,
 }
 
-#[derive(Default)]
+/// How much Fusion's own background work gives way to the rest of the computer, least first.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Ease {
+    /// Not at all.
+    #[default]
+    Full,
+    /// Half as much at once.
+    Half,
+    /// One thing at a time, with breaks.
+    One,
+    /// It waits.
+    Still,
+    /// It waits, and so does what [`Ease::Still`] lets go on (too hot, the battery or the memory nearly gone).
+    Stop,
+}
+
+/// Who began a piece of work, which says what it gives way to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Kind {
+    /// The person: only their own pause holds it.
+    Asked,
+    /// Fusion.
+    Own,
+    /// Fusion, and it has to get done.
+    Steady,
+}
+
+/// The longest break between two pieces of work.
+const BREAK: Duration = Duration::from_secs(5);
+
 struct State {
     how: Option<(How, Instant)>,
+    ease: Ease,
+    asked: Option<Instant>,
     next: u64,
     settle: Option<Instant>,
     /// The work begun: what it is, and whether it's standing still.
@@ -31,6 +67,8 @@ struct State {
 
 static STATE: Mutex<State> = Mutex::new(State {
     how: None,
+    ease: Ease::Full,
+    asked: None,
     next: 0,
     settle: None,
     work: BTreeMap::new(),
@@ -82,16 +120,63 @@ pub fn since() -> Option<Instant> {
     lock().how.map(|(_, at)| at)
 }
 
+/// How much background work gives way from now on.
+pub fn set_ease(ease: Ease) {
+    lock().ease = ease;
+    CHANGED.notify_all();
+}
+
+/// How much background work gives way now.
+pub fn ease() -> Ease {
+    lock().ease
+}
+
+/// Whether background work Fusion started by itself waits now: the person paused it, or the computer is busy.
+pub fn held() -> bool {
+    lock().holds(Kind::Own)
+}
+
+/// The person just gave Fusion something to do (files added): what follows by itself isn't put off for a while.
+pub fn asked() {
+    lock().asked = Some(Instant::now());
+}
+
+/// Whether they did within `time`.
+pub fn asked_within(time: Duration) -> bool {
+    lock().asked.is_some_and(|t| t.elapsed() < time)
+}
+
+impl State {
+    fn holds(&self, kind: Kind) -> bool {
+        self.how.is_some()
+            || match kind {
+                Kind::Asked => false,
+                Kind::Own => self.ease >= Ease::Still,
+                Kind::Steady => self.ease == Ease::Stop,
+            }
+    }
+}
+
+/// Stand still while Fusion is paused or the computer is busy with something else, unless `stop` says to: for small
+/// work that isn't a [`Work`]. False: told to stop.
+pub fn wait_own(stop: &dyn Fn() -> bool) -> bool {
+    wait_as(Kind::Own, stop)
+}
+
 /// Stand still while paused, unless `stop` says to (looked at twice a second). False: told to stop.
 pub fn wait(stop: &dyn Fn() -> bool) -> bool {
+    wait_as(Kind::Asked, stop)
+}
+
+fn wait_as(kind: Kind, stop: &dyn Fn() -> bool) -> bool {
     let mut st = lock();
-    while st.how.is_some() {
+    while st.holds(kind) {
         drop(st);
         if stop() {
             return false;
         }
         st = lock();
-        if st.how.is_none() {
+        if !st.holds(kind) {
             break;
         }
         st = CHANGED
@@ -107,21 +192,53 @@ pub fn wait(stop: &dyn Fn() -> bool) -> bool {
 #[derive(Debug)]
 pub struct Work {
     id: u64,
+    kind: Kind,
+    /// When it last went on, for how long a break it takes.
+    went: Mutex<Instant>,
 }
 
-/// `what` (said on the pause's status: "indexing for search by meaning") begins, once Fusion isn't paused.
+/// `what` (said on the pause's status: "indexing for search by meaning") begins, once Fusion isn't paused and the
+/// computer isn't busy with something else.
 pub fn begin(what: &str) -> Work {
-    wait(&|| false);
-    start(what)
+    wait_as(Kind::Own, &|| false);
+    new(what, Kind::Own)
 }
 
 /// `what` begins now, paused or not (something the person asked for).
 pub fn start(what: &str) -> Work {
+    new(what, Kind::Asked)
+}
+
+/// `what` begins now, by itself, and has to get done (a backup): on a busy computer it slows down but goes on.
+pub fn steady(what: &str) -> Work {
+    new(what, Kind::Steady)
+}
+
+fn new(what: &str, kind: Kind) -> Work {
     let mut st = lock();
     st.next += 1;
     let id = st.next;
     st.work.insert(id, (what.to_string(), false));
-    Work { id }
+    Work {
+        id,
+        kind,
+        went: Mutex::new(Instant::now()),
+    }
+}
+
+/// The break after working for `worked`: as long again when work goes one at a time, half as long before that; work
+/// that goes on where the rest waits rests three times as long as it works.
+fn rests(kind: Kind, ease: Ease, worked: Duration) -> Duration {
+    if kind == Kind::Asked {
+        return Duration::ZERO;
+    }
+    match ease {
+        Ease::Full => Duration::ZERO,
+        Ease::Half => worked / 2,
+        Ease::One => worked,
+        Ease::Still | Ease::Stop => worked * 3,
+    }
+    .min(BREAK)
 }
 
 impl Work {
@@ -131,19 +248,36 @@ impl Work {
         }
     }
 
-    /// Stand still here while Fusion is paused: between two items, with nothing half done.
+    /// Whether this work waits now.
+    pub fn held(&self) -> bool {
+        lock().holds(self.kind)
+    }
+
+    /// Stand still here while Fusion is paused, or the computer is busy and this isn't something the person asked for:
+    /// between two items, with nothing half done. Before it comes to that, it takes a break here.
     pub fn hold(&self) {
         self.hold_unless(&|| false);
     }
 
     /// The same, until `stop` says to. False: told to stop.
     pub fn hold_unless(&self, stop: &dyn Fn() -> bool) -> bool {
-        if state().is_none() {
-            return !stop();
-        }
-        self.still(true);
-        let go_on = wait(stop);
-        self.still(false);
+        let mut went = self.went.lock().unwrap_or_else(PoisonError::into_inner);
+        let go_on = if self.held() {
+            self.still(true);
+            let go_on = wait_as(self.kind, stop);
+            self.still(false);
+            go_on
+        } else {
+            let until = Instant::now() + rests(self.kind, ease(), went.elapsed());
+            loop {
+                let left = until.saturating_duration_since(Instant::now());
+                if left.is_zero() || stop() {
+                    break !stop();
+                }
+                std::thread::sleep(left.min(Duration::from_millis(500)));
+            }
+        };
+        *went = Instant::now();
         go_on
     }
 }
@@ -174,8 +308,52 @@ mod tests {
     use std::sync::Arc;
     use std::sync::atomic::{AtomicUsize, Ordering};
 
+    /// The pause is one for the whole program: one test at a time.
+    static ONE: Mutex<()> = Mutex::new(());
+
+    #[test]
+    fn a_busy_computer_holds_only_what_fusion_started_by_itself() {
+        let _one = ONE.lock().unwrap_or_else(PoisonError::into_inner);
+        let (own, asked, backup) = (begin("own"), start("asked"), steady("backup"));
+        let stop = &|| true;
+        for (ease, waits) in [
+            (Ease::Full, [false; 3]),
+            (Ease::One, [false; 3]),
+            (Ease::Still, [true, false, false]),
+            (Ease::Stop, [true, false, true]),
+        ] {
+            set_ease(ease);
+            assert_eq!([&own, &asked, &backup].map(Work::held), waits, "{ease:?}");
+        }
+        assert!(held());
+        assert!(state().is_none(), "the person didn't pause it");
+        assert!(!wait_own(stop));
+        // it carries on by itself once the computer is free
+        let t = std::thread::spawn(move || own.hold_unless(&|| false));
+        std::thread::sleep(Duration::from_millis(100));
+        assert!(!t.is_finished());
+        set_ease(Ease::Full);
+        assert!(matches!(t.join(), Ok(true)));
+        // the person's own pause holds everything
+        set(Some(How::Finish));
+        assert!(!asked.hold_unless(stop));
+        set(None);
+    }
+
+    #[test]
+    fn slowed_work_takes_breaks_and_what_was_asked_for_does_not() {
+        let s = Duration::from_secs;
+        assert_eq!(rests(Kind::Own, Ease::Full, s(2)), s(0));
+        assert_eq!(rests(Kind::Own, Ease::Half, s(2)), s(1));
+        assert_eq!(rests(Kind::Own, Ease::One, s(2)), s(2));
+        assert_eq!(rests(Kind::Steady, Ease::Still, s(1)), s(3));
+        assert_eq!(rests(Kind::Steady, Ease::Still, s(600)), BREAK);
+        assert_eq!(rests(Kind::Asked, Ease::Still, s(2)), s(0));
+    }
+
     #[test]
     fn work_stands_still_while_paused_and_carries_on_where_it_was() {
+        let _one = ONE.lock().unwrap_or_else(PoisonError::into_inner);
         let done = Arc::new(AtomicUsize::new(0));
         let d = done.clone();
         let t = std::thread::spawn(move || {

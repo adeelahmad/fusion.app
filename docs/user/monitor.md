@@ -1,6 +1,7 @@
 # Monitor: processor, memory and graphics, live
 
 **Settings › Monitor** shows how busy this machine is, live: a reading every 2 seconds, the last 10 minutes kept.
+While no window has Fusion open and Fusion has nothing to do, it reads every 10 seconds, so the charts are coarser for that time.
 The three small bars at the top right of every page show the same now (processor, memory, graphics); click them to
 open Monitor. They turn red while an alert is up.
 
@@ -21,6 +22,9 @@ open Monitor. They turn red while an alert is up.
 
 Nothing has to be installed: Fusion reads Apple's GPU itself (no `sudo`, no powermetrics), and NVIDIA's through
 `nvidia-smi`, which comes with NVIDIA's driver.
+
+Fusion reads these itself too: when other programs need the computer, its background work slows down, then waits. See
+[When this computer is busy](busy-computer.md).
 
 ## Your other machines
 

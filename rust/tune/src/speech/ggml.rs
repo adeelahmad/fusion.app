@@ -17,6 +17,7 @@ use std::path::{Path, PathBuf};
 use candle_core::quantized::{GgmlDType, QTensor, ggml_file::qtensor_from_ggml};
 use candle_core::{DType, Device, Tensor};
 use fusion_config::Result;
+use fusion_crypt::door;
 use serde::Serialize;
 use serde_json::{Value, json};
 
@@ -176,8 +177,8 @@ fn read_i32(r: &mut impl Read) -> std::io::Result<i32> {
 
 /// The file read: its sizes and where each tensor is. Reads only the records, not the weights.
 pub fn open(path: &Path) -> Result<Model> {
-    let f = File::open(path).map_err(|e| io(e, path))?;
-    let total = f.metadata().map_err(|e| io(e, path))?.len();
+    let f = door::open(path).map_err(|e| io(e, path))?;
+    let total = f.len().map_err(|e| io(e, path))?;
     let mut r = BufReader::new(f);
     let magic = read_i32(&mut r).map_err(|e| bad(path, e))? as u32;
     if magic != MAGIC {
@@ -268,7 +269,7 @@ impl Model {
 
     /// A tensor's raw bytes.
     pub fn raw(&self, e: &Entry) -> Result<Vec<u8>> {
-        let mut f = File::open(&self.path).map_err(|x| io(x, &self.path))?;
+        let mut f = door::open(&self.path).map_err(|x| io(x, &self.path))?;
         f.seek(SeekFrom::Start(e.offset))
             .map_err(|x| io(x, &self.path))?;
         let mut b = vec![0u8; e.len as usize];
@@ -451,8 +452,7 @@ pub fn export_safetensors(m: &Model, out: &Path) -> Result<u64> {
         std::fs::create_dir_all(dir).map_err(|e| io(e, dir))?;
     }
     let part = out.with_extension("safetensors.part");
-    let f = File::create(&part).map_err(|e| io(e, &part))?;
-    let mut w = BufWriter::with_capacity(1 << 20, f);
+    let mut w = door::create(&part).map_err(|e| io(e, &part))?;
     w.write_all(&(h.len() as u64).to_le_bytes())
         .and_then(|_| w.write_all(&h))
         .map_err(|e| io(e, &part))?;
@@ -474,8 +474,7 @@ pub fn export_safetensors(m: &Model, out: &Path) -> Result<u64> {
         };
         w.write_all(&bytes).map_err(|x| io(x, &part))?;
     }
-    w.flush().map_err(|e| io(e, &part))?;
-    drop(w);
+    w.finish().map_err(|e| io(e, &part))?;
     std::fs::rename(&part, out).map_err(|e| io(e, out))?;
     let about = serde_json::to_vec_pretty(&m.about()).unwrap_or_default();
     crate::adapter::write_atomic(&out.with_file_name("fusion-base.json"), &about)?;
@@ -494,7 +493,7 @@ pub struct Lora {
 /// The adapter in `dir`, read. Anything in it that isn't a LoRA pair on a weight of the model is refused.
 pub fn read_lora(dir: &Path) -> Result<Lora> {
     let cfg_path = dir.join("adapter_config.json");
-    let cfg: Value = std::fs::read(&cfg_path)
+    let cfg: Value = door::read(&cfg_path)
         .map_err(|e| io(e, &cfg_path))
         .and_then(|b| {
             serde_json::from_slice(&b)
@@ -515,7 +514,8 @@ pub fn read_lora(dir: &Path) -> Result<Lora> {
         return Err(value_error("adapters saved fan_in_fan_out aren't read"));
     }
     let file = dir.join("adapter_model.safetensors");
-    let all = candle_core::safetensors::load(&file, &Device::Cpu).map_err(candle)?;
+    let b = door::read(&file).map_err(|e| io(e, &file))?;
+    let all = candle_core::safetensors::load_buffer(&b, &Device::Cpu).map_err(candle)?;
     let mut pairs: HashMap<String, (Option<Tensor>, Option<Tensor>)> = HashMap::new();
     for (k, t) in all {
         let (base, ab) = if let Some(b) = k.strip_suffix(".lora_A.weight") {
@@ -585,8 +585,8 @@ pub fn merge(m: &Model, deltas: &[(String, Tensor)], out: &Path) -> Result<Merge
         std::fs::create_dir_all(dir).map_err(|e| io(e, dir))?;
     }
     let part = out.with_extension("bin.part");
-    let mut src = BufReader::new(File::open(&m.path).map_err(|e| io(e, &m.path))?);
-    let mut w = BufWriter::with_capacity(1 << 20, File::create(&part).map_err(|e| io(e, &part))?);
+    let mut src = BufReader::new(door::open(&m.path).map_err(|e| io(e, &m.path))?);
+    let mut w = door::create(&part).map_err(|e| io(e, &part))?;
     let mut done = Merged::default();
     // the header (sizes, mel filters, vocabulary) as it is
     std::io::copy(&mut (&mut src).take(m.header_len), &mut w).map_err(|e| io(e, &part))?;
@@ -608,10 +608,9 @@ pub fn merge(m: &Model, deltas: &[(String, Tensor)], out: &Path) -> Result<Merge
             }
         }
     }
-    w.flush().map_err(|e| io(e, &part))?;
-    drop(w);
+    w.finish().map_err(|e| io(e, &part))?;
     std::fs::rename(&part, out).map_err(|e| io(e, out))?;
-    done.bytes = std::fs::metadata(out).map(|x| x.len()).unwrap_or(0);
+    done.bytes = door::open(out).and_then(|f| f.len()).unwrap_or(0);
     Ok(done)
 }
 

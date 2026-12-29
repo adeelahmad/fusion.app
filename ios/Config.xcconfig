@@ -29,7 +29,7 @@ ONLY_ACTIVE_ARCH = YES
 // Only the app links these: it plays, records, scans, picks photos and talks to the Watch. Its keyboard and Share to
 // Fusion don't, and have little memory.
 // (needed: nothing names them until the app runs, and the linker would leave them out)
-FUSION_FRAMEWORKS = -Wl,-needed_framework,AVFoundation -Wl,-needed_framework,AVFAudio -Wl,-needed_framework,AVKit -Wl,-needed_framework,PhotosUI -Wl,-needed_framework,BackgroundTasks -Wl,-needed_framework,SafariServices -Wl,-needed_framework,VisionKit -Wl,-needed_framework,UniformTypeIdentifiers -Wl,-needed_framework,WatchConnectivity -Wl,-needed_framework,ReplayKit
+FUSION_FRAMEWORKS = -Wl,-needed_framework,AVFoundation -Wl,-needed_framework,AVFAudio -Wl,-needed_framework,AVKit -Wl,-needed_framework,Photos -Wl,-needed_framework,PhotosUI -Wl,-needed_framework,BackgroundTasks -Wl,-needed_framework,SafariServices -Wl,-needed_framework,VisionKit -Wl,-needed_framework,UniformTypeIdentifiers -Wl,-needed_framework,WatchConnectivity -Wl,-needed_framework,ReplayKit -Wl,-needed_framework,UserNotifications -Wl,-needed_framework,CoreSpotlight
 // What records the screen (cast.rs), in 50 MB: Apple's video writer and nothing that draws
 FUSION_SCREEN_FRAMEWORKS = -Wl,-needed_framework,ReplayKit -Wl,-needed_framework,AVFoundation -Wl,-needed_framework,UniformTypeIdentifiers
 

@@ -1,0 +1,8 @@
+/* Where files are dropped or picked (DropArea.tsx). */
+.fu-droppage { position: relative; width: 100%; }
+.fu-droppage[data-over]::after { content: attr(data-label); position: fixed; inset: 16px; z-index: 5; display: grid; place-items: center; padding: 24px; text-align: center; border: 2px dashed var(--fu-accent); border-radius: 20px; background: color-mix(in srgb, var(--fu-accent-tint) 92%, transparent); color: var(--fu-ink); font: 700 1.25rem/1.4 var(--fu-font); pointer-events: none; }
+.fu-droparea { border: 2px dashed var(--fu-ink-3); border-radius: 16px; color: var(--fu-ink-2); font: 400 1rem/1.5 var(--fu-font); }
+.fu-droparea[data-over] { border-color: var(--fu-accent); background: var(--fu-accent-tint); }
+.fu-droparea > button { box-sizing: border-box; width: 100%; min-height: 72px; display: flex; align-items: center; justify-content: center; gap: 10px; padding: 14px 18px; border: 0; border-radius: 14px; background: none; color: var(--fu-ink); font: 600 1rem/1.4 var(--fu-font); cursor: pointer; }
+.fu-droparea > button:hover { background: var(--fu-hover); }
+.fu-droparea > p { margin: 0; padding: 0 18px 14px; text-align: center; }

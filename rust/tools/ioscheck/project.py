@@ -64,7 +64,7 @@ walk(project)
 for o in objects.values():
     if o["isa"] == "PBXFileReference" and o["sourceTree"] == "<group>" and not os.path.exists(o["path"]):
         bad.append(f"project.pbxproj lists {o['path']}, which isn't there")
-for f in ("app/Info.plist", "keyboard/Info.plist", "share/Info.plist", "look/Info.plist", "screen/Info.plist", "widgets/Info.plist", "watch/Info.plist", "Shared.entitlements"):
+for f in ("app/Info.plist", "keyboard/Info.plist", "share/Info.plist", "look/Info.plist", "screen/Info.plist", "widgets/Info.plist", "watch/Info.plist", "watch/widgets/Info.plist", "Shared.entitlements"):
     with open(f, "rb") as h:
         plistlib.load(h)
 xml.dom.minidom.parse("Fusion.xcodeproj/xcshareddata/xcschemes/Fusion.xcscheme")

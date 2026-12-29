@@ -1,169 +1,101 @@
-// A text box where @ tags anything Fusion knows: what it finds is listed under the box, the arrows and Enter pick one, Esc
-// keeps the @ as typed. The text is kept with each mention as a link (refs.ts); the box shows only its name.
-import {KeyboardEvent, useEffect, useId, useRef, useState} from 'react';
+// A text box where @ links anything Fusion knows (at.tsx). The text is kept with each mention as a link (refs.ts); the box
+// shows only its name. `line`: one line, where Enter does what it does without the @. `bare`: the browser's own box, for
+// a page that styles its own; else React Spectrum's.
+import {ReactNode, useEffect, useRef} from 'react';
 import {flushSync} from 'react-dom';
 import {TextArea} from '@react-spectrum/s2/TextArea';
+import {TextField} from '@react-spectrum/s2/TextField';
 import {style} from '@react-spectrum/s2/style' with {type: 'macro'};
-import {Line} from '../shell/icons';
-import type {Item} from '../spotlight/model';
-import {byName, Found, FoundGroup, inFiles, inGroups} from './find';
+import {useAt} from './at';
 import {read, write} from './refs';
-import './mention.css';
 
 export interface MentionAreaProps {
   value: string;
   onChange: (value: string) => void;
+  /** When the box is left, not when something is picked from its list. */
+  onBlur?: () => void;
   label?: string;
   'aria-label'?: string;
   description?: string;
+  placeholder?: string;
   autoFocus?: boolean;
   size?: 'S' | 'M';
+  line?: boolean;
+  bare?: boolean;
+  id?: string;
+  rows?: number;
+  maxLength?: number;
+  /** Whether @ can make a to-do of words that find nothing. */
+  makes?: boolean;
+  /** After the box, in its line. */
+  children?: ReactNode;
 }
 
-const TYPING = /(?:^|[^\p{L}\p{N}._-])@([^@\n]{0,40})$/u;
-
-export function MentionArea({value, onChange, description, ...rest}: MentionAreaProps) {
+export function MentionArea({value, onChange, onBlur, description, line, bare, id, rows, maxLength, makes, children, ...rest}: MentionAreaProps) {
   let box = useRef<HTMLDivElement>(null);
-  let id = useId();
   let known = useRef(new Map<string, string>());
   let {shown, pages} = read(value);
   pages.forEach((path, label) => known.current.set(label, path));
-  // where the @ being typed is, and what's after it
-  let [at, setAt] = useState<{from: number; q: string} | null>(null);
-  let done = useRef(-1);
-  let [groups, setGroups] = useState<FoundGroup[]>([]);
-  let [picked, setPicked] = useState(0);
-  let field = () => box.current?.querySelector('textarea') ?? null;
+  let field = () => box.current?.querySelector<HTMLInputElement | HTMLTextAreaElement>('textarea, input') ?? null;
 
-  let look = () => {
-    let el = field();
-    let before = el && el.selectionStart === el.selectionEnd ? el.value.slice(0, el.selectionStart) : '';
-    let m = TYPING.exec(before);
-    let from = m ? before.length - m[1].length - 1 : -1;
-    if (!m || from === done.current || /^\s/.test(m[1]) || [...known.current.keys()].some(l => before.slice(from).startsWith(l))) {
-      if (!m) {
-        done.current = -1;
+  let at = useAt({
+    makes,
+    before: () => {
+      let el = field();
+      return el && el.selectionStart === el.selectionEnd ? el.value.slice(0, el.selectionStart ?? 0) : null;
+    },
+    has: from => [...known.current.keys()].some(l => from.startsWith(l)),
+    put: (f, typed) => {
+      let el = field();
+      if (!el) {
+        return;
       }
-      setAt(null);
-      return;
+      let label = `@${f.name.replace(/[[\]\n]/g, ' ')}`;
+      known.current.set(label, f.path);
+      let end = el.selectionStart ?? el.value.length;
+      let from = end - typed;
+      let caret = from + label.length + 1;
+      // at once: what's typed next goes after the name, however busy the computer is
+      flushSync(() => onChange(write(`${el.value.slice(0, from)}${label} ${el.value.slice(end).replace(/^ /, '')}`, known.current)));
+      el.focus();
+      el.setSelectionRange(caret, caret);
     }
-    setAt(now => (now?.from === from && now.q === m[1] ? now : {from, q: m[1]}));
-  };
+  });
 
-  useEffect(() => {
-    if (!at) {
-      setGroups([]);
-      return;
-    }
-    let stop = new AbortController();
-    let lists: (Item[] | undefined)[] = [];
-    let put = (n: number, items: Item[]) => {
-      if (!stop.signal.aborted) {
-        lists[n] = items;
-        setGroups(inGroups(lists, 4));
-        if (!n) {
-          setPicked(0);
-        }
-      }
-    };
-    byName(at.q, stop.signal).then(l => put(0, l)).catch(() => {});
-    let later = setTimeout(() => inFiles(at.q, stop.signal).then(l => put(1, l)).catch(() => {}), 250);
-    return () => {
-      stop.abort();
-      clearTimeout(later);
-    };
-  }, [at]);
-
-  let all = groups.flatMap(g => g.items);
-  let open = !!at && all.length > 0;
-  let on = Math.min(picked, all.length - 1);
-
-  // the box keeps the focus, so it says which one is picked
+  // the box keeps the focus, so it says which one is picked (React Spectrum's takes no aria of ours)
+  let aria = JSON.stringify(at.aria);
   useEffect(() => {
     let el = field();
-    if (!el) {
-      return;
+    for (let k of ['aria-autocomplete', 'aria-controls', 'aria-activedescendant']) {
+      let v = JSON.parse(aria)[k];
+      if (v) {
+        el?.setAttribute(k, v);
+      } else {
+        el?.removeAttribute(k);
+      }
     }
-    el.setAttribute('aria-autocomplete', 'list');
-    if (open) {
-      el.setAttribute('aria-controls', `${id}-list`);
-      el.setAttribute('aria-activedescendant', `${id}-${on}`);
-      document.getElementById(`${id}-${on}`)?.scrollIntoView({block: 'nearest'});
-    } else {
-      el.removeAttribute('aria-controls');
-      el.removeAttribute('aria-activedescendant');
-    }
-  }, [open, on, id, groups]);
+  }, [aria]);
 
-  let pick = (f: Found) => {
-    let el = field();
-    if (!el || !at) {
-      return;
-    }
-    let label = `@${f.name.replace(/[[\]\n]/g, ' ')}`;
-    known.current.set(label, f.path);
-    let caret = at.from + label.length + 1;
-    let after = shown.slice(at.from + 1 + at.q.length);
-    // at once: what's typed next goes after the name, however busy the computer is
-    flushSync(() => {
-      onChange(write(`${shown.slice(0, at.from)}${label} ${after.replace(/^ /, '')}`, known.current));
-      setAt(null);
-    });
-    el.focus();
-    el.setSelectionRange(caret, caret);
+  let typed = (v: string) => {
+    onChange(write(v, known.current));
+    requestAnimationFrame(at.look);
   };
-
-  let keys = (e: KeyboardEvent) => {
-    if (!open || e.nativeEvent.isComposing) {
-      return;
-    }
-    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-      setPicked((on + (e.key === 'ArrowDown' ? 1 : all.length - 1)) % all.length);
-    } else if ((e.key === 'Enter' || e.key === 'Tab') && !e.shiftKey) {
-      pick(all[on]);
-    } else if (e.key === 'Escape') {
-      done.current = at!.from;
-      setAt(null);
-    } else {
-      return;
-    }
-    e.preventDefault();
-    e.stopPropagation();
-  };
-
-  let n = -1;
+  // (an address in a mention counts for nothing: the box is as long as what's seen)
+  let own = {id, placeholder: rest.placeholder, autoFocus: rest.autoFocus, 'aria-label': rest['aria-label'], maxLength, value: shown};
+  let hint = description ?? 'Type @ to link a person, a file, a to-do or anything else in Fusion.';
   return (
-    <div ref={box} className="fu-atbox" onKeyDownCapture={keys} onKeyUp={look} onClick={look} onBlur={e => {
+    <div ref={box} className="fu-atbox" data-line={line || undefined} onKeyDownCapture={at.onKey} onKeyUp={at.look} onClick={at.look} onBlur={e => {
       if (!e.currentTarget.contains(e.relatedTarget)) {
-        setAt(null);
+        at.close();
+        onBlur?.();
       }
     }}>
-      <TextArea {...rest} value={shown} onChange={v => {
-        onChange(write(v, known.current));
-        requestAnimationFrame(look);
-      }} description={description ?? 'Type @ to tag a person, a file or anything else in Fusion.'} styles={style({width: 'full'})} />
-      {open && (
-        <div className="fu-atmenu" role="listbox" id={`${id}-list`} aria-label="Things to tag" onMouseDown={e => e.preventDefault()}>
-          {groups.map(g => (
-            <div key={g.name} role="group" aria-label={g.name}>
-              <h4 aria-hidden="true">{g.name}</h4>
-              {g.items.map(f => {
-                n++;
-                let i = n;
-                return (
-                  <div key={`${f.kind}${f.ref}`} id={`${id}-${i}`} role="option" aria-selected={i === on} onMouseMove={() => i !== on && setPicked(i)} onClick={e => {
-                    e.stopPropagation();
-                    pick(f);
-                  }}>
-                    <Line name={f.icon} size={18} /><span>{f.name}</span>{f.detail && <span>{f.detail}</span>}
-                  </div>
-                );
-              })}
-            </div>
-          ))}
-        </div>
-      )}
-      <span className="fu-atcount" role="status">{open ? `${all.length} found` : ''}</span>
+      {bare
+        ? line ? <input type="text" autoComplete="off" {...own} onChange={e => typed(e.target.value)} /> : <textarea rows={rows} {...own} onChange={e => typed(e.target.value)} />
+        : line ? <TextField {...rest} autoComplete="off" maxLength={maxLength} value={shown} onChange={typed} description={description} styles={style({width: 'full'})} />
+          : <TextArea {...rest} maxLength={maxLength} value={shown} onChange={typed} description={hint} styles={style({width: 'full'})} />}
+      {children}
+      {at.list}
     </div>
   );
 }

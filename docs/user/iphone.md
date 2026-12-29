@@ -95,9 +95,12 @@ speed or skip in the bar at the bottom; it plays on with the screen locked. In a
 running out, possible doubles, answers to check and approvals. The **More** tab shows how many. Hear a voice before you name it. After each answer, **Undo**
 takes it back.
 
-**Family documents**: scan a passport, a school report or a lease in **Capture**. Fusion says what it is, whose, and when
-it runs out, and **File it** puts it under that person. **More › People › Documents** has all of them, by section, and
-each person's page has theirs. Numbers such as a passport's stay hidden; open the file to read them.
+**Birthdays**: **More › People › Birthdays** has everyone's, the nearest first. Add one in a line, such as "Omar Rivers, 3 April
+1990". Your phone reminds you a week before and on the day, even when your computer is off.
+
+**Family documents**: **More › People › Documents** adds them by **Scan**, **Files**, **Photos** or **Camera**, and
+**Capture** does too. Fusion says what it is, whose, and when it runs out, and **File it** puts it under that person. The same
+page has all of them, by section, and **Change the sections and kinds**; each person's page has theirs. Numbers such as a passport's stay hidden; open the file to read them.
 [More about documents and family](papers.md).
 
 **Family**: on a person's page, tap **Add … family or friends**, pick what they are, then who. **More › People ›
@@ -112,6 +115,16 @@ fill it in. Fields that link to other things are filled in on the computer.
 **To add something**, use **Capture**: record sound, film, record the screen, take a photo, scan paper into one PDF, or
 add photos, files or a link. [Record on iPhone, iPad and Apple Watch](recording-on-iphone.md) has all of recording: from
 the lock screen, without a connection, and what iOS doesn't allow.
+
+**To send your photos by themselves**, open **More › Set up › Send new photos by itself**, let iOS show Fusion your photos,
+and pick **All of them** or **Only new ones from now on**. Each photo and video goes to your own computer once, as it was
+taken, a Live Photo with its moving part. Ones your Fusion has already aren't sent again. They go when the app is open and
+when iOS gives it time in the background, most often while the device charges, and only over Wi-Fi until you turn on
+**Over mobile data too**. Fusion never changes or deletes a photo on the device. This hasn't been tried on a real device
+yet.
+
+**All your photos by day**, also the ones from your computer, are under **More › Library › Photos**, with your favourites,
+videos, screenshots, what you put away, and this day in other years. [More about photos](photos.md).
 
 **From another app**, tap **Share** and pick **Fusion** (the first time, under **More**): files, photos, web pages or
 words. They're kept on the device, then sent. If you like, add a **note, people, tags** or a **collection** before you
@@ -141,6 +154,36 @@ They open once you have [opened Fusion to the internet](remote-access.md) behind
 
 **Without opening the app**, ask Siri, build a shortcut, link to Fusion from another app, or use your Apple Watch:
 [Siri, Shortcuts and Apple Watch](siri-shortcuts-watch.md).
+
+### Outside the app
+
+Each of these is an extra: Fusion works the same without it. They haven't been tried on a real device yet.
+
+| Where | What Fusion does there |
+|---|---|
+| **The search of your device** (swipe down on the Home Screen) | Finds your 1,000 newest files and the people in your library by name. A tap opens them in Fusion |
+| **Widgets** | **To-dos**, where you tap a circle to tick one off, **To review**, **Ask** and **Record**. On the Home Screen and the lock screen. A Mac shows an iPhone's widgets on its desktop too |
+| **Control Centre and the Action button** (iOS 18 or newer) | **Record**, **Ask Fusion**, **Talk with Fusion** and **Fusion's to-dos** |
+| **Notices** | One when something waits for your yes or no, with **Approve** and **Reject** when it's a single thing, and one at 9:00 on the day a to-do is due |
+| **The app's icon** | Hold it for **Search or ask**, **Record**, **Talk with Fusion** and **To-dos** |
+| **Your other devices** (Handoff) | Go on with the screen you have open: in the app on an iPad or iPhone, or in the Mac's browser once you've [opened Fusion to the internet](remote-access.md) |
+
+**Notices are off until you turn them on:** More › Set up › **Tell me what waits and what's due**. Your device asks your
+computer itself, and iOS decides when, from how often you use the app. It can take hours. To hear about an
+important email or an approval in seconds, on your Apple Watch too, [turn on notices on your phone](notifications.md#on-your-phone-and-watch)
+as well: it uses Fusion on your Home Screen instead of the app. A to-do's notice is on time, as
+long as the app has seen the to-do before.
+
+**To keep Fusion quiet in a Focus**, open **Settings › Focus**, pick one, tap **Add Filter › Fusion** and turn on **Quiet**.
+What waits is told once the Focus is over. A to-do due that day still tells you; the Focus itself can silence it.
+
+**Answers while your computer is away.** On an iPhone 15 Pro or newer, or an iPad with an M chip or A17 Pro, with iOS 26 and Apple
+Intelligence on, Apple's model on the device answers from the pages you opened before. The answer says so. It works
+offline and nothing is sent. Other devices show the pages that match instead. Turn it off with More › Set up ›
+**Answer here while your computer is away**.
+
+**To take your files out of the device's search**, turn off More › Set up › **Your files in this device's search**. They
+leave it at once, and also when you unpair.
 
 ### When your computer isn't connected
 

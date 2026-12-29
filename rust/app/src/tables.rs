@@ -33,7 +33,7 @@ pub fn route(api: &Arc<Api>, route: &str, req: &Request) -> Option<Result<Reply,
 }
 
 /// The file of a resource on this computer: its number, its name and where it is.
-fn file(api: &Arc<Api>, which: &str) -> Result<(i64, PathBuf), PyError> {
+pub(crate) fn file(api: &Arc<Api>, which: &str) -> Result<(i64, PathBuf), PyError> {
     let st = api.store()?;
     let here = fusion_resources::schema::here(&st)?;
     let found = fusion_resources::read::resolve(&st, &here, Ref::parse(which)?)?;

@@ -115,7 +115,7 @@ pub fn detail(home: &Path, b: &Bench, req: Option<&Request>) -> Result<Value, Py
                    "all": calibration(&items, b, m, &|_| true)})
         })
         .collect();
-    let coverage: Value = std::fs::read(super::dir(home, &b.slug).join("coverage.json"))
+    let coverage: Value = fusion_crypt::door::read(super::dir(home, &b.slug).join("coverage.json"))
         .ok()
         .and_then(|x| serde_json::from_slice(&x).ok())
         .unwrap_or(Value::Null);
@@ -637,7 +637,7 @@ fn answer(api: &Arc<Api>, route: &str, req: &Request) -> Result<Reply, PyError> 
             if key.is_empty() || !key.chars().all(|c| c.is_ascii_hexdigit()) {
                 return Err(not_found(format!("there's no run {key}")));
             }
-            std::fs::read(
+            fusion_crypt::door::read(
                 super::dir(&home, &slug)
                     .join("runs")
                     .join(format!("{key}.json")),

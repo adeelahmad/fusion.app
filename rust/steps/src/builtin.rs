@@ -30,7 +30,7 @@
 //!   older ones.
 //! - `bodies-and-gaze` and `video-bodies-and-gaze` (ADR-088): body pose, where faces look (and at whom) and
 //!   cut-outs of the objects found, on a picture or on a video's keyframes. Run by hand.
-//! - `video-subtitles`, `video-blur`, `video-spotlight`, `split-recording`, `video-convert`, `video-larger`, `video-script-subtitles`,
+//! - `video-subtitles`, `video-blur`, `video-spotlight`, `split-recording`, `cut-by-words` (ADR-192), `video-convert`, `video-larger`, `video-script-subtitles`,
 //!   `call-sides`, `loudness` and `video-quiet-parts`
 //!   (ADR-166): what a
 //!   recording's page makes from it: subtitles put on, faces and private text blurred for sharing, a long meeting
@@ -79,6 +79,7 @@ pub const VIDEO_BLUR: &str = "video-blur";
 /// (ADR-179)
 pub const VIDEO_SPOTLIGHT: &str = "video-spotlight";
 pub const SPLIT_RECORDING: &str = "split-recording";
+pub const CUT_BY_WORDS: &str = "cut-by-words";
 pub const VIDEO_CONVERT: &str = "video-convert";
 pub const VIDEO_QUIET_PARTS: &str = "video-quiet-parts";
 pub const VIDEO_LARGER: &str = "video-larger";
@@ -248,7 +249,7 @@ pub const DOC_EVAL_DATASET: &str = "doc-eval";
 pub const DISTILL_DATASET: &str = "distilled";
 pub const IMAGE_QA_DATASET: &str = "image-qa";
 /// Ids no user flow can have: the built-in flows', and the routes' own words under `/api/flows/`.
-pub const RESERVED: [&str; 64] = [
+pub const RESERVED: [&str; 65] = [
     // (`make::FLOWS`)
     "make-text",
     "make-episode",
@@ -265,6 +266,7 @@ pub const RESERVED: [&str; 64] = [
     VIDEO_BLUR,
     VIDEO_SPOTLIGHT,
     SPLIT_RECORDING,
+    CUT_BY_WORDS,
     VIDEO_CONVERT,
     VIDEO_QUIET_PARTS,
     CATCH_UP,
@@ -1757,6 +1759,18 @@ pub fn split_recording_json() -> Value {
     )
 }
 
+/// `cut-by-words` (ADR-192): a copy without the lines left out of its transcript.
+pub fn cut_by_words_json() -> Value {
+    let nodes = json!([{"id": "cut", "step": "media.cut", "title": "Cut by its words"}]);
+    by_hand(
+        CUT_BY_WORDS,
+        "Cut a recording by its words",
+        &["audio", "video"],
+        nodes,
+        json!([]),
+    )
+}
+
 /// `video-convert` (ADR-166): a copy that plays everywhere, a smaller one, or only the sound.
 pub fn video_convert_json() -> Value {
     let nodes = json!([{"id": "convert", "step": "video.transcode", "title": "Convert"}]);
@@ -1892,6 +1906,7 @@ pub fn flows() -> Result<Vec<Flow>, Vec<Problem>> {
         all.push(Flow::from_json(&f.to_string())?);
     }
     all.push(Flow::from_json(&video_spotlight_json().to_string())?);
+    all.push(Flow::from_json(&cut_by_words_json().to_string())?);
     Ok(all)
 }
 
@@ -1940,6 +1955,7 @@ pub fn is_builtin(id: &str) -> bool {
         || id == VIDEO_BLUR
         || id == VIDEO_SPOTLIGHT
         || id == SPLIT_RECORDING
+        || id == CUT_BY_WORDS
         || id == VIDEO_CONVERT
         || id == VIDEO_QUIET_PARTS
         || id == VIDEO_LARGER

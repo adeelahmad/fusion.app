@@ -2,19 +2,23 @@
 // picture is seen, a document shows its first page and opens to be read, an email and a web page show how they start, and
 // a collection shows what's in it (a person or a tag, its files). It's what the thing is now: a new title shows here too.
 // The page keeps only the link (embedBlock.ts).
-import {ReactNode, useState} from 'react';
+import {ReactNode, useCallback, useState} from 'react';
 import {useApi} from '../api';
 import {countWords, type Things} from '../collections/model';
 import {clock, plural} from '../format';
 import {MentionLink} from '../mention/Said';
+import {useEvents} from '../events';
+import type {Note} from './model';
 import {pathOf} from '../mention/refs';
 import {HighlightCard} from '../pdf/HighlightCard';
 import {Screen} from '../pages/file/Screen';
-import {usePlayer} from '../player';
+import {PlayHere} from '../components/PlayHere';
+import {fileTrack, usePlayer} from '../player';
 import {Card, metaOf, TYPE} from '../search/model';
 import {Line, type LineIcon} from '../shell/icons';
 import type {EmbedBox} from './embedBlock';
 import './embed.css';
+import './notes.css';
 
 const SETS: Record<string, {label: string; icon: LineIcon}> = {
   c: {label: 'Collection', icon: 'folder'}, v: {label: 'Person', icon: 'people'}, e: {label: 'Topic', icon: 'tag'},
@@ -39,6 +43,9 @@ function Frame({icon, title, href, meta, fixed, lead, children}: {
 }
 
 export function Embed({b}: {b: EmbedBox}) {
+  if (/^\/notes\/x\d+/.test(pathOf(b.url) || '')) {
+    return <NoteEmbed b={b} />;
+  }
   return /^[mx]\d/.test(b.ref) ? <FileEmbed b={b} /> : <SetEmbed b={b} />;
 }
 
@@ -47,6 +54,24 @@ function Gone({b, error}: {b: EmbedBox; error?: string}) {
     <section className="fu-embed" data-fixed={b.fixed} role="note">
       <p className="fu-embednote">{error ? `${b.title || 'This file'} can’t be shown: ${error}` : `${b.title ? `“${b.title}”` : 'What was here'} isn’t in Fusion any more. Select this and press Delete to take it out of the page.`}</p>
     </section>
+  );
+}
+
+/** A page inside this one: its name, on a line, as a way in. */
+function NoteEmbed({b}: {b: EmbedBox}) {
+  let res = useApi<Note>(`/api/my-notes/${b.ref}`);
+  useEvents(ev => {
+    if (ev?.type === 'my-notes') {
+      res.reload();
+    }
+  });
+  if (res.error || res.data?.trashed) {
+    return res.data?.trashed ? <section className="fu-embed" data-fixed={b.fixed} role="note"><p className="fu-embednote">{`“${res.data.title}” is in the trash of your notes.`}</p></section> : <Gone b={b} />;
+  }
+  return (
+    <a className="fu-embednoteline" data-fixed={b.fixed} href={`/notes/${b.ref}`}>
+      {res.data?.icon ? <span aria-hidden>{res.data.icon}</span> : <Line name="doc" size={20} />}<b>{res.data?.title || b.title || 'Loading'}</b>
+    </a>
   );
 }
 
@@ -87,6 +112,8 @@ interface Shown {b: EmbedBox; c: Card; href: string; title: string; at: number}
 function Played({b, c, href, title, at}: Shown) {
   let p = usePlayer();
   let id = Number(c.ref.slice(1));
+  let {controls} = p;
+  let bar = useCallback((n: HTMLElement | null) => (n ? controls(id, n) : undefined), [id, controls]);
   let video = c.type === 'video';
   let here = p.track?.id === id;
   let long = (here && p.duration) || c.duration || 0;
@@ -98,7 +125,7 @@ function Played({b, c, href, title, at}: Shown) {
       <button type="button" className="fu-embedplay" aria-label={playing ? `Pause ${title}` : `Play ${title}`} onClick={play}><Line name={playing ? 'pause' : 'play'} size={20} /></button>
     }>
       {video && <Screen fileId={id} captionQuery="" onPlay={play} />}
-      <div className="fu-embedtime">
+      <div className="fu-embedtime" ref={bar}>
         <input type="range" min={0} max={Math.max(1, Math.floor(long))} step={1} value={Math.min(Math.floor(time), Math.max(1, Math.floor(long)))} disabled={!long}
           aria-label={`Where in ${title}`} aria-valuetext={`${clock(time)} of ${clock(long)}`}
           onChange={e => {
@@ -112,12 +139,12 @@ function Played({b, c, href, title, at}: Shown) {
   );
 }
 
-/** A recording or video that isn't transcribed: the browser's own player. */
+/** A recording or video that isn't transcribed. */
 function Raw({b, c, href, title}: Shown) {
   let src = `/api/resources/${c.ref}/file`;
   return (
     <Frame icon={TYPE[c.type].icon} title={title} href={href} meta={metaOf(c)} fixed={b.fixed}>
-      {c.type === 'video' ? <video src={src} controls preload="metadata" aria-label={title} /> : <audio src={src} controls preload="none" aria-label={title} />}
+      <PlayHere track={fileTrack(c.ref, title, src, c.type === 'video', href)} duration={c.duration} />
     </Frame>
   );
 }

@@ -1,5 +1,5 @@
 //! The Monitor page's routes (`/api/monitor…`): this machine's live processor, memory and graphics readings
-//! (fusion_vitals::monitor, a reading every 2 s, the last 10 minutes kept in memory), the same from each node
+//! (fusion_vitals::monitor, a reading every 2 s, or 10 at rest, the last 10 minutes kept in memory), the same from each node
 //! over the node link, and the limits that raise an alert.
 //!
 //! Each reading also goes onto the event stream (`{"type": "monitor"}`), which the header's meter and the page
@@ -53,6 +53,7 @@ pub fn start(api: &Arc<Api>) {
     let home = fusion_reads::api::home(api);
     let m = monitor::global();
     m.set_limits(load(&home));
+    m.looking(Box::new(crate::units::fusion_reads::someone_listens));
     let weak = Arc::downgrade(api);
     m.on_sample(Box::new(move |sample: &Dict| {
         if let Some(api) = weak.upgrade() {

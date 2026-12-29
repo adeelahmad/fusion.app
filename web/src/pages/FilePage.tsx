@@ -1,7 +1,7 @@
 // A recording: chapters | the player with who-speaks-when and the transcript to read (or edit) | its summary,
 // speakers, what's mentioned, recordings like it, AI chat, notes, and more (history, files, the archival
 // description, IIIF, details, words, activity).
-import {RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState} from 'react';
+import {RefObject, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState} from 'react';
 import type {ReactNode} from 'react';
 import {ActionButton} from '@react-spectrum/s2/ActionButton';
 import {Button} from '@react-spectrum/s2/Button';
@@ -39,6 +39,7 @@ import GlobeGrid from '@react-spectrum/s2/icons/GlobeGrid';
 import Chat from '@react-spectrum/s2/icons/Chat';
 import Code from '@react-spectrum/s2/icons/Code';
 import {logActivity, patch, post, useApi, FileDoc} from '../api';
+import {Linked} from '../mention/Linked';
 import {ago, clock, dateTime, language, plural, stem} from '../format';
 import {navigate, useLocation} from '../router';
 import {usePlayer, VoiceControls} from '../player';
@@ -83,6 +84,7 @@ import {Screen} from './file/Screen';
 import {Tracks} from './file/Tracks';
 import {DatasetsPanel, FacesPanel} from './file/UsedBy';
 import {FactsPanel} from './file/Facts';
+import {HearMenu} from '../listen/HearMenu';
 
 type Doc = FileDoc & {fields?: FieldValue[]; notes?: Note[]; line_tags?: Record<number, {emotion: string | null; events: string[]}>};
 
@@ -90,10 +92,10 @@ const EXPORTS: [string, string][] = [['txt', 'Text'], ['dialog', 'Text with spea
   ['md', 'Markdown'], ['pdf', 'PDF'], ['json', 'JSON (everything)'], ['iiif', 'IIIF manifest'], ['notes', 'AI notes'], ['wav', 'Audio as WAV'], ['audio', 'The original file']];
 // every panel about a recording: each panel beside the transcript can show any of them
 const PANELS: PanelTab[] = [['summary', 'Summary'], ['speakers', 'Speakers'], ['entities', 'Entities'], ['notes', 'Notes'], ['similar', 'Similar'],
-  ['chat', 'Chat'], ['graph', 'Graph'], ['tags', 'Tags'], ['page', 'Page'], ['fields', 'Fields'], ['history', 'History'], ['files', 'Files'], ['copies', 'Copies'],
+  ['chat', 'Chat'], ['graph', 'Graph'], ['links', 'Links'], ['tags', 'Tags'], ['page', 'Page'], ['fields', 'Fields'], ['history', 'History'], ['files', 'Files'], ['copies', 'Copies'],
   ['faces', 'Faces'], ['facts', 'Facts'], ['questions', 'Questions'], ['datasets', 'Datasets'], ['metadata', 'Metadata'], ['iiif', 'IIIF'], ['details', 'Details'], ['ai', 'All AI notes'], ['mood', 'Mood and sounds'], ['words', 'Words'],
   ['activity', 'Activity'], ['analysis', 'What the nodes found'], ['steps', 'Steps on screen']].map(([key, label]) => ({key, label}));
-const FIRST_PANELS = ['summary', 'speakers', 'entities', 'notes', 'similar', 'tags'];
+const FIRST_PANELS = ['summary', 'speakers', 'entities', 'notes', 'similar', 'links', 'tags'];
 
 /** How the page uses its width: the chapters' column, the transcript, and how many panels beside it (a column
  * of two panels each); narrow, the panels go below the transcript. */
@@ -120,6 +122,8 @@ export default function FilePage({id}: {id: number}) {
   let {params} = useLocation();
   let res = useApi<Doc>(`/api/files/${id}`);
   let player = usePlayer();
+  let {controls} = player;
+  let ownPlayer = useCallback((n: HTMLElement | null) => (n ? controls(id, n) : undefined), [id, controls]);
   let {info} = useInfo();
   let [tick, setTick] = useState(0);
   let chapters = useApi<Chapters>(`/api/files/${id}/chapters?v=${tick}`);
@@ -331,6 +335,8 @@ export default function FilePage({id}: {id: number}) {
         return <NotesPanel doc={doc} onSeek={seek} onChanged={changed} onNote={idx => setNoteFor(idx)} onOpenHighlight={hid => setHlFor({id: hid, comment: false})} />;
       case 'page':
         return <NotesPage target={`m${id}`} title={m.title || stem(m.name)} height={560} compact />;
+      case 'links':
+        return <Linked of={`m${id}`} heading={false} />;
       case 'tags':
         return <TagsPanel fileId={id} onChanged={changed} />;
       case 'fields':
@@ -449,6 +455,7 @@ export default function FilePage({id}: {id: number}) {
         </div>
         </div>
         <div className={style({display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center'})}>
+          <HearMenu target={`m${id}`} name={m.title || stem(m.name)} />
           <ActionButton onPress={() => navigate(`/file/${id}/page`)}><FileText /><Text>Page</Text></ActionButton>
           <DialogTrigger>
             <ActionButton><Share /><Text>Share / Embed</Text></ActionButton>
@@ -562,7 +569,7 @@ export default function FilePage({id}: {id: number}) {
             <Screen fileId={id} captionQuery={`?v=${tick}-${doc.edits}${translation ? '&translation=1' : ''}`}
               onPlay={() => (here ? player.toggle() : player.play(track!, time))} />
           )} />
-          <section aria-label="Player" className="fu-section" data-attn="medium">
+          <section aria-label="Player" className="fu-section" data-attn="medium" ref={ownPlayer}>
             <div className={style({display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap'})}>
               <button type="button" className={bigPlay} style={{'--iconPrimary': 'white'} as any} aria-label={here && player.playing ? 'Pause' : 'Play'} disabled={!m.playable && !m.has_video}
                 onClick={() => (here ? player.toggle() : player.play(track!, time))}>
@@ -654,7 +661,7 @@ export default function FilePage({id}: {id: number}) {
         )}
       </DialogContainer>
       <DialogContainer onDismiss={() => setCopyKind(null)}>
-        {copyKind && <CopyDialog kind={copyKind} original={m.has_video ? `/media/${id}?video=1` : undefined} translated={doc.segments.some(l => l.translation)} onCreate={(p, k) => copies.start(k, p)} />}
+        {copyKind && <CopyDialog kind={copyKind} lines={doc.segments} original={m.has_video ? `/media/${id}?video=1` : undefined} translated={doc.segments.some(l => l.translation)} onCreate={(p, k) => copies.start(k, p)} />}
       </DialogContainer>
       <DialogContainer onDismiss={() => setRepairing(false)}>
         {repairing && garbled.data && <RepairDialog fileId={id} g={garbled.data} onDone={changed} />}

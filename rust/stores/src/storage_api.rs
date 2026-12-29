@@ -249,7 +249,10 @@ impl StorageMore {
                     }
                 })
             }
-            "POST /api/storage/upload" => Reply::ok(Py::Dict(upload(&c, req)?)),
+            "POST /api/storage/upload" => {
+                fusion_reads::rest::asked();
+                Reply::ok(Py::Dict(upload(&c, req)?))
+            }
             "POST /api/storage/copy" => {
                 let body = req.json()?;
                 let mut srcs = Vec::new();

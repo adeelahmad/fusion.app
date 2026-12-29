@@ -6,14 +6,19 @@ use fusion_config::Result;
 use pycompat::Py;
 use serde_json::{Value, json};
 
-use crate::cues::{self, field_of};
+use crate::cues;
+use crate::setup::Setup;
 use crate::store::{all, i, in_txn, num, put_fields, put_people, t, text, today};
 use crate::{hidden, schema};
 
 /// What the rules make of a file, with the people it seems to be about.
 pub struct Guess {
-    pub kind: &'static str,
-    pub section: &'static str,
+    pub kind: String,
+    pub section: String,
+    pub kind_name: String,
+    pub section_name: String,
+    /// One of the owner's own kinds.
+    pub own: bool,
     pub fields: Vec<cues::Value>,
     /// (voice id, name)
     pub people: Vec<(i64, String)>,
@@ -134,7 +139,8 @@ pub fn guess(st: &Store, id: i64, me: &[i64]) -> Result<Option<Guess>> {
         return Ok(None);
     };
     let day = today(st)?;
-    let Some(read) = cues::read(&name, &body, &day) else {
+    let own = Setup::read(st)?;
+    let Some(read) = own.recognise(&name, &body, &day) else {
         return Ok(None);
     };
     if kind == "email" && read.score < EMAIL_ENOUGH {
@@ -217,8 +223,13 @@ pub fn guess(st: &Store, id: i64, me: &[i64]) -> Result<Option<Guess>> {
     };
     let others = labelled && people.iter().any(|(v, _)| !me.contains(v));
     Ok(Some(Guess {
-        kind: read.kind.id,
-        section: read.kind.section,
+        kind_name: own
+            .kind(&read.kind)
+            .map_or(String::new(), |k| k.name.clone()),
+        section_name: own.section_name(&read.section).to_string(),
+        kind: read.kind,
+        section: read.section,
+        own: read.own,
         fields: read.fields,
         people,
         unknown,
@@ -232,7 +243,7 @@ pub fn guess(st: &Store, id: i64, me: &[i64]) -> Result<Option<Guess>> {
 pub fn guess_json(id: i64, g: &Guess) -> Value {
     json!({
         "id": id, "ref": format!("x{id}"), "state": "", "type": g.kind, "section": g.section,
-        "type_name": cues::type_of(g.kind).map(|k| k.name), "section_name": cues::section_name(g.section),
+        "type_name": g.kind_name, "section_name": g.section_name,
         "people": g.people.iter().map(|(_, n)| n).collect::<Vec<_>>(), "unknown": g.unknown, "why": g.why,
         "fields": g.fields.iter().map(|f| json!({
             "key": f.key, "label": f.label, "kind": f.kind, "value": if f.secret { None } else { Some(&f.value) },
@@ -298,22 +309,9 @@ pub(crate) fn values(st: &Store, id: i64) -> Result<Vec<cues::Value>> {
     let Some((_, name, body)) = words(st, id)? else {
         return Ok(Vec::new());
     };
-    Ok(cues::read(&name, &body, &today(st)?).map_or(Vec::new(), |r| r.fields))
-}
-
-/// The empty fields a type of document usually has, for the owner to fill in.
-pub fn blank(kind: &str) -> Vec<Value> {
-    cues::type_of(kind)
-        .map(|k| {
-            k.fields
-                .iter()
-                .filter_map(|f| field_of(f))
-                .map(
-                    |f| json!({"key": f.key, "label": f.label, "kind": f.kind, "hidden": f.secret}),
-                )
-                .collect()
-        })
-        .unwrap_or_default()
+    Ok(Setup::read(st)?
+        .recognise(&name, &body, &today(st)?)
+        .map_or(Vec::new(), |r| r.fields))
 }
 
 /// A mark of what was read, so a file whose words haven't changed isn't suggested afresh.
@@ -359,14 +357,19 @@ pub fn look(st: &Store, id: i64, me: &[i64]) -> Result<bool> {
     }
     // someone new in People may be whose it is
     let names: Vec<String> = everyone(st)?.into_iter().map(|(_, n, _)| n).collect();
-    let mark = sig(&name, &format!("{body}\n{}", names.join("\n")));
+    let mark = sig(
+        &name,
+        &format!("{body}\n{}{}", names.join("\n"), Setup::read(st)?.mark()),
+    );
     if was.first().is_some_and(|r| text(r, "sig") == mark) {
         return Ok(true);
     }
     let g = guess(st, id, me)?.filter(|g| {
         let someone = !g.people.is_empty();
-        match cues::type_of(g.kind).map(|k| k.section) {
-            _ if EVERYDAY.contains(&g.kind) => g.others,
+        match cues::type_of(&g.kind).map(|k| k.section) {
+            // the owner said what these look like: one is always worth asking about
+            _ if g.own => true,
+            _ if EVERYDAY.contains(&g.kind.as_str()) => g.others,
             Some("money" | "work") => someone,
             // a passport of someone who isn't in People yet is still worth keeping
             _ => someone || !g.unknown.is_empty(),
@@ -391,8 +394,8 @@ pub fn look(st: &Store, id: i64, me: &[i64]) -> Result<bool> {
              sig = excluded.sig, updated = excluded.updated",
             &[
                 i(id),
-                t(g.section),
-                t(g.kind),
+                t(&g.section),
+                t(&g.kind),
                 Py::Float(g.score),
                 t(&g.why),
                 t(&mark),

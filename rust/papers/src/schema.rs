@@ -53,13 +53,54 @@ CREATE TABLE IF NOT EXISTS tie_answers (  -- relationships Fusion asked about an
   at REAL NOT NULL, UNIQUE (src, relation, dst));
 "#;
 
+/// What the owner made of the sections and kinds of document, and the days worth remembering of a person (ADR-193).
+/// A built-in one has a row only once it's changed; what's NULL is as Fusion has it.
+const V2: &str = r#"
+CREATE TABLE IF NOT EXISTS paper_sections (
+  id TEXT PRIMARY KEY,             -- a built-in one's id, or the owner's own words for it
+  name TEXT, pos INTEGER,          -- where it's shown; NULL: after those that have one
+  removed INTEGER NOT NULL DEFAULT 0, updated REAL NOT NULL);
+CREATE TABLE IF NOT EXISTS paper_kinds (
+  id TEXT PRIMARY KEY,             -- a built-in type's id, or own_...
+  name TEXT, section TEXT,
+  words TEXT,                      -- JSON: the owner's words that say it's one of these
+  fields TEXT,                     -- JSON: [{key, label, kind, hidden}]
+  renews INTEGER,                  -- 1: a newer one takes the older one's place
+  notice INTEGER,                  -- how many days before it expires to bring it up
+  removed INTEGER NOT NULL DEFAULT 0, updated REAL NOT NULL);
+CREATE TABLE IF NOT EXISTS person_dates (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  voice_id INTEGER NOT NULL REFERENCES voices(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL,              -- birthday | anniversary | other
+  name TEXT NOT NULL DEFAULT '',   -- the owner's word for another day
+  year INTEGER,                    -- NULL: not known
+  month INTEGER NOT NULL, day INTEGER NOT NULL,
+  note TEXT,
+  remind INTEGER NOT NULL DEFAULT 7,  -- told this many days before, and on the day; -1: never
+  told TEXT,                       -- the last time it was told: the day it's for, and before|day
+  by TEXT NOT NULL,                -- you | paper
+  created REAL NOT NULL, updated REAL NOT NULL,
+  UNIQUE (voice_id, kind, name));
+CREATE TABLE IF NOT EXISTS person_date_answers (  -- birthdays read on a document that the owner said no to
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  voice_id INTEGER NOT NULL REFERENCES voices(id) ON DELETE CASCADE,
+  day TEXT NOT NULL, at REAL NOT NULL, UNIQUE (voice_id, day));
+"#;
+
 pub const SCHEMA: Schema = Schema {
     key: KEY,
-    steps: &[Step {
-        version: 1,
-        sql: V1,
-        tolerate: false,
-    }],
+    steps: &[
+        Step {
+            version: 1,
+            sql: V1,
+            tolerate: false,
+        },
+        Step {
+            version: 2,
+            sql: V2,
+            tolerate: false,
+        },
+    ],
     columns: &[],
 };
 
@@ -84,4 +125,9 @@ pub fn ensure(st: &Store) -> Result<i64> {
 /// Whether the tables are there; creates nothing.
 pub fn here(st: &Store) -> Result<bool> {
     Ok(SCHEMA.version(st)? >= 1)
+}
+
+/// Whether the owner's own sections, kinds and people's days can be there; creates nothing.
+pub fn here_own(st: &Store) -> Result<bool> {
+    Ok(SCHEMA.version(st)? >= 2)
 }

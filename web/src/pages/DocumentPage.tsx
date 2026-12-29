@@ -12,6 +12,7 @@ import {Text} from '@react-spectrum/s2/Text';
 import {style} from '@react-spectrum/s2/style' with {type: 'macro'};
 import Chat from '@react-spectrum/s2/icons/Chat';
 import {useApi} from '../api';
+import {Linked} from '../mention/Linked';
 import {date, plural} from '../format';
 import {navigate, useLocation} from '../router';
 import {ErrorNote, Loading} from '../components/Page';
@@ -44,13 +45,13 @@ export interface Reader {
 }
 
 const KIND: Record<string, string> = {document: 'Document', email: 'Email', webpage: 'Web page'};
-const PANELS: PanelTab[] = [['people', 'People'], ['mentioned', 'Mentioned'], ['graph', 'Graph'], ['chat', 'Ask'], ['tags', 'Tags'],
+const PANELS: PanelTab[] = [['people', 'People'], ['mentioned', 'Mentioned'], ['graph', 'Graph'], ['chat', 'Ask'], ['links', 'Links'], ['tags', 'Tags'],
   ['notes', 'Notes'], ['language', 'Language'], ['datasets', 'Datasets'], ['analysis', 'What the nodes found'], ['details', 'Details']]
   .map(([key, label]) => ({key, label}));
-const FIRST_PANELS = ['people', 'mentioned', 'chat', 'notes'];
+const FIRST_PANELS = ['people', 'mentioned', 'chat', 'notes', 'links'];
 /** A PDF has its highlights beside it too, first, with the notes. */
 const PDF_PANELS: PanelTab[] = [{key: 'highlights', label: 'Highlights'}, ...PANELS];
-const FIRST_PDF_PANELS = ['highlights', 'notes', 'people', 'chat'];
+const FIRST_PDF_PANELS = ['highlights', 'notes', 'people', 'chat', 'links'];
 
 function go(href: string) {
   return (e: React.MouseEvent) => {
@@ -268,6 +269,8 @@ export function DocumentReader({target, about}: {target: string; about: ReactNod
       case 'chat':
         return <AskPanel height={520} placeholder={`Ask about ${title}`}
           suggestions={[`Summarise ${d.ref} in a few lines`, `Who is mentioned in ${d.ref}, and why?`, `What does ${d.ref} decide or ask for?`]} />;
+      case 'links':
+        return <Linked of={d.ref} heading={false} />;
       case 'tags':
         return <TagsEditor target={d.ref} />;
       case 'notes':

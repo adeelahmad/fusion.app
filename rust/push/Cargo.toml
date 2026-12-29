@@ -1,0 +1,35 @@
+[package]
+name = "fusion-push"
+version = "0.1.0"
+license = "MIT"
+edition = "2024"
+rust-version = "1.97"
+publish = false
+description = "Notices on the owner's phone, tablet and watch as they happen (ADR-199): Web Push (RFC 8030, 8291, 8292), locked on this computer for each device and sent through its maker's own service, for the browsers and Home Screen apps the owner turned it on in; /api/push"
+
+[dependencies]
+pycompat = { path = "../pycompat" }
+fusion-config = { path = "../config" }
+fusion-reads = { path = "../reads" }
+fusion-resources = { path = "../resources" }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
+base64 = "0.22"
+url = "2"
+# locking a message for one device (RFC 8291; MIT/Apache-2.0), without its JWT library: the signing is p256's, here
+web-push-native = { version = "0.6", default-features = false }
+# this Fusion's own key and what it signs (MIT/Apache-2.0; already in the binary)
+p256 = { version = "0.14", features = ["ecdsa", "getrandom"] }
+# the QR code that opens Fusion on the phone (MIT/Apache-2.0; the mesh's too)
+qrcode = { version = "0.15", default-features = false, features = ["std", "svg"] }
+ureq = { version = "3", features = ["platform-verifier"] }
+getrandom = "0.3"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+
+[workspace]
+
+[patch.crates-io]
+# SQLite that can open locked databases (rust/sqlite/README.md)
+libsqlite3-sys = { path = "../sqlite" }

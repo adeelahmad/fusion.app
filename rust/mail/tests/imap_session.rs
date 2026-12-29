@@ -29,7 +29,8 @@ struct Recorder(Vec<(u32, Vec<u8>)>);
 
 impl MessageSink for Recorder {
     fn deliver(&mut self, message: &SpooledMessage) -> Result<Delivery> {
-        self.0.push((message.uid, std::fs::read(&message.path)?));
+        self.0
+            .push((message.uid, fusion_crypt::door::read(&message.path)?));
         Ok(Delivery::default())
     }
 }

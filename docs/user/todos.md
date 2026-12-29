@@ -11,7 +11,7 @@ you kept from calls and email. Open **Library › To-dos**. The first few are on
   project's or area's own page has the same box under **To-dos**.
 - **On an iPhone or iPad:** open **More › To-dos**, then **Add a to-do**. A project's or area's own page has it too.
 - **By voice:** say "Add a to-do to Fusion" to Siri.
-- **On an Apple Watch:** open Fusion, then **Add**.
+- **On an Apple Watch:** open Fusion, then **Add**. The Watch face can have a button for it.
 - **From a shortcut or another app:** see [Siri, Shortcuts and Apple Watch](siri-shortcuts-watch.md).
 - **Ask the [assistant](assistant.md):** "Add a to-do: order the tiles, in Kitchen".
 
@@ -52,13 +52,15 @@ On the iPhone, iPad, Apple Watch and in Siri, you see the to-dos you added, not 
 | Tick one off | Click its box. Click again to open it |
 | See what's done | Turn on **Show the ones that are done** |
 | Change its words | Click the text, change it and press Enter |
+| Link it to something | Type **@** in it and pick a person, a file, a day or [anything else](links.md) |
 | Give it a day | Pick a date beside it. The soonest come first, and **Late** shows on one whose day has passed |
 | Move it | Pick another project or area beside it |
 | Delete it | Press **Delete**. **Undo** brings it back |
 
 Lines from notes, calls and email can be ticked off here. To change their words, open where they're from.
 
-Fusion shows the day; it doesn't remind you when the day comes.
+On an iPhone or iPad, Fusion can tell you at 9:00 on the day: open **More › Set up** and turn on **Tell me what waits and
+what's due**. A to-do reaches the device when the app or iOS looks for what's new. On the computer there's no reminder.
 
 If you delete a project, its to-dos stay, with no project. Bring the project back with **Undo** and they're in it again.
 
@@ -67,6 +69,7 @@ If you delete a project, its to-dos stay, with no project. Bring the project bac
 | Call | Does |
 |---|---|
 | `GET /api/todos?home=&done=1` | The open to-dos, in one home if you name its number, with the done ones too if you ask |
+| `GET /api/todos/{id}` | One to-do. `written` has its words with their links, when it has some |
 | `POST /api/todos` | Add one: `{text, home_id? or home?, due?, uid?}`. `due` is a day, as `2027-01-31`. The same `uid` twice is one to-do |
 | `PATCH /api/todos/{id}` | Change any of `text`, `home_id` or `home`, `due`, `done`, `deleted`. `{id}` is its number or its `uid` |
 | `DELETE /api/todos/{id}` | Delete it. `PATCH` with `{"deleted": false}` brings it back |

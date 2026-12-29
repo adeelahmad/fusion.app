@@ -162,7 +162,7 @@ pub fn publish(
     let mut files = Vec::new();
     for f in &e.files {
         let p = e.dir.join(&f.name);
-        let b = std::fs::read(&p)
+        let b = fusion_crypt::door::read(&p)
             .map_err(|x| fusion_config::path::os_error(&x, &p.to_string_lossy()))?;
         files.push((format!("data/{}", f.name), b));
     }

@@ -276,6 +276,14 @@ fn kept(name: &str, p: &Value, v: &Value, said: &[String], needed: bool) -> Opti
         if t.is_empty() {
             return None;
         }
+        // ("recording 8" is m8 where any file will do)
+        if let Some(n) = t
+            .strip_prefix(['m', 'r', 'x'])
+            .filter(|n| n.parse::<u32>().is_ok())
+            && !said.iter().any(|w| w == t)
+        {
+            return said.iter().any(|w| w == n).then(|| format!("m{n}"));
+        }
         let ok = if is_date(t) {
             said.iter()
                 .any(|w| WHEN.contains(&w.as_str()) || w.starts_with(|c: char| c.is_ascii_digit()))
@@ -372,9 +380,19 @@ fn kin(asked: &str) -> Option<(&str, &str, &str)> {
 /// The arguments a reply to [`fill`] gives, with only what the action takes and the person said; Err: what's needed
 /// and wasn't said, in words.
 pub fn arguments(spec: &Value, reply: &str, asked: &str) -> Result<Value, Vec<String>> {
+    checked(spec, object(reply).unwrap_or_default(), asked, true)
+}
+
+/// The same for parts a model wrote. `whole`: the request asks for this one thing, so what the model left out may
+/// still be found in it.
+pub fn checked(
+    spec: &Value,
+    mut got: Map<String, Value>,
+    asked: &str,
+    whole: bool,
+) -> Result<Value, Vec<String>> {
     let none = Map::new();
     let props = props(spec).unwrap_or(&none);
-    let mut got = object(reply).unwrap_or_default();
     // (it may wrap them: {"command": {...}})
     if !got.keys().any(|k| props.contains_key(k))
         && let Some(inner) = got.values().find_map(Value::as_object).cloned()
@@ -391,13 +409,40 @@ pub fn arguments(spec: &Value, reply: &str, asked: &str) -> Result<Value, Vec<St
             out.insert(k.clone(), v);
         }
     }
+    if whole {
+        rescued(spec, &need, &said, asked, &mut out);
+    }
+    let missing: Vec<String> = need
+        .iter()
+        .filter(|n| !out.contains_key(**n))
+        .map(|n| match props[*n]["description"].as_str() {
+            Some(d) if !d.starts_with("its ") => d.to_string(),
+            Some(_) => "which one, by its name or number".into(),
+            None => n.replace('_', " "),
+        })
+        .collect();
+    if missing.is_empty() {
+        Ok(Value::Object(out))
+    } else {
+        Err(missing)
+    }
+}
+
+/// What the request plainly says and the model may have missed or bent, for a request that asks for one thing.
+fn rescued(
+    spec: &Value,
+    need: &[&str],
+    said: &[String],
+    asked: &str,
+    out: &mut Map<String, Value>,
+) {
     // (what to look for is all they said: a small model leaves out what matters)
     if need.contains(&"q") {
         out.insert("q".into(), json!(asked));
     }
     let named = |k: &str| {
-        props[k]["description"]
-            .as_str()
+        props(spec)
+            .and_then(|p| p.get(k)?.get("description")?.as_str())
             .is_some_and(|d| d.starts_with("its name"))
     };
     // ("recording 5" says which, whether or not the model saw it)
@@ -437,20 +482,6 @@ pub fn arguments(spec: &Value, reply: &str, asked: &str) -> Result<Value, Vec<St
         && !words.trim().is_empty()
     {
         out.insert("text".into(), json!(words.trim()));
-    }
-    let missing: Vec<String> = need
-        .iter()
-        .filter(|n| !out.contains_key(**n))
-        .map(|n| match props[*n]["description"].as_str() {
-            Some(d) if !d.starts_with("its ") => d.to_string(),
-            Some(_) => "which one, by its name or number".into(),
-            None => n.replace('_', " "),
-        })
-        .collect();
-    if missing.is_empty() {
-        Ok(Value::Object(out))
-    } else {
-        Err(missing)
     }
 }
 

@@ -56,8 +56,8 @@ def hills(shift):
     return at
 
 
-def fill(app):
-    """Pair, and put something of every kind in."""
+def pair(app):
+    """A phone paired with this Fusion, allowed everything."""
     # (a port of its own: another Fusion on this computer has the usual one)
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as free:
         free.bind(("", 0))
@@ -70,6 +70,11 @@ def fill(app):
     e2e.phone(app, "pair", a["pairing"]["url"])
     st, a = app.api("GET", "/api/phones")
     app.api("PATCH", f"/api/phones/{a['phones'][0]['id']}", {"clips": True, "library": True, "change": True})
+
+
+def fill(app):
+    """Pair, and put something of every kind in."""
+    pair(app)
     for d in ({"text": "Shehnai"}, {"text": "Tabla"}, {"kind": "snippet", "text": "14 Example Street, Lahore", "shortcut": ";addr"}):
         app.api("POST", "/api/dictionary", d)
     app.api("PUT", "/api/clips/settings", {"on": True, "days": 0, "gb": 0, "forbidden": []})
@@ -267,6 +272,8 @@ def allow_this_computer():
     for p in (APP, *(APP / "PlugIns").glob("*.appex")):
         f = p / "Info.plist"
         d = plistlib.loads(f.read_bytes())
+        if "NSAppTransportSecurity" not in d:  # (the widgets: they never ask the network)
+            continue
         d["NSAppTransportSecurity"]["NSAllowsArbitraryLoads"] = True
         d["NSAppTransportSecurity"].pop("NSExceptionDomains", None)
         f.write_bytes(plistlib.dumps(d, fmt=plistlib.FMT_BINARY))

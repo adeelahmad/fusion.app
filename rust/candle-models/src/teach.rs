@@ -8,7 +8,7 @@
 //! - Examples are packed several to a pass, each seeing only itself, so no work goes on padding.
 //! - Some examples are held aside (`check`): the round that does best on them is the one kept, and training ends
 //!   early when they stop getting better.
-//! - Nothing here writes to disk: the caller keeps what [`teach`] hands back.
+//! - Nothing here writes to disk by itself: the caller keeps what [`teach`] hands back, and a [`Place`] when it stops.
 
 use std::collections::HashMap;
 use std::path::Path;
@@ -19,11 +19,11 @@ use candle_core::{
     CpuStorage, CustomOp1, DType, Device, Layout, MetalStorage, Module, Shape, Storage, Tensor, Var,
 };
 use candle_nn::{AdamW, Optimizer, ParamsAdamW};
-use serde_json::Value;
+use serde_json::{Value, json};
 use tokenizers::Tokenizer;
 
 use crate::chat;
-use crate::qwen::{Lora, PARTS, Pair, Qwen, Sizes, rotary, softmax};
+use crate::qwen::{Lora, PARTS, Pair, Qwen, Sizes, base_of, rotary, softmax};
 use crate::{Error, Result};
 
 /// The most tokens one example may have, its question and its answer together. A longer one is left out.
@@ -241,7 +241,8 @@ impl Weight {
 struct Top {
     parts: Vec<Weight>,
     learned: Vec<Pair>,
-    bias: [Tensor; 3],
+    bias: Option<[Tensor; 3]>,
+    head_norms: Option<[Tensor; 2]>,
     attn_norm: Tensor,
     ffn_norm: Tensor,
 }
@@ -270,6 +271,8 @@ fn turn(x: &Tensor, cos: &Tensor, sin: &Tensor) -> candle_core::Result<Tensor> {
 /// The layers that learn, the norm and the words after them.
 struct Head {
     sizes: Sizes,
+    /// The model's name on the Hugging Face Hub.
+    base: String,
     from: usize,
     top: Vec<Top>,
     /// What the layers below made of the opening: `[1, tokens, hidden]`.
@@ -365,27 +368,24 @@ impl Head {
     }
 
     fn layer(&self, l: &Top, x: &Tensor, p: &Pack, learned: bool) -> candle_core::Result<Tensor> {
-        let (batch, tokens, width) = x.dims3()?;
+        let (batch, tokens, _) = x.dims3()?;
         let s = &self.sizes;
         let (heads, kv_heads, dim) = (s.heads, s.kv_heads, s.head_dim());
         let h = rms(x, &l.attn_norm, s.rms_eps)?;
-        let split = |y: Tensor, bias: &Tensor, n: usize| {
-            y.broadcast_add(bias)?
-                .reshape((batch, tokens, n, dim))?
-                .transpose(1, 2)?
-                .contiguous()
+        let split = |part: usize, n: usize| {
+            let mut y = self.part(l, part, &h, learned)?;
+            if let Some(b) = &l.bias {
+                y = y.broadcast_add(&b[part])?;
+            }
+            let mut y = y.reshape((batch, tokens, n, dim))?;
+            if let Some(norm) = l.head_norms.as_ref().and_then(|n| n.get(part)) {
+                y = rms(&y, norm, s.rms_eps)?;
+            }
+            y.transpose(1, 2)?.contiguous()
         };
-        let q = turn(
-            &split(self.part(l, 0, &h, learned)?, &l.bias[0], heads)?,
-            &p.cos,
-            &p.sin,
-        )?;
-        let k = turn(
-            &split(self.part(l, 1, &h, learned)?, &l.bias[1], kv_heads)?,
-            &p.cos,
-            &p.sin,
-        )?;
-        let v = split(self.part(l, 2, &h, learned)?, &l.bias[2], kv_heads)?;
+        let q = turn(&split(0, heads)?, &p.cos, &p.sin)?;
+        let k = turn(&split(1, kv_heads)?, &p.cos, &p.sin)?;
+        let v = split(2, kv_heads)?;
         let again = |t: Tensor| -> candle_core::Result<Tensor> {
             let n = heads / kv_heads;
             t.unsqueeze(2)?
@@ -399,7 +399,7 @@ impl Head {
             .matmul(&v)?
             .transpose(1, 2)?
             .contiguous()?
-            .reshape((batch, tokens, width))?;
+            .reshape((batch, tokens, heads * dim))?;
         let x = (self.part(l, 3, &y, learned)? + x)?;
         let h = rms(&x, &l.ffn_norm, s.rms_eps)?;
         let gated = (self.part(l, 4, &h, learned)?.silu()? * self.part(l, 5, &h, learned)?)?;
@@ -435,6 +435,7 @@ impl Head {
             }
         }
         Ok(Lora {
+            base: self.base.clone(),
             rank: plan.rank,
             alpha: plan.alpha,
             pairs,
@@ -512,7 +513,7 @@ fn thinned(all: Vec<(Vec<u32>, usize)>, most: usize) -> Vec<(Vec<u32>, usize)> {
 pub const STOPPED: &str = "stopped";
 
 /// Where a teaching stood when it was stopped: what it had learned and its place in the rounds, in the processor's
-/// memory, so that the model itself can be let go meanwhile ([`teach_from`]).
+/// memory, so that the model itself can be let go meanwhile ([`teach_from`]), or put away on disk.
 pub struct Place {
     vars: Vec<Tensor>,
     rng: u64,
@@ -526,6 +527,81 @@ pub struct Place {
     recent: Option<f64>,
     best: Option<(f64, usize, Lora)>,
 }
+
+impl Place {
+    /// Put away in `dir`, to carry on after Fusion was closed ([`Place::load`]). What was there before is replaced.
+    pub fn save(&self, dir: &Path) -> Result<()> {
+        let io = |e: std::io::Error| Error(format!("{}: {e}", dir.display()));
+        std::fs::create_dir_all(dir).map_err(io)?;
+        let told = dir.join(PLACE);
+        // (without its description a half-written place isn't one)
+        match std::fs::remove_file(&told) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(io(e)),
+            _ => {}
+        }
+        let tensors: HashMap<String, Tensor> = self
+            .vars
+            .iter()
+            .enumerate()
+            .map(|(i, v)| (i.to_string(), v.clone()))
+            .collect();
+        candle_core::safetensors::save(&tensors, dir.join(LEARNED))?;
+        if let Some((_, _, lora)) = &self.best {
+            lora.save(&dir.join(BEST))?;
+        }
+        let best = self.best.as_ref().map(|(loss, round, _)| (loss, round));
+        let told_as = json!({"vars": self.vars.len(), "rng": self.rng, "order": self.order, "round": self.round,
+            "group": self.group, "done": self.done, "before": self.before, "first_loss": self.first_loss,
+            "recent": self.recent, "best": best});
+        let tmp = dir.join(format!("{PLACE}.part"));
+        std::fs::write(&tmp, told_as.to_string()).map_err(io)?;
+        std::fs::rename(&tmp, &told).map_err(io)
+    }
+
+    /// The place put away in `dir`. None: there's none, or it can't be read, and the teaching starts over.
+    pub fn load(dir: &Path) -> Option<Place> {
+        let told: Value = serde_json::from_slice(&std::fs::read(dir.join(PLACE)).ok()?).ok()?;
+        let n = |k: &str| Some(told[k].as_u64()? as usize);
+        let mut tensors = candle_core::safetensors::load(dir.join(LEARNED), &Device::Cpu).ok()?;
+        let vars = (0..n("vars")?)
+            .map(|i| tensors.remove(&i.to_string()))
+            .collect::<Option<Vec<_>>>()?;
+        let order = told["order"]
+            .as_array()?
+            .iter()
+            .map(|i| Some(i.as_u64()? as usize))
+            .collect::<Option<Vec<_>>>()?;
+        let best = match told["best"].as_array() {
+            None => None,
+            Some(b) => Some((
+                b.first()?.as_f64()?,
+                b.get(1)?.as_u64()? as usize,
+                Lora::load(&dir.join(BEST), &Device::Cpu).ok()?,
+            )),
+        };
+        Some(Place {
+            vars,
+            rng: told["rng"].as_u64()?,
+            order,
+            round: n("round")?,
+            group: n("group")?,
+            done: n("done")?,
+            before: told["before"].as_f64(),
+            first_loss: told["first_loss"].as_f64(),
+            recent: told["recent"].as_f64(),
+            best,
+        })
+    }
+
+    /// Passes done so far.
+    pub fn done(&self) -> usize {
+        self.done
+    }
+}
+
+const PLACE: &str = "place.json";
+const LEARNED: &str = "learned.safetensors";
+const BEST: &str = "best";
 
 /// Teaches the model at `weights` the `examples`, holding `check` aside to know when it's best. `step` is told where
 /// it is, and answers false to stop.
@@ -646,12 +722,14 @@ pub fn teach_from(
             parts,
             learned,
             bias: l.bias,
+            head_norms: l.head_norms,
             attn_norm: l.attn_norm,
             ffn_norm: l.ffn_norm,
         });
     }
     let (cos, sin) = rotary(&sizes, LONGEST, device)?;
     let head = Head {
+        base: base_of(&sizes).to_string(),
         sizes,
         from,
         top,
@@ -666,7 +744,7 @@ pub fn teach_from(
 
     let mut from_place = place.take();
     if let Some(p) = &from_place {
-        if p.vars.len() != vars.len() {
+        if p.vars.len() != vars.len() || p.order.len() != kept.len() {
             return Err(Error(
                 "the teaching can't carry on: its model or its questions changed".into(),
             ));
@@ -806,7 +884,6 @@ impl Shuffle {
 mod tests {
     use super::*;
     use crate::qwen::tiny;
-    use serde_json::json;
 
     /// A tokenizer of the few words the tiny model knows.
     fn tokenizer(dir: &Path) -> Result<std::path::PathBuf> {
@@ -949,7 +1026,15 @@ mod tests {
             );
             match got {
                 Ok(m) => break m,
-                Err(e) if e.0 == STOPPED && place.is_some() => rounds += 1,
+                Err(e) if e.0 == STOPPED && place.is_some() => {
+                    rounds += 1;
+                    // (Fusion closed meanwhile)
+                    if let Some(p) = &place {
+                        p.save(&dir.join("place"))?;
+                    }
+                    place = Place::load(&dir.join("place"));
+                    assert!(place.is_some());
+                }
                 Err(e) => return Err(e),
             }
         };

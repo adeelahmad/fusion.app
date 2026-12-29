@@ -153,7 +153,8 @@ pub fn root_home(env: &Env) -> PurePath {
     let config = config.expanduser(env).unwrap_or(config);
     for dir in std::iter::once(HOME_DIR).chain(LEGACY_HOME_DIRS.iter().copied()) {
         let at = config.join(dir);
-        if is_dir(&at.to_string()) {
+        // (a home that was moved is a link here, even while its drive isn't connected)
+        if is_dir(&at.to_string()) || crate::homeplace::held(Path::new(&at.to_string())) {
             return at;
         }
     }
@@ -180,7 +181,7 @@ pub fn home_sh() -> String {
     {
         let word = if i == 0 { "if" } else { "elif" };
         out.push_str(&format!(
-            "{word} [ -d \"$HOME/.config/{dir}\" ]; then h=\"$HOME/.config/{dir}\"; "
+            "{word} [ -d \"$HOME/.config/{dir}\" ] || [ -L \"$HOME/.config/{dir}\" ]; then h=\"$HOME/.config/{dir}\"; "
         ));
     }
     out.push_str(&format!("else h=\"$HOME/.config/{HOME_DIR}\"; fi; }}"));
@@ -362,8 +363,8 @@ mod tests {
         assert_eq!(
             home_sh(),
             "h=\"${FUSION_HOME:-${PYTTS_HOME:-}}\"; [ -n \"$h\" ] || { \
-             if [ -d \"$HOME/.config/fusion\" ]; then h=\"$HOME/.config/fusion\"; \
-             elif [ -d \"$HOME/.config/pytts\" ]; then h=\"$HOME/.config/pytts\"; \
+             if [ -d \"$HOME/.config/fusion\" ] || [ -L \"$HOME/.config/fusion\" ]; then h=\"$HOME/.config/fusion\"; \
+             elif [ -d \"$HOME/.config/pytts\" ] || [ -L \"$HOME/.config/pytts\" ]; then h=\"$HOME/.config/pytts\"; \
              else h=\"$HOME/.config/fusion\"; fi; }"
         );
     }

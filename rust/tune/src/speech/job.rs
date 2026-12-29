@@ -141,7 +141,7 @@ pub struct State {
 static STOPS: Mutex<Option<HashMap<String, std::sync::mpsc::Sender<()>>>> = Mutex::new(None);
 
 pub fn state(home: &Path, name: &str) -> Option<State> {
-    let b = std::fs::read(run_dir(home, name).join("state.json")).ok()?;
+    let b = fusion_crypt::door::read(run_dir(home, name).join("state.json")).ok()?;
     serde_json::from_slice(&b).ok()
 }
 
@@ -157,7 +157,7 @@ pub fn set_state(home: &Path, name: &str, f: impl FnOnce(&mut State)) -> Result<
 /// The trainer's last few lines of progress.
 pub fn progress(home: &Path, name: &str) -> Vec<Value> {
     let p = run_dir(home, name).join("out").join("progress.jsonl");
-    let body = std::fs::read_to_string(p).unwrap_or_default();
+    let body = fusion_crypt::door::read_to_string(p).unwrap_or_default();
     let lines: Vec<&str> = body.lines().filter(|l| !l.trim().is_empty()).collect();
     lines[lines.len().saturating_sub(3)..]
         .iter()
@@ -231,6 +231,8 @@ pub fn prepare(st: &Store, cfg: &Settings, home: &Path, opts: &Options) -> Resul
     }
     let io = |e: std::io::Error, p: &Path| fusion_config::path::os_error(&e, &p.to_string_lossy());
     std::fs::create_dir_all(dir.join("out")).map_err(|e| io(e, &dir))?;
+    // (readable while it waits for a trainer and while one works on it, here or on the computer it's copied to)
+    fusion_crypt::door::leave_open(&dir).map_err(|e| io(e, &dir))?;
     let cut = super::cut();
     let decode = |p: &str, a: f64, b: f64| cut(cfg, p, a, b);
     let export = match data::export(&lines, &dir.join("data"), &decode) {
@@ -327,6 +329,20 @@ fn readme(name: &str, base: &Path) -> String {
     )
 }
 
+/// A run's files readable again, for its trainer.
+pub(super) fn open_up(home: &Path, name: &str) -> Result<()> {
+    let dir = run_dir(home, name);
+    fusion_crypt::door::leave_open(&dir)
+        .map_err(|e| fusion_config::path::os_error(&e, &dir.to_string_lossy()))
+}
+
+/// The trainer is done with a run: its clips and words are locked again, in a locked archive.
+pub(super) fn close_up(home: &Path, name: &str) {
+    if let Err(e) = fusion_crypt::door::lock_up(&run_dir(home, name)) {
+        log::warn!("speech run {name}: its files couldn't be locked: {e}");
+    }
+}
+
 /// Whether this build can train in its own VM.
 pub fn can_run() -> bool {
     fusion_sandbox::any()
@@ -353,7 +369,7 @@ pub fn start(
         return Ok(s);
     }
     let base = serde_json::from_slice::<Value>(
-        &std::fs::read(run_dir(home, name).join("job.json")).unwrap_or_default(),
+        &fusion_crypt::door::read(run_dir(home, name).join("job.json")).unwrap_or_default(),
     )
     .ok()
     .and_then(|j| j.get("base").and_then(Value::as_str).map(PathBuf::from))
@@ -372,6 +388,7 @@ pub fn start(
             .map_err(|e| value_error(e.to_string()))?,
         )
     };
+    open_up(home, name)?;
     let s = set_state(home, name, |s| {
         s.state = "running".into();
         s.message =
@@ -418,6 +435,7 @@ pub fn start(
                     s.message = e;
                 });
             }
+            close_up(&h, &n);
         });
     if let Err(e) = spawned {
         return set_state(home, name, |s| {
@@ -526,9 +544,10 @@ mod vm {
             };
             let out = out.map_err(|e| format!("the trainer didn't run: {e}"))?;
             if out.code != 0 {
-                let log =
-                    std::fs::read_to_string(run_dir(home, name).join("out").join("trainer.log"))
-                        .unwrap_or_default();
+                let log = fusion_crypt::door::read_to_string(
+                    run_dir(home, name).join("out").join("trainer.log"),
+                )
+                .unwrap_or_default();
                 let tail: Vec<&str> = log.lines().rev().take(6).collect();
                 let tail: Vec<&str> = tail.into_iter().rev().collect();
                 return Err(format!(

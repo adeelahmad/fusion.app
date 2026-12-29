@@ -67,6 +67,61 @@ CREATE INDEX IF NOT EXISTS mail_inbox_message ON mail_inbox(message_id);
 
 const V5: &str = "CREATE INDEX IF NOT EXISTS mail_inbox_thread ON mail_inbox(thread);";
 
+/// v6: the whole mailbox (ADR-196). `mail_folders`: an account's folders as last seen; `mail_places`: which folders each
+/// message is in (a Gmail message has several; a `uid` below 0 is a move that the server hasn't confirmed);
+/// `mail_ops`: what the person did that the server hasn't been told yet; `mail_drafts`: letters being written, waiting
+/// to go, and gone; `mail_words`: every message's words.
+const V6: &str = r#"
+CREATE TABLE IF NOT EXISTS mail_folders (
+  account TEXT NOT NULL,
+  name TEXT NOT NULL,                 -- as the server names it
+  shown TEXT NOT NULL,                -- in plain letters
+  role TEXT,                          -- inbox | sent | drafts | archive | all | junk | trash | flagged (NULL: their own)
+  uid_validity INTEGER, uid_next INTEGER, messages INTEGER, unseen INTEGER,
+  waiting INTEGER NOT NULL DEFAULT 0, -- messages there that aren't here yet
+  looked REAL, looked_all REAL,
+  PRIMARY KEY (account, name));
+CREATE TABLE IF NOT EXISTS mail_places (
+  account TEXT NOT NULL,
+  folder TEXT NOT NULL,
+  uid_validity INTEGER NOT NULL,
+  uid INTEGER NOT NULL,
+  inbox_id INTEGER,                   -- the message (NULL: left on the server: too big, or not from a sender allowed)
+  PRIMARY KEY (account, folder, uid_validity, uid));
+CREATE INDEX IF NOT EXISTS mail_places_message ON mail_places(inbox_id);
+CREATE TABLE IF NOT EXISTS mail_ops (
+  id INTEGER PRIMARY KEY,
+  account TEXT NOT NULL,
+  inbox_id INTEGER NOT NULL,
+  what TEXT NOT NULL,                 -- read | unread | star | unstar | move | delete | append
+  folder TEXT NOT NULL,               -- where the message is
+  uid_validity INTEGER, uid INTEGER,  -- (NULL: found by its Message-ID)
+  target TEXT,                        -- where it goes (move)
+  at REAL NOT NULL, tries INTEGER NOT NULL DEFAULT 0, doing INTEGER NOT NULL DEFAULT 0, error TEXT);
+CREATE INDEX IF NOT EXISTS mail_ops_message ON mail_ops(inbox_id);
+CREATE TABLE IF NOT EXISTS mail_drafts (
+  id INTEGER PRIMARY KEY,
+  account TEXT NOT NULL,
+  mode TEXT NOT NULL,                 -- new | reply | all | forward | draft
+  about INTEGER,                      -- the message it answers, forwards or carries on (mail_inbox.id)
+  to_list TEXT NOT NULL DEFAULT '', cc_list TEXT NOT NULL DEFAULT '', bcc_list TEXT NOT NULL DEFAULT '',
+  subject TEXT NOT NULL DEFAULT '',
+  html TEXT NOT NULL DEFAULT '', text TEXT NOT NULL DEFAULT '',
+  quoted TEXT NOT NULL DEFAULT '',    -- the message below it (HTML), sent under what was written
+  files TEXT NOT NULL DEFAULT '[]',   -- JSON [{name, mime, size, path}]
+  state TEXT NOT NULL DEFAULT 'draft',-- draft | waiting | sending | sent | failed | unsure
+  send_at REAL, error TEXT, message_id TEXT,
+  sent_id INTEGER,                    -- the sent message (mail_inbox.id)
+  created REAL NOT NULL, updated REAL NOT NULL);
+CREATE VIRTUAL TABLE IF NOT EXISTS mail_words USING fts5(
+  subject, people, body, content='', contentless_delete=1, tokenize='unicode61 remove_diacritics 2');
+"#;
+
+const V7: &str = r#"
+CREATE INDEX IF NOT EXISTS mail_inbox_unread ON mail_inbox(seen) WHERE seen = 0;
+CREATE INDEX IF NOT EXISTS mail_inbox_words ON mail_inbox(indexed) WHERE indexed IS NULL;
+"#;
+
 const STEPS: &[SchemaStep] = &[
     SchemaStep {
         version: 1,
@@ -94,12 +149,41 @@ const STEPS: &[SchemaStep] = &[
         sql: V5,
         tolerate: false,
     },
+    SchemaStep {
+        version: 6,
+        sql: V6,
+        tolerate: false,
+    },
+    SchemaStep {
+        version: 7,
+        sql: V7,
+        tolerate: false,
+    },
+    // ("important" is a column: ADR-199)
+    SchemaStep {
+        version: 8,
+        sql: "",
+        tolerate: false,
+    },
 ];
 
-/// v3: when the user said to leave a held-back message out (To review stops asking about it). v4: its thread.
+/// v3: when the user said to leave a held-back message out (To review stops asking about it). v4: its thread. v6: read
+/// (NULL: from before this was kept, so read), starred, back in the Inbox at, its first words, who it's to, when it
+/// left the server, and whether its words are in `mail_words`. v8: whether it's important (NULL: not looked at yet), why
+/// (a JSON list, in plain words) and who said so: `rules`, `you`, or `again` (the rules changed: to be looked at again).
 const COLUMNS: &[Column] = &[
     (3, "mail_inbox", "left_out", "REAL"),
     (4, "mail_inbox", "thread", "INTEGER"),
+    (6, "mail_inbox", "seen", "INTEGER"),
+    (6, "mail_inbox", "starred", "INTEGER NOT NULL DEFAULT 0"),
+    (6, "mail_inbox", "snoozed", "REAL"),
+    (6, "mail_inbox", "snippet", "TEXT"),
+    (6, "mail_inbox", "people", "TEXT"),
+    (6, "mail_inbox", "gone", "REAL"),
+    (6, "mail_inbox", "indexed", "INTEGER"),
+    (8, "mail_inbox", "important", "INTEGER"),
+    (8, "mail_inbox", "important_why", "TEXT"),
+    (8, "mail_inbox", "important_by", "TEXT"),
 ];
 
 pub const SCHEMA: Schema = Schema {
@@ -108,11 +192,16 @@ pub const SCHEMA: Schema = Schema {
     columns: COLUMNS,
 };
 
-pub const TABLES: [&str; 4] = [
+pub const TABLES: [&str; 9] = [
     "mail_addresses",
     "mail_people",
     "mail_inbox",
     "mail_threads",
+    "mail_folders",
+    "mail_places",
+    "mail_ops",
+    "mail_drafts",
+    "mail_words",
 ];
 
 pub const EXTENSION: Extension = Extension {

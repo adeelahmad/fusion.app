@@ -10,8 +10,10 @@ use pycompat::Py;
 use serde_json::Value;
 
 mod cues;
+mod days;
 mod family;
 mod papers;
+mod setup;
 
 pub struct Home {
     dir: PathBuf,

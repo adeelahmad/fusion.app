@@ -6,6 +6,7 @@ import {get} from '../api';
 import {navigate, useLocation} from '../router';
 import {Line, LineIcon} from '../shell/icons';
 import {Mic, Saying, warmUp} from '../voice/voice';
+import {useFound} from '../mention/at';
 import {findFeatures} from '../shell/places';
 import {openSpotlight, SPOTLIGHT_KEY} from '../spotlight/Spotlight';
 import {askedOf, findHref, Suggestion} from './model';
@@ -31,7 +32,8 @@ export function SearchBox({big, autoFocus}: {big?: boolean; autoFocus?: boolean}
   // (Home's box has the cursor from the start: its list waits for a click or a key, so the page stays clear)
   // suggestions a moment after the last key; an old answer never replaces a newer one
   useEffect(() => {
-    if (!open) {
+    if (!open || q.startsWith('@')) {
+      setList(l => (l.length ? [] : l));
       return;
     }
     let ctl = new AbortController();
@@ -75,6 +77,9 @@ export function SearchBox({big, autoFocus}: {big?: boolean; autoFocus?: boolean}
 
   let visit = (href: string) => {
     setOpen(false);
+    if (q.startsWith('@')) {
+      setQ('');
+    }
     navigate(href);
     input.current?.blur();
   };
@@ -155,7 +160,14 @@ export function SearchBox({big, autoFocus}: {big?: boolean; autoFocus?: boolean}
   };
 
   // the app's own pages by name, old names too ("duplicates", "graph"): under what the archive has, two at most
-  let pages = open && q.trim().length > 2 ? findFeatures(q).slice(0, 2) : [];
+  let pages = open && q.trim().length > 2 ? findFeatures(q).slice(0, 2).map(f => (
+    {href: f.href, icon: f.icon || f.place.icon, name: `Open ${f.label}`, about: f.why || (f.place.label === f.label ? 'Page' : f.place.label)}
+  )) : [];
+  // an @ first, as anywhere else: the thing itself, opened (ADR-197)
+  let things = useFound(open && q.startsWith('@') ? q.slice(1) : null, 3).flatMap(g => g.items.map(f => ({href: f.path, icon: f.icon, name: f.name, about: f.detail || g.name})));
+  if (q.startsWith('@')) {
+    pages = things.slice(0, 10);
+  }
   let all = list.length + pages.length;
   let shown = open && all > 0;
   return (
@@ -165,6 +177,8 @@ export function SearchBox({big, autoFocus}: {big?: boolean; autoFocus?: boolean}
         visit(pages[at - list.length].href);
       } else if (shown && at >= 0) {
         take(list[at]);
+      } else if (shown && q.startsWith('@')) {
+        visit(pages[0].href);
       } else {
         go(q);
       }
@@ -224,10 +238,10 @@ export function SearchBox({big, autoFocus}: {big?: boolean; autoFocus?: boolean}
             </li>
           ))}
           {pages.map((f, i) => (
-            <li key={f.href} id={`${id}-${list.length + i}`} role="option" aria-selected={list.length + i === at} onMouseDown={e => e.preventDefault()} onClick={() => visit(f.href)}>
-              <Line name={f.icon || f.place.icon} size={20} />
-              <span className="fu-suggesttext">{`Open ${f.label}`}</span>
-              <span className="fu-suggestabout">{f.why || (f.place.label === f.label ? 'Page' : f.place.label)}</span>
+            <li key={`${f.href} ${f.name}`} id={`${id}-${list.length + i}`} role="option" aria-selected={list.length + i === at} onMouseDown={e => e.preventDefault()} onClick={() => visit(f.href)}>
+              <Line name={f.icon} size={20} />
+              <span className="fu-suggesttext">{f.name}</span>
+              <span className="fu-suggestabout">{f.about}</span>
             </li>
           ))}
         </ul>

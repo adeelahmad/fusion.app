@@ -206,7 +206,7 @@ impl Folders {
         ))
     }
 
-    pub(crate) fn inside(&self, real: &Path) -> String {
+    pub fn inside(&self, real: &Path) -> String {
         self.list
             .iter()
             .find(|(_, root)| real.starts_with(root))
@@ -227,26 +227,14 @@ impl Folders {
             .build()
     }
 
-    /// Lines that match `pattern` (a regex, or plain text with `literal`), in the chosen folders (or one
-    /// of them, or a subfolder), files filtered by a glob (`*.md`): at most the caps' results, three a file.
-    pub fn search(
+    /// Each file that may be read in the folders (or one of them, or a subfolder) and that a glob takes, with its folder's
+    /// name, until `f` says false: how many there were, and whether it stopped before the end.
+    pub fn each(
         &self,
-        pattern: &str,
-        literal: bool,
         glob: Option<&str>,
         within: Option<&str>,
-    ) -> Result<(Vec<FileHit>, String), String> {
-        if self.list.is_empty() {
-            return Err("no folders were chosen for this question".into());
-        }
-        if pattern.trim().is_empty() {
-            return Err("nothing to look for".into());
-        }
-        let matcher = RegexMatcherBuilder::new()
-            .case_smart(true)
-            .fixed_strings(literal)
-            .build(pattern)
-            .map_err(|e| format!("bad pattern: {e}"))?;
+        mut f: impl FnMut(&str, &Path) -> bool,
+    ) -> Result<(usize, bool), String> {
         let roots: Vec<(String, PathBuf)> = match within.map(str::trim).filter(|w| !w.is_empty()) {
             Some(w) => {
                 let (real, f) = self.resolve(w)?;
@@ -259,12 +247,8 @@ impl Folders {
                 .collect(),
         };
         let glob = glob.map(str::trim).filter(|g| !g.is_empty());
-        let mut searcher = SearcherBuilder::new()
-            .binary_detection(BinaryDetection::quit(b'\x00'))
-            .line_number(true)
-            .build();
-        let (mut hits, mut files, mut capped) = (Vec::new(), 0usize, false);
-        'roots: for (label, root) in roots {
+        let mut files = 0;
+        for (label, root) in roots {
             let globber = match glob {
                 Some(g) => Some(
                     ignore::overrides::OverrideBuilder::new(&root)
@@ -288,32 +272,61 @@ impl Folders {
                 {
                     continue;
                 }
-                files += 1;
-                if files > self.caps.max_files {
-                    capped = true;
-                    break 'roots;
+                if files == self.caps.max_files {
+                    return Ok((files, true));
                 }
-                let mut per_file = 0;
-                let _ = searcher.search_path(
-                    &matcher,
-                    path,
-                    UTF8(|line, text| {
-                        per_file += 1;
-                        hits.push(FileHit {
-                            folder: label.clone(),
-                            path: self.inside(path),
-                            line,
-                            text: crate::retry::short(text.trim_end(), 300),
-                        });
-                        Ok(per_file < 3 && hits.len() < self.caps.max_results)
-                    }),
-                );
-                if hits.len() >= self.caps.max_results {
-                    capped = true;
-                    break 'roots;
+                files += 1;
+                if !f(&label, path) {
+                    return Ok((files, true));
                 }
             }
         }
+        Ok((files, false))
+    }
+
+    /// Lines that match `pattern` (a regex, or plain text with `literal`), in the chosen folders (or one
+    /// of them, or a subfolder), files filtered by a glob (`*.md`): at most the caps' results, three a file.
+    pub fn search(
+        &self,
+        pattern: &str,
+        literal: bool,
+        glob: Option<&str>,
+        within: Option<&str>,
+    ) -> Result<(Vec<FileHit>, String), String> {
+        if self.list.is_empty() {
+            return Err("no folders were chosen for this question".into());
+        }
+        if pattern.trim().is_empty() {
+            return Err("nothing to look for".into());
+        }
+        let matcher = RegexMatcherBuilder::new()
+            .case_smart(true)
+            .fixed_strings(literal)
+            .build(pattern)
+            .map_err(|e| format!("bad pattern: {e}"))?;
+        let mut searcher = SearcherBuilder::new()
+            .binary_detection(BinaryDetection::quit(b'\x00'))
+            .line_number(true)
+            .build();
+        let mut hits = Vec::new();
+        let (files, capped) = self.each(glob, within, |label, path| {
+            let mut per_file = 0;
+            let _ = searcher.search_path(
+                &matcher,
+                path,
+                UTF8(|line, text| {
+                    per_file += 1;
+                    hits.push(FileHit {
+                        folder: label.to_string(),
+                        path: self.inside(path),
+                        line,
+                        text: crate::retry::short(text.trim_end(), 300),
+                    });
+                    Ok(per_file < 3 && hits.len() < self.caps.max_results)
+                }),
+            );
+            hits.len() < self.caps.max_results
+        })?;
         let note = if capped {
             format!(
                 "(stopped at {} matches / {} files: narrow it with a glob or a subfolder)",

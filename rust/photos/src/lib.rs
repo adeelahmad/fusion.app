@@ -1,20 +1,22 @@
-//! The way out of iCloud Photos (ADR-151). Two ways in, one way out:
+//! The way out of iCloud Photos (ADR-151). Three ways in, one way out:
 //!
 //! - [`export`]: what Apple sends when a person asks for a copy of their data (privacy.apple.com): zip files with the
 //!   originals, and CSV files with their dates, favourites and albums. Any computer can read it.
+//! - [`takeout`]: Google's own download of Google Photos, read the same way (ADR-195).
 //! - [`library`]: the Photos app's library on a Mac, through Apple's PhotoKit in a process of its own, which also
 //!   fetches the originals that are only in iCloud. The person presses Allow first.
 //! - [`bring`]: both come out as plain files in year and month folders, an `.xmp` beside a picture for what its own
 //!   file doesn't say, and `What came over.jsonl`: every file with its SHA-256, which is what lets it stop, go on and
 //!   prove at the end that nothing is missing.
 //!
-//! It only ever reads from Apple's side: there is no call here that changes or deletes anything there.
+//! It only ever reads: there is no call here that changes or deletes anything at Apple or Google.
 
 pub mod bring;
 pub mod export;
 pub mod library;
 #[cfg(target_vendor = "apple")]
 mod photokit;
+pub mod takeout;
 pub mod when;
 pub mod xmp;
 
@@ -38,6 +40,12 @@ pub struct Thing {
     pub other: bool,
     pub albums: Vec<String>,
     pub gps: Option<(f64, f64)>,
+    /// Kept out of the main page of photos (Google's Archive).
+    pub archived: bool,
+    /// What the person wrote about it.
+    pub description: String,
+    /// Who's in it, as the person named them.
+    pub people: Vec<String>,
     pub parts: Vec<Part>,
     /// Apple's rows that may be about it, when several files share its name: its checksum says which.
     #[serde(skip)]

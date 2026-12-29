@@ -185,6 +185,10 @@ struct State {
     bad: HashMap<String, String>,
     file_logs: IndexMap<String, String>,
     paused: bool,
+    /// The computer is busy with something else ([`Watcher::ease`]): only files asked for by hand are taken.
+    eased: bool,
+    /// Files a person asked for ([`Watcher::by_hand`]), until a run has done them.
+    by_hand: HashSet<String>,
     draining: bool,
     suspended: bool,
     /// The run is on its way to a stop ([`Watcher::put_down`]), asked again after this long.
@@ -250,6 +254,17 @@ fn ended(ev: &Dict) -> bool {
 /// Whether a run downloads this (resolved) `model` itself when it isn't here yet, as `preflight::speech_model` does.
 fn fetched_by_the_run(model: &str) -> bool {
     model.starts_with("hf:") || fusion_config::speech_model::own(model).is_some()
+}
+
+/// Whether the run going still has a file a person asked for.
+fn asked_for(st: &State) -> bool {
+    st.in_run.iter().any(|p| {
+        st.by_hand.contains(p)
+            && !st
+                .finished
+                .iter()
+                .any(|f| f == p || st.uri_of.get(f) == Some(p))
+    })
 }
 
 impl Watcher {
@@ -2329,6 +2344,12 @@ impl Watcher {
         if let Some(share) = fusion_memory::share_for_child() {
             c.env(fusion_memory::ENV, (share / fusion_memory::MIB).to_string());
         }
+        // how far it slows down while the computer is busy with something else, unless a person waits for it
+        if let Some(p) = fusion_reads::limit::ease_file()
+            && !asked_for(&self.st())
+        {
+            c.env(fusion_reads::limit::EASE_ENV, p);
+        }
         c.stdin(std::process::Stdio::null());
         c.stdout(std::process::Stdio::piped());
         c.stderr(match err {
@@ -2716,6 +2737,44 @@ impl Watcher {
         if self.at_work() {
             self.runlog("paused: the run stops, and carries on from what's saved after Resume");
         }
+        self.bring_down(soon);
+    }
+
+    /// The computer is busy with something else, or (`still` false) it isn't any more (ADR-185): meanwhile only files
+    /// a person asked for are transcribed, and a run with none of those left stops as a pause stops it, keeping what it
+    /// has done. Asked again and again (every few seconds), so a run stops once the last such file is done.
+    pub fn ease(self: &Arc<Self>, still: bool, soon: Duration) {
+        let stop = {
+            let mut st = self.st();
+            let was = std::mem::replace(&mut st.eased, still);
+            if was && !still {
+                drop(st);
+                self.wake.set();
+                return;
+            }
+            let stop = still && !st.paused && st.put_down.is_none() && !asked_for(&st);
+            if stop && (st.running.is_some() || !st.in_run.is_empty()) {
+                st.put_down = Some(soon);
+                true
+            } else {
+                false
+            }
+        };
+        if stop {
+            self.runlog(
+                "this computer is busy: the run stops, and carries on later from what's saved",
+            );
+            self.bring_down(soon);
+        }
+    }
+
+    /// Whether only files asked for by hand are taken now ([`Watcher::ease`]).
+    pub fn eased(&self) -> bool {
+        self.st().eased
+    }
+
+    /// Asks the run going to stop until it has ([`Watcher::put_down`], [`Watcher::ease`]).
+    fn bring_down(self: &Arc<Self>, soon: Duration) {
         let me = self.clone();
         let started = std::thread::Builder::new()
             .name("watch-put-down".into())
@@ -2747,7 +2806,7 @@ impl Watcher {
                         }
                         _ => {}
                     }
-                    if !me.st().paused {
+                    if !(me.st().paused || me.st().eased) {
                         break; // resumed meanwhile: the run ends, and the next one starts from what's saved
                     }
                     std::thread::sleep(Duration::from_millis(200));
@@ -2923,6 +2982,15 @@ impl Watcher {
             .collect()
     }
 
+    /// [`Watcher::retry`] for a person who asked for these: they're transcribed on a busy computer too.
+    pub fn by_hand(&self, files: &[String]) -> usize {
+        {
+            let keys: Vec<String> = files.iter().map(|f| self.key_of(f)).collect();
+            self.st().by_hand.extend(keys);
+        }
+        self.retry(files)
+    }
+
     /// Take these again, first in the queue.
     pub fn retry(&self, files: &[String]) -> usize {
         let keys: Vec<String> = files.iter().map(|f| self.key_of(f)).collect();
@@ -2980,6 +3048,7 @@ impl Watcher {
         let mut st = self.st();
         let mut n = 0;
         for p in files {
+            st.by_hand.remove(p);
             if let Some(i) = st.queue.iter().position(|q| q == p) {
                 st.queue.remove(i);
                 let sig = st.seen.get(p).map_or((-1, -1), |x| (x.0, x.1));
@@ -3047,7 +3116,11 @@ impl Watcher {
                 }
                 let stop = {
                     let st = self.st();
-                    st.stopping || st.paused || st.draining || !st.front.is_empty()
+                    st.stopping
+                        || st.paused
+                        || st.draining
+                        || !st.front.is_empty()
+                        || (st.eased && !part.iter().any(|f| st.by_hand.contains(f)))
                 };
                 if stop {
                     break; // stopped: this part goes back to the queue
@@ -3099,6 +3172,9 @@ impl Watcher {
                 if !back.contains(p) {
                     back.push(p.clone());
                 }
+            }
+            for p in batch.iter().filter(|p| !back.contains(p)) {
+                st.by_hand.remove(p); // done
             }
             let rest: Vec<String> = st
                 .queue
@@ -3170,13 +3246,25 @@ impl Watcher {
             }
             let start = {
                 let st = self.st();
-                !st.queue.is_empty() && !st.stopping && !going && !st.paused
+                let any = if st.eased {
+                    st.queue.iter().any(|p| st.by_hand.contains(p))
+                } else {
+                    !st.queue.is_empty()
+                };
+                any && !st.stopping && !going && !st.paused
             };
             if start {
                 let n = py_int(self.ctx.cfg.get("watch_batch_files"));
                 let batch = {
                     let mut st = self.st();
-                    let batch: Vec<String> = if n > 0 {
+                    let batch: Vec<String> = if st.eased {
+                        let (mine, rest): (Vec<String>, Vec<String>) =
+                            std::mem::take(&mut st.queue)
+                                .into_iter()
+                                .partition(|p| st.by_hand.contains(p));
+                        st.queue = rest;
+                        mine
+                    } else if n > 0 {
                         let k = (n as usize).min(st.queue.len());
                         st.queue.drain(..k).collect()
                     } else {

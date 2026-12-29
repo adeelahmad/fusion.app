@@ -181,7 +181,7 @@ fn strip(t: &str) -> String {
 }
 
 /// `datetime.fromtimestamp(t).strftime(...)` for "%Y-%m-%d" (and " %H:%M").
-pub(crate) fn local_date(t: f64, minutes: bool) -> Result<String> {
+pub fn local_date(t: f64, minutes: bool) -> Result<String> {
     let m = pycompat::datetime::fromtimestamp(t).map_err(|e| PyError::parse(&e, "ValueError"))?;
     let day = format!("{}-{:02}-{:02}", m.year, m.month, m.day);
     Ok(if minutes {

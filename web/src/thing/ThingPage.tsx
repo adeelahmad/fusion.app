@@ -29,6 +29,7 @@ import {ClaimsAbout, ProfileSection, readProfile} from './Profile';
 import {CleanUpNames, NameFix} from './NameFix';
 import {HomeOf} from '../pages/HomesPage';
 import {KindOf} from '../pages/KindsPage';
+import {HearMenu} from '../listen/HearMenu';
 import './thing.css';
 
 export interface Source {
@@ -579,6 +580,7 @@ export function ThingPage({nid, crumbs, actions, about, below, title}: ThingPage
         <span style={{flex: 1}} />
         <CleanUpNames onDone={res.reload} />
         <Switch isSelected={adv} onChange={setAdv}>Advanced</Switch>
+        {d && <HearMenu target={nid} name={d.name || title || nid} />}
         {d && <ActionButton aria-label={`Graph: see ${d.name} in it`} onPress={() => navigate(`/graph?at=${encodeURIComponent(notesTarget)}`)}><Text>Graph</Text></ActionButton>}
         {typeof actions === 'function' ? actions(d) : actions}
       </header>

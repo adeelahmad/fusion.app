@@ -837,18 +837,20 @@ pub fn fit(
     name: Option<&str>,
     opts: &Options,
 ) -> Result<Value> {
-    fit_against(st, home, kind, name, opts, None)
+    fit_against(st, home, kind, name, opts, false, None)
 }
 
 /// [`fit`], and the adapter in use now (`current`, when it is for the same base model) judged on the same held-out
 /// answers, as `current: {name, side}` (the learning loop, ADR-102: a new adapter is compared with what is in use,
-/// not only with the model as it was).
+/// not only with the model as it was). With `made`, faces too few answers are there for are taught from the ones the
+/// person named, and judged by named ones in other pictures (ADR-184).
 pub fn fit_against(
     st: &Store,
     home: &Path,
     kind: Kind,
     name: Option<&str>,
     opts: &Options,
+    made: bool,
     current: Option<(&str, &fusion_reads::rag::Adapter)>,
 ) -> Result<Value> {
     let name = match name {
@@ -892,22 +894,43 @@ pub fn fit_against(
     let yes = tr.iter().filter(|e| e.similar).count();
     let no = tr.len() - yes;
     let held = te.iter().filter(|e| e.similar).count();
+    let mut named_ones = false;
+    let mut n_free = 0;
     if yes < MIN_EACH || no < MIN_EACH || held < MIN_HELD {
-        return Err(value_error(not_enough(yes, no, held)));
+        let Some(parts) = (made && kind == Kind::Face)
+            .then(|| crate::learn::made::faces(&items))
+            .flatten()
+        else {
+            return Err(value_error(not_enough(yes, no, held)));
+        };
+        named_ones = true;
+        // the few answers there are still count, all of them to learn from
+        let few: Vec<Example> = tr.into_iter().chain(va).chain(te).collect();
+        (tr, va, te) = parts;
+        let judged: HashSet<&str> = te
+            .iter()
+            .flat_map(|e| [e.a_key.as_str(), e.b_key.as_str()])
+            .collect();
+        tr.extend(
+            few.into_iter().filter(|e| {
+                !judged.contains(e.a_key.as_str()) && !judged.contains(e.b_key.as_str())
+            }),
+        );
+    } else {
+        let free: Vec<Example> = free(kind, &items, 2000, &mut rng)
+            .into_iter()
+            .filter(|e| crate::store::split_of(&e.a_key) == "train")
+            .collect();
+        n_free = free.len();
+        tr.extend(free);
     }
-    let free: Vec<Example> = free(kind, &items, 2000, &mut rng)
-        .into_iter()
-        .filter(|e| crate::store::split_of(&e.a_key) == "train")
-        .collect();
-    let n_free = free.len();
-    tr.extend(free);
     let named: HashSet<&str> = usable
         .iter()
         .flat_map(|a| [a.a_ref.as_str(), a.b_ref.as_str()])
         .collect();
     let distractors: Vec<Vec<f32>> = items
         .iter()
-        .filter(|x| !named.contains(x.key.as_str()))
+        .filter(|x| !named.contains(x.key.as_str()) && !(named_ones && x.named))
         .take(500)
         .map(|x| x.vec.clone())
         .collect();
@@ -934,6 +957,7 @@ pub fn fit_against(
     let answers = json!({
         "train": tr.len() - n_free, "val": va.len(), "test": te.len(), "free": n_free,
         "distractors": distractors.len(), "other_model": all_answers.len() - usable.len(),
+        "from": if named_ones { "named" } else { "answers" },
     });
     let about = json!({
         "kind": kind.name(),

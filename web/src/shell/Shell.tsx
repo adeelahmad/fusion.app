@@ -16,6 +16,7 @@ import {MonitorMeter} from '../components/MonitorMeter';
 import {NamespaceSwitcher} from '../components/NamespaceSwitcher';
 import {PauseControl} from '../components/Pause';
 import {NotificationBell} from '../notify/NotificationBell';
+import {NoteTree} from '../notes/Tree';
 import {navigate} from '../router';
 import {SearchBox} from '../search/SearchBox';
 import {openSpotlight} from '../spotlight/Spotlight';
@@ -208,6 +209,7 @@ export function Sections({place, section, column}: {place: Place; section: Place
         ))}
       </nav>
       {place.id === 'library' && <CollectionsSidebar embedded />}
+      {place.id === 'notes' && <NoteTree />}
     </div>
   );
 }

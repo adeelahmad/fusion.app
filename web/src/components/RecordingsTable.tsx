@@ -26,7 +26,7 @@ import {get, post, SearchHit} from '../api';
 import {date, dateTime, duration, language, plural, size, stem} from '../format';
 import {navigate} from '../router';
 import {Marked, PlayFrom} from './bits';
-import {usePlayer} from '../player';
+import {usePlayer, usePlayList} from '../player';
 import {MiniWave} from './Waveform';
 import {Target, useBatch} from './Batch';
 import {Empty} from './Page';
@@ -272,6 +272,7 @@ export function RecordingsTable({label, rows, loading, sort, onSort, everything,
     onChanged?.();
   });
   let peaksOf = usePeaks(rows);
+  usePlayList(rows.map(r => ({id: r.id, name: r.name, duration: r.duration})));
   let prepOf = usePrep(rows);
   let {look} = useTheme();
   let wholePage = pageIds.length > 0 && pageIds.every(id => sel.onPage.has(id));

@@ -3,24 +3,27 @@
 use std::cell::RefCell;
 use std::ptr::NonNull;
 
-use block2::RcBlock;
+use block2::{DynBlock, RcBlock};
 use fusion_phone::changes::refused;
 use fusion_phone::links::{self, Add, Back, Link};
 use fusion_phone::now_ms;
 use fusion_phone::page::{Act, Go, Who};
 use fusion_phone::quick::{PAIR_FIRST, Quick};
 use objc2::rc::{Allocated, Retained, Weak};
-use objc2::runtime::{AnyObject, ProtocolObject};
+use objc2::runtime::{AnyObject, Bool, ProtocolObject};
 use objc2::{ClassType, DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send};
-use objc2_foundation::{NSArray, NSDictionary, NSObjectProtocol, NSSet, NSString, NSTimer};
+use objc2_foundation::{
+    NSArray, NSDictionary, NSObjectProtocol, NSSet, NSString, NSTimer, NSUserActivity,
+};
 use objc2_ui_kit::{
     NSLayoutConstraint, NSTextAlignment, UIAlertActionStyle, UIAlertController, UIApplication,
-    UIApplicationDelegate, UIApplicationState, UICommand, UIDevice, UIImage, UIMenuBuilder,
-    UINavigationController, UIOpenURLContext, UIResponder, UIScene, UISceneConnectionOptions,
-    UISceneDelegate, UISceneSession, UISplitViewController, UISplitViewControllerColumn,
-    UISplitViewControllerDisplayMode, UISplitViewControllerSplitBehavior,
-    UISplitViewControllerStyle, UITabBarController, UITabBarItem, UIUserInterfaceIdiom,
-    UIViewController, UIWindow, UIWindowScene, UIWindowSceneDelegate,
+    UIApplicationDelegate, UIApplicationShortcutItem, UIApplicationState, UICommand, UIDevice,
+    UIImage, UIMenuBuilder, UINavigationController, UIOpenURLContext, UIResponder, UIScene,
+    UISceneConnectionOptions, UISceneDelegate, UISceneSession, UISplitViewController,
+    UISplitViewControllerColumn, UISplitViewControllerDisplayMode,
+    UISplitViewControllerSplitBehavior, UISplitViewControllerStyle, UITabBarController,
+    UITabBarItem, UIUserInterfaceIdiom, UIViewController, UIWindow, UIWindowScene,
+    UIWindowSceneDelegate,
 };
 
 use crate::capture::{send_waiting, some_wait};
@@ -69,6 +72,7 @@ define_class!(
         ) -> bool {
             crate::platform::renew_token();
             crate::watch::listen(self.mtm());
+            crate::outside::start();
             crate::later::register();
             // (one the app was closed in the middle of)
             crate::sound::live(fusion_phone::tape::How::Sound, None);
@@ -115,6 +119,16 @@ define_class!(
                 if let Some(l) = links {
                     self.links(&l);
                 }
+                // SAFETY: as above, for what goes on from another device or the device's search, and the icon's menu
+                let (going, picked): (Option<Retained<NSSet<NSUserActivity>>>, _) = unsafe {
+                    (msg_send![options, userActivities], options.shortcutItem())
+                };
+                if let Some(a) = going.and_then(|g| g.anyObject()) {
+                    self.goes_on(&a);
+                }
+                if let Some(p) = picked {
+                    self.show(Some(word_of(&p)));
+                }
                 if let Some(link) = NEXT.take() {
                     self.show(link);
                 }
@@ -124,6 +138,12 @@ define_class!(
         #[unsafe(method(scene:openURLContexts:))]
         fn opened(&self, _scene: &UIScene, links: &NSSet<UIOpenURLContext>) {
             self.links(links);
+        }
+
+        // (Handoff, and something tapped in the device's own search)
+        #[unsafe(method(scene:continueUserActivity:))]
+        fn continues(&self, _scene: &UIScene, activity: &NSUserActivity) {
+            self.goes_on(activity);
         }
 
         #[unsafe(method(sceneDidEnterBackground:))]
@@ -145,6 +165,18 @@ define_class!(
     }
 
     unsafe impl UIWindowSceneDelegate for FusionScene {
+        // (the menu the app's icon has when it's held: `UIApplicationShortcutItems` in Info.plist)
+        #[unsafe(method(windowScene:performActionForShortcutItem:completionHandler:))]
+        fn picked(
+            &self,
+            _scene: &UIWindowScene,
+            item: &UIApplicationShortcutItem,
+            done: &DynBlock<dyn Fn(Bool)>,
+        ) {
+            self.show(Some(word_of(item)));
+            done.call((Bool::YES,));
+        }
+
         #[unsafe(method_id(window))]
         fn window(&self) -> Option<Retained<UIWindow>> {
             self.ivars().window.borrow().clone()
@@ -186,6 +218,9 @@ impl FusionScene {
                     return (always, Vec::new());
                 }
                 let _ = send_waiting();
+                let _ = crate::outside::look();
+                std::thread::spawn(crate::outside::fill_search);
+                std::thread::spawn(crate::roll::turn);
                 (true, folder().map(|f| refused(&f)).unwrap_or_default())
             },
             move |(new, refused), _| {
@@ -330,14 +365,28 @@ impl FusionScene {
         }
     }
 
-    /// Siri's or a shortcut's own: a link to show, or None to record.
+    /// Something outside the app is gone on with here.
+    fn goes_on(&self, a: &NSUserActivity) {
+        if let Some(go) = crate::outside::went_on(a) {
+            self.go(go);
+        }
+    }
+
+    /// Siri's, a widget's or a shortcut's own: a link or a word for what to show, or None to record.
     fn show(&self, link: Option<String>) {
         match link {
-            Some(l) => {
-                if let Ok(Link::Open(go)) = links::parse(&l) {
-                    self.go(go);
+            Some(l) => match l.as_str() {
+                "find" => self.shortcut(Does::Find),
+                "talk" => self.shortcut(Does::Talk),
+                "todos" => self.go(Go::Todos { done: false }),
+                "review" => self.go(Go::Review),
+                "record" => self.show(None),
+                l => {
+                    if let Ok(Link::Open(go)) = links::parse(l) {
+                        self.go(go);
+                    }
                 }
-            }
+            },
             None => {
                 self.go(Go::Capture);
                 if let Some(p) = self.page() {
@@ -572,6 +621,11 @@ impl FusionScene {
             Box::new(move || go_back(Some(&no), mtm)),
         );
     }
+}
+
+/// What the icon's menu item is for, as [`FusionScene::show`] knows it.
+fn word_of(item: &UIApplicationShortcutItem) -> String {
+    item.r#type().to_string()
 }
 
 thread_local! {

@@ -11,8 +11,10 @@ It's free. Rules on your computer do the reading. There's no account, no AI serv
 
 Do any of these. They all end the same way.
 
-- **Drop a file, or a whole folder,** on **People › Documents**, or on the **Documents** tab of someone's page.
-- **Scan a paper** in Capture in the [iPhone and iPad app](iphone.md), and file it there with a tap. Without the app,
+- **Drop a file, or a whole folder,** on **People › Documents**, or on the **Documents** tab of someone's page. Or press
+  the box there and choose them.
+- **Add it from your phone.** Documents in the [iPhone and iPad app](iphone.md) has **Scan**, **Files**, **Photos** and
+  **Camera**, and you file it there with a tap. From someone's own documents, it's added as theirs. Without the app,
   take a picture with your phone and add it the same way. Fusion reads the words off it first, with a
   model it downloads once.
 - **Forward it by email** to an account Fusion reads. Fusion suggests the attachment, not the email.
@@ -31,7 +33,7 @@ A file dropped on someone's page is taken as theirs, even when Fusion can't tell
 
 ## One document, several people
 
-Add everyone it belongs to. A lease with two tenants shows on both their pages, and it's still one file. Documents
+Add everyone it belongs to, or nobody: a manual or a pet's vet record is no one person's. A lease with two tenants shows on both their pages, and it's still one file. Documents
 never spread by themselves: what's your mother's doesn't show on your page because she's your mother.
 
 ## Keep them up to date
@@ -46,7 +48,14 @@ never spread by themselves: what's your mother's doesn't show on your page becau
 ## Sections and fields
 
 The sections are Identity, Health, Education, Home, Money and banking, Work, Visas and travel, Car, Legal, Photos and
-signature, and Other. Only the ones you use show. Pick **New section…** to make your own, such as one for a country.
+signature, and Other. They're yours to change. Pick **New section…** while filing a document, or open **Sections and kinds** from
+Documents, on your computer or your phone, to:
+
+- add a section, rename any, move it up or down, or take it away. You say where its documents go; none is deleted.
+- add a kind of document. Give it the words that are on every one, such as "vet record", and Fusion suggests files that
+  say them. List what to read off it, such as a date or a number, and which of those to keep hidden.
+- rename a kind, move it to another section, or take it away so it isn't suggested any more.
+- put back anything Fusion came with. *Other* can be renamed but not taken away.
 
 Each type of document has its usual fields. Add your own with **Add a field**, or remove any. For details about the
 person rather than a paper, use the **Fields** tab on their page.
@@ -81,6 +90,19 @@ as you wrote it.
 When something seems to follow, such as two children of the same mother being siblings, Fusion asks. It never assumes, and it never works out who's
 related from faces or voices. Friends and colleagues are listed under the picture.
 
+## Birthdays
+
+**People › Birthdays** lists everyone's, the nearest first, with how old they'll be. Press **Add a birthday**, say who and which
+day, and leave out the year if you don't know it. Anniversaries and other days, such as a first day at school, go there too.
+
+- **Fusion reminds you** a week before and on the day, on your computer and your phone. Pick another time for each one, or none.
+- **Home says whose is next** in the week before.
+- **Keep a note** of what they'd like. Type @ in it to link a person, a file or anything else.
+- **Their own page** shows it too, and it can be added there.
+
+When a passport or a birth certificate you filed says a birthday, Fusion asks "Is this right?". Yes writes it down; No means it
+won't ask again. Nothing is ever worked out from a face or a voice.
+
 ## In workflows
 
 The last step of the built-in document, email and picture workflows is **Suggest whose document it is**
@@ -90,6 +112,8 @@ The last step of the built-in document, email and picture workflows is **Suggest
 
 `GET /api/papers` lists documents (`person`, `section`, `state=waiting`, `due=1`, `q`), `PUT /api/papers/{id}` files or
 changes one, `POST /api/papers/{id}/state` files, leaves out or puts back a suggestion, and `POST /api/papers/state`
-does several. `GET /api/family` gives the relationships, `POST /api/family/ties` with `{"person": "John", "other":
+does several. `GET /api/papers/setup` gives the sections and kinds, changed with `PUT` and `DELETE` on `/api/papers/sections` and
+`/api/papers/types`. `GET /api/dates` lists birthdays (`person`, `days=30`), and `POST /api/dates` with `{"person": "John", "date":
+"3 April 1990"}` adds one. `GET /api/family` gives the relationships, `POST /api/family/ties` with `{"person": "John", "other":
 "Foo", "word": "mother"}` adds one. `POST /api/papers/{id}/show`, which gives hidden values, is refused to agents.
 The MCP server's `list_documents` and `list_family` are read-only and never carry a hidden value.

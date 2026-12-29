@@ -5,7 +5,8 @@ import {ReactNode, useEffect, useRef, useState} from 'react';
 import {SearchField} from '@react-spectrum/s2/SearchField';
 import {style} from '@react-spectrum/s2/style' with {type: 'macro'};
 import {post} from '../api';
-import {filesOf, pickFiles} from '../capture/add';
+import {pickFiles} from '../capture/add';
+import {DropArea, DropPage} from '../capture/DropArea';
 import {ErrorNote, Loading} from '../components/Page';
 import {plural} from '../format';
 import {followJob} from '../jobs';
@@ -13,27 +14,18 @@ import {Act, Beside, Fold, List, PlacePage, Row, State, usePicked} from '../plac
 import {setParams, useLocation} from '../router';
 import {countsChanged} from '../shell/counts';
 import {PaperCard, WaitingPapers} from './PaperCard';
-import {addFor, expiry, oops, Paper, toneOf, told, usePapers} from './paperwork';
+import {addFor, expiry, oops, Paper, toneOf, usePapers} from './paperwork';
 import './papers.css';
+
+const adding = (person: string | null) => (f: File[]) => addFor(f, person);
 
 /** Files dropped anywhere on it, folders too, are taken in. */
 export function DropHere({person, children, label, onDropped}: {person: string | null; children: ReactNode; label: string; onDropped?: () => void}) {
-  let [over, setOver] = useState(false);
-  let depth = useRef(0);
-  let files = (e: React.DragEvent) => [...e.dataTransfer.types].includes('Files');
   return (
-    <div className="fu-paperdrop" data-over={over || undefined} data-label={label}
-      onDragEnter={e => files(e) && setOver(++depth.current > 0)} onDragLeave={e => files(e) && setOver(--depth.current > 0)}
-      onDragOver={e => files(e) && e.preventDefault()} onDrop={e => {
-        if (!files(e)) {
-          return;
-        }
-        e.preventDefault();
-        depth.current = 0;
-        setOver(false);
-        filesOf(e.dataTransfer).then(f => addFor(f, person)).catch(oops);
-        onDropped?.();
-      }}>{children}</div>
+    <DropPage label={label} onError={oops} onFiles={f => {
+      onDropped?.();
+      return addFor(f, person);
+    }}>{children}</DropPage>
   );
 }
 
@@ -49,43 +41,22 @@ function Rows({items, person, picked}: {items: Paper[]; person?: string; picked:
   ))}</>;
 }
 
-/** A section's own name, changed where it's shown (only the ones the person made). */
-function SectionName({name}: {name: string}) {
-  let [to, setTo] = useState<string | null>(null);
-  if (to == null) {
-    return <button type="button" className="fu-link" aria-label={`Rename the section ${name}`} onClick={() => setTo(name)}>Rename</button>;
-  }
-  return (
-    <form className="fu-papersection" onSubmit={e => {
-      e.preventDefault();
-      post('/api/papers/sections', {from: name, to}).then(() => {
-        setTo(null);
-        told(`Now called ${to}.`);
-      }, oops);
-    }}>
-      <input aria-label={`New name for ${name}`} autoFocus value={to} maxLength={60} onChange={e => setTo(e.target.value)} />
-      <button type="submit" className="fu-btn fu-sm" disabled={!to.trim()}>Save</button>
-      <button type="button" className="fu-btn fu-sm" onClick={() => setTo(null)}>Cancel</button>
-    </form>
-  );
-}
-
 /** The filed ones, by section; the old ones folded away under them. */
-function Filed({items, sections, person, picked}: {items: Paper[]; sections: {id: string; name: string; own?: boolean}[]; person?: string; picked: ReturnType<typeof usePicked<Paper>>}) {
+function Filed({items, sections, person, picked}: {items: Paper[]; sections: {id: string; name: string}[]; person?: string; picked: ReturnType<typeof usePicked<Paper>>}) {
   let now = items.filter(p => !p.old);
   let old = items.filter(p => p.old);
   return (
     <>
       {sections.map(s => {
         let rows = now.filter(p => p.section === s.id);
-        return rows.length ? <List key={s.id} title={s.name} note={rows.length} actions={s.own ? <SectionName name={s.name} /> : undefined}><Rows items={rows} person={person} picked={picked} /></List> : null;
+        return rows.length ? <List key={s.id} title={s.name} note={rows.length}><Rows items={rows} person={person} picked={picked} /></List> : null;
       })}
       {old.length > 0 && <div className="fu-folds"><Fold store="papers.open" id="old" title="Old and replaced" note={old.length}>{() => <ul className="fu-paperold"><Rows items={old} person={person} picked={picked} /></ul>}</Fold></div>}
     </>
   );
 }
 
-const Adds = ({person, main}: {person: string | null; main?: boolean}) => <Act main={main} icon="add" onPress={() => pickFiles(f => void addFor(f, person))}>Add documents</Act>;
+const Adds = ({person, main}: {person: string | null; main?: boolean}) => <Act main={main} icon="add" onPress={() => pickFiles(adding(person))}>Add documents</Act>;
 
 export default function Papers() {
   let {params} = useLocation();
@@ -130,11 +101,12 @@ export default function Papers() {
   let filtered = !!(q.trim() || section || soon || person);
   return (
     <DropHere person={null} label="Drop files or a folder. Fusion reads each one and suggests whose it is.">
-      <PlacePage title="Documents" lead="Passports, school reports, leases and the rest, under the people they belong to." about={p?.title || undefined} onClose={picked.clear}
-        actions={<><Adds main person={null} /><Act disabled={looking != null} onPress={look}>Look through my files</Act></>}
+      <PlacePage title="Documents" lead="Passports, school reports, leases and the rest, in sections you choose, under the people they belong to." about={p?.title || undefined} onClose={picked.clear}
+        actions={<><Adds main person={null} /><Act disabled={looking != null} onPress={look}>Look through my files</Act><Act icon="tune" href="/papers/setup">Sections and kinds</Act></>}
         details={p ? <PaperCard key={p.ref} target={p.ref} onChange={reload} onGone={picked.clear} /> : null}>
         <ErrorNote error={filed.error} onRetry={reload} />
         {looking != null && <p className="fu-muted" role="status">{`Looking for documents in your files${looking ? `, ${looking}` : ''}. This happens on your computer and costs nothing.`}</p>}
+        <DropArea page label="Drop files or a folder here, or choose them" onFiles={adding(null)} />
         <WaitingPapers items={waiting.data?.items || []} onChange={reload} />
         <div className="fu-peoplebar">
           <SearchField aria-label="Find a document" placeholder="Find a document" value={q} onChange={setQ} styles={style({width: 'full'})} />
@@ -171,6 +143,7 @@ export function PersonPapers({name}: {name: string}) {
         <div className="fu-placemain">
           <div className="fu-placeacts"><Adds main person={name} /><Act href={`/papers?person=${encodeURIComponent(name)}`}>Open in Documents</Act></div>
           <ErrorNote error={filed.error} onRetry={reload} />
+          <DropArea page label={`Drop ${name}’s documents here, or choose them`} onFiles={adding(name)} />
           <WaitingPapers items={waiting.data?.items || []} person={name} onChange={reload} />
           {!d && !filed.error && <Loading />}
           {d && !d.items.length && <p className="fu-muted">{`Nothing filed under ${name} yet. Drop a file or a whole folder here, or press Add documents. A document can belong to several people.`}</p>}

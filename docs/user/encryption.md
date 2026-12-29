@@ -6,15 +6,36 @@ reads them from the disk, a stolen computer or a copied folder without this comp
 **Locked:** every database Fusion keeps, in the format SQLCipher uses, as Signal's desktop app does. Backups, and the
 catalogue snapshots in your storage, are locked as soon as backups are set up.
 
-**Locked with the databases:** the files Fusion makes from yours: video frames, thumbnails, page images, face pictures, email
-attachments, and the pictures and long texts of the clipboard history, in rclone's crypt format. New ones are locked from the moment the databases are. The ones from before are locked
-when you delete the readable databases.
+**Locked with the databases,** in rclone's crypt format:
+
+- what Fusion makes from your files: video frames, thumbnails, page images, face pictures and email attachments;
+- things you had Fusion make for you, and packages made to share;
+- the email it archives, your calendars, datasets, and models you taught;
+- the pictures and long texts of the clipboard history;
+- posters, and copies of recordings and videos made for the browser;
+- logs, but for the ones being written.
+
+New ones are locked from the moment the databases are. The ones from before are locked when you delete the readable
+databases. They stay locked while Fusion runs, and after a crash.
 
 The copies of your files in the [default store](#lock-the-default-store) are locked when you turn that on.
 
-**Not locked:** transcript files beside your recordings, things you had Fusion make for you (`made`), packages made to share (`shared`), the archived
-email messages (`mail`), datasets, trained models, logs, and the cache (posters and copies of videos made for the browser). Your own recordings, photos and documents stay ordinary files that open in any app. Move the private ones to the
-[vault](#the-vault). To protect the rest too, turn on your system's disk encryption (FileVault, BitLocker or LUKS).
+**Things Fusion made for you open only through Fusion** then. To use one in another app, or send it, download it from its
+page first: what you save is an ordinary file.
+
+**Not locked:**
+
+- your own recordings, photos and documents, and the transcript files beside them. They stay ordinary files that open in any
+  app. Move the private ones to the [vault](#the-vault);
+- copies of your own recordings that Fusion fetched from a cloud drive (`remote_cache`) or took in for you (`inbox`, `added`, `capture`, `data`);
+- exports you asked for (`exports`), and what's in Label Studio and OpenRefine, which are other programs;
+- a training's folder while it runs. It's locked when the training ends;
+- the logs Fusion writes, until it closes. After a crash they stay readable until Fusion is opened and closed again;
+- settings, flows, and models from the internet;
+- names and sizes: someone with the disk sees what the files are called, and how large they are.
+
+To protect the rest too, also when you [move Fusion to a drive you carry](home-folder.md), turn on your system's disk
+encryption (FileVault, BitLocker or LUKS).
 
 ## Lock the databases
 
@@ -37,6 +58,12 @@ While a step works on a locked file, a readable copy of it lies in the step's wo
 
 Pages and searches were as fast on a locked test archive of 4,000 documents as on a readable one. A search of a very large
 archive may be slower.
+
+[Backups](backups.md) go on as before: locking sends nothing again, and only what changed is sent. What you put back is locked
+in Fusion's folder, and an ordinary file anywhere else. The backups themselves are always encrypted.
+
+While the archive is locked, a recording played from a cloud drive isn't kept on this computer, so playing it again
+fetches it again.
 
 Each [namespace](namespaces.md) is locked on its own, with a key of its own.
 

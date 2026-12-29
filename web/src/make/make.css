@@ -28,3 +28,5 @@
 .fu-makelines li[data-now] { border-color: var(--fu-link); }
 .fu-rewrite { display: grid; gap: 12px; padding-block-start: 18px; border-block-start: 1px solid var(--fu-line); }
 .fu-rewrite ins { text-decoration: underline; text-underline-offset: 3px; background: color-mix(in srgb, var(--fu-positive) 16%, transparent); } .fu-rewrite del { color: var(--fu-negative); }
+.fu-makehosts { display: grid; gap: 12px; margin: 0; padding: 0; border: 0; min-width: 0; }
+.fu-makehosts legend { padding: 0 0 8px; font-weight: 600; }

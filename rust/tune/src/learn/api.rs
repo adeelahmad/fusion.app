@@ -12,6 +12,10 @@
 //! - `POST /api/learning/runs/{id}/switch`: the run's adapter used (a waiting run, or one kept out).
 //! - `POST /api/learning/runs/{id}/keep`: a waiting run's adapter not used.
 //! - `POST /api/learning/{kind}/rollback`: what was in use before the newest switch, put back.
+//! - `GET /api/learning/night` ([`super::night`], ADR-184): the night's learning: its settings, what comes next, the
+//!   nights so far and what each came to, and the AI connected, with what its terms say about learning from it.
+//! - `PUT /api/learning/night` (`{on, from, to, away, switch, writer, agree, budget}`, any of them): its settings.
+//! - `POST /api/learning/night/run`: a pass now, as a job (`{job}`).
 //! - `POST /api/learning/demo` (`{kind}`): invented prints and answers for a home with none (the demo home only:
 //!   refused when the kind already has prints).
 
@@ -19,14 +23,18 @@ use std::sync::Arc;
 
 use fusion_config::Result;
 use fusion_reads::api::{Api, Reply, Request};
+use fusion_reads::jobs;
 use serde_json::{Value, json};
 
 use super::{TurnOptions, Why, kind_of};
 use crate::api::{body, number, ok};
 use crate::store::value_error;
 
-pub const ROUTES: [&str; 8] = [
+pub const ROUTES: [&str; 11] = [
     "GET /api/learning",
+    "GET /api/learning/night",
+    "PUT /api/learning/night",
+    "POST /api/learning/night/run",
     "GET /api/learning/{kind}",
     "PUT /api/learning/{kind}",
     "POST /api/learning/{kind}/run",
@@ -54,6 +62,29 @@ pub fn answer(api: &Arc<Api>, route: &str, req: &Request) -> Result<Reply> {
     let home = fusion_reads::api::home(api);
     match route {
         "GET /api/learning" => Ok(ok(super::overview(&st, &home)?)),
+        "GET /api/learning/night" => Ok(ok(super::night::view(&st, &home)?)),
+        "PUT /api/learning/night" => {
+            super::night::set(&home, &body(req)?)?;
+            Ok(ok(super::night::view(&st, &home)?))
+        }
+        "POST /api/learning/night/run" => {
+            if super::night::now_doing().is_some() {
+                return Err(value_error("Fusion is learning already"));
+            }
+            let a = api.clone();
+            let work: jobs::Work = Arc::new(move |job: &Arc<jobs::Job>| {
+                let j = job.clone();
+                let k = super::night::now_please(
+                    &*a.store()?,
+                    &fusion_reads::api::home(&a),
+                    Arc::new(move || j.is_cancelled()),
+                    Some(&a),
+                )?;
+                Ok(fusion_resources::model::py_of_json(&k.to_json()))
+            });
+            let job = jobs::new_job(api, "learning", "Learning from what's new", work);
+            Ok(ok(json!({"job": job.id})))
+        }
         "GET /api/learning/{kind}" => {
             let kind = kind_of(Some(req.param("kind")))?;
             let limit = query(req, "limit")

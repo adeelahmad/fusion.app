@@ -1127,9 +1127,10 @@ impl Batch {
     fn apply_limit(&self) {
         let env = fusion_config::Env::process();
         let lim = fusion_reads::limit::limit(&self.cfg, &env);
-        let Ok(mut eff) = fusion_reads::limit::effective(&self.cfg, &env, lim, None) else {
+        let Ok(eff) = fusion_reads::limit::effective(&self.cfg, &env, lim, None) else {
             return;
         };
+        let mut eff = fusion_reads::limit::eased(eff, &env);
         let get =
             |d: &Dict, k: &str| fusion_reads::db::i(d.get_str(k).unwrap_or(&Py::None)).unwrap_or(0);
         for k in ["workers", "cpu_workers", "translate_workers", "lanes"] {

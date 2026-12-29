@@ -553,7 +553,7 @@ fn read(c: &Client<'_>, clock: &Clock) -> Result<All, Problem> {
                         false,
                         do_it(
                             leave(Value::Null),
-                            "Left out: Fusion on your computer still has it, under Capture › Email"
+                            "Left out of your library: Fusion on your computer still has it, in Email"
                                 .into(),
                             Some(leave(json!({"undo": true}))),
                         ),
@@ -770,6 +770,17 @@ pub fn choices(c: &Client<'_>, among: &Among) -> Result<Vec<Choice>, Problem> {
                 })
                 .collect()
         }
+        Among::Folders => {
+            let v = c.json("GET", "folders", None)?;
+            list(&v, "folders")
+                .iter()
+                .map(|f| Choice {
+                    label: s(f, "name").into(),
+                    detail: s(f, "in").into(),
+                    value: f["path"].clone(),
+                })
+                .collect()
+        }
         // (each stands as the whole word it is: `person:Sana`)
         Among::Search(word) => {
             let v = c.json(
@@ -982,6 +993,7 @@ mod tests {
                 offset: |_| 0,
             },
             waiting: &[],
+            offline: &[],
         };
         (
             page(&c, &here, part).unwrap(),

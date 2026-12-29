@@ -103,7 +103,12 @@ pub fn alone(ffmpeg: &str, file: &Path, t: &Track, folder: &Path) -> Result<Path
             said.trim().lines().last().unwrap_or("")
         ));
     }
-    std::fs::rename(&part, &out).map_err(|e| e.to_string())?;
+    fusion_crypt::door::keep(&part)
+        .and_then(|()| std::fs::rename(&part, &out))
+        .map_err(|e| {
+            let _ = std::fs::remove_file(&part);
+            e.to_string()
+        })?;
     Ok(out)
 }
 

@@ -107,7 +107,8 @@ async fn run(a: Args) -> Result<ExitCode, String> {
     let api = app_api()?;
     let mut refs = Vec::new();
     for f in &a.files {
-        let path = std::fs::canonicalize(f).map_err(|e| format!("{f}: {e}"))?;
+        let path = fusion_config::homeplace::real(std::path::Path::new(f))
+            .map_err(|e| format!("{f}: {e}"))?;
         let found = api
             .post(
                 &["api", "resources", "find"],

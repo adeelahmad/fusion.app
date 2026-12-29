@@ -1,15 +1,17 @@
 # Make something from your files
 
-**Home › Make** writes, reads aloud, makes videos and music, translates and draws, from your own files and on your own computer. What you make
+**Home › Make** sums up your files so you can listen to them, makes podcasts with several hosts, writes, reads aloud, makes videos and
+music, translates and draws, on your own computer. What you make
 is kept with your other files, and says which files and which model it came from.
 
 ![A thank-you letter written by Fusion's own model](../screenshots/brochure/makeout.jpg)
 
 | Pick | What you get |
 |---|---|
+| **Spoken summary** | What your files say, the main things first, read to you by one voice |
+| **Podcast episode** | One to four hosts talk your files through, each with a name and a voice of their own |
+| **Read aloud** | Your own text as sound, or heard at once without making a file |
 | **Write** | A summary, a letter or email, a post, or whatever you describe |
-| **Podcast episode** | A script from your files, a conversation for two or a bulletin for one, read aloud |
-| **Read aloud** | Your own text as sound, in one voice or two |
 | **Voice studio** | A script line by line, each with its own voice, pace and pause |
 | **Video** | Your pictures and moments of your videos, with words read aloud over them |
 | **Music** | A track from words: the instruments, the style, the mood and the pace |
@@ -17,19 +19,51 @@ is kept with your other files, and says which files and which model it came from
 | **Proofread or shorten** | A text you paste, put right or made shorter, word by word as it is written |
 | **Picture** | A picture from words, drawn by ComfyUI |
 
-Say what it's about, pick files by typing a word that's in them, or take everything new from the last day, week or month.
-Press **Make it**. You can leave the page while it works.
+Say what it's about, pick what to make it from, or take everything new from the last day, week or month. Type a word to find
+files, collections, people and topics. With nothing picked, Fusion looks for what your files say about it. Press **Make it**. You can leave the page while it works.
 
 - **Writing and translating** use the model in Settings › AI, which is Fusion's own unless you chose another. Fusion tells it
   to keep to your files, but a model can still get things wrong, so read what it wrote before you use it.
 - **Proofread or shorten** needs no AI set up for English: a small model does it on this computer. It marks what it
   changed, and it can miss a mistake. A text in another language goes to the model in Settings › AI. The text isn't kept.
-- **A long file** may not fit in one go. The card beside it says when only part of a file was read.
+- **Long files** are read a part at a time, into notes, and the text is written from those. The card beside it says when only part
+  of a file was read.
 - **Voices** are made on this computer. The first time, Fusion downloads them once.
-- **For two voices**, start each line with a name and a colon, such as `Sam:` and `Alex:`.
+- **For several voices** in Read aloud, start each line with a name and a colon, such as `Sam:` and `Alex:`.
 - **Pictures** need [ComfyUI](https://www.comfy.org), a free program you start yourself. Fusion looks for it on this
   computer at its usual address. To use your own ComfyUI workflow, open the **Make a picture** workflow, and paste the
   workflow as ComfyUI exports it (API format), with `{prompt}` where the words go.
+
+## Summaries to listen to
+
+On the page of a file, a collection, a person or a topic, open **Listen**:
+
+| Press | What happens |
+|---|---|
+| **Hear a summary** | A summary is written and read to you. It opens in Make when it's ready |
+| **Read it aloud** | The text itself is read, starting straight away. Nothing is made or kept |
+| **Make a podcast about it** | Make opens with it picked |
+| **Talk about it** | Ask opens with it, and listens. See [Voice chat](voice.md#talk-about-something) |
+
+While something is read, press any sentence to hear it from there. **Back** and **Next** go a sentence at a time, and the speed
+changes without starting again. **Keep as a sound file** saves it with your other files.
+
+## A podcast with several hosts
+
+1. Pick **Podcast episode**, and say what it's about or pick what it's made from.
+2. Set the number of hosts, from one to four. Give each a name and a voice, or leave the voice on automatic: Fusion picks a different
+   one for each, in the language of the episode.
+3. Set the minutes and the language, and press **Make it**.
+
+Then play it: the words are under the player and follow the sound. Press a line to jump to it.
+
+- **How long it gets** depends on what there is to say. Fusion stops early rather than fill the time with things that aren't in your
+  files, and the card says so. It writes about 150 words for each minute.
+- **How long it takes.** Fusion's own small model writes slowly on a computer without a graphics card, and the reading comes after.
+  You can leave the page.
+- **The small model gets things wrong.** It can mix up who did what, or invent a detail. A larger model in Settings › AI does this
+  much better.
+- **Languages.** An episode can be in any language Fusion has a voice for. If there is none, it says so instead of reading it badly.
 
 ## The voice studio
 

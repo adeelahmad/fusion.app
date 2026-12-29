@@ -11,7 +11,7 @@
 //! of cards and accounts, keys and passwords are covered in the words unless the person says not to.
 
 use std::collections::{BTreeMap, HashSet};
-use std::io::Write;
+use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -30,7 +30,6 @@ use fusion_steps::finder::files as finder;
 use pycompat::Py;
 use serde::Deserialize;
 use serde_json::{Value, json};
-use tokio::io::AsyncReadExt;
 
 use crate::added;
 use crate::ask::{AskState, ok};
@@ -529,7 +528,9 @@ fn make(w: &Wish) -> Result<Value, String> {
         .and_then(|()| written(&app, &st, w, &title, &items, &part, &work));
     let _ = std::fs::remove_dir_all(&work);
     let done = made.and_then(|r| {
-        std::fs::rename(&part, &to)
+        // (written as it is, since a zip's writer goes back in it, and locked before it has its name)
+        fusion_crypt::door::keep(&part)
+            .and_then(|()| std::fs::rename(&part, &to))
             .map(|()| r)
             .map_err(|e| format!("The package couldn't be kept: {e}"))
     });
@@ -540,7 +541,9 @@ fn make(w: &Wish) -> Result<Value, String> {
             return Err(e);
         }
     };
-    let size = std::fs::metadata(&to).map_or(0, |m| m.len());
+    let size = fusion_crypt::door::open(&to)
+        .and_then(|f| f.len())
+        .unwrap_or(0);
     let name = to
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())
@@ -688,7 +691,9 @@ fn packages(home: &Path) -> Vec<Value> {
                 .as_secs_f64();
             Some((
                 at,
-                json!({"name": e.file_name().to_string_lossy(), "size": m.len(), "made": at,
+                json!({"name": e.file_name().to_string_lossy(), "made": at,
+                       "size": fusion_crypt::door::open(&e.path()).and_then(|f| f.len()).unwrap_or(m.len()),
+                       "locked": fusion_crypt::door::looks_locked(&e.path()),
                        "path": e.path().to_string_lossy()}),
             ))
         })
@@ -836,7 +841,16 @@ async fn open(
         Ok(p) => p,
         Err(e) => return fail(StatusCode::NOT_FOUND, &e),
     };
-    let file = match tokio::fs::File::open(&path).await {
+    // (one here may be locked: whoever it's saved for gets its contents)
+    let opened = tokio::task::spawn_blocking(move || {
+        let f = fusion_crypt::door::open(&path)?;
+        let size = f.len()?;
+        Ok::<_, std::io::Error>((f, size))
+    })
+    .await
+    .map_err(std::io::Error::other)
+    .flatten();
+    let (file, size) = match opened {
         Ok(f) => f,
         Err(e) => {
             return fail(
@@ -845,12 +859,15 @@ async fn open(
             );
         }
     };
-    let size = file.metadata().await.map_or(0, |m| m.len());
     let body = futures_util::stream::try_unfold(file, |mut f| async move {
-        let mut b = vec![0u8; 256 * 1024];
-        let n = f.read(&mut b).await?;
-        b.truncate(n);
-        Ok::<_, std::io::Error>((n > 0).then(|| (axum::body::Bytes::from(b), f)))
+        tokio::task::spawn_blocking(move || {
+            let mut b = vec![0u8; 256 * 1024];
+            let n = f.read(&mut b)?;
+            b.truncate(n);
+            Ok::<_, std::io::Error>((n > 0).then(|| (axum::body::Bytes::from(b), f)))
+        })
+        .await
+        .map_err(std::io::Error::other)?
     });
     (
         [

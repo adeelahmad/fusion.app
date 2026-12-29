@@ -53,7 +53,7 @@ class Fusion:
         sys.path.insert(0, str(REPO / "rust/tools"))
         self.home, self.port = home, port
         home.mkdir(parents=True, exist_ok=True)
-        env = {k: v for k, v in os.environ.items() if not k.startswith(("PYTTS_", "FUSION_"))}
+        env = {k: v for k, v in os.environ.items() if not k.startswith(("PYTTS_", "FUSION_"))} | {"FUSION_EASE": "off"}
         env.update(FUSION_HOME=str(home), FUSION_CACHE=str(Path.home() / "scratch/cache"), TZ="UTC", FUSION_SETTINGS_STORE="file",
                    FUSION_SECRETS_STORE="file", NO_PROXY="127.0.0.1,localhost")
         self.log = open(WORK / "fusion.log", "a")

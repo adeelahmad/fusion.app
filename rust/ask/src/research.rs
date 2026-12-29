@@ -822,7 +822,7 @@ impl Run<'_> {
         st: &mut State,
         assist: &dyn crate::assist::Assist,
     ) -> Option<Result<String, Failure>> {
-        use crate::assist::Meant;
+        use crate::assist::{Meant, Wanted};
         let mut asked = self.options.question.clone();
         let taken = crate::doing::taken(&self.history, &asked)
             .and_then(|(about, first)| assist.offered(&about).map(|c| (c, first)));
@@ -830,6 +830,14 @@ impl Run<'_> {
         let choice = if let Some((c, first)) = taken {
             asked = first;
             c
+        } else if let Some(wanted) = assist.wanted(&self.model, &asked, &self.cancel).await {
+            return match wanted {
+                Wanted::Nothing => None,
+                Wanted::Missing(about, missing) => {
+                    Some(Ok(crate::doing::ask_for(&about, &missing)))
+                }
+                Wanted::Calls(calls) => Some(self.act_on(st, &asked, &calls).await),
+            };
         } else {
             match assist.meant(&asked).await {
                 Meant::Question => return None,
@@ -878,7 +886,7 @@ impl Run<'_> {
         if self.cancel.is_cancelled() {
             return Some(Ok(String::new()));
         }
-        let args = match choice.args {
+        let args = match choice.args.clone() {
             Some(a) => a,
             None => {
                 let spec = assist.spec(&choice.name).unwrap_or_default();
@@ -896,34 +904,85 @@ impl Run<'_> {
                 }
             }
         };
-        let name = &choice.name;
-        st.calls += 1;
-        (self.emit)(
-            json!({"type": "tool", "name": name, "args": args, "n": st.calls, "of": self.options.steps}),
-        );
-        let cx = ToolCtx {
-            sources: self.sources,
-            model: Some((self.client, &self.endpoint, &self.model)),
-            cancel: &self.cancel,
-            note: self.emit,
-            pages_left: 0,
-            wide: false,
+        Some(self.act_on(st, &asked, &[(choice, args)]).await)
+    }
+
+    /// Does these, in order, and has the model say what came of them. One that isn't done stops the rest.
+    async fn act_on(
+        &mut self,
+        st: &mut State,
+        asked: &str,
+        calls: &[(crate::assist::Choice, Value)],
+    ) -> Result<String, Failure> {
+        let (mut done, mut results) = (Vec::new(), Vec::new());
+        let mut stopped = None;
+        for (i, (choice, args)) in calls.iter().enumerate() {
+            if self.cancel.is_cancelled() {
+                return Ok(String::new());
+            }
+            let name = &choice.name;
+            st.calls += 1;
+            (self.emit)(
+                json!({"type": "tool", "name": name, "args": args, "n": st.calls, "of": self.options.steps}),
+            );
+            let cx = ToolCtx {
+                sources: self.sources,
+                model: Some((self.client, &self.endpoint, &self.model)),
+                cancel: &self.cancel,
+                note: self.emit,
+                pages_left: 0,
+                wide: false,
+            };
+            let (text, _) = tools::run(&cx, &mut st.cited, name, args).await;
+            st.notes.push(format!("### {name} {args}\n{text}"));
+            (self.emit)(json!({"type": "result", "name": name, "text": short(&text, 4000)}));
+            if self.cancel.is_cancelled() {
+                return Ok(String::new());
+            }
+            // what stopped it is said as it is: a small model may take it for done
+            if let Some(why) = text
+                .strip_prefix("Error: ")
+                .or_else(|| text.strip_prefix("error: "))
+            {
+                let about = choice.about.trim_end_matches('.');
+                stopped = Some(if calls.len() == 1 {
+                    format!("Not done: {why}")
+                } else {
+                    let left: Vec<&str> =
+                        calls[i + 1..].iter().map(|c| c.0.about.as_str()).collect();
+                    let left = if left.is_empty() {
+                        String::new()
+                    } else {
+                        format!("\n\nSo this wasn't started: {}.", left.join("; "))
+                    };
+                    format!("Not done ({about}): {why}{left}")
+                });
+                break;
+            }
+            done.push(choice.about.clone());
+            results.push(text);
+        }
+        let told = if done.is_empty() {
+            String::new()
+        } else {
+            // (several results share the room one has)
+            if results.len() > 1 {
+                let each = 6000 / results.len();
+                results.iter_mut().for_each(|r| *r = short(r, each));
+            }
+            let tell = crate::doing::tell(
+                asked,
+                &done.join("; "),
+                &results.join("\n\n"),
+                &self.output_language,
+            );
+            self.small(st, &tell, 220, "answer").await?
         };
-        let (text, _) = tools::run(&cx, &mut st.cited, name, &args).await;
-        st.notes.push(format!("### {name} {args}\n{text}"));
-        (self.emit)(json!({"type": "result", "name": name, "text": short(&text, 4000)}));
-        if self.cancel.is_cancelled() {
-            return Some(Ok(String::new()));
-        }
-        // what stopped it is said as it is: a small model may take it for done
-        if let Some(why) = text
-            .strip_prefix("Error: ")
-            .or_else(|| text.strip_prefix("error: "))
-        {
-            return Some(Ok(format!("Not done: {why}")));
-        }
-        let tell = crate::doing::tell(&asked, &choice.about, &text, &self.output_language);
-        Some(self.small(st, &tell, 220, "answer").await)
+        Ok(match stopped {
+            None => told,
+            Some(why) if told.is_empty() => why,
+            Some(why) => format!("{told}\n\n{why}"),
+        })
     }
 
     /// A model you taught opens what it learned from at the right page first: it remembers how things are said, and

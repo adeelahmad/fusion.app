@@ -1962,3 +1962,64 @@ async fn without_cloudflared_its_choice_says_so() {
     mcp.stop().await;
     std::fs::remove_dir_all(home).unwrap();
 }
+
+/// Links someone shares (ADR-194): a way in with AI apps and the app itself both off, for the links and nothing else.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_way_in_for_links_opens_nothing_else() {
+    use axum::response::IntoResponse;
+    let home = temp_home("links-cloudflared");
+    let cf_dir = home.join("cf");
+    let mcp = with_fake_cloudflared(
+        &home,
+        Arc::new(MemorySecrets::default()),
+        &cf_dir,
+        None,
+        None,
+    );
+    mcp.start().await;
+    let off = json!({"settings": {"enabled": false, "port": 18936, "tunnel": "off", "connector": "cloudflared"}});
+    mcp.put_settings(&off).await.unwrap();
+    // as Fusion starts with links there already: no quick tunnel by itself
+    let v = mcp.open_for_links(false).await.unwrap();
+    assert_eq!(v["server"]["state"], "running", "{v}");
+    assert!(runs(&cf_dir).is_empty());
+    let v = mcp.open_for_links(true).await.unwrap();
+    assert_eq!(v["settings"]["tunnel"], "quick", "{v}");
+    assert_eq!(v["settings"]["enabled"], false, "AI apps stay off");
+    let v = wait_for(&mcp, "the way in", |v| v["quick"]["state"] == "running").await;
+    let host = v["quick"]["url"]
+        .as_str()
+        .unwrap()
+        .trim_start_matches("https://")
+        .to_string();
+    let run = wait_runs(&cf_dir, 1).await.remove(0);
+    let link = "0123456789abcdef".repeat(4);
+    let (page, file) = (format!("/s/{link}"), format!("/s/{link}/file"));
+    assert_eq!(get_via(run.edge, &host, &page).await, 404, "no handler yet");
+    server::set_shared_handler(Some(Arc::new(|req| {
+        Box::pin(async move {
+            assert_eq!(req.headers()["x-fusion-via"], "tunnel");
+            "shared".into_response()
+        })
+    })));
+    assert_eq!(get_via(run.edge, &host, &page).await, 200);
+    assert_eq!(get_via(run.edge, &host, &file).await, 200);
+    assert_eq!(get_via(run.edge, "other.example.com", &page).await, 404);
+    for p in [
+        "/",
+        "/mcp",
+        "/api/files/shared",
+        "/s/",
+        "/s/abc",
+        "/files",
+        &format!("{page}/other"),
+        &format!("{file}/x"),
+        &format!("/x{page}"),
+    ] {
+        assert_eq!(get_via(run.edge, &host, p).await, 404, "{p}");
+    }
+    server::set_shared_handler(None);
+    mcp.stop().await;
+    let _ = std::fs::remove_dir_all(&home);
+}

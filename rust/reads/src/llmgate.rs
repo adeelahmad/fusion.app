@@ -554,6 +554,11 @@ impl Gate {
         found
     }
 
+    /// Calls being answered now.
+    pub fn answering(&self) -> usize {
+        self.lock().running.len()
+    }
+
     pub fn pause(&self, on: bool) {
         let mut g = self.lock();
         g.paused = on;

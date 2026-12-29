@@ -93,6 +93,46 @@ impl SenderPolicy {
     }
 }
 
+/// The mail servers that name themselves otherwise than the host the mail is read from: (part of the host, how their
+/// results are signed; "" for one that doesn't sign them, which then puts its own first).
+const NAMED: [(&str, &str); 7] = [
+    ("gmail.com", "mx.google.com"),
+    ("googlemail.com", "mx.google.com"),
+    ("me.com", "icloud.com"),
+    ("fastmail.com", "messagingengine.com"),
+    ("office365.com", ""),
+    ("outlook.com", ""),
+    ("live.com", ""),
+];
+
+/// Whether the mail server at `host` says this message really is from the domain it names (DMARC). Only the server's
+/// own result counts: the first one that carries its name, as anything further down came with the message.
+pub fn vouched(raw: &[u8], host: &str) -> bool {
+    let host = host.trim().to_ascii_lowercase();
+    let under = |name: &str, d: &str| name == d || name.ends_with(&format!(".{d}"));
+    let named = NAMED.iter().find(|(h, _)| under(&host, h)).map(|(_, n)| *n);
+    // imap.example.org's mail is received by something.example.org
+    let own = match host.match_indices('.').rev().nth(1) {
+        Some((i, _)) => &host[i + 1..],
+        None => host.as_str(),
+    };
+    let signer = named.unwrap_or(own);
+    let headers = headers(raw);
+    let mut results = headers
+        .iter()
+        .filter(|(name, _)| name == "authentication-results")
+        .map(|(_, v)| v.to_ascii_lowercase());
+    let said = if signer.is_empty() {
+        results.next().filter(|v| authserv_id(v).contains('='))
+    } else if signer == "icloud.com" {
+        // (Apple puts each check in a header of its own, named after it)
+        results.find(|v| authserv_id(v) == "dmarc.icloud.com")
+    } else {
+        results.find(|v| under(authserv_id(v), signer))
+    };
+    said.is_some_and(|v| v.split(';').any(|p| p.trim().starts_with("dmarc=pass")))
+}
+
 fn allows(entry: &str, address: &str) -> bool {
     match entry.strip_prefix('@') {
         Some(domain) => address.rsplit_once('@').is_some_and(|(_, d)| d == domain),
@@ -220,6 +260,48 @@ mod tests {
         let other_server =
             b"Authentication-Results: mx.attacker.test; dmarc=pass\r\nFrom: x@a.com\r\n\r\n";
         assert!(p.check(other_server).is_err());
+    }
+
+    #[test]
+    fn only_the_receiving_servers_word_counts() {
+        let mail = |r: &[&str]| {
+            let h: String = r
+                .iter()
+                .map(|v| format!("Authentication-Results: {v}\r\n"))
+                .collect();
+            format!("{h}From: x@a.com\r\n\r\n").into_bytes()
+        };
+        let google = mail(&[
+            "mx.google.com; dkim=pass header.i=@a.com; dmarc=pass (p=REJECT) header.from=a.com",
+        ]);
+        assert!(vouched(&google, "imap.gmail.com"));
+        assert!(!vouched(&google, "imap.example.org"));
+        // the sender's own copy below the server's
+        let forged = mail(&["mx.google.com; spf=none", "mx.google.com; dmarc=pass"]);
+        assert!(!vouched(&forged, "imap.gmail.com"));
+        assert!(vouched(
+            &mail(&["mx1.example.org; dmarc=pass"]),
+            "imap.example.org"
+        ));
+        assert!(!vouched(
+            &mail(&["notexample.org; dmarc=pass"]),
+            "imap.example.org"
+        ));
+        assert!(vouched(
+            &mail(&[
+                "bimi.icloud.com; bimi=skipped",
+                "dmarc.icloud.com; dmarc=pass header.from=a.com"
+            ]),
+            "imap.mail.me.com"
+        ));
+        let microsoft = "spf=pass (sender IP is 192.0.2.1) smtp.mailfrom=a.com; dkim=pass; dmarc=pass action=none";
+        assert!(vouched(&mail(&[microsoft]), "outlook.office365.com"));
+        assert!(!vouched(
+            &mail(&["mx.a.com; dmarc=pass", microsoft]),
+            "outlook.office365.com"
+        ));
+        assert!(!vouched(&mail(&[]), "imap.gmail.com"));
+        assert!(!vouched(&google, ""));
     }
 
     #[test]

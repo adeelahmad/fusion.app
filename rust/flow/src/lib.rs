@@ -63,7 +63,7 @@ pub use retry::RetryPolicy;
 pub use runner::{
     EngineLimits, EngineView, HookEvent, INPUT_STEP, ItemFilter, ItemInfo, ItemState, Lanes,
     MemoryGate, PlanPreview, Room, RunInfo, RunOptions, RunPhase, Runner, RunnerConfig, ScoreIn,
-    StepStats, runner, set_runner,
+    StepStats, priority, runner, set_runner,
 };
 pub use step::{
     Checkpoint, Class, FileState, Host, Inputs, MetaChange, Pause, Readiness, Role, RunId, Shard,

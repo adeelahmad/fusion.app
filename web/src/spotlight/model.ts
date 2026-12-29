@@ -6,7 +6,7 @@ import type {LineIcon} from '../shell/icons';
 
 export interface Item {
   key: string;
-  kind: 'answer' | 'page' | 'action' | 'setting' | 'person' | 'thing' | 'file' | 'collection' | 'home' | 'tag' | 'workflow' | 'dataset' | 'day' | 'entry' | 'clip' | 'note' | 'claim' | 'ask' | 'agent' | 'search';
+  kind: 'answer' | 'page' | 'action' | 'setting' | 'person' | 'thing' | 'file' | 'collection' | 'home' | 'tag' | 'workflow' | 'dataset' | 'day' | 'entry' | 'clip' | 'note' | 'claim' | 'todo' | 'date' | 'mail' | 'folder' | 'ask' | 'agent' | 'search';
   group: string;
   title: string;
   detail?: string;
@@ -88,7 +88,9 @@ let meaning = true;
 
 /** What's found for `q`, better a moment after the last key; `busy` until the last of it is in. */
 export function useSpotlight(q: string) {
-  let text = q.trim();
+  // "@anna" is what it is everywhere else: the thing with that name
+  let at = q.trimStart().startsWith('@');
+  let text = (at ? q.trimStart().slice(1) : q).trim();
   let [names, setNames] = useState<Answer | null>(null);
   let [files, setFiles] = useState<Answer | null>(null);
   let [error, setError] = useState('');
@@ -102,7 +104,7 @@ export function useSpotlight(q: string) {
       }
     };
     setBusy(true);
-    let first = setTimeout(() => ask('').then(live(a => {
+    let first = setTimeout(() => ask(at ? '&for=mention' : '').then(live(a => {
       setNames(a);
       setError('');
       if (text.length < 2) {
@@ -133,7 +135,7 @@ export function useSpotlight(q: string) {
       timers.forEach(clearTimeout);
       ctl.abort();
     };
-  }, [text]);
+  }, [text, at]);
   let groups = useMemo(() => {
     let lately = recent();
     if (!text) {

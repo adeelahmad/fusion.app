@@ -1,4 +1,4 @@
-//! Qwen2's layers over a GGUF file's quantized weights, with a small set of extra weights (a LoRA) on top: what
+//! Qwen2's and Qwen3's layers over a GGUF file's quantized weights, with a small set of extra weights (a LoRA) on top: what
 //! Fusion's own chat model runs on ([`crate::chat`]), and what [`crate::teach`] trains.
 //!
 //! The base weights never change. A [`Lora`] holds two thin matrices for some of the layers' projections
@@ -31,8 +31,10 @@ pub const PARTS: [(&str, &str); 7] = [
     ("mlp.up_proj", "ffn_up"),
     ("mlp.down_proj", "ffn_down"),
 ];
-/// The base's name on the Hugging Face Hub, as `adapter_config.json` gives it.
+/// The small base's name on the Hugging Face Hub, as `adapter_config.json` gives it.
 pub const BASE_REPO: &str = "Qwen/Qwen2.5-1.5B-Instruct";
+/// The larger base's (ADR-183).
+pub const BASE_REPO_4B: &str = "Qwen/Qwen3-4B-Instruct-2507";
 const WEIGHTS: &str = "adapter_model.safetensors";
 const CONFIG: &str = "adapter_config.json";
 
@@ -112,6 +114,8 @@ pub struct Sizes {
     pub hidden: usize,
     pub heads: usize,
     pub kv_heads: usize,
+    /// How wide one head is: Qwen3 says so itself, Qwen2 shares its width out.
+    pub head: usize,
     pub context: usize,
     pub rms_eps: f64,
     pub rope_base: f32,
@@ -124,22 +128,38 @@ impl Sizes {
                 .get(k)
                 .ok_or_else(|| Error(format!("the chat model's file has no {k}")))
         };
+        let family = get("general.architecture")?.to_string()?.clone();
+        if !matches!(family.as_str(), "qwen2" | "qwen3") {
+            return Err(Error(format!("Fusion can't run a {family} chat model")));
+        }
+        let get = |k: &str| get(&format!("{family}.{k}"));
         let n = |k: &str| -> Result<usize> { Ok(get(k)?.to_u32()? as usize) };
+        let (hidden, heads) = (n("embedding_length")?, n("attention.head_count")?);
         Ok(Sizes {
-            layers: n("qwen2.block_count")?,
-            hidden: n("qwen2.embedding_length")?,
-            heads: n("qwen2.attention.head_count")?,
-            kv_heads: n("qwen2.attention.head_count_kv")?,
-            context: n("qwen2.context_length")?,
-            rms_eps: f64::from(get("qwen2.attention.layer_norm_rms_epsilon")?.to_f32()?),
-            rope_base: get("qwen2.rope.freq_base")
+            layers: n("block_count")?,
+            hidden,
+            heads,
+            kv_heads: n("attention.head_count_kv")?,
+            head: n("attention.key_length").unwrap_or(hidden / heads.max(1)),
+            context: n("context_length")?,
+            rms_eps: f64::from(get("attention.layer_norm_rms_epsilon")?.to_f32()?),
+            rope_base: get("rope.freq_base")
                 .and_then(|v| Ok(v.to_f32()?))
                 .unwrap_or(10_000.0),
         })
     }
 
     pub fn head_dim(&self) -> usize {
-        self.hidden / self.heads
+        self.head
+    }
+}
+
+/// The name on the Hugging Face Hub of the base these sizes are of.
+pub fn base_of(sizes: &Sizes) -> &'static str {
+    if sizes.layers == 36 {
+        BASE_REPO_4B
+    } else {
+        BASE_REPO
     }
 }
 
@@ -180,6 +200,8 @@ impl Pair {
 /// What a taught model adds to the base: pairs by (layer, part's place in [`PARTS`]).
 #[derive(Debug, Clone)]
 pub struct Lora {
+    /// The model it was taught on, by its name on the Hugging Face Hub.
+    pub base: String,
     pub rank: usize,
     pub alpha: f64,
     pub pairs: HashMap<(usize, usize), Pair>,
@@ -208,16 +230,17 @@ impl Lora {
             parts.insert(name.rsplit('.').next().unwrap_or(name));
         }
         let config = json!({
-            "peft_type": "LORA", "task_type": "CAUSAL_LM", "base_model_name_or_path": BASE_REPO,
+            "peft_type": "LORA", "task_type": "CAUSAL_LM", "base_model_name_or_path": self.base,
             "r": self.rank, "lora_alpha": self.alpha, "lora_dropout": 0.0, "bias": "none", "fan_in_fan_out": false,
             "inference_mode": true, "target_modules": parts, "layers_to_transform": layers, "layers_pattern": "layers",
         });
         let tmp = dir.join(format!("{WEIGHTS}.part-{}", std::process::id()));
         candle_core::safetensors::save(&tensors, &tmp)?;
+        fusion_crypt::door::keep(&tmp).map_err(|e| io(e, &tmp))?;
         let to = dir.join(WEIGHTS);
         std::fs::rename(&tmp, &to).map_err(|e| io(e, &to))?;
         let tmp = dir.join(format!("{CONFIG}.part-{}", std::process::id()));
-        std::fs::write(&tmp, format!("{config:#}\n")).map_err(|e| io(e, &tmp))?;
+        fusion_crypt::door::put(&tmp, format!("{config:#}\n")).map_err(|e| io(e, &tmp))?;
         let to = dir.join(CONFIG);
         std::fs::rename(&tmp, &to).map_err(|e| io(e, &to))
     }
@@ -225,7 +248,7 @@ impl Lora {
     /// Read from a folder in PEFT's layout.
     pub fn load(dir: &Path, device: &Device) -> Result<Lora> {
         let at = dir.join(CONFIG);
-        let config: Value = std::fs::read(&at)
+        let config: Value = fusion_crypt::door::read(&at)
             .map_err(|e| Error(format!("{}: {e}", at.display())))
             .and_then(|b| {
                 serde_json::from_slice(&b).map_err(|e| Error(format!("{}: {e}", at.display())))
@@ -235,8 +258,15 @@ impl Lora {
             .filter(|r| *r > 0)
             .ok_or_else(|| Error(format!("{}: no rank", at.display())))?
             as usize;
+        let base = config["base_model_name_or_path"]
+            .as_str()
+            .unwrap_or(BASE_REPO)
+            .to_string();
         let alpha = config["lora_alpha"].as_f64().unwrap_or(rank as f64);
-        let mut tensors = candle_core::safetensors::load(dir.join(WEIGHTS), device)?;
+        let at = dir.join(WEIGHTS);
+        let weights =
+            fusion_crypt::door::read(&at).map_err(|e| Error(format!("{}: {e}", at.display())))?;
+        let mut tensors = candle_core::safetensors::load_buffer(&weights, device)?;
         let mut pairs = HashMap::new();
         let names: Vec<String> = tensors
             .keys()
@@ -263,7 +293,12 @@ impl Lora {
             }
             pairs.insert(place, Pair { a, b });
         }
-        Ok(Lora { rank, alpha, pairs })
+        Ok(Lora {
+            base,
+            rank,
+            alpha,
+            pairs,
+        })
     }
 }
 
@@ -271,8 +306,10 @@ impl Lora {
 pub(crate) struct Layer {
     /// In [`PARTS`]' order.
     pub parts: Vec<QMatMul>,
-    /// The biases of q, k and v.
-    pub bias: [Tensor; 3],
+    /// The biases of q, k and v (Qwen2).
+    pub bias: Option<[Tensor; 3]>,
+    /// The norms of each head's q and k (Qwen3).
+    pub head_norms: Option<[Tensor; 2]>,
     pub attn_norm: Tensor,
     pub ffn_norm: Tensor,
 }
@@ -289,11 +326,21 @@ impl Layer {
                 .tensor(file, &format!("blk.{i}.{name}"), device)?
                 .dequantize(device)?)
         };
-        let bias = [
-            plain("attn_q.bias")?,
-            plain("attn_k.bias")?,
-            plain("attn_v.bias")?,
-        ];
+        let has = |name: &str| ct.tensor_infos.contains_key(&format!("blk.{i}.{name}"));
+        let bias = if has("attn_q.bias") {
+            Some([
+                plain("attn_q.bias")?,
+                plain("attn_k.bias")?,
+                plain("attn_v.bias")?,
+            ])
+        } else {
+            None
+        };
+        let head_norms = if has("attn_q_norm.weight") {
+            Some([plain("attn_q_norm.weight")?, plain("attn_k_norm.weight")?])
+        } else {
+            None
+        };
         let attn_norm = plain("attn_norm.weight")?;
         let ffn_norm = plain("ffn_norm.weight")?;
         let parts = PARTS
@@ -306,6 +353,7 @@ impl Layer {
         Ok(Layer {
             parts,
             bias,
+            head_norms,
             attn_norm,
             ffn_norm,
         })
@@ -412,19 +460,23 @@ impl Qwen {
         mask: Option<&Tensor>,
         pos: usize,
     ) -> candle_core::Result<Tensor> {
-        let (batch, tokens, width) = x.dims3()?;
+        let (batch, tokens, _) = x.dims3()?;
         let s = &self.sizes;
         let (heads, kv_heads, head_dim) = (s.heads, s.kv_heads, s.head_dim());
-        let split = |y: Tensor, bias: &Tensor, n: usize| {
-            y.broadcast_add(bias)?
-                .reshape((batch, tokens, n, head_dim))?
-                .transpose(1, 2)?
-                .contiguous()
+        let l = &self.layers[i];
+        let eps = s.rms_eps as f32;
+        let split = |part: usize, n: usize| {
+            let mut y = self.part(i, part, x)?;
+            if let Some(b) = &l.bias {
+                y = y.broadcast_add(&b[part])?;
+            }
+            let mut y = y.reshape((batch, tokens, n, head_dim))?;
+            if let Some(norm) = l.head_norms.as_ref().and_then(|n| n.get(part)) {
+                y = candle_nn::ops::rms_norm(&y, norm, eps)?;
+            }
+            y.transpose(1, 2)?.contiguous()
         };
-        let bias = &self.layers[i].bias;
-        let q = split(self.part(i, 0, x)?, &bias[0], heads)?;
-        let k = split(self.part(i, 1, x)?, &bias[1], kv_heads)?;
-        let v = split(self.part(i, 2, x)?, &bias[2], kv_heads)?;
+        let (q, k, v) = (split(0, heads)?, split(1, kv_heads)?, split(2, kv_heads)?);
         let cos = self.cos.narrow(0, pos, tokens)?;
         let sin = self.sin.narrow(0, pos, tokens)?;
         let q = candle_nn::rotary_emb::rope(&q, &cos, &sin)?;
@@ -448,7 +500,9 @@ impl Qwen {
         let y = candle_nn::ops::softmax_last_dim(&att)?
             .matmul(&v)?
             .reshape((batch, heads, tokens, head_dim))?;
-        let y = y.transpose(1, 2)?.reshape((batch, tokens, width))?;
+        let y = y
+            .transpose(1, 2)?
+            .reshape((batch, tokens, heads * head_dim))?;
         self.part(i, 3, &y)
     }
 
@@ -523,10 +577,16 @@ pub(crate) mod tiny {
         Ok(d)
     }
 
-    /// Two layers of 32, written to `dir`, with numbers that are the same on every run.
+    /// Two Qwen2 layers of 32, written to `dir`, with numbers that are the same on every run.
     pub fn weights(dir: &Path) -> Result<PathBuf> {
+        weights_of(dir, "qwen2")
+    }
+
+    /// The same, of either family: Qwen3's heads are wider than their share, with norms and no biases.
+    pub fn weights_of(dir: &Path, family: &str) -> Result<PathBuf> {
         let (hidden, ffn, heads, kv) = (32usize, 64usize, 4usize, 2usize);
-        let dim = hidden / heads;
+        let third = family == "qwen3";
+        let dim = if third { 16 } else { hidden / heads };
         let mut state = 11u64;
         let mut made: Vec<(String, QTensor)> = Vec::new();
         let mut add = |name: String, shape: &[usize], kind: GgmlDType, one: bool| -> Result<()> {
@@ -554,9 +614,14 @@ pub(crate) mod tiny {
             at("attn_k.weight", &[kv * dim, hidden], q, false)?;
             at("attn_v.weight", &[kv * dim, hidden], q, false)?;
             at("attn_output.weight", &[hidden, heads * dim], q, false)?;
-            at("attn_q.bias", &[heads * dim], plain, false)?;
-            at("attn_k.bias", &[kv * dim], plain, false)?;
-            at("attn_v.bias", &[kv * dim], plain, false)?;
+            if third {
+                at("attn_q_norm.weight", &[dim], plain, true)?;
+                at("attn_k_norm.weight", &[dim], plain, true)?;
+            } else {
+                at("attn_q.bias", &[heads * dim], plain, false)?;
+                at("attn_k.bias", &[kv * dim], plain, false)?;
+                at("attn_v.bias", &[kv * dim], plain, false)?;
+            }
             at("ffn_gate.weight", &[ffn, hidden], q, false)?;
             at("ffn_up.weight", &[ffn, hidden], q, false)?;
             at("ffn_down.weight", &[hidden, ffn], q, false)?;
@@ -564,25 +629,32 @@ pub(crate) mod tiny {
             at("ffn_norm.weight", &[hidden], plain, true)?;
         }
         let n = |v: usize| gguf_file::Value::U32(v as u32);
-        let meta = [
+        let mut meta = vec![(
+            "general.architecture".to_string(),
+            gguf_file::Value::String(family.into()),
+        )];
+        // (candle-transformers' Qwen3 turns positions in half precision unless told not to)
+        meta.push(("general.dtype".to_string(), n(0)));
+        for (k, v) in [
+            ("block_count", n(2)),
+            ("embedding_length", n(hidden)),
+            ("attention.head_count", n(heads)),
+            ("attention.head_count_kv", n(kv)),
+            ("attention.key_length", n(dim)),
+            ("attention.value_length", n(dim)),
+            ("context_length", n(2048)),
             (
-                "general.architecture",
-                gguf_file::Value::String("qwen2".into()),
-            ),
-            ("qwen2.block_count", n(2)),
-            ("qwen2.embedding_length", n(hidden)),
-            ("qwen2.attention.head_count", n(heads)),
-            ("qwen2.attention.head_count_kv", n(kv)),
-            ("qwen2.context_length", n(2048)),
-            (
-                "qwen2.attention.layer_norm_rms_epsilon",
+                "attention.layer_norm_rms_epsilon",
                 gguf_file::Value::F32(1e-6),
             ),
-            ("qwen2.rope.freq_base", gguf_file::Value::F32(10_000.0)),
-        ];
-        let meta: Vec<(&str, &gguf_file::Value)> = meta.iter().map(|(k, v)| (*k, v)).collect();
+            ("rope.freq_base", gguf_file::Value::F32(10_000.0)),
+        ] {
+            meta.push((format!("{family}.{k}"), v));
+        }
+        let meta: Vec<(&str, &gguf_file::Value)> =
+            meta.iter().map(|(k, v)| (k.as_str(), v)).collect();
         let made: Vec<(&str, &QTensor)> = made.iter().map(|(k, v)| (k.as_str(), v)).collect();
-        let to = dir.join("tiny.gguf");
+        let to = dir.join(format!("tiny-{family}.gguf"));
         let mut f = std::fs::File::create(&to).map_err(|e| Error(e.to_string()))?;
         gguf_file::write(&mut f, &meta, &made)?;
         Ok(to)
@@ -627,6 +699,24 @@ mod tests {
         Ok(())
     }
 
+    /// Qwen3 too: norms on its heads, no biases, heads wider than their share.
+    #[test]
+    fn qwen3_as_the_library_reads_it() -> Result<()> {
+        let dev = Device::Cpu;
+        let at = tiny::weights_of(&tiny::dir("same3")?, "qwen3")?;
+        let mut file = std::fs::File::open(&at).map_err(|e| Error(e.to_string()))?;
+        let ct = gguf_file::Content::read(&mut file)?;
+        let mut theirs = candle_transformers::models::quantized_qwen3::ModelWeights::from_gguf(
+            ct, &mut file, &dev,
+        )?;
+        let mut ours = Qwen::load(&at, 1024, &dev)?;
+        let ids = Tensor::new(&[[3u32, 9, 27, 41, 5]], &dev)?;
+        assert!(far(&ours.forward(&ids, 0)?, &theirs.forward(&ids, 0)?)? < 1e-3);
+        let w = Tensor::new(&[[8u32]], &dev)?;
+        assert!(far(&ours.forward(&w, 5)?, &theirs.forward(&w, 5)?)? < 1e-3);
+        Ok(())
+    }
+
     /// Taught weights written to a folder and read back answer the same, and come off again.
     #[test]
     fn taught_weights_kept_and_taken_off() -> Result<()> {
@@ -644,6 +734,7 @@ mod tests {
             },
         );
         let l = Lora {
+            base: BASE_REPO.into(),
             rank: 4,
             alpha: 8.0,
             pairs,
@@ -666,6 +757,7 @@ mod tests {
         );
         assert!(
             m.set_lora(Some(Lora {
+                base: BASE_REPO.into(),
                 rank: 4,
                 alpha: 8.0,
                 pairs

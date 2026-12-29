@@ -350,6 +350,8 @@ fn open_window<R: Engine>(app: &AppHandle<R>, c: &Checked) -> tauri::Result<()> 
         .on_page_load(on_load)
         .on_permission_request(on_permission)
         .on_download(on_download)
+        // Files dropped on the window are the page's: Tauri's own handler would take them and tell the page nothing.
+        .disable_drag_drop_handler()
         .initialization_script(page::init_script(&c.config.features))
         // Shown by `presence::restore_and_show`, once its size and place are restored.
         .visible(false)

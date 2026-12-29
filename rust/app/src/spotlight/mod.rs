@@ -248,6 +248,20 @@ const DO: &[(&str, &str, &str, &str, &str)] = &[
         "screen",
     ),
     (
+        "new-note",
+        "New note",
+        "write make create add a page document",
+        "/notes?do=new-note",
+        "note",
+    ),
+    (
+        "today-note",
+        "Today’s note",
+        "daily note journal diary write",
+        "/notes?do=today",
+        "calendar",
+    ),
+    (
         "new-workflow",
         "New workflow",
         "make create a workflow flow automation",
@@ -572,6 +586,87 @@ fn sorted_by_you(st: &Store, t: &Typed, out: &mut Found) {
     out.best(list, EACH);
 }
 
+/// Your to-dos, the days you remember, and emails that aren't files of their own (ADR-197).
+fn kept(st: &Store, t: &Typed, out: &mut Found) {
+    let words = t.words();
+    if words.is_empty() {
+        return;
+    }
+    let args: Vec<Py> = words.iter().map(|w| Py::Str(like(w))).collect();
+    // (a to-do and a subject are sentences: whichever words are in them, not how near they are to a name)
+    let has = |cols: &str| vec![format!("({cols}) LIKE ? ESCAPE '\\'"); words.len()].join(" AND ");
+    let mut list = Vec::new();
+    for r in rows(
+        st,
+        &format!(
+            "SELECT id, text, due, done FROM todos WHERE deleted IS NULL AND {} ORDER BY done IS NOT NULL, id DESC LIMIT 20",
+            has("text")
+        ),
+        &args,
+    ) {
+        let (id, name) = (
+            n(&r, "id"),
+            one_line(&fusion_reads::pages::plain(&s(&r, "text"))),
+        );
+        let done = !matches!(db::at(&r, "done"), Py::None);
+        let score = t.score(&name).max(ENOUGH + 4.0) - if done { 4.0 } else { 0.0 };
+        list.push((score, json!({
+            "key": format!("todo:{id}"), "kind": "todo", "group": "To-dos", "title": name, "icon": "check",
+            "detail": if done { "To-do, done" } else { "To-do" }, "href": format!("/todos/{id}"),
+        })));
+    }
+    out.best(list, EACH);
+    let list = rows(
+        st,
+        "SELECT d.id, d.kind, COALESCE(v.name, d.name, '') AS name, d.name AS day_name, d.month, d.day FROM person_dates d \
+         LEFT JOIN voices v ON v.id = d.voice_id",
+        &[],
+    )
+    .iter()
+    .map(|r| {
+        let (id, who) = (n(r, "id"), s(r, "name"));
+        let birthday = s(r, "kind") == "birthday";
+        let name = match s(r, "kind").as_str() {
+            "birthday" => format!("{who}’s birthday"),
+            "anniversary" => format!("{who}’s anniversary"),
+            // a day of the owner's own: their word for it, and whose
+            _ => match s(r, "day_name") {
+                own if own.is_empty() || own == who => who.clone(),
+                own => format!("{own} ({who})"),
+            },
+        };
+        // (typed as "anna's birthday", with either mark, or "birthday anna")
+        let score = of_names(t, [name.as_str(), &format!("{who}'s birthday"), &format!("birthday {who}")]);
+        (score, json!({
+            "key": format!("date:{id}"), "kind": "date", "group": "Days to remember", "title": name, "icon": "calendar",
+            "detail": if birthday { "Birthday" } else { "Day to remember" }, "href": format!("/birthdays/{id}"),
+        }))
+    })
+    .collect();
+    out.best(list, EACH);
+    let mut list = Vec::new();
+    for r in rows(
+        st,
+        &format!(
+            "SELECT id, subject, from_name, dated FROM mail_inbox WHERE resource_id IS NULL AND {} ORDER BY dated DESC LIMIT 20",
+            has("COALESCE(subject, '') || ' ' || COALESCE(from_name, '')")
+        ),
+        &args,
+    ) {
+        let (id, name) = (n(&r, "id"), s(&r, "subject"));
+        let name = if name.is_empty() {
+            "Email with no subject".to_string()
+        } else {
+            name
+        };
+        list.push((of_names(t, [name.as_str(), &s(&r, "from_name")]).max(ENOUGH + 2.0), json!({
+            "key": format!("mail:{id}"), "kind": "mail", "group": "Email", "title": name, "icon": "mail", "detail": s(&r, "from_name"),
+            "dated": fusion_reads::py::number(db::at(&r, "dated")), "href": format!("/inbox?id={id}"),
+        })));
+    }
+    out.best(list, EACH);
+}
+
 /// Files whose title or name has the words.
 fn titled(st: &Store, t: &Typed, out: &mut Found) {
     let words = t.words();
@@ -854,6 +949,8 @@ fn names(api: &Arc<Api>, q: &str, today: Day) -> Result<Value> {
         things(&st, &t, &mut out);
         sorted_by_you(&st, &t, &mut out);
         titled(&st, &t, &mut out);
+        kept(&st, &t, &mut out);
+        folders(api, &st, &t, false, &mut out);
         to_type(&at, q, &t, &mut out);
     }
     discreet(&mut out.items);
@@ -861,6 +958,57 @@ fn names(api: &Arc<Api>, q: &str, today: Day) -> Result<Value> {
     Ok(
         json!({"q": q, "items": out.items, "more": more, "seconds": started.elapsed().as_secs_f64()}),
     )
+}
+
+/// Every folder of Files, by name, looked for once in [`FRESH`].
+type Folders = Arc<Vec<(String, String)>>;
+static FOLDERS: Mutex<Option<(String, Instant, Folders)>> = Mutex::new(None);
+
+/// Folders (ADR-194). A link to one is to its lasting id, so what's offered to `link` is given one.
+fn folders(api: &Arc<Api>, st: &Store, t: &Typed, link: bool, out: &mut Found) {
+    let of = format!("{} {}", home(api).display(), api.db_path());
+    let mut kept = FOLDERS.lock().unwrap_or_else(PoisonError::into_inner);
+    let all = match &*kept {
+        Some((was, at, l)) if *was == of && at.elapsed() < FRESH => l.clone(),
+        _ => {
+            let l: Folders = Arc::new(
+                fusion_files::roots::roots(api, st)
+                    .map(|r| fusion_files::list::every(&r))
+                    .unwrap_or_default()
+                    .iter()
+                    .map(|f| (text(&f["path"]), text(&f["name"])))
+                    .collect(),
+            );
+            *kept = Some((of, Instant::now(), l.clone()));
+            l
+        }
+    };
+    drop(kept);
+    let mut found: Vec<(f64, &str, &str)> = all
+        .iter()
+        .map(|(path, name)| (t.score(name), path.as_str(), name.as_str()))
+        .filter(|f| f.0 >= ENOUGH)
+        .collect();
+    found.sort_by(|a, b| b.0.total_cmp(&a.0));
+    let mut list = Vec::new();
+    for (score, path, name) in found.into_iter().take(EACH) {
+        let (key, href) = if link {
+            match fusion_files::star::folder_id(st, std::path::Path::new(path)) {
+                Ok(id) => (format!("folder:{id}"), format!("/files?folder={id}")),
+                Err(_) => continue,
+            }
+        } else {
+            (
+                format!("folder-at:{path}"),
+                format!("/files?path={}", percent(path)),
+            )
+        };
+        list.push((score, json!({
+            "key": key, "kind": "folder", "group": "Folders", "title": name, "icon": "folder", "detail": "Folder",
+            "about": path, "href": href,
+        })));
+    }
+    out.best(list, EACH);
 }
 
 /// What @ offers for what's typed after it: each has a page of its own to link to.
@@ -892,6 +1040,8 @@ fn mentionable(api: &Arc<Api>, q: &str, today: Day) -> Result<Value> {
         things(&st, &t, &mut out);
         sorted_by_you(&st, &t, &mut out);
         titled(&st, &t, &mut out);
+        kept(&st, &t, &mut out);
+        folders(api, &st, &t, true, &mut out);
         app(&t, &lists(api), &mut out);
         out.items
             .retain(|i| !matches!(i["kind"].as_str(), Some("setting" | "action")));
@@ -912,6 +1062,7 @@ fn files(api: &Arc<Api>, q: &str, meaning: bool) -> Result<Reply> {
     let mut a = finder::Ask::new(q);
     a.per = 8;
     a.meaning = meaning;
+    a.plain = true;
     if q.chars().count() < 2 {
         return Ok(answer(&json!({"q": q, "items": [], "total": 0})));
     }

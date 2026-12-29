@@ -51,6 +51,37 @@ pub fn gemma_two(model: &str) -> bool {
             .is_some_and(|r| matches!(r, "-512d" | "-256d" | "-128d"))
 }
 
+/// How close a passage must be to the words asked for: under `any` it has nothing to do with them, and from
+/// `sure` up it's about them. Between the two it may only be the closest of what there is.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Close {
+    pub any: f64,
+    pub sure: f64,
+}
+
+/// How close is close, for a model. EmbeddingGemma 2 gives every pair of texts more than half: measured with 71
+/// searches about one of 40 invented passages and 64 about none of them. At its full length every right passage scored
+/// 0.65 or more, and nothing beside the point reached 0.70.
+pub fn close_enough(model: &str) -> Close {
+    let m = model.to_ascii_lowercase();
+    // (an index is named by its embedder too: `fastembed:<model>`)
+    let m = m.strip_prefix("fastembed:").unwrap_or(&m);
+    if !gemma_two(m) {
+        return Close {
+            any: 0.2,
+            sure: 0.2,
+        };
+    }
+    let (any, sure) = if m.ends_with("-128d") {
+        (0.74, 0.82)
+    } else if m.ends_with("-256d") {
+        (0.66, 0.73)
+    } else {
+        (0.65, 0.70)
+    };
+    Close { any, sure }
+}
+
 /// What a model is told a text is: EmbeddingGemma is trained with a task prefix on queries and a title on
 /// documents (its model card); other models take the text as it is. Returns (query prefix, document prefix).
 pub fn prefixes(model: &str) -> (&'static str, &'static str) {
@@ -1154,6 +1185,20 @@ pub fn answer_messages(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn close_goes_by_the_model() {
+        assert_eq!(close_enough("intfloat/multilingual-e5-small").any, 0.2);
+        for m in [GEMMA, GEMMA_512, GEMMA_256, "google/embeddinggemma-2-128d"] {
+            let c = close_enough(m);
+            assert!(0.6 < c.any && c.any < c.sure && c.sure < 0.9, "{m}: {c:?}");
+            assert_eq!(
+                close_enough(&format!("fastembed:{m}")),
+                c,
+                "by its index's name"
+            );
+        }
+    }
 
     #[test]
     fn passages_overlap_by_a_line() {

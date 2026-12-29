@@ -508,6 +508,9 @@ pub fn never(method: &str, path: &str) -> Option<&'static str> {
     }
     let seg: Vec<&str> = p.split('/').collect();
     let has = |w: &str| seg.contains(&w);
+    if p.starts_with("/api/mail/drafts") && has("send") {
+        return Some("only you send email to other people: an AI may write the draft");
+    }
     if p.starts_with("/api/assistant") {
         return Some(
             "the assistant's own settings and permissions are for you to change, not the AI",
@@ -515,6 +518,10 @@ pub fn never(method: &str, path: &str) -> Option<&'static str> {
     }
     if p.starts_with("/api/approvals/") && m != "GET" {
         return Some("answering an approval is yours to do");
+    }
+    if p == "/api/push/devices" {
+        // (whoever adds one is sent what the notices say)
+        return Some("a phone or browser is told of notices only once you turn it on there");
     }
     if p.starts_with("/api/spend/grants")
         || (p.starts_with("/api/spend/budgets") && m != "GET")
@@ -553,6 +560,11 @@ pub fn never(method: &str, path: &str) -> Option<&'static str> {
     }
     if p.starts_with("/api/mesh/phone") {
         return Some("a device's private key stays out of the AI's reach");
+    }
+    if p == "/api/files/empty" || (m == "DELETE" && p.starts_with("/api/files/versions/")) {
+        return Some(
+            "deleting files and earlier versions for good is yours to do, on the Files page",
+        );
     }
     if p == "/api/triage/delete/confirm" {
         return Some("deleting files for good needs the words typed by you");
@@ -916,8 +928,13 @@ pub fn undo_args(undo: &Undo, args: &Value, answer: &Value) -> Value {
         }
     }
     for pair in undo.rename.split_whitespace() {
+        // (a list of the answer's goes only where it's named: the entries that putting in the trash made)
         if let Some((to, from)) = pair.split_once('=')
-            && let Some(v) = out.remove(from)
+            && let Some(v) = answer
+                .get(from)
+                .filter(|v| v.is_array())
+                .cloned()
+                .or_else(|| out.remove(from))
         {
             out.insert(to.to_string(), v);
         }

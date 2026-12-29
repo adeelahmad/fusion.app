@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>{{title}}</title>
+<style>
+:root { color-scheme: light dark; --line: light-dark(#d5d5d5, #444); --soft: light-dark(#f6f6f6, #222); --quiet: light-dark(#555, #b5b5b5); --link: light-dark(#0b57d0, #8ab4f8); }
+body { font: 15px/1.5 system-ui, sans-serif; margin: 0; padding: 24px; background: light-dark(#fff, #181818); color: light-dark(#1c1c1c, #eee); }
+h1 { font-size: 24px; margin: 0 0 4px; }
+p { margin: 0 0 12px; max-width: 70ch; }
+.about span, #count { color: var(--quiet); margin-right: 16px; }
+.bar { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; margin: 16px 0; }
+input { font: inherit; padding: 6px 10px; border: 1px solid var(--quiet); border-radius: 8px; min-width: min(320px, 80vw); background: transparent; color: inherit; }
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+.turn { border: 1px solid var(--quiet); border-radius: 8px; padding: 5px 12px; }
+.turn:disabled { opacity: .5; cursor: default; }
+:focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }
+.wide { overflow-x: auto; border: 1px solid var(--line); border-radius: 8px; }
+table { border-collapse: collapse; width: 100%; }
+th, td { text-align: left; vertical-align: top; padding: 6px 12px; border-bottom: 1px solid var(--line); max-width: 420px; overflow-wrap: anywhere; }
+th { background: var(--soft); white-space: nowrap; }
+th button { font-weight: 600; }
+td.n { text-align: right; font-variant-numeric: tabular-nums; }
+a { color: var(--link); }
+</style>
+</head>
+<body>
+<h1>{{title}}</h1>
+{{text}}
+<div class="about">{{source}}{{licence}}</div>
+<div class="bar">
+<label>Search <input id="q" type="search"></label>
+<span id="count" role="status"></span>
+<button class="turn" id="back">Back</button>
+<button class="turn" id="on">Next</button>
+</div>
+<div class="wide" tabindex="0" role="region" aria-label="{{title}}"><table><thead><tr id="head"></tr></thead><tbody id="rows"></tbody></table></div>
+<script type="application/json" id="data">{{data}}</script>
+<script>
+const {columns, rows} = JSON.parse(document.getElementById('data').textContent);
+const $ = id => document.getElementById(id), SIZE = 200;
+let by = -1, down = false, at = 0, found = rows;
+const text = v => v == null ? '' : String(v);
+const order = (a, b) => a == null ? (b == null ? 0 : 1) : b == null ? -1
+  : (down ? -1 : 1) * (typeof a === 'number' && typeof b === 'number' ? a - b : text(a).localeCompare(text(b), undefined, {numeric: true}));
+function find() {
+  const words = $('q').value.toLowerCase().split(/\s+/).filter(Boolean);
+  found = words.length ? rows.filter(r => { const t = r.map(text).join('\n').toLowerCase(); return words.every(w => t.includes(w)); }) : rows.slice();
+  if (by >= 0) found.sort((a, b) => order(a[by], b[by]));
+  at = 0;
+  draw();
+}
+function draw() {
+  $('head').replaceChildren(...columns.map((c, i) => {
+    const th = document.createElement('th'), b = document.createElement('button');
+    th.scope = 'col';
+    th.ariaSort = i === by ? (down ? 'descending' : 'ascending') : 'none';
+    b.textContent = c + (i === by ? (down ? ' ↓' : ' ↑') : '');
+    b.onclick = () => { down = i === by && !down; by = i; find(); $('head').children[i].firstChild.focus(); };
+    th.append(b);
+    return th;
+  }));
+  $('rows').replaceChildren(...found.slice(at, at + SIZE).map(r => {
+    const tr = document.createElement('tr');
+    for (const v of r) {
+      const td = document.createElement('td');
+      if (typeof v === 'number') td.className = 'n';
+      if (/^https?:\/\/\S+$/.test(text(v))) {
+        const a = document.createElement('a');
+        a.href = v;
+        a.textContent = v;
+        a.rel = 'noopener noreferrer';
+        td.append(a);
+      } else td.textContent = text(v);
+      tr.append(td);
+    }
+    return tr;
+  }));
+  const n = found.length;
+  $('count').textContent = n ? `${(at + 1).toLocaleString()} to ${Math.min(n, at + SIZE).toLocaleString()} of ${n.toLocaleString()} rows` : 'No rows match';
+  $('back').disabled = !at;
+  $('on').disabled = at + SIZE >= n;
+}
+$('q').oninput = find;
+$('back').onclick = () => { at -= SIZE; draw(); };
+$('on').onclick = () => { at += SIZE; draw(); };
+draw();
+</script>
+</body>
+</html>

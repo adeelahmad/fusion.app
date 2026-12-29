@@ -12,6 +12,7 @@ pub mod brand;
 pub mod env;
 pub mod filters;
 pub mod fresh;
+pub mod homeplace;
 pub mod memory;
 pub mod namespaces;
 pub mod path;

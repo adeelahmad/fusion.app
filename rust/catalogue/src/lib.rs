@@ -28,8 +28,9 @@ pub use store::Store;
 
 /// The recordings that are music (pytts/audioclass.py MUSIC), for `m.id NOT IN {MUSIC}`: kept out of
 /// everything but their own page.
-pub const MUSIC: &str =
-    "(SELECT media_id FROM media_class WHERE COALESCE(chosen, auto) IN ('music', 'duplicate'))";
+pub const MUSIC: &str = "(SELECT media_id FROM media_class WHERE COALESCE(chosen, auto) IN ('music', 'duplicate', 'trashed'))";
+/// The class of a recording in the trash (ADR-194): left out as a hidden duplicate is, and of lists that show those.
+pub const TRASHED: &str = "trashed";
 /// The music alone (pytts/audioclass.py MUSIC_ONLY): how many there are.
 pub const MUSIC_ONLY: &str =
     "(SELECT media_id FROM media_class WHERE COALESCE(chosen, auto) = 'music')";

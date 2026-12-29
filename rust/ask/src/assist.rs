@@ -43,6 +43,17 @@ pub enum Meant {
     Perhaps(Vec<Choice>),
 }
 
+/// What Ask's own model made of a request (ADR-183).
+#[derive(Debug, Clone, PartialEq)]
+pub enum Wanted {
+    /// Nothing to do: it goes on as a question about the archive.
+    Nothing,
+    /// What this does, and what it needs that wasn't said, in words.
+    Missing(String, Vec<String>),
+    /// These, in order, each with its arguments.
+    Calls(Vec<(Choice, Value)>),
+}
+
 /// What the app adds to an assistant conversation.
 pub trait Assist: Send + Sync {
     /// Its tools (OpenAI's function shape), besides Ask's own.
@@ -51,6 +62,16 @@ pub trait Assist: Send + Sync {
     fn specs_for<'a>(&'a self, asked: &'a str, most: usize) -> BoxFuture<'a, Vec<Value>>;
     /// What a request means, for a small model: an action, a few it may be, or a question.
     fn meant<'a>(&'a self, asked: &'a str) -> BoxFuture<'a, Meant>;
+    /// What `model` makes of a request when it was taught Ask's calls. None: it wasn't, or that isn't in use, and the request is
+    /// taken a small question at a time ([`Assist::meant`]).
+    fn wanted<'a>(
+        &'a self,
+        _model: &'a str,
+        _asked: &'a str,
+        _cancel: &'a CancellationToken,
+    ) -> BoxFuture<'a, Option<Wanted>> {
+        Box::pin(async { None })
+    }
     /// The action offered in these words (its [`Choice::about`]).
     fn offered(&self, about: &str) -> Option<Choice>;
     /// One tool, in OpenAI's function shape.
@@ -95,6 +116,15 @@ impl Assist for InAsk {
 
     fn meant<'a>(&'a self, asked: &'a str) -> BoxFuture<'a, Meant> {
         self.0.meant(asked)
+    }
+
+    fn wanted<'a>(
+        &'a self,
+        model: &'a str,
+        asked: &'a str,
+        cancel: &'a CancellationToken,
+    ) -> BoxFuture<'a, Option<Wanted>> {
+        self.0.wanted(model, asked, cancel)
     }
 
     fn offered(&self, about: &str) -> Option<Choice> {

@@ -413,7 +413,8 @@ pub fn publish(home: &Path, name: &str, repo: &str, private: bool) -> Result<(St
     let folder = crate::adapter::folder(home, name);
     let read = |f: &str| {
         let p = folder.join(f);
-        std::fs::read(&p).map_err(|e| fusion_config::path::os_error(&e, &p.to_string_lossy()))
+        fusion_crypt::door::read(&p)
+            .map_err(|e| fusion_config::path::os_error(&e, &p.to_string_lossy()))
     };
     let weights = read("adapter.safetensors")?;
     let desc = read("adapter.json")?;

@@ -22,7 +22,7 @@ fn send(api: &Arc<Api>, route: &str, params: &[(&str, &str)], body: &Value) -> (
     let (path, query): (Vec<_>, Vec<_>) = params
         .iter()
         .copied()
-        .partition(|(k, _)| ["id", "column", "view"].contains(k));
+        .partition(|(k, _)| ["id", "column", "view", "ref"].contains(k));
     let req = Request {
         method: route.split(' ').next().unwrap_or_default().into(),
         params: pairs(&path).into_iter().collect(),
@@ -236,6 +236,16 @@ fn columns_and_views() -> Result<()> {
         &at,
         &json!({"refs": ["x9002"], "values": {&name: "To do"}}),
     )?;
+    // and from the thing's side: the collections it's in, with its values there
+    let of = ok(
+        &api,
+        "GET /api/collections/of/{ref}",
+        &[("ref", "x9001")],
+        &Value::Null,
+    )?;
+    assert_eq!(of["collections"][0]["name"], "House");
+    assert_eq!(of["collections"][0]["values"][&name], "Done");
+    assert_eq!(of["collections"][0]["columns"][0]["label"], "Status");
     let (status, v) = send(
         &api,
         VALUES,

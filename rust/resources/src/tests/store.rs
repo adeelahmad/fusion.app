@@ -45,7 +45,10 @@ fn files_go_in_by_memo_key_whole_or_not_at_all() -> Result<()> {
             .join(k.as_str())
             .join("thumb.jpg")
     );
-    assert_eq!(std::fs::read(&put.path).map_err(os)?, b"\xff\xd8\xffjpeg");
+    assert_eq!(
+        fusion_crypt::door::read(&put.path).map_err(os)?,
+        b"\xff\xd8\xffjpeg"
+    );
     assert_eq!(put.size, 7);
     assert_eq!(put.digest, crate::memo::sha256_hex(b"\xff\xd8\xffjpeg"));
     // nothing temporary left beside it
@@ -61,7 +64,10 @@ fn files_go_in_by_memo_key_whole_or_not_at_all() -> Result<()> {
     std::fs::write(work.join("frame.png"), b"png!").map_err(os)?;
     let adopted = store.adopt(&k, "frame-0001.png", &work.join("frame.png"))?;
     assert!(!work.join("frame.png").exists());
-    assert_eq!(std::fs::read(&adopted.path).map_err(os)?, b"png!");
+    assert_eq!(
+        fusion_crypt::door::read(&adopted.path).map_err(os)?,
+        b"png!"
+    );
     assert_eq!(adopted.digest, crate::memo::sha256_hex(b"png!"));
     // a row's file resolves only below the root, as <2 hex>/<memo>/<name>
     assert_eq!(store.path_of(&put.file)?, put.path);
@@ -144,8 +150,13 @@ fn the_janitor_takes_only_folders_no_row_names() -> Result<()> {
     // within the grace period both stay
     let young = store.janitor(&st, Duration::from_secs(3600))?;
     assert_eq!((young.removed, young.kept), (0, 2));
+    let on_disk: u64 = fusion_crypt::door::below(&store.dir_for(&loose)?)
+        .iter()
+        .filter_map(|p| p.metadata().ok())
+        .map(|m| m.len())
+        .sum();
     let swept = store.janitor(&st, Duration::ZERO)?;
-    assert_eq!((swept.removed, swept.bytes, swept.kept), (1, 2, 1));
+    assert_eq!((swept.removed, swept.bytes, swept.kept), (1, on_disk, 1));
     assert!(store.dir_for(&named)?.is_dir());
     assert!(!store.dir_for(&loose)?.exists());
     assert!(!store.root.join(memo::fan(&loose)).exists() || memo::fan(&loose) == memo::fan(&named));

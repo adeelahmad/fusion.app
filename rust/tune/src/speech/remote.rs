@@ -217,8 +217,10 @@ fn remote_dir(home: &Path, name: &str) -> PathBuf {
 
 /// The remote job's plugin and checkpoint, as kept.
 fn kept(home: &Path, name: &str) -> Option<Value> {
-    serde_json::from_slice(&std::fs::read(remote_dir(home, name).join("checkpoint.json")).ok()?)
-        .ok()
+    serde_json::from_slice(
+        &fusion_crypt::door::read(remote_dir(home, name).join("checkpoint.json")).ok()?,
+    )
+    .ok()
 }
 
 /// The checkpoint replaced, the rest kept (the plugin, its quote, what was written to the ledger).
@@ -253,7 +255,10 @@ pub fn pack_folder(dir: &Path, remote: &Path, base: &Path) -> std::result::Resul
         for e in std::fs::read_dir(dir)? {
             let e = e?;
             let n = e.file_name().to_string_lossy().into_owned();
-            if matches!(n.as_str(), "out" | "remote" | "state.json" | "README.txt") {
+            if matches!(
+                n.as_str(),
+                "out" | "remote" | "state.json" | "README.txt" | ".left-open"
+            ) {
                 continue;
             }
             let path = e.path();
@@ -325,12 +330,12 @@ pub fn unpack(result: &Path, run: &Path) -> std::result::Result<(), String> {
 
 /// What the trainer said when it failed (its exit code and the end of its log), if it did.
 fn trainer_failed(run: &Path) -> Option<String> {
-    let code = std::fs::read_to_string(run.join("out/exit_code")).ok()?;
+    let code = fusion_crypt::door::read_to_string(run.join("out/exit_code")).ok()?;
     let code = code.trim();
     if code == "0" {
         return None;
     }
-    let log = std::fs::read_to_string(run.join("out/train.log")).unwrap_or_default();
+    let log = fusion_crypt::door::read_to_string(run.join("out/train.log")).unwrap_or_default();
     let last: Vec<&str> = log
         .lines()
         .rev()
@@ -360,7 +365,7 @@ pub fn start(
         return Ok(s);
     }
     let base = serde_json::from_slice::<Value>(
-        &std::fs::read(run_dir(home, name).join("job.json")).unwrap_or_default(),
+        &fusion_crypt::door::read(run_dir(home, name).join("job.json")).unwrap_or_default(),
     )
     .ok()
     .and_then(|j| j.get("base").and_then(Value::as_str).map(PathBuf::from))
@@ -368,6 +373,7 @@ pub fn start(
     let work = remote_dir(home, name);
     std::fs::create_dir_all(&work).map_err(|e| value_error(format!("{}: {e}", work.display())))?;
     let q = check_budget(name, plugin, quote(plugin, node, &work))?;
+    super::job::open_up(home, name)?;
     keep(
         home,
         name,
@@ -482,6 +488,7 @@ fn follow(home: &Path, name: &str, cfg: Arc<Settings>, call: Call, base: Option<
                     s.message = e;
                 });
             }
+            super::job::close_up(&h, &n);
         });
     if let Err(e) = spawned {
         let _ = set_state(home, name, |s| {
@@ -606,7 +613,7 @@ fn keep_progress(home: &Path, name: &str, ck: &Value) {
     let body: String = lines.iter().map(|l| format!("{l}\n")).collect();
     let out = run_dir(home, name).join("out");
     let done = std::fs::create_dir_all(&out)
-        .and_then(|()| std::fs::write(out.join("progress.jsonl"), body));
+        .and_then(|()| fusion_crypt::door::put(out.join("progress.jsonl"), body));
     if let Err(e) = done {
         log::warn!("speech run {name}: its progress can't be kept: {e}");
     }
@@ -647,6 +654,7 @@ pub fn stop(home: &Path, name: &str) -> Option<Result<super::job::State>> {
     );
     settle(home, name, &k["checkpoint"], None);
     keep_checkpoint(home, name, Value::Null);
+    super::job::close_up(home, name);
     Some(set_state(home, name, |s| {
         match r.map(|v| reply_error(&v)) {
             Ok(None) => {

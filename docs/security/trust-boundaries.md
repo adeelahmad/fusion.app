@@ -145,7 +145,9 @@ needs: your question and the passages picked to answer it, or what a workflow no
 spend guard in the LLM clients (`fusion_reads::llm::Client::chat`, `fusion_ask`'s client), priced before it is sent
 and refused when a budget would be crossed. A model's answer is untrusted text: it can't run code or change data
 except through tools the task gave it. In Ask and the assistant those are the app's actions, under your mode (9). Numbers
-you hide on documents are masked before a remote model sees the text.
+you hide on documents are masked before a remote model sees the text. The night's learning sends passages of your files to
+the provider only after a yes to that one by name, under a limit a month (`fusion_tune::learn::night`, ADR-184); the
+models here write the examples otherwise.
 
 ## 6. The tunnel, webhooks and the bot
 

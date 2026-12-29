@@ -372,7 +372,10 @@ async fn an_account_takes_new_mail_once_and_the_email_nodes_read_it() {
         path.starts_with(&home.join("mail/user").to_string_lossy().into_owned()),
         "{path}"
     );
-    assert_eq!(std::fs::read(&path).unwrap(), WITH_ATTACHMENTS.as_bytes());
+    assert_eq!(
+        fusion_crypt::door::read(std::path::Path::new(&path)).unwrap(),
+        WITH_ATTACHMENTS.as_bytes()
+    );
 
     // the email nodes over the first message
     let resources = CatalogueResources::new(engine::open(&api.db_path()).unwrap());
@@ -938,5 +941,260 @@ async fn old_mail_and_more_folders_come_in_once_and_make_whole_conversations() {
     assert_eq!(
         list(&[("show", "all"), ("threads", "1")])["total"],
         json!(1)
+    );
+}
+
+/// Important email (ADR-199), as it comes: judged, told of on time and once, put right by the owner, and looked at
+/// again when the rules change.
+#[test]
+fn important_mail_is_told_of_as_it_comes_and_put_right() {
+    use crate::imap::{MessageSink as _, SpooledMessage};
+    use crate::settings::{Account, MailSettings};
+    let d = dir("important");
+    let (home, api) = fixture(&d);
+    let account = Account {
+        id: "me".into(),
+        host: "imap.example.org".into(),
+        user: "me@example.org".into(),
+        ..Account::default()
+    };
+    crate::settings::save(
+        &home,
+        &MailSettings {
+            accounts: vec![account.clone()],
+        },
+    )
+    .unwrap();
+    let now = fusion_catalogue::clock::time() as i64;
+    let spool = home.join("mail/me/spool");
+    std::fs::create_dir_all(&spool).unwrap();
+    let mut sink = crate::watch::Catalogue {
+        api: api.clone(),
+        account,
+    };
+    let mut uid = 0;
+    let mut come = |mailbox: &str, ago: i64, from: &str, subject: &str, more: &str, body: &str| {
+        uid += 1;
+        let to = if from.contains("me@example.org") {
+            "clara@example.net"
+        } else {
+            "me@example.org"
+        };
+        let date = mail_parser::DateTime::from_timestamp(now - ago).to_rfc822();
+        let raw = format!(
+            "{more}From: {from}\r\nTo: {to}\r\nSubject: {subject}\r\nDate: {date}\r\nMessage-ID: <m{uid}@x.example>\r\n\r\n{body}\r\n"
+        );
+        let path = spool.join(format!("{uid}.eml"));
+        std::fs::write(&path, &raw).unwrap();
+        sink.deliver(&SpooledMessage {
+            mailbox: mailbox.into(),
+            uid_validity: 1,
+            uid,
+            stem: uid.to_string(),
+            path: path.clone(),
+            size: raw.len() as u64,
+        })
+        .unwrap();
+        let st = api.store().unwrap();
+        crate::inbox::known(&st, &path.to_string_lossy(), None)
+            .unwrap()
+            .unwrap()
+            .0
+    };
+    let told = || {
+        let n = fusion_reads::notify::get(&api).unwrap();
+        let l = pycompat::to_json(&n.listing(50, None, false));
+        let mut l: Vec<(String, String, String)> = l["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|i| i["kind"] == "email")
+            .map(|i| {
+                let t = |k: &str| i[k].as_str().unwrap_or_default().to_string();
+                (t("title"), t("body"), t("link"))
+            })
+            .collect();
+        l.sort();
+        l
+    };
+    let day = 86_400;
+
+    // what the owner sent, and what a stranger or a shop sends, isn't told
+    come(
+        "Sent",
+        3 * day,
+        "me@example.org",
+        "Saturday",
+        "",
+        "Are you coming?",
+    );
+    come(
+        "INBOX",
+        60,
+        "Sam Reed <sam@example.net>",
+        "Hello",
+        "",
+        "A word about us.",
+    );
+    come(
+        "INBOX",
+        60,
+        "no-reply@shop.example",
+        "Your order",
+        "List-Unsubscribe: <mailto:u@shop.example>\r\n",
+        "On its way.",
+    );
+    assert!(told().is_empty());
+
+    // an answer is, with who, what about and why
+    let reply = "In-Reply-To: <m1@x.example>\r\n";
+    let clara = "Clara Moss <clara@example.net>";
+    let answer = come("INBOX", 60, clara, "Re: Saturday", reply, "Yes!");
+    assert_eq!(
+        told(),
+        [(
+            "Clara Moss".to_string(),
+            "Re: Saturday\nAn answer in a conversation you wrote in".to_string(),
+            format!("/inbox?id={answer}")
+        )]
+    );
+    // the same message in another folder too isn't told twice; one another folder brought first is told once
+    let st = api.store().unwrap();
+    crate::important::arrived(&api, answer, "INBOX", &crate::settings::Account::default());
+    assert_eq!(told().len(), 1);
+    let boxed = |view: &str, q: &str| {
+        crate::boxes::list(
+            &st,
+            &crate::boxes::Asked {
+                view: view.into(),
+                q: Some(q.into()),
+                limit: 50,
+                ..Default::default()
+            },
+            &Default::default(),
+        )
+        .unwrap()
+    };
+    let l = boxed("important", "");
+    assert_eq!(l["total"], json!(1), "{l}");
+    assert_eq!(l["items"][0]["important"], json!(true));
+    assert_eq!(
+        l["items"][0]["important_why"],
+        json!([
+            "An answer in a conversation you wrote in",
+            "From someone you've written to"
+        ])
+    );
+    assert_eq!(boxed("anywhere", "is:important")["total"], json!(1));
+    // the same in a folder where mail is put away is marked and not told; so is old mail
+    come(
+        "Friends",
+        50,
+        clara,
+        "Re: Saturday, again",
+        reply,
+        "And Sunday?",
+    );
+    come(
+        "INBOX",
+        4 * day,
+        clara,
+        "Re: Saturday, long ago",
+        reply,
+        "Hm.",
+    );
+    assert_eq!(told().len(), 1);
+    // what waited for this computer comes as one
+    come(
+        "INBOX",
+        3 * 3600,
+        clara,
+        "Re: Saturday, noon",
+        reply,
+        "At noon.",
+    );
+    come(
+        "INBOX",
+        2 * 3600,
+        clara,
+        "Re: Saturday, one",
+        reply,
+        "Or at one.",
+    );
+    let all = told();
+    assert_eq!(all.len(), 2);
+    assert_eq!(all[0].0, "2 important emails came earlier");
+    assert_eq!(all[0].1, "From Clara Moss");
+
+    // a warning: from a sender known before, that the owner's own mail server vouched for
+    let bank = "Mill Bank <no-reply@bank.example>";
+    let pass = "Authentication-Results: mx.example.org; dmarc=pass header.from=bank.example\r\n";
+    let first = come("INBOX", 60, bank, "Your payment failed", pass, "Look.");
+    come("INBOX", 9 * day, bank, "Welcome", pass, "Hello.");
+    let forged = come("INBOX", 60, bank, "Your payment failed!", "", "Look.");
+    let real = come("INBOX", 60, bank, "Your payment has failed", pass, "Look.");
+    let marked = |id: i64| {
+        get(
+            &api,
+            "GET /api/mail/inbox/{id}",
+            &[("id", &id.to_string())],
+            &[],
+        )["important"]
+            == json!(true)
+    };
+    assert_eq!(
+        [marked(first), marked(forged), marked(real), marked(answer)],
+        [false, false, true, true]
+    );
+    let shown = inbox_shown(&api, "important");
+    assert_eq!(shown["total"], json!(6), "{shown}");
+
+    // the owner says otherwise: this one, then its sender for good
+    let id = answer.to_string();
+    let put = |route: &str, p: &[(&str, &str)], b: Value| call(&api, route, p, b);
+    let mark = "PUT /api/mail/inbox/{id}/important";
+    let (status, row) = put(mark, &[("id", &id)], json!({"important": false}));
+    assert_eq!((status, &row["important"]), (200, &json!(false)));
+    assert_eq!(row["important_why"], json!(["You marked it not important"]));
+    let (status, _) = put(
+        mark,
+        &[("id", &real.to_string())],
+        json!({"important": true, "sender": true}),
+    );
+    assert_eq!(status, 200);
+    let settled = || while crate::important::backfill(&api, 3).unwrap() > 0 {};
+    settled();
+    let (_, v) = put("GET /api/mail/important", &[], Value::Null);
+    assert_eq!(v["settings"]["always"], json!(["no-reply@bank.example"]));
+    // (four from Clara, three from the bank this week; its welcome is older)
+    assert_eq!(v["week"]["important"], json!(7), "{v}");
+
+    // a rule turned off is applied to the mail that's here, and what the owner marked stays
+    let (status, _) = put(
+        "PUT /api/mail/important",
+        &[],
+        json!({"replies": false, "people": false, "words": ["about us"]}),
+    );
+    assert_eq!(status, 200);
+    settled();
+    assert!(!marked(answer) && marked(real) && marked(first));
+    let (_, v) = put("GET /api/mail/important", &[], Value::Null);
+    let subjects: Vec<&str> = v["last"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|m| m["subject"].as_str().unwrap())
+        .collect();
+    assert!(
+        subjects.contains(&"Hello") && !subjects.iter().any(|s| s.starts_with("Re:")),
+        "{v}"
+    );
+    assert_eq!(
+        put("PUT /api/mail/important", &[], json!({"loud": true})).0,
+        400
+    );
+    assert_eq!(
+        put(mark, &[("id", "999999")], json!({"important": true})).0,
+        404
     );
 }

@@ -14,6 +14,7 @@ import Play from '@react-spectrum/s2/icons/Play';
 import {get, post, useApi} from '../api';
 import {useEvents} from '../events';
 import {ago} from '../format';
+import {useEase} from './Ease';
 
 export interface PauseStatus {
   paused: boolean;
@@ -194,6 +195,7 @@ function nodeLine(n: PauseNode) {
 export function PauseControl({collapsed = false}: {collapsed?: boolean}) {
   useLiveUpdates();
   let {data: d} = usePause();
+  let ease = useEase();
   let workers = useApi<{limit: number | null; configured: {workers: number; cpu_workers: number}}>('/api/workers');
   useEvents(ev => {
     if (ev?.type === 'workers') {
@@ -205,8 +207,10 @@ export function PauseControl({collapsed = false}: {collapsed?: boolean}) {
   }
   let here = d.here.paused;
   let others = d.nodes.filter(n => n.paused.paused);
+  let slow = !here.paused && ease && ease.level !== 'full' ? ease : null;
   let label = here.paused ? (here.state === 'pausing' ? 'Pausing…' : 'Paused')
-    : others.length ? (others.length === 1 ? `${others[0].name} paused` : `${others.length} nodes paused`) : 'Pause';
+    : others.length ? (others.length === 1 ? `${others[0].name} paused` : `${others.length} nodes paused`)
+      : slow ? (slow.held ? 'Waiting' : 'Slowed down') : 'Pause';
   let disabled = d.nodes.filter(n => !n.can_pause || n.status === 'offline').flatMap(n => [`finish:${n.id}`, `now:${n.id}`, `resume:${n.id}`]);
   let anyPaused = here.paused || others.length > 0;
   return (
@@ -226,7 +230,7 @@ export function PauseControl({collapsed = false}: {collapsed?: boolean}) {
         <MenuSection>
           <Header>
             <Heading>{`This node: ${d.here.name}`}</Heading>
-            <Text slot="description">{describe(here)}</Text>
+            <Text slot="description">{slow ? `${slow.text} ${slow.does}` : describe(here)}</Text>
           </Header>
           {items('here', here, true)}
         </MenuSection>

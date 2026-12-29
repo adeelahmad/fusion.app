@@ -243,6 +243,11 @@ struct ActiveRun {
 }
 
 impl ActiveRun {
+    /// Nobody waits for it: it gives way when the computer is busy with something else ([`Host::own_limit`]).
+    fn own(&self) -> bool {
+        self.priority <= priority::LIVE
+    }
+
     fn live(&self) -> bool {
         self.feed.as_ref().is_some_and(|f| f.live)
     }
@@ -378,6 +383,10 @@ struct HostState {
     paused: Pause,
     transcribing: bool,
     cpu: Option<usize>,
+    /// [`Host::own_limit`].
+    own: Option<usize>,
+    /// Since when that has been 0.
+    own_held: Option<Instant>,
 }
 
 struct Stopping {
@@ -416,6 +425,44 @@ enum Probe {
 /// a few hundred thousand of them (gigabytes, with what each was given and put out) Fusion took most of a minute to open.
 const LEFT_RUNNING: &str = "SELECT id, run_id, node, crashes, attempt, parent_item FROM items \
      WHERE id IN (SELECT id FROM items INDEXED BY items_run WHERE state = 'running')";
+
+/// Finished items are cleaned away this long after Fusion opens, not as it opens: it's the one thing here that reads
+/// rows by the thousand, and everything else would wait for it.
+const FIRST_CLEANUP: f64 = 600.0;
+/// And again this often. What goes is a week old, so a few hours more don't matter.
+const CLEANUP_EVERY: f64 = 6.0 * 3600.0;
+
+/// The runs with finished items from before ?1, among the items up to ?2 ([`made_before`]).
+fn old_runs_sql() -> String {
+    format!(
+        "SELECT DISTINCT run_id FROM items INDEXED BY items_run WHERE state IN {COMPLETE_SQL} AND id <= ?2 AND updated < ?1"
+    )
+}
+
+/// The last item made before `cutoff` (0 when there is none). Ids only go up, so a few rows are read, not all of
+/// them. No later item was last changed before `cutoff` either.
+fn made_before(db: &Connection, cutoff: f64) -> Res<i64> {
+    let (mut lo, mut hi): (i64, i64) = (
+        0,
+        db.query_row("SELECT COALESCE(MAX(id), 0) FROM items", [], |r| r.get(0))
+            .map_err(sq)?,
+    );
+    let mut stmt = db
+        .prepare("SELECT id, created FROM items WHERE id <= ?1 ORDER BY id DESC LIMIT 1")
+        .map_err(sq)?;
+    while lo < hi {
+        let mid = hi - (hi - lo) / 2;
+        let row: Option<(i64, f64)> = stmt
+            .query_row(params![mid], |r| Ok((r.get(0)?, r.get(1)?)))
+            .optional()
+            .map_err(sq)?;
+        match row {
+            Some((id, created)) if created >= cutoff => hi = (id - 1).max(lo),
+            _ => lo = mid,
+        }
+    }
+    Ok(lo)
+}
 
 /// flows.db meta keys of [`Down`]s.
 const DOWN_KEY: &str = "down:";
@@ -618,6 +665,8 @@ impl Sched {
                 paused: Pause::None,
                 transcribing: false,
                 cpu: None,
+                own: None,
+                own_held: None,
             },
             host_at: None,
             host_pausing: Arc::new(AtomicBool::new(false)),
@@ -1275,11 +1324,19 @@ impl Sched {
             return;
         }
         let h = &self.sh.host;
+        let own = h.own_limit();
+        let held = own == Some(0);
         self.host = HostState {
             paused: h.paused(),
             transcribing: h.transcribing(),
             cpu: h.cpu_limit(),
+            own,
+            own_held: held.then(|| self.host.own_held.unwrap_or_else(Instant::now)),
         };
+        for r in self.runs.values() {
+            let pausing = r.phase == RunPhase::Paused || (held && r.own());
+            r.pausing.store(pausing, Ordering::SeqCst);
+        }
         self.host_at = Some(Instant::now());
         self.host_pausing
             .store(self.host.paused != Pause::None, Ordering::SeqCst);
@@ -3430,6 +3487,7 @@ impl Sched {
             .runs
             .values()
             .filter(|r| r.phase == RunPhase::Running)
+            .filter(|r| self.host.own != Some(0) || !r.own())
             .map(|r| (-r.priority, r.created, r.id.0.clone()))
             .collect();
         if order.is_empty() {
@@ -3449,15 +3507,17 @@ impl Sched {
             for round in 0..8 {
                 let mut any = false;
                 for (_, _, run_id) in &order {
-                    let free = self
-                        .cap(lane)
-                        .saturating_sub(self.lanes.get(lane).copied().unwrap_or(0));
+                    let used = self.lanes.get(lane).copied().unwrap_or(0);
+                    let mut free = self.cap(lane).saturating_sub(used);
                     if free == 0 {
                         break;
                     }
                     let Some(r) = self.runs.get(run_id) else {
                         continue;
                     };
+                    if let Some(own) = self.host.own.filter(|_| lane == "cpu" && r.own()) {
+                        free = free.min(own.saturating_sub(used));
+                    }
                     if r.phase != RunPhase::Running {
                         continue;
                     }
@@ -4356,7 +4416,7 @@ impl Sched {
             if self
                 .runs
                 .get(&r.run)
-                .and_then(|x| x.paused_at)
+                .and_then(|x| x.paused_at.or(self.host.own_held.filter(|_| x.own())))
                 .is_some_and(|t| t.elapsed() >= patience)
             {
                 r.reason = Some(Reason::PauseNow);
@@ -4550,8 +4610,10 @@ impl Sched {
             self.next_sample = (now / 60.0).floor() * 60.0 + 60.0;
             self.sample(now)?;
         }
-        if now >= self.next_cleanup {
-            self.next_cleanup = now + 3600.0;
+        if self.next_cleanup == 0.0 {
+            self.next_cleanup = now + FIRST_CLEANUP;
+        } else if now >= self.next_cleanup {
+            self.next_cleanup = now + CLEANUP_EVERY;
             self.cleanup(now)?;
         }
         Ok(())
@@ -4561,17 +4623,17 @@ impl Sched {
     /// with the run; runs keep their last events only.
     fn cleanup(&mut self, now: f64) -> Res<()> {
         let cutoff = now - self.sh.cfg.keep_done_days * 86400.0;
+        let last = made_before(&self.db, cutoff)?;
         let runs: Vec<String> = {
-            let mut stmt = self
-                .db
-                .prepare(&format!("SELECT DISTINCT run_id FROM items WHERE state IN {COMPLETE_SQL} AND updated < ?1"))
+            let mut stmt = self.db.prepare(&old_runs_sql()).map_err(sq)?;
+            let it = stmt
+                .query_map(params![cutoff, last], |r| r.get(0))
                 .map_err(sq)?;
-            let it = stmt.query_map(params![cutoff], |r| r.get(0)).map_err(sq)?;
             it.collect::<Result<_, _>>().map_err(sq)?
         };
         let old = format!(
-            "run_id = ?1 AND state IN {COMPLETE_SQL} AND updated < ?2 AND resource_id NOT IN \
-             (SELECT resource_id FROM items WHERE run_id = ?1 AND (state NOT IN {COMPLETE_SQL} OR updated >= ?2))"
+            "run_id = ?1 AND state IN {COMPLETE_SQL} AND id <= ?3 AND updated < ?2 AND resource_id NOT IN \
+             (SELECT resource_id FROM items WHERE run_id = ?1 AND (state NOT IN {COMPLETE_SQL} OR id > ?3 OR updated >= ?2))"
         );
         for run in runs {
             self.in_txn(|s| {
@@ -4581,14 +4643,14 @@ impl Sched {
                         .prepare(&format!("SELECT node, state, COUNT(*) FROM items WHERE {old} GROUP BY node, state"))
                         .map_err(sq)?;
                     let it = stmt
-                        .query_map(params![run, cutoff], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+                        .query_map(params![run, cutoff, last], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
                         .map_err(sq)?;
                     it.collect::<Result<_, _>>().map_err(sq)?
                 };
                 if gone.is_empty() {
                     return Ok(());
                 }
-                exec(&s.db, &format!("DELETE FROM items WHERE {old}"), params![run, cutoff])?;
+                exec(&s.db, &format!("DELETE FROM items WHERE {old}"), params![run, cutoff, last])?;
                 let stored: Value = s
                     .db
                     .query_row("SELECT counts FROM runs WHERE id = ?1", params![run], |r| r.get::<_, Option<String>>(0))
@@ -5793,5 +5855,47 @@ mod tests {
                 .all(|l| !l.starts_with("SCAN") || l.contains("COVERING INDEX")),
             "{plan:?}"
         );
+    }
+
+    /// Cleaning up reads the rows old enough to go, not every item's.
+    #[test]
+    fn what_is_old_enough_to_go_is_found_without_reading_every_item() {
+        let db = Connection::open_in_memory().unwrap();
+        db.execute_batch("CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT)")
+            .unwrap();
+        db::ensure(&db).unwrap();
+        assert_eq!(made_before(&db, 100.0).unwrap(), 0);
+        db.execute_batch(
+            "INSERT INTO runs(id, flow, flow_version, definition, trigger, state, created, updated) \
+             VALUES ('a', 'f', 1, '{}', 'manual', 'running', 0, 0), ('b', 'f', 1, '{}', 'manual', 'running', 0, 0);",
+        )
+        .unwrap();
+        // (with gaps: what was cleaned away before)
+        for id in (1..200i64).filter(|i| i % 7 != 0 && !(40..60).contains(i)) {
+            db.execute(
+                "INSERT INTO items(id, run_id, resource_id, node, state, class, created, updated) \
+                 VALUES (?1, ?2, ?1, 'n', 'done', 'cpu', ?1, ?1)",
+                params![id, if id < 100 { "a" } else { "b" }],
+            )
+            .unwrap();
+        }
+        for cutoff in [0.0, 1.0, 2.0, 41.0, 50.0, 60.0, 61.0, 100.0, 199.0, 500.0] {
+            let last = made_before(&db, cutoff).unwrap();
+            let (wrongly_in, wrongly_out): (i64, i64) = db
+                .query_row(
+                    "SELECT SUM(id <= ?1 AND created >= ?2), SUM(id > ?1 AND created < ?2) FROM items",
+                    params![last, cutoff],
+                    |r| Ok((r.get(0)?, r.get(1)?)),
+                )
+                .unwrap();
+            assert_eq!((wrongly_in, wrongly_out), (0, 0), "{cutoff}: {last}");
+        }
+        let mut stmt = db.prepare(&old_runs_sql()).unwrap();
+        let runs: Vec<String> = stmt
+            .query_map(params![50.0, made_before(&db, 50.0).unwrap()], |r| r.get(0))
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap();
+        assert_eq!(runs, ["a"]);
     }
 }

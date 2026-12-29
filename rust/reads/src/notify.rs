@@ -13,7 +13,7 @@
 //! original's AI work and backups while they're there, this side's jobs.
 
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock, RwLock};
 use std::time::Duration;
 
 use fusion_catalogue::Store;
@@ -29,7 +29,7 @@ pub const FILE: &str = "notifications.db";
 pub const SETTINGS: &str = "notify.json";
 pub const LEVELS: [&str; 4] = ["off", "app", "popup", "both"];
 /// kind: what it is (for Settings), what more it says, and its level unless you set one.
-pub const KINDS: [(&str, &str, &str, &str); 14] = [
+pub const KINDS: [(&str, &str, &str, &str); 18] = [
     (
         "transcribed",
         "A recording is transcribed",
@@ -97,6 +97,30 @@ pub const KINDS: [(&str, &str, &str, &str); 14] = [
         "sent",
         "Something you sent is in Fusion",
         "From a right-click, a Share menu or the command line.",
+        "both",
+    ),
+    (
+        "learned",
+        "Fusion learned something overnight",
+        "A model does better and is used, waits for your OK, or couldn't be taught.",
+        "app",
+    ),
+    (
+        "email",
+        "An important email comes",
+        "From people you know, answers to you, what you're asked for by a day, and warnings.",
+        "both",
+    ),
+    (
+        "birthday",
+        "A birthday or another day is coming up",
+        "A week before unless you say otherwise, and on the day.",
+        "both",
+    ),
+    (
+        "briefing",
+        "Your briefing is ready to hear",
+        "Once you've asked for a morning or evening one on the Briefing page.",
         "both",
     ),
 ];
@@ -560,17 +584,19 @@ pub struct Forwarded<'a> {
     pub fresh: bool,
     pub popup: bool,
     pub listed: bool,
+    /// It's quiet hours, and it isn't one that's told even then.
+    pub quiet: bool,
 }
 
-/// Something outside the app told of every notification as it's made (the Telegram bot). It's called while
-/// the notification is made, so it must be cheap and never block: queue and return.
+/// Something outside the app told of every notification as it's made (the Telegram bot, the owner's phones). It's
+/// called while the notification is made, so it must be cheap and never block: queue and return.
 pub type Forward = Box<dyn Fn(&Forwarded<'_>) + Send + Sync>;
 
-static FORWARD: OnceLock<Forward> = OnceLock::new();
+static FORWARD: RwLock<Vec<Forward>> = RwLock::new(Vec::new());
 
-/// Tell `f` of every notification from now on, process-wide (the first one set stays, as `rag::set_local_embed`).
-pub fn set_forward(f: Forward) {
-    let _ = FORWARD.set(f);
+/// Tell `f` too of every notification from now on, process-wide.
+pub fn add_forward(f: Forward) {
+    FORWARD.write().unwrap_or_else(|e| e.into_inner()).push(f);
 }
 
 pub struct Notifier {
@@ -757,8 +783,8 @@ impl Notifier {
         let n = more.n.unwrap_or(1);
         let when = more.at.filter(|t| *t != 0.0).unwrap_or_else(now);
         let listed = matches!(level.as_str(), "app" | "both");
-        let popup = matches!(level.as_str(), "popup" | "both")
-            && (more.loud || !quiet_now(&settings, None));
+        let quiet = !more.loud && quiet_now(&settings, None);
+        let popup = matches!(level.as_str(), "popup" | "both") && !quiet;
         let window = crate::py::number(settings.get_str("group_minutes").unwrap_or(&Py::None))
             .filter(|m| *m != 0.0)
             .unwrap_or(0.0)
@@ -852,12 +878,13 @@ impl Notifier {
                 .map(|r| view(&r))?;
             (note, fresh)
         };
-        if let Some(forward) = FORWARD.get() {
+        for forward in FORWARD.read().unwrap_or_else(|e| e.into_inner()).iter() {
             forward(&Forwarded {
                 note: &note,
                 fresh,
                 popup,
                 listed,
+                quiet,
             });
         }
         (self.publish)(&dict([
@@ -2180,7 +2207,7 @@ mod tests {
 
     #[test]
     fn a_failed_recording_is_forwarded_with_default_settings() {
-        set_forward(Box::new(|f: &Forwarded<'_>| {
+        add_forward(Box::new(|f: &Forwarded<'_>| {
             if (text(at(f.note, "kind")) == "failed"
                 && text(at(f.note, "link")).starts_with("/file/9"))
                 || text(at(f.note, "title")).ends_with("failed in forwarded")

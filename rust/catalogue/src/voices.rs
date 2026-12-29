@@ -544,6 +544,7 @@ impl Store {
                 "UPDATE speakers SET voice_id = NULL WHERE voice_id = ?",
                 &[at(&v, "id").clone()],
             )?;
+            crate::people::unsay(db, at(&v, "id"))?;
             db.execute("DELETE FROM voices WHERE id = ?", &[at(&v, "id").clone()])?;
             crate::people::forget_gone(db)?;
             db.commit()?;

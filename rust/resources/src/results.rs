@@ -415,7 +415,7 @@ fn derivative_hits(
              COALESCE(json_extract(j.value, '$.page'), d.page) AS page, \
              COALESCE(json_extract(j.value, '$.box'), d.box) AS box, j.key AS ikey, {LABEL} AS label, {CONF} AS conf \
              FROM derivatives d JOIN resources r ON r.id = d.resource_id LEFT JOIN media m ON m.id = r.media_id, {ITEMS} \
-             WHERE {} ORDER BY ({CONF}) IS NULL, ({CONF}) DESC, d.resource_id, d.t0, d.id, j.key LIMIT ?",
+             WHERE r.state != 'trashed' AND {} ORDER BY ({CONF}) IS NULL, ({CONF}) DESC, d.resource_id, d.t0, d.id, j.key LIMIT ?",
             wheres.join(" AND ")
         ),
         &params,
@@ -485,7 +485,7 @@ fn text_hits(
             "SELECT {HEAD}, t.id AS tid, t.kind AS tkind, t.t0, t.page, t.text, t.derivative_id, d.producer, \
              NULL AS conf FROM resource_text t JOIN resources r ON r.id = t.resource_id \
              LEFT JOIN media m ON m.id = r.media_id LEFT JOIN derivatives d ON d.id = t.derivative_id \
-             WHERE {} ORDER BY t.resource_id, t.t0, t.page, t.id LIMIT ?",
+             WHERE r.state != 'trashed' AND {} ORDER BY t.resource_id, t.t0, t.page, t.id LIMIT ?",
             wheres.join(" AND ")
         ),
         &params,
@@ -551,7 +551,7 @@ fn fact_hits(
         &format!(
             "SELECT {HEAD}, f.source, f.producer, f.data, f.confidence AS conf, f.at FROM resource_facts f \
              JOIN resources r ON r.id = f.resource_id LEFT JOIN media m ON m.id = r.media_id \
-             WHERE {} ORDER BY f.confidence IS NULL, f.confidence DESC, f.resource_id, f.producer LIMIT ?",
+             WHERE r.state != 'trashed' AND {} ORDER BY f.confidence IS NULL, f.confidence DESC, f.resource_id, f.producer LIMIT ?",
             wheres.join(" AND ")
         ),
         &params,

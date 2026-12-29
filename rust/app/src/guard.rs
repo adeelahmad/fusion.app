@@ -139,6 +139,12 @@ impl Guard {
         if crate::phones::is_phone_call(path) {
             return Ok(());
         }
+        // what someone shared by a link (ADR-194): its 32 random bytes are the check, and its password when it has one
+        if (*method == Method::GET || *method == Method::HEAD || *method == Method::POST)
+            && fusion_files::links::is_visit(path)
+        {
+            return Ok(());
+        }
         // the functions' invoke address (ADR-128) is Lambda's own API for programs elsewhere: it checks its own
         // invoke keys (AWS's signature or a Bearer secret) and refuses anything but a private or mesh route itself
         if *method == Method::POST && fusion_functions::outside::is_invoke_path(path) {

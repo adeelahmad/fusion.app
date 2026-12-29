@@ -60,11 +60,16 @@ pub fn fit(
     name: &str,
     opts: &Options,
 ) -> Result<Fitted> {
-    fit_against(st, home, base, embed, name, opts, None)
+    fit_against(st, home, base, embed, name, opts, &[], None)
 }
 
 /// [`fit`], with the adapter in use now (`current`, its weights) judged on the same held-out answers as the new one,
-/// so the learning loop (ADR-103) can say whether the new one is better than what is in use.
+/// so the learning loop (ADR-103) can say whether the new one is better than what is in use. `extra` is learned from as
+/// well, and never judged by (questions Fusion wrote, ADR-184).
+#[expect(
+    clippy::too_many_arguments,
+    reason = "a training, its data and what it is judged against"
+)]
 pub fn fit_against(
     st: &Store,
     home: &Path,
@@ -72,6 +77,7 @@ pub fn fit_against(
     embed: Embed,
     name: &str,
     opts: &Options,
+    extra: &[Example],
     current: Option<&[f32]>,
 ) -> Result<Fitted> {
     store::check_name(name)?;
@@ -135,6 +141,7 @@ pub fn fit_against(
     if yes < MIN_EACH || no < MIN_EACH || held < MIN_HELD {
         return Err(value_error(not_enough(yes, no, held)));
     }
+    tr.extend(extra.iter().filter(|e| e.a.len() == dim).cloned());
     // distractors: passages of the index no answer names
     let named: HashSet<String> = all
         .iter()

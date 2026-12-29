@@ -10,8 +10,9 @@ use std::path::Path;
 use std::time::Duration;
 
 use fusion_candle::qa;
+use fusion_catalogue::Store;
 use fusion_config::{PyError, Result};
-use fusion_facts::make::{Family, Found, Models};
+use fusion_facts::make::{Family, Found, Models, Outcome, Target};
 use serde_json::{Value, json};
 
 struct Qa {
@@ -57,8 +58,14 @@ impl Models for Qa {
 /// How long a read waits for Fusion's own model to download (1.1 GB, once) and load.
 const WAIT: Duration = Duration::from_secs(30 * 60);
 
-/// Other languages: Fusion's own model writes, the many-languages reader checks.
+/// What writes the questions: a conversation and the most tokens to answer with, to the answer.
+pub type Ask = std::sync::Arc<dyn Fn(&[Value], usize) -> Result<String> + Send + Sync>;
+
+/// Other languages: Fusion's own model writes, the many-languages reader checks. And, in any language, the person's
+/// connected AI writing in its place ([`Asked`]).
 struct Many {
+    /// Who writes: its name for lineage, and how it is asked (None: Fusion's own model).
+    writer: Option<(String, Ask)>,
     reader: qa::Reader,
     /// The passages' language, as a BCP-47 tag, and said in English for the prompts.
     tag: String,
@@ -211,7 +218,17 @@ pub fn clean_question(reply: &str) -> String {
 
 impl Models for Many {
     fn id(&self) -> String {
-        format!("{}+{}", fusion_candle::chat::MODEL, qa::MANY_READER_ID)
+        match &self.writer {
+            None => format!("{}+{}", fusion_candle::chat::MODEL, qa::MANY_READER_ID),
+            Some((name, _)) => format!(
+                "{name}+{}",
+                if self.tag == "en" {
+                    qa::READER_ID
+                } else {
+                    qa::MANY_READER_ID
+                }
+            ),
+        }
     }
 
     fn set_language(&mut self, tag: &str) {
@@ -227,7 +244,12 @@ impl Models for Many {
         let Some(sentence) = passage.get(start..end) else {
             return Ok(Vec::new());
         };
-        let reply = chat(&pairs_prompt(&self.language, sentence.trim()), 160)?;
+        let prompt = pairs_prompt(&self.language, sentence.trim());
+        let reply = match &self.writer {
+            None => chat(&prompt, 160)?,
+            // (a model that thinks first needs room for it)
+            Some((_, ask)) => ask(&prompt, 800)?,
+        };
         if std::env::var_os("FUSION_FACTS_DEBUG").is_some() {
             eprintln!("questions reply: {reply:?}");
         }
@@ -278,12 +300,82 @@ pub fn load(_home: &Path, family: Family) -> Result<Box<dyn Models>> {
         Family::Many => {
             let files = qa::fetch_many(&cache, &log).map_err(err)?;
             Ok(Box::new(Many {
+                writer: None,
                 reader: qa::Reader::load_many(&files, &device).map_err(err)?,
                 tag: String::new(),
                 language: String::new(),
                 written: Vec::new(),
             }))
         }
+    }
+}
+
+/// The person's connected AI writing the questions, the readers here checking them: each reader loaded when a file in
+/// its languages comes, and kept until this goes.
+pub struct Asked {
+    name: String,
+    ask: Ask,
+    en: Option<Many>,
+    many: Option<Many>,
+}
+
+impl Asked {
+    pub fn new(name: &str, ask: Ask) -> Asked {
+        Asked {
+            name: name.to_string(),
+            ask,
+            en: None,
+            many: None,
+        }
+    }
+
+    fn reader(&self, family: Family) -> Result<Many> {
+        let cache = fusion_pipeline::work::cache_dir().join("qa");
+        let log = |line: &str| eprintln!("fusion: facts and questions: {line}");
+        let device = fusion_candle::pick_device("auto", true);
+        let (reader, tag, language) = match family {
+            Family::English => (
+                qa::Reader::load(&qa::fetch(&cache, &log).map_err(err)?, &device),
+                "en",
+                "English",
+            ),
+            Family::Many => (
+                qa::Reader::load_many(&qa::fetch_many(&cache, &log).map_err(err)?, &device),
+                "",
+                "",
+            ),
+        };
+        Ok(Many {
+            writer: Some((self.name.clone(), self.ask.clone())),
+            reader: reader.map_err(err)?,
+            tag: tag.into(),
+            language: language.into(),
+            written: Vec::new(),
+        })
+    }
+
+    /// A file read as [`fusion_facts::make::read`] reads it, with this writer.
+    pub fn read(&mut self, st: &Store, t: &Target) -> Result<Outcome> {
+        let (english, other) = fusion_facts::make::languages(st, t)?;
+        if english && self.en.is_none() {
+            self.en = Some(self.reader(Family::English)?);
+        }
+        if other && self.many.is_none() {
+            self.many = Some(self.reader(Family::Many)?);
+        }
+        fn of(m: &mut Option<Many>, yes: bool) -> Option<&mut dyn Models> {
+            m.as_mut().filter(|_| yes).map(|m| m as &mut dyn Models)
+        }
+        fusion_facts::make::run(
+            st,
+            of(&mut self.en, english),
+            of(&mut self.many, other),
+            t,
+            false,
+            "",
+            "fusion",
+            "night",
+        )
     }
 }
 
@@ -305,6 +397,7 @@ mod tests {
         let _ = crate::local_ai::CACHE.set(std::path::PathBuf::from(chat_dir));
         let files = qa::fetch_many(Path::new(&qa_dir), &|m| eprintln!("{m}")).unwrap();
         let mut m = Many {
+            writer: None,
             reader: qa::Reader::load_many(&files, &fusion_candle::pick_device("cpu", false))
                 .unwrap(),
             tag: String::new(),

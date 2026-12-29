@@ -1,0 +1,2 @@
+- A backup that waits because Fusion is paused now says so on the Backups page and in the log, and once a day in a notification when the last good one is more than a day old. **Back up now** backs up during a pause.
+- Fusion opens faster when its workflows have handled a few hundred thousand files: it no longer reads every step's record to find the ones that were running.

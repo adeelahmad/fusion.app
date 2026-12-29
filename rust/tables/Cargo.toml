@@ -1,0 +1,26 @@
+[package]
+name = "fusion-tables"
+version = "0.1.0"
+license = "MIT"
+edition = "2024"
+rust-version = "1.97"
+publish = false
+description = "Tables to look through (ADR-189): the library as tables, any SQLite file, spreadsheet or CSV: sorted, filtered, counted, asked in SQL that can only read, and saved as CSV, JSON, SQLite or a page of its own. And GitHub repositories kept as such a file"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+fusion-db = { path = "../db" }
+# the catalogue's own rusqlite, bundled as in the app (ADR-015): `hooks` for the guard on what a query may read
+rusqlite = { version = "=0.43.0", default-features = false, features = ["cache", "bundled", "functions", "hooks", "limits"] }
+csv = "1"
+getrandom = "0.3"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+
+[workspace]
+
+# SQLite with SQLCipher's format (ADR-150)
+[patch.crates-io]
+libsqlite3-sys = { path = "../sqlite" }

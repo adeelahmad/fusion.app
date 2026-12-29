@@ -1,0 +1,91 @@
+/* Notes of your own: the tree down the side, the front page and a note's page. */
+.fu-notetree, .fu-notetree *, .fu-notepage > :not(.fusion-notes), .fu-notepick, .fu-notepick * { box-sizing: border-box; }
+.fu-notetree { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.fu-notetree ul { list-style: none; margin: 0; padding: 0; }
+.fu-noterow { position: relative; display: flex; align-items: center; min-height: 34px; border-radius: 8px; }
+.fu-noterow:hover, .fu-noterow:focus-within { background: var(--fu-hover); }
+.fu-noterow[data-current] { background: var(--fu-fill); }
+.fu-noterow[data-over="in"] { box-shadow: inset 0 0 0 2px var(--fu-accent); }
+.fu-noterow[data-over="before"] { box-shadow: inset 0 2px 0 var(--fu-accent); }
+.fu-noterow > a { flex: 1; min-width: 0; min-height: 34px; display: flex; align-items: center; gap: 8px; color: var(--fu-ink-2); text-decoration: none; font: 500 1rem/1.2 var(--fu-font); padding-inline: 4px 8px; border-radius: 8px; }
+.fu-noterow[data-current] > a { color: var(--fu-ink); font-weight: 700; }
+.fu-noterow > a > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fu-noterow:not(:has(.fu-noteopen)) > a { padding-inline-start: 10px; }
+.fu-noteopen { flex: none; width: 24px; height: 34px; padding: 0; border: 0; background: none; color: var(--fu-ink-2); display: grid; place-items: center; cursor: pointer; border-radius: 6px; }
+span.fu-noteopen { cursor: default; }
+.fu-noteopen span, .fu-notechev, .fu-notemore span { display: grid; transition: transform .12s; }
+.fu-notetree [data-shut], .fu-notemore [data-shut] { transform: rotate(-90deg); }
+.fu-noteface { flex: none; display: grid; place-items: center; min-width: 20px; line-height: 1; color: var(--fu-ink-2); }
+.fu-noteacts { flex: none; display: none; align-items: center; }
+.fu-noterow:hover .fu-noteacts, .fu-noterow:focus-within .fu-noteacts, .fu-noterow:has([aria-expanded="true"][aria-haspopup]) .fu-noteacts { display: flex; }
+@media (hover: none) { .fu-noteacts { display: flex; } .fu-noterow, .fu-noterow > a, .fu-noteopen { min-height: 44px; } .fu-notetree .fu-sideacts { opacity: 1; } }
+
+.fu-notefind { width: 100%; max-width: 520px; }
+.fu-notepick { list-style: none; margin: 12px 0 0; padding: 0; max-height: 360px; overflow-y: auto; }
+.fu-notepick button { width: 100%; min-height: 44px; display: flex; align-items: center; gap: 10px; padding: 0 10px; border: 0; border-radius: 8px; background: none; color: var(--fu-ink); font: 500 1rem/1.2 var(--fu-font); text-align: start; cursor: pointer; }
+.fu-notepick button:hover, .fu-notepick button:focus-visible { background: var(--fu-hover); }
+.fu-notepick i { margin-inline-start: auto; color: var(--fu-ink-2); font-style: normal; font-size: .875rem; }
+.fu-noteicons { display: grid; grid-template-columns: repeat(auto-fill, minmax(40px, 1fr)); gap: 4px; }
+.fu-noteicons button { height: 40px; border: 0; border-radius: 8px; background: none; font-size: 22px; cursor: pointer; }
+.fu-noteicons button:hover, .fu-noteicons [aria-pressed="true"] { background: var(--fu-fill); }
+.fu-noteown { display: flex; gap: 8px; margin-top: 12px; }
+.fu-noteown input { flex: 1; min-width: 0; }
+
+.fu-notecards.fu-notecards { border: 0; list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 160px), 1fr)); gap: 12px; }
+.fu-notecards > li > * { box-sizing: border-box; width: 100%; height: 100%; min-height: 112px; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 14px; border: 1px solid var(--fu-line); border-radius: 14px; background: var(--fu-surface); color: var(--fu-ink); text-decoration: none; text-align: start; font: 400 1rem/1.35 var(--fu-font); cursor: pointer; }
+.fu-notecards > li > *:hover { background: var(--fu-hover); }
+.fu-notecards b { font-weight: 700; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.fu-notecards b + span { margin-top: auto; color: var(--fu-ink-2); font-size: .875rem; }
+@media (max-width: 560px) { .fu-notecards.fu-notecards { grid-template-columns: 1fr 1fr; } }
+
+.fu-page.fu-notepage { gap: 12px; }
+.fu-notetop { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.fu-notepath { flex: 1 1 240px; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; font: 500 .9375rem/1.4 var(--fu-font); color: var(--fu-ink-2); }
+.fu-notepath span { display: inline-flex; align-items: center; gap: 6px; min-width: 0; overflow-wrap: anywhere; }
+.fu-notepath a { color: var(--fu-ink-2); text-decoration: none; display: inline-flex; gap: 6px; align-items: center; min-height: 28px; }
+.fu-notepath a:hover { text-decoration: underline; color: var(--fu-ink); }
+.fu-notepath i { font-style: normal; opacity: .6; }
+.fu-notepath [aria-current] { color: var(--fu-ink); }
+.fu-notewhen { color: var(--fu-ink-2); font: 400 .875rem/1.3 var(--fu-font); }
+.fu-noteactions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.fu-notestar[aria-pressed="true"] { color: var(--fu-warn); }
+.fu-notelook { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.fu-notebig { border: 0; background: none; padding: 0 6px; min-height: 48px; min-width: 48px; border-radius: 10px; font-size: 36px; line-height: 1; cursor: pointer; }
+.fu-notebig[data-none], .fu-notemore { min-height: 36px; padding: 0 10px; display: inline-flex; align-items: center; gap: 6px; border: 0; border-radius: 8px; background: none; color: var(--fu-ink-2); font: 500 .9375rem/1 var(--fu-font); cursor: pointer; }
+.fu-notebig:hover, .fu-notemore:hover { background: var(--fu-hover); color: var(--fu-ink); }
+.fu-notelook a.fu-tag { text-decoration: none; }
+.fu-notedetails { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 16px 32px; padding: 16px; border-radius: 14px; background: var(--fu-well); }
+.fu-notedetails section { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.fu-notedetails h2 { margin: 0; font: 700 1rem/1.3 var(--fu-font); } .fu-notedetails h2 a { color: var(--fu-ink); }
+.fu-notedetails label, .fu-notedetails section > div { display: grid; grid-template-columns: 120px minmax(0, 1fr); gap: 10px; align-items: center; min-height: 36px; font: 400 .9375rem/1.35 var(--fu-font); }
+.fu-notedetails label > span, .fu-notedetails section > div > span:first-child { color: var(--fu-ink-2); }
+.fu-noteinside h2 { margin: 8px 0; font: 700 1.125rem/1.3 var(--fu-font); }
+.fu-noteinside ul { list-style: none; margin: 0 0 12px; padding: 0; }
+.fu-noteinside li a { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 8px; border-radius: 8px; color: var(--fu-ink); text-decoration: none; font: 400 1rem/1.3 var(--fu-font); }
+.fu-noteinside li a:hover { background: var(--fu-hover); }
+.fu-noteinside li b { font-weight: 600; } .fu-noteinside li a > span:last-child { margin-inline-start: auto; color: var(--fu-ink-2); font-size: .875rem; }
+
+.fu-versions { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 16px; }
+.fu-versions ul { list-style: none; margin: 0; padding: 0; max-height: 52vh; overflow-y: auto; }
+.fu-versions li button { width: 100%; min-height: 48px; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 2px; padding: 6px 10px; border: 0; border-radius: 8px; background: none; color: var(--fu-ink); font: 400 .9375rem/1.2 var(--fu-font); cursor: pointer; text-align: start; }
+.fu-versions li button[aria-pressed="true"] { background: var(--fu-fill); } .fu-versions li button:hover { background: var(--fu-hover); }
+.fu-versions li span { color: var(--fu-ink-2); font-size: .875rem; }
+.fu-versions article { max-height: 52vh; overflow-y: auto; padding: 14px 18px; border-radius: 12px; background: var(--fu-well); }
+.fu-versions h3 { margin: 0 0 8px; } .fu-versions pre, .fu-writeout { margin: 0; font: 400 1rem/1.55 var(--fu-font); white-space: pre-wrap; overflow-wrap: anywhere; }
+.fu-writeout { padding: 14px 18px; border-radius: 12px; background: var(--fu-well); max-height: 50vh; overflow-y: auto; }
+.fu-writeout ins { background: var(--fu-accent-tint); }
+@media (max-width: 640px) { .fu-versions { grid-template-columns: 1fr; } .fu-versions ul { max-height: 180px; } .fu-notedetails label, .fu-notedetails section > div { grid-template-columns: 1fr; gap: 4px; } }
+
+/* a page inside a page, on a line of its own */
+.fu-embednoteline { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 4px 10px; border-radius: 8px; color: var(--fu-ink); text-decoration: none; font: 400 1rem/1.4 var(--fu-font); }
+.fu-embednoteline:hover { background: var(--fu-hover); }
+.fu-embednoteline b { font-weight: 600; text-decoration: underline; text-decoration-color: var(--fu-line); text-underline-offset: 4px; }
+
+/* on paper: the note alone, all of it */
+@media print {
+  .fu-notetop, .fu-notelook, .fu-notedetails, .fu-noteinside, .fu-mentionedin { display: none !important; }
+  .fusion-notes[data-note] { height: auto !important; overflow: visible !important; border: 0 !important; }
+  .fusion-notes[data-note] :is(affine-editor-container, .affine-page-viewport, editor-host, .affine-page-root-block-container) { height: auto !important; max-height: none !important; overflow: visible !important; }
+}
+.fu-notesnone { border-top: 0; }
+@media (max-width: 640px) { .fu-notehint, .fu-notewhen { display: none; } }

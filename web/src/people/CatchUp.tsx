@@ -4,6 +4,8 @@
 import {ReactNode, useEffect, useRef, useState} from 'react';
 import {ToastQueue} from '@react-spectrum/s2/Toast';
 import {del, patch, post, put, useApi} from '../api';
+import {MentionArea} from '../mention/MentionArea';
+import {Said} from '../mention/Said';
 import {PlayFrom} from '../components/bits';
 import {ErrorNote, Loading} from '../components/Page';
 import {ago, date, duration, plural, stem} from '../format';
@@ -12,12 +14,12 @@ import {Act, CardHead, Fold, List, PlacePage, Row} from '../place/parts';
 import {navigate} from '../router';
 import {go, useMedia} from '../shell/Shell';
 import {Line} from '../shell/icons';
-import {Disc} from './PeoplePlace';
+import {Disc} from './Disc';
 import './catchup.css';
 
 interface Done {quote: string; recording: number; t: number | null; said: number | null}
 interface Item {
-  id: number; kind: 'promise' | 'news' | 'note'; side: 'mine' | 'theirs' | null; text: string; quote: string | null;
+  id: number; kind: 'promise' | 'news' | 'note'; side: 'mine' | 'theirs' | null; text: string; written?: string; quote: string | null;
   due: string | null; late: boolean; recording: number | null; t: number | null; title: string | null;
   duration: number | null; said: number | null; source: 'rule' | 'model' | 'owner'; state: 'open' | 'done' | 'no'; maybe_done?: Done | null;
 }
@@ -83,7 +85,7 @@ function One({i, name, today, reload}: {i: Item; name: string; today: string; re
       <button type="button" className="fu-cutick" data-done={done || undefined} aria-label={done ? `Put back: ${i.text}` : `${whose}: ${i.text}`}
         onClick={() => (done ? mark(i, 'open', 'Put back.', reload) : mark(i, 'done', said, reload))}><span><Line name="check" size={16} /></span></button>
       <div className="fu-cubody">
-        <p className="fu-cuwhat">{i.text}</p>
+        <p className="fu-cuwhat"><Said text={i.written || i.text} /></p>
         {i.quote && <p className="fu-cuquote">{`“${i.quote}”`}</p>}
         <div className="fu-cumeta">
           {when && <b data-late={i.late && !done || undefined}>{when}</b>}
@@ -134,7 +136,7 @@ function AddOne({name, onAdded}: {name: string; onAdded: () => void}) {
         </select>
         {kind !== 'note' && <label>{'By '}<input type="date" value={due} onChange={e => setDue(e.target.value)} /></label>}
       </div>
-      <textarea aria-label="What" rows={2} maxLength={500} value={text} onChange={e => setText(e.target.value)} placeholder={kind === 'note' ? 'Allergic to nuts' : 'Lend them the tent'} />
+      <MentionArea bare aria-label="What" rows={2} maxLength={500} value={text} onChange={setText} placeholder={kind === 'note' ? 'Allergic to nuts' : 'Lend them the tent'} />
       <div><button type="submit" className="fu-btn fu-sm" disabled={busy || !text.trim()}>Add</button></div>
     </form>
   );

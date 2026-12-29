@@ -9,8 +9,9 @@ use crate::api::{Api, Reply, Request};
 use crate::py::{dict, int, s};
 use crate::todos as T;
 
-pub const ROUTES: [&str; 4] = [
+pub const ROUTES: [&str; 5] = [
     "GET /api/todos",
+    "GET /api/todos/{id}",
     "POST /api/todos",
     "PATCH /api/todos/{id}",
     "DELETE /api/todos/{id}",
@@ -35,6 +36,7 @@ fn answer(api: &Arc<Api>, st: &Arc<Store>, route: &str, req: &Request) -> Result
             let home = req.int_query("home", 0)?;
             T::list(st, (home > 0).then_some(home), req.q("done") == Some("1"))?
         }
+        "GET /api/todos/{id}" => T::one(st, &which())?,
         "POST /api/todos" => changed(api, T::add(st, &req.json()?)?),
         "PATCH /api/todos/{id}" => changed(api, T::change(st, &which(), &req.json()?)?),
         "DELETE /api/todos/{id}" => changed(api, T::remove(st, &which())?),

@@ -25,7 +25,7 @@ use objc2::runtime::{AnyObject, Bool, ProtocolObject, Sel};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
 use objc2_core_foundation::CGFloat;
 use objc2_foundation::{
-    NSBundle, NSDateFormatter, NSDictionary, NSIndexPath, NSInteger, NSLocale, NSNotFound,
+    NSArray, NSBundle, NSDateFormatter, NSDictionary, NSIndexPath, NSInteger, NSLocale, NSNotFound,
     NSObjectProtocol, NSRange, NSString, NSTimer, NSURL,
 };
 use objc2_ui_kit::{
@@ -71,6 +71,9 @@ const FULL_ACCESS: &str =
     "Turn on Allow Full Access for Fusion in Settings › General › Keyboard › Keyboards";
 
 struct Drawn {
+    /// All that's drawn is in it. Its height is the keyboard's: iOS sizes the keyboard to it, and room it gives beyond
+    /// that is above.
+    root: Retained<UIView>,
     bar: Retained<UIView>,
     /// What's being searched for, or a message.
     label: Retained<UILabel>,
@@ -95,6 +98,8 @@ pub struct State {
     keys: RefCell<Vec<KeyFace>>,
     chips: RefCell<Vec<Chip>>,
     chip_buttons: RefCell<Vec<Retained<UIButton>>>,
+    /// The keyboard's width when they were placed last.
+    chip_room: Cell<CGFloat>,
     rows: RefCell<Vec<Row>>,
     clips: RefCell<Vec<Clip>>,
     /// Said on the bar until the next press.
@@ -165,10 +170,11 @@ define_class!(
             let () = unsafe { msg_send![super(self), viewWillDisappear: animated] };
         }
 
-        #[unsafe(method(viewWillLayoutSubviews))]
-        fn view_will_layout(&self) {
+        // (after: `root` has its size then)
+        #[unsafe(method(viewDidLayoutSubviews))]
+        fn view_did_layout(&self) {
             // SAFETY: the superclass's own method
-            let () = unsafe { msg_send![super(self), viewWillLayoutSubviews] };
+            let () = unsafe { msg_send![super(self), viewDidLayoutSubviews] };
             self.arrange();
         }
 
@@ -674,6 +680,9 @@ impl FusionKeyboard {
         // (iOS gives a keyboard no touch where nothing is drawn: without this, one between two keys, beside the cross or
         // between the panel's buttons is lost)
         view.setBackgroundColor(Some(&UIColor::colorWithWhite_alpha(0.5, 0.01)));
+        let root = UIView::new(mtm);
+        root.setTranslatesAutoresizingMaskIntoConstraints(false);
+        view.addSubview(&root);
         let bar = UIView::new(mtm);
         let label = UILabel::new(mtm);
         // SAFETY: a label may have a font and a color
@@ -748,17 +757,34 @@ impl FusionKeyboard {
             table.setDataSource(Some(ProtocolObject::from_ref(self)));
             table.setDelegate(Some(ProtocolObject::from_ref(self)));
         }
-        view.addSubview(&bar);
-        view.addSubview(&table);
+        root.addSubview(&bar);
+        root.addSubview(&table);
         // (its full height from the start: what's above a keyboard is placed as it comes up, not as it grows)
         let (key, _) = self.heights();
-        let height = view
+        let height = root
             .heightAnchor()
             .constraintEqualToConstant(BAR + 4.0 * key);
         // (iOS sets a height of its own while the keyboard slides in: this one gives way)
         height.setPriority(999.0);
-        height.setActive(true);
+        let top = root.topAnchor().constraintEqualToAnchor(&view.topAnchor());
+        top.setPriority(750.0);
+        NSLayoutConstraint::activateConstraints(
+            &NSArray::from_retained_slice(&[
+                height.clone(),
+                top,
+                root.topAnchor()
+                    .constraintGreaterThanOrEqualToAnchor(&view.topAnchor()),
+                root.bottomAnchor()
+                    .constraintEqualToAnchor(&view.bottomAnchor()),
+                root.leadingAnchor()
+                    .constraintEqualToAnchor(&view.leadingAnchor()),
+                root.trailingAnchor()
+                    .constraintEqualToAnchor(&view.trailingAnchor()),
+            ]),
+            mtm,
+        );
         let _ = self.ivars().drawn.set(Drawn {
+            root,
             bar,
             label,
             table,
@@ -1049,9 +1075,16 @@ impl FusionKeyboard {
         }
         let before = self.before();
         let system = self.completions(&before);
-        s.keyboard
-            .borrow()
-            .bar(&before, &s.index.borrow(), &system, self.day_first())
+        let mut chips =
+            s.keyboard
+                .borrow()
+                .bar(&before, &s.index.borrow(), &system, self.day_first());
+        // a word that iOS knows needs no adding (its checker only knows our alphabet's words for sure)
+        chips.retain(|c| match c {
+            Chip::Add(w) => w.chars().any(|c| c > '\u{24f}') || self.spell(w).is_some(),
+            _ => true,
+        });
+        chips
     }
 
     fn done_label(&self) -> &'static str {
@@ -1100,16 +1133,10 @@ impl FusionKeyboard {
         d.table.setHidden(!searching);
         let (key, list) = self.heights();
         let tall = BAR + 4.0 * key + if searching { list } else { 0.0 };
-        let view = self.view();
-        // (iOS 26 may have given room enough for the search's list already; asked for more, it takes most of the screen)
-        let fits = searching
-            && view
-                .as_ref()
-                .is_some_and(|v| v.bounds().size.height >= tall);
-        if !fits && d.height.constant() != tall {
+        if d.height.constant() != tall {
             d.height.setConstant(tall);
         }
-        if let Some(v) = view {
+        if let Some(v) = self.view() {
             v.setNeedsLayout();
         }
     }
@@ -1137,8 +1164,8 @@ impl FusionKeyboard {
         if let Some(old) = s.pane.take() {
             old.remove();
         }
-        if let (Some(p), Some(v)) = (&now, self.view()) {
-            let pane = Pane::new(p, &v, self, sel!(tilePressed:));
+        if let (Some(p), Some(d)) = (&now, s.drawn.get()) {
+            let pane = Pane::new(p, &d.root, self, sel!(tilePressed:));
             pane.tell(ProtocolObject::from_ref(self));
             s.pane.replace(Some(pane));
         }
@@ -1190,8 +1217,8 @@ impl FusionKeyboard {
                 b.addTarget_action_forControlEvents(Some(self), action, on);
             }
         }
-        if let Some(v) = self.view() {
-            v.addSubview(&b);
+        if let Some(d) = self.ivars().drawn.get() {
+            d.root.addSubview(&b);
         }
         KeyFace::new(b)
     }
@@ -1217,9 +1244,7 @@ impl FusionKeyboard {
     /// A finger is on the key: its letter pops up (a tablet's keys are seen around the finger), or it changes color.
     fn pressed(&self, b: &UIButton, key: Key) {
         let s = self.ivars();
-        let (Some(d), Some(view)) = (s.drawn.get(), self.view()) else {
-            return;
-        };
+        let Some(d) = s.drawn.get() else { return };
         let keys = s.keys.borrow();
         let Some(k) = usize::try_from(b.tag()).ok().and_then(|n| keys.get(n)) else {
             return;
@@ -1229,7 +1254,7 @@ impl FusionKeyboard {
             unsafe { self.traitCollection().userInterfaceIdiom() } == UIUserInterfaceIdiom::Pad;
         match key {
             Key::Char(c) if !pad => {
-                d.pop.show(&c.to_string(), k.seen(), self.dark(), &view);
+                d.pop.show(&c.to_string(), k.seen(), self.dark(), &d.root);
             }
             // (Shift shows how it stands by itself)
             Key::Shift | Key::Page(_) => {}
@@ -1346,9 +1371,17 @@ impl FusionKeyboard {
         if *s.chips.borrow() == chips {
             return;
         }
+        s.chips.replace(chips);
+        self.make_chips(d);
+    }
+
+    /// The suggestions' buttons, new.
+    fn make_chips(&self, d: &Drawn) {
+        let s = self.ivars();
         for b in s.chip_buttons.take() {
             b.removeFromSuperview();
         }
+        let chips = s.chips.borrow();
         let made: Vec<_> = chips
             .iter()
             .enumerate()
@@ -1359,7 +1392,6 @@ impl FusionKeyboard {
             })
             .collect();
         s.chip_buttons.replace(made);
-        s.chips.replace(chips);
     }
 
     fn chip(&self, n: usize, chip: &Chip) -> Retained<UIButton> {
@@ -1404,10 +1436,8 @@ impl FusionKeyboard {
     /// Put everything in its place for the view's size now.
     fn arrange(&self) {
         let s = self.ivars();
-        let (Some(d), Some(view)) = (s.drawn.get(), self.view()) else {
-            return;
-        };
-        let size = view.bounds().size;
+        let Some(d) = s.drawn.get() else { return };
+        let size = d.root.bounds().size;
         let (key, list) = self.heights();
         let list = if d.table.isHidden() { 0.0 } else { list };
         // (iOS 26 can give any keyboard more height than it asks for: the keys take a little of it, and all of it
@@ -1426,6 +1456,10 @@ impl FusionKeyboard {
         d.microphone
             .setFrame(rect(size.width - END - MICROPHONE, 0.0, MICROPHONE, BAR));
         let room = size.width - 2.0 * END - microphone;
+        // (turned from lying down to upright, a button can keep its words cut to the size it had: a new one doesn't)
+        if s.chip_room.replace(size.width) != size.width {
+            self.make_chips(d);
+        }
         d.label.setFrame(rect(END + 4.0, 0.0, room - 8.0, BAR));
         d.table.setFrame(rect(0.0, top + BAR, size.width, list));
         let small: Vec<bool> = s.chips.borrow().iter().map(Chip::small).collect();

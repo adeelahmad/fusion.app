@@ -683,10 +683,112 @@ pub fn token(saved: Option<String>) -> Option<String> {
         .find_map(|k| std::env::var(k).ok().filter(|t| !t.trim().is_empty()))
 }
 
+/// One answer of a list or a file on GitHub.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Page {
+    pub status: u16,
+    pub body: Value,
+    /// The next page's address.
+    pub next: Option<String>,
+    /// GitHub has said enough for now: when it answers again, in seconds since 1970.
+    pub again: Option<i64>,
+}
+
+/// The address `rel="next"` has in a `Link` header, when it's on `base`.
+fn next_in(link: &str, base: &str) -> Option<String> {
+    link.split(',').find_map(|part| {
+        let (url, rel) = part.split_once(';')?;
+        let url = url.trim().strip_prefix('<')?.strip_suffix('>')?;
+        (rel.contains("rel=\"next\"") && url.starts_with(&format!("{base}/")))
+            .then(|| url.to_string())
+    })
+}
+
+/// Reads from GitHub: `path` is `/repos/…`, or a whole address a page gave as its next. Without a token, only what's
+/// public, and less often.
+pub fn read(base: &str, token: Option<&str>, path: &str, accept: &str) -> Result<Page, String> {
+    let url = if path.starts_with(&format!("{base}/")) {
+        path.to_string()
+    } else {
+        format!("{base}{path}")
+    };
+    let mut req = crate::registry::agent(Duration::from_secs(90))
+        .get(&url)
+        .header("Accept", accept)
+        .header("X-GitHub-Api-Version", "2022-11-28")
+        .header("User-Agent", "Fusion");
+    if let Some(t) = token.map(str::trim).filter(|t| !t.is_empty()) {
+        req = req.header("Authorization", format!("Bearer {t}"));
+    }
+    let resp = req
+        .call()
+        .map_err(|e| format!("GitHub didn't answer: {e}"))?;
+    let status = resp.status().as_u16();
+    let head = |k: &str| {
+        resp.headers()
+            .get(k)
+            .and_then(|v| v.to_str().ok())
+            .map(str::to_string)
+    };
+    let next = head("link").and_then(|l| next_in(&l, base));
+    let number = |k: &str| head(k).and_then(|v| v.trim().parse::<i64>().ok());
+    let again = if matches!(status, 403 | 429) {
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| i64::try_from(d.as_secs()).unwrap_or(0));
+        match (number("retry-after"), number("x-ratelimit-remaining")) {
+            (Some(s), _) => Some(now + s),
+            (None, Some(0)) => Some(number("x-ratelimit-reset").unwrap_or(now + 3600)),
+            _ => None,
+        }
+    } else {
+        None
+    };
+    let raw = accept.contains(".raw");
+    let text = resp
+        .into_body()
+        .with_config()
+        .limit(64 << 20)
+        .read_to_string()
+        .map_err(|e| format!("GitHub's answer broke off: {e}"))?;
+    let body = if raw && status == 200 {
+        Value::String(text)
+    } else {
+        serde_json::from_str(&text).unwrap_or(Value::String(text))
+    };
+    Ok(Page {
+        status,
+        body,
+        next,
+        again,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use std::sync::Mutex;
+
+    #[test]
+    fn the_next_page_is_only_ever_on_the_same_server() {
+        let base = "https://api.github.com";
+        let l = "<https://api.github.com/x?page=1>; rel=\"prev\", <https://api.github.com/x?page=3>; rel=\"next\"";
+        assert_eq!(
+            next_in(l, base).as_deref(),
+            Some("https://api.github.com/x?page=3")
+        );
+        assert_eq!(
+            next_in(
+                "<https://api.github.com.evil.example/x>; rel=\"next\"",
+                base
+            ),
+            None
+        );
+        assert_eq!(
+            next_in("<https://api.github.com/x>; rel=\"last\"", base),
+            None
+        );
+    }
 
     /// GitHub answered from a script: each call matched by method and path prefix, the calls kept.
     struct Fake {

@@ -8,6 +8,7 @@
 //! - `changes.json`: changes made on this device while the computer couldn't be reached ([`crate::changes`]).
 //! - `links.json`: the apps that may get answers by a link ([`crate::links`]).
 //! - `sent-choices.json`: the people, tags and collections to give what's sent ([`crate::sent`]).
+//! - `glance.json`: what the widgets show; `outside.json`: the switches for them and notices ([`crate::outside`]).
 //! - `writing.json`: the pencil's templates and tones, as Fusion has them.
 //! - `clips.json`: the newest clips, only while Fusion lets this phone have them.
 
@@ -126,6 +127,7 @@ impl Folder {
             self.remove(SYNC)?;
         }
         crate::changes::start_over(self)?;
+        crate::roll::start_over(self)?;
         self.set_account(a)
     }
 
@@ -140,6 +142,9 @@ impl Folder {
             writing::FILE,
             crate::links::KEPT_IN,
             crate::sent::CHOICES,
+            crate::outside::GLANCE,
+            crate::outside::FILE,
+            crate::roll::FILE,
         ] {
             self.remove(f)?;
         }
@@ -155,6 +160,11 @@ impl Folder {
     pub fn set_templates(&self, t: &Shown) -> Result<(), String> {
         let _held = self.hold()?;
         self.write(writing::FILE, t)
+    }
+
+    /// A file or folder of this one's own.
+    pub(crate) fn at(&self, name: &str) -> PathBuf {
+        self.dir.join(name)
     }
 
     /// Where what's added on this device waits to be sent.

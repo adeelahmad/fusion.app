@@ -1,0 +1,1 @@
+- The Finder extension no longer stops with a crash report when Finder lets go of it. It tries again, so the marks come back by themselves.

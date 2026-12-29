@@ -62,6 +62,11 @@ pub fn stop_streams() {
     STOPPING.cancel();
 }
 
+/// Whether a window (or a phone) has Fusion open: its event stream is.
+pub fn someone_listens() -> bool {
+    UNIT.get().is_some_and(|u| u.events.receiver_count() > 0)
+}
+
 /// `/api/events` without the original: hello, then what the units publish, a keep-alive every 20 s.
 fn own_events(unit: &'static Unit) -> Response {
     let mut published = unit.events.subscribe();
@@ -482,6 +487,9 @@ pub async fn handle(route: &str, params: HashMap<String, String>, req: Request) 
     let limit = match route {
         "PUT /api/pages/{target}" => fusion_reads::pages::MAX_STATE * 2 + 1,
         "PUT /api/page-blobs/{key}" => fusion_reads::pages::MAX_BLOB + 1,
+        // an email being written, pictures in it too, and a file that goes with it
+        "PUT /api/mail/drafts/{id}" => 9 * 1024 * 1024 + 1,
+        "POST /api/mail/drafts/{id}/files" => 32 * 1024 * 1024 + 1,
         // something copied, for the clipboard history
         "POST /api/clips" => fusion_clips::MAX_BYTES + 1,
         // a spoken question (16 kHz mono WAV, up to 8 minutes)

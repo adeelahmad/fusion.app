@@ -210,8 +210,10 @@ fn an_adapter_is_published_privately_with_its_card_and_no_answers() {
     drop(seen);
     assert!(!readme.is_empty());
     let saved: Value = serde_json::from_slice(
-        &std::fs::read(crate::adapter::folder(&h.home(), "similar-1").join("adapter.json"))
-            .unwrap(),
+        &fusion_crypt::door::read(
+            crate::adapter::folder(&h.home(), "similar-1").join("adapter.json"),
+        )
+        .unwrap(),
     )
     .unwrap();
     let card = hub::card(&saved, "someone/fusion-similar-1");

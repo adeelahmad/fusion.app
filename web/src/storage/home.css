@@ -1,0 +1,22 @@
+.fu-homeaway {
+  max-width: 34rem;
+  padding: 2rem;
+  border: 0;
+  border-radius: 16px;
+  background: Canvas;
+  color: CanvasText;
+  font: 16px/1.5 adobe-clean-spectrum-vf, system-ui, sans-serif;
+}
+.fu-homeaway::backdrop {
+  background: rgb(0 0 0 / 0.55);
+}
+.fu-homeaway h1 {
+  margin: 0 0 0.5rem;
+  font-size: 1.5rem;
+  line-height: 1.25;
+  outline: none;
+}
+.fu-homeaway p {
+  margin: 0 0 1rem;
+  overflow-wrap: anywhere;
+}

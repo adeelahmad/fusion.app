@@ -8,6 +8,7 @@ publish = false
 description = "Fusion's server runtime: the API's services, request guard, pause and system routes"
 
 [dependencies]
+fusion-crypt = { path = "../crypt" }
 pycompat = { path = "../pycompat" }
 fusion-config = { path = "../config" }
 fusion-catalogue = { path = "../catalogue", features = ["bundled"] }

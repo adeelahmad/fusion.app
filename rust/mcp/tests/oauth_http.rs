@@ -493,6 +493,59 @@ async fn a_remote_client_connects_with_oauth() {
     .unwrap();
     let chat = t["access_token"].as_str().unwrap().to_string();
     assert_eq!(mcp(port, Some(&chat), None, INIT).await.0, 200);
+    // 8a. a proxy stops the page's script (Cloudflare's Rocket Loader did): Continue and a reload do its work
+    let html = client()
+        .get(auth(CHATGPT, CHATGPT_REDIRECT, &challenge))
+        .send()
+        .await
+        .unwrap()
+        .text()
+        .await
+        .unwrap();
+    assert!(
+        html.contains("<script data-cfasync=\"false\" nonce="),
+        "{html}"
+    );
+    let id = request_id(&html);
+    let again = client()
+        .get(auth(CHATGPT, CHATGPT_REDIRECT, &challenge))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(request_id(&again.text().await.unwrap()), id);
+    assert_eq!(o.view()["requests"].as_array().unwrap().len(), 1);
+    let page = format!("{base}/oauth/authorize");
+    let go = [("request", id.as_str()), ("action", "continue")];
+    let early = form(&page, &go).await;
+    assert_eq!(early.status().as_u16(), 200);
+    assert!(early.text().await.unwrap().contains("still waiting"));
+    o.answer(&id, true).unwrap();
+    assert_eq!(o.view()["finishing"][0]["client"], "ChatGPT");
+    assert_eq!(o.view()["requests"], json!([]));
+    let r = form(&page, &go).await;
+    assert_eq!(r.status().as_u16(), 303);
+    let to = r.headers()["location"].to_str().unwrap().to_string();
+    assert!(query(&to).contains_key("code"), "{to}");
+    assert_eq!(o.view()["finishing"], json!([]));
+    assert_eq!(form(&page, &go).await.status().as_u16(), 400, "given once");
+    for allow in [true, false] {
+        let r = client()
+            .get(auth(CHATGPT, CHATGPT_REDIRECT, &challenge))
+            .send()
+            .await
+            .unwrap();
+        o.answer(&request_id(&r.text().await.unwrap()), allow)
+            .unwrap();
+        let r = client()
+            .get(auth(CHATGPT, CHATGPT_REDIRECT, &challenge))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(r.status().as_u16(), 303);
+        let q = query(r.headers()["location"].to_str().unwrap());
+        assert_eq!(q.contains_key("code"), allow);
+        assert_eq!(q.contains_key("error"), !allow);
+    }
     // 8b. asking for fusion.datasets: the page says so, the tools that make datasets are there, a refresh can't
     // widen what was allowed, and a scope Fusion doesn't give is refused
     let wide = auth(CHATGPT, CHATGPT_REDIRECT, &challenge)

@@ -12,6 +12,7 @@ pub mod backup_api;
 pub mod before_update;
 pub mod copies;
 pub mod gpg;
+pub mod home_move;
 pub mod locked;
 pub mod locked_store;
 pub mod mail_archive;

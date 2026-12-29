@@ -39,7 +39,8 @@ the iPhone app, or put in a watched folder that takes archives. It's brought in 
 
 ## What you get
 
-Everything is in `added/Notes/` in Fusion's folder, one folder for each app, laid out as it was there.
+Everything is in `added/Notes/` in Fusion's folder, one folder for each app, laid out as it was there. You see it under
+**Notes**, in the same folders, and can write in any of it. The first change you make is saved to Fusion's copy.
 
 | There | In Fusion |
 |---|---|

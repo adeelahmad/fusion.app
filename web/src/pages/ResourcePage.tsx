@@ -12,6 +12,7 @@ import {NotesPage} from '../notes/NotesPage';
 import {AnalysisView} from '../resources/AnalysisView';
 import {StepsReview} from '../resources/StepsReview';
 import {Recorded} from '../resources/Recorded';
+import {Linked} from '../mention/Linked';
 import {TagsEditor} from '../resources/Tags';
 import {Properties} from '../resources/Properties';
 import {CutOut} from '../resources/CutOut';
@@ -21,9 +22,12 @@ import {LikeThis} from '../components/LikeThis';
 import {DocumentReader} from './DocumentPage';
 import {resourceHref} from '../resources/model';
 import {AssignPeople} from '../resources/AssignPeople';
+import {PlayHere} from '../components/PlayHere';
+import {fileTrack} from '../player';
 import {PluginPanels} from '../plugins/PluginFrame';
 import {PaperOf} from '../people/PaperCard';
 import {EmailOf} from '../resources/EmailOf';
+import {HearMenu} from '../listen/HearMenu';
 import '../resources/resources.css';
 
 interface Resource {
@@ -90,6 +94,16 @@ export default function ResourcePage({target}: {target: string}) {
     }
   }, [target]);
   let res = useApi<Resource>(media ? null : `/api/resources/${target}`);
+  // a note of your own opens to be written in (`?as=file`: what Fusion read in it, as any document's)
+  let asked = new URLSearchParams(window.location.search);
+  let maybe = !media && !asked.has('as') && !asked.has('highlight') && /^\.?(md|markdown)$/i.test(res.data?.ext || '');
+  let page = useApi<{note?: boolean}>(maybe ? `/api/pages/${target}` : null);
+  let note = maybe && !!page.data?.note;
+  useEffect(() => {
+    if (note) {
+      navigate(`/notes/${target}`, {replace: true});
+    }
+  }, [note]);
   let parts = useApi<{parts: {ref: string; name: string | null; title: string | null; kind: string}[]; total: number}>(
     !media && res.data?.parts ? `/api/resources/${target}/parts?limit=50` : null);
   if (media) {
@@ -99,7 +113,7 @@ export default function ResourcePage({target}: {target: string}) {
     return <Page><ErrorNote error={res.error} onRetry={res.reload} /></Page>;
   }
   let r = res.data;
-  if (!r) {
+  if (!r || note || (maybe && !page.data && !page.error)) {
     return <Page><Loading /></Page>;
   }
   let name = r.title || r.name || r.ref;
@@ -137,7 +151,7 @@ export default function ResourcePage({target}: {target: string}) {
     return (
       <Page width="full">
         <PageHeader title={name} description={`${KIND[r.kind] || r.kind} · ${r.ref}`}
-          before={r.parent_id ? <a href={`/resource/x${r.parent_id}`} onClick={link(`/resource/x${r.parent_id}`)}>‹ Part of x{r.parent_id}</a> : undefined} actions={vault} />
+          before={r.parent_id ? <a href={`/resource/x${r.parent_id}`} onClick={link(`/resource/x${r.parent_id}`)}>‹ Part of x{r.parent_id}</a> : undefined} actions={<><HearMenu target={r.ref} name={name} text />{vault}</>} />
         <DocumentReader target={r.ref} about={aboutIt} />
         <Among target={r.ref} />
         {r.parts > 0 && (
@@ -181,6 +195,9 @@ export default function ResourcePage({target}: {target: string}) {
             {r.collections.map(c => <span key={c}> · <a href={`/collections/${c}`} onClick={link(`/collections/${c}`)}>{`collection ${c}`}</a></span>)}
           </p>
         )}
+      </Section>
+      <Section title="Links" description="What mentions it, anywhere in Fusion, and what you link it to.">
+        <Linked of={r.ref} heading={false} />
       </Section>
       <Section title="Tags" description="Yours, a flow's or a plugin's. Type one and press Enter; a flow can start when a tag is added.">
         <TagsEditor target={r.ref} />
@@ -256,8 +273,8 @@ function Viewer({r}: {r: Resource}) {
   let mime = r.mime || '';
   let box = {maxWidth: '100%', maxHeight: 560, borderRadius: 6} as const;
   let body = r.kind === 'image' || mime.startsWith('image/') ? <img src={src} alt={r.title || r.name || 'The picture'} style={box} />
-    : r.kind === 'video' || mime.startsWith('video/') ? <video src={src} controls preload="metadata" style={box} />
-    : r.kind === 'audio' || mime.startsWith('audio/') ? <audio src={src} controls preload="metadata" style={{width: '100%'}} />
+    : r.kind === 'video' || mime.startsWith('video/') ? <PlayHere track={fileTrack(r.ref, r.title || r.name || 'The video', src, true)} />
+    : r.kind === 'audio' || mime.startsWith('audio/') ? <PlayHere track={fileTrack(r.ref, r.title || r.name || 'The recording', src, false)} />
     : mime === 'application/pdf' || mime.startsWith('text/') ? <iframe src={src} title={r.name || 'The document'} style={{width: '100%', height: 560, border: 0}} />
     : null;
   return (

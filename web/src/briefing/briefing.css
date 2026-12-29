@@ -1,0 +1,22 @@
+/* The Briefing page (BriefingPage.tsx) and its card on Home (BriefingOnHome.tsx). */
+.fu-brief { max-width: 760px; }
+.fu-briefpart { margin: 26px 0 0; } .fu-briefpart h2 { margin: 0 0 2px; font: 800 1.1875rem/1.3 var(--fu-font); letter-spacing: -.01em; }
+.fu-briefpart > p { margin: 0 0 4px; color: var(--fu-ink-2); line-height: 1.5; }
+.fu-briefpart ul { margin: 0; padding: 0; list-style: none; }
+.fu-briefpart li { display: grid; grid-template-columns: 118px minmax(0, 1fr) auto; gap: 2px 14px; align-items: center; min-height: 48px; padding: 6px 0; } .fu-briefpart li + li { border-top: 1px solid var(--fu-line); }
+.fu-briefpart ul[data-plain] li { grid-template-columns: minmax(0, 1fr) auto; } .fu-briefpart ul[data-ticks] li { grid-template-columns: 44px minmax(0, 1fr) auto; }
+.fu-briefpart li > time { color: var(--fu-ink-2); font-variant-numeric: tabular-nums; }
+.fu-briefpart li a:not(.fu-btn) { color: var(--fu-ink); font-weight: 600; text-decoration: none; overflow-wrap: anywhere; } .fu-briefpart li a:not(.fu-btn):hover { text-decoration: underline; }
+.fu-briefpart li small { display: block; font: 400 .9375rem/1.4 var(--fu-font); color: var(--fu-ink-2); overflow-wrap: anywhere; }
+.fu-briefchoices { display: grid; gap: 18px; padding: 6px 0 12px; } .fu-briefchoices h4 { margin: 0; font: 700 1rem/1.4 var(--fu-font); } .fu-briefchoices p { margin: 0; line-height: 1.5; }
+.fu-briefready { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; } .fu-briefready input[type="time"] { box-sizing: border-box; min-height: 44px; padding: 8px 12px; border: 1px solid var(--fu-ink-3); border-radius: 12px; background: var(--fu-surface); color: var(--fu-ink); font: 400 1rem/1.4 var(--fu-font); }
+.fu-briefdays { display: flex; flex-wrap: wrap; gap: 4px; } .fu-briefdays button { min-width: 44px; min-height: 44px; padding: 0 8px; border: 1px solid var(--fu-ink-3); border-radius: 999px; background: none; color: var(--fu-ink); font: 600 .9375rem/1 var(--fu-font); cursor: pointer; }
+.fu-briefdays button[aria-pressed="true"] { background: var(--fu-ink); border-color: var(--fu-ink); color: var(--fu-surface); }
+.fu-briefparts { display: grid; gap: 14px; margin: 0; padding: 0; list-style: none; } .fu-briefparts small { display: block; color: var(--fu-ink-2); font: 400 .9375rem/1.4 var(--fu-font); }
+.fu-briefrow { display: flex; flex-wrap: wrap; gap: 16px; align-items: end; }
+.fu-homebrief { box-sizing: border-box; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; width: 100%; max-width: 640px; margin-top: 28px; padding: 16px 18px; border: 1px solid var(--fu-line); border-radius: 20px; text-align: left; }
+.fu-homebrief > div { flex: 1 1 220px; min-width: 0; } .fu-homebrief h2 { margin: 0; font: 800 1.1875rem/1.3 var(--fu-font); letter-spacing: -.01em; } .fu-homebrief p { margin: 2px 0 0; color: var(--fu-ink-2); line-height: 1.45; }
+.fu-homebrief .fu-btn { min-height: 44px; }
+@media (max-width: 560px) { .fu-briefpart li, .fu-briefpart ul[data-plain] li { grid-template-columns: minmax(0, 1fr) auto; } .fu-briefpart li > time { grid-column: 1 / -1; } }
+.fu-brief .fu-pills { justify-self: start; align-self: flex-start; }
+.fu-briefchoices .fu-playhere { margin-bottom: 14px; }

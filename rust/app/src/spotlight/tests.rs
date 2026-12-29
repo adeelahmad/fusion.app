@@ -117,6 +117,52 @@ fn a_mention_is_of_something_with_a_page() {
 }
 
 #[test]
+fn a_mention_is_of_a_to_do_a_birthday_an_email_or_a_folder() {
+    let (_gone, api) = archive("mention-kept");
+    let st = api.store().unwrap();
+    let mut d = pycompat::Dict::new();
+    db::set(
+        &mut d,
+        "text",
+        Py::Str("Pack the [@tent](/file/1) for the lake".into()),
+    );
+    fusion_reads::todos::add(&st, &d).unwrap();
+    for sql in [
+        "CREATE TABLE person_dates (id INTEGER PRIMARY KEY, voice_id INTEGER, kind TEXT, name TEXT, year INTEGER, month INTEGER, day INTEGER, note TEXT)",
+        "INSERT INTO person_dates SELECT 5, id, 'birthday', NULL, NULL, 4, 9, NULL FROM voices WHERE name = 'Sara Malik'",
+        "CREATE TABLE IF NOT EXISTS mail_inbox (id INTEGER PRIMARY KEY, subject TEXT, from_name TEXT, resource_id INTEGER, dated REAL)",
+        "INSERT INTO mail_inbox(id, subject, from_name, dated) VALUES (7, 'Cabin at the lake', 'Tom Baker', 1.0)",
+    ] {
+        db::exec(&st, sql, &[]).unwrap();
+    }
+    db::commit(&st).unwrap();
+    // (a folder nothing ever pointed to: it gets its id here, and keeps it)
+    std::fs::create_dir_all(home(&api).join("added/Trips/Lake trip")).unwrap();
+    let of = |q: &str| {
+        array(&mentionable(&api, q, Day::of(2026, 12, 27).unwrap()).unwrap()["items"]).to_vec()
+    };
+    let lake = of("lake");
+    for (key, href) in [
+        ("todo:1", "/todos/1"),
+        ("mail:7", "/inbox?id=7"),
+        ("folder:1", "/files?folder=1"),
+    ] {
+        let i = lake
+            .iter()
+            .find(|i| i["key"] == key)
+            .unwrap_or_else(|| panic!("no {key}: {lake:?}"));
+        assert_eq!(i["href"], href);
+    }
+    assert!(
+        lake.iter()
+            .any(|i| i["title"] == "Pack the @tent for the lake")
+    );
+    for q in ["sara's birthday", "sara birthday", "birthday"] {
+        assert!(keys(&of(q)).contains(&"date:5".into()), "{q}: {:?}", of(q));
+    }
+}
+
+#[test]
 fn nothing_typed_shows_what_was_opened_lately() {
     let (_gone, api) = archive("lately");
     let st = api.store().unwrap();

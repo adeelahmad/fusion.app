@@ -487,7 +487,7 @@ pub fn latest_tuned(home: &Path, dataset: &str) -> Option<String> {
         .into_iter()
         .flatten()
         .flatten()
-        .filter_map(|e| std::fs::read(e.path().join("run.json")).ok())
+        .filter_map(|e| fusion_crypt::door::read(e.path().join("run.json")).ok())
         .filter_map(|b| serde_json::from_slice::<Value>(&b).ok())
         .filter(|r| r["dataset"] == dataset && r["state"] == "done")
         .collect();
@@ -585,7 +585,7 @@ pub struct Plan {
 impl Plan {
     /// The report already made for it, if any.
     pub fn done(&self) -> Option<Value> {
-        std::fs::read(&self.report_file)
+        fusion_crypt::door::read(&self.report_file)
             .ok()
             .and_then(|b| serde_json::from_slice::<Value>(&b).ok())
     }
@@ -810,7 +810,7 @@ pub fn execute(
     std::fs::create_dir_all(&dir)
         .map_err(|e| StepError::transient(format!("can't make {}: {e}", dir.display())))?;
     let part = dir.join(format!("{}.json.part", p.key));
-    std::fs::write(
+    fusion_crypt::door::put(
         &part,
         serde_json::to_vec_pretty(&report).unwrap_or_default(),
     )
@@ -930,7 +930,8 @@ pub fn sets(home: &Path) -> Vec<Value> {
         .filter_map(|e| {
             let dir = e.path();
             let mut m: Value =
-                serde_json::from_slice(&std::fs::read(dir.join("manifest.json")).ok()?).ok()?;
+                serde_json::from_slice(&fusion_crypt::door::read(dir.join("manifest.json")).ok()?)
+                    .ok()?;
             m["id"] = json!(e.file_name().to_string_lossy());
             m["file"] = json!(dir.join("set.jsonl").to_string_lossy());
             m["made"] = json!(
@@ -959,7 +960,7 @@ pub fn reports(home: &Path) -> Vec<Value> {
         .flatten()
         .flatten()
         .filter(|e| e.file_name().to_string_lossy().ends_with(".json"))
-        .filter_map(|e| std::fs::read(e.path()).ok())
+        .filter_map(|e| fusion_crypt::door::read(e.path()).ok())
         .filter_map(|b| serde_json::from_slice::<Value>(&b).ok())
         .map(|mut r| {
             if let Some(o) = r.as_object_mut() {
@@ -983,7 +984,7 @@ fn tuned_models(home: &Path) -> Vec<Value> {
         .into_iter()
         .flatten()
         .flatten()
-        .filter_map(|e| std::fs::read(e.path().join("run.json")).ok())
+        .filter_map(|e| fusion_crypt::door::read(e.path().join("run.json")).ok())
         .filter_map(|b| serde_json::from_slice::<Value>(&b).ok())
         .filter(|r| r["state"] == "done" && r["model"].is_string())
         .collect();
@@ -1052,7 +1053,7 @@ fn answer(api: &Arc<Api>, route: &str, req: &Request) -> Result<Reply, PyError> 
                     format!("there's no eval report {key}"),
                 ));
             }
-            std::fs::read(runs_dir(&home).join(format!("{key}.json")))
+            fusion_crypt::door::read(runs_dir(&home).join(format!("{key}.json")))
                 .ok()
                 .and_then(|b| serde_json::from_slice::<Value>(&b).ok())
                 .map(ok)

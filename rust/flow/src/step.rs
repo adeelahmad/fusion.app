@@ -593,6 +593,14 @@ pub trait Host: Send + Sync + 'static {
         None
     }
 
+    /// How many steps at once the runs nobody waits for may have on the CPU lane now, the computer being busy with
+    /// something else (ADR-185): those a flow starts by itself and backfills, a priority of at most
+    /// [`crate::runner::priority::LIVE`]. None: no such limit; 0: they start nothing at all, and what they have going
+    /// stops as a paused run's does.
+    fn own_limit(&self) -> Option<usize> {
+        None
+    }
+
     /// Sends an event to the app's bus (`Api::publish`): `flow.run`, `flow.progress`, `flow.item`.
     fn publish(&self, _event: &Value) {}
 

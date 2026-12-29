@@ -503,9 +503,13 @@ pub(crate) async fn run_nested(
     let runner = fusion_flow::runner()
         .ok_or_else(|| StepError::blocked("runner", "the flow runner isn't running here"))?;
     let (r, run) = (runner.clone(), ctx.run.clone());
-    let caller = blocking(move || r.run_info(&run).map(|i| i.flow))
+    let (caller, urgent) = blocking(move || r.run_info(&run).map(|i| (i.flow, i.priority)))
         .await?
-        .ok();
+        .ok()
+        .unzip();
+    // called by a run nobody waits for, it gives way as that one does (`Host::own_limit`)
+    let live = fusion_flow::priority::LIVE;
+    let priority = urgent.filter(|p| *p <= live).map(|_| live);
     if runner.flow(&target).is_none() {
         return Err(
             StepError::permanent(format!("there's no flow '{target}' to run")).with_kind("params"),
@@ -532,6 +536,7 @@ pub(crate) async fn run_nested(
             RunOptions {
                 nested: true,
                 input,
+                priority,
                 ..RunOptions::default()
             },
         )

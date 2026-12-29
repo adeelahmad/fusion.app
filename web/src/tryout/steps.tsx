@@ -94,11 +94,25 @@ export const PARTS: TryPart[] = [
       href: '/ask?q=' + encodeURIComponent('What is Leo allergic to?'), open: 'Ask it'
     },
     {
+      id: 'notes', title: 'Write a note of your own', minutes: 3,
+      why: 'What you know, kept with everything else, in files you own.',
+      todo: ['Open Notes, press New note and call it Ruth’s birthday.', 'Type / and pick New page inside. Call that one Shopping, type [] and then candles.', 'Go back by the name at the top, press Make from it and pick Key points. Then press History.'],
+      see: 'Shopping is a line in the first note, and under it in the side bar. Candles is on Home, under To do. The key points are written on this computer.',
+      href: '/notes', open: 'Open Notes'
+    },
+    {
       id: 'inside', title: 'Put the recording in your note', minutes: 2,
       why: 'What you wrote, beside what it’s about.',
       todo: ['In Ruth’s page, click in the notes and type /, pick From Fusion, type gran and pick a recording. Press play.', 'Type @leo and pick Leo.', 'Open Leo’s page.'],
-      see: 'The recording plays inside the note. Leo’s page lists your note under Mentioned in.',
+      see: 'The recording plays inside the note. Leo’s page lists your note under Links.',
       href: '/people/Ruth', open: 'Open Ruth’s page'
+    },
+    {
+      id: 'link', title: 'Link a to-do to a person', minutes: 1,
+      why: 'One key joins up everything you write.',
+      todo: ['In To-dos, type Call @ruth, pick Ruth, then press Add.', 'Click @Ruth under the to-do.', 'On Ruth’s page, find Links, type leo and pick Leo.'],
+      see: 'Ruth’s page lists your to-do and Leo under Links, and you only wrote each once.',
+      href: '/todos', open: 'Open To-dos'
     },
     {
       id: 'teach', title: 'Teach a model of your own', minutes: 20,
@@ -106,6 +120,13 @@ export const PARTS: TryPart[] = [
       todo: ['Open Your models, type “Gran’s stories” and press Find files.', 'Tick Gran’s stories only, and press Write the questions.', 'Leave out what’s wrong, then press Teach it. Go on with the other steps: Jobs says when it’s done.', 'Come back and compare the answers before and after.'],
       see: 'Before: the plain model makes things up about Ruth. After: more of them right, with the score on questions it never trained on.',
       href: '/models', open: 'Open Your models'
+    },
+    {
+      id: 'teach-ask', title: 'Teach Ask to do two things at once', minutes: 5,
+      why: 'The small model on this computer learns to do what you say, from requests like yours.',
+      todo: ['In Ask, with Fusion’s own model, type “show my to-dos”, then “list my collections”.', 'Open Models in use, find Ask and press Pick requests. Tick both and press Teach with 2 requests.', 'Press Run now. It can take an hour or more: go on, and come back when it says it’s better.', 'Press Use it, and ask for two things in one sentence.'],
+      see: 'Its score on requests it never saw, beside Ask as it was. After Use it, Ask does both things, in order.',
+      href: '/learning', open: 'Open Models in use'
     },
     {
       id: 'gym', title: 'What you know, on your terms', minutes: 5,
@@ -147,6 +168,27 @@ export const PARTS: TryPart[] = [
       href: '/family', open: 'Open Family'
     },
     {
+      id: 'birthday', title: 'Never miss a birthday', minutes: 1,
+      why: 'Theo’s passport says when it is, so you only say yes.',
+      todo: ['Open Birthdays and press Yes on Theo’s, if it asks.', 'Press Add a birthday: Ruth, a day this week, and a note with what she’d like. Type @ in the note to link a recording.', 'Open Home.'],
+      see: 'Both are listed with the nearest first, and Home says whose is this week.',
+      href: '/birthdays', open: 'Open Birthdays'
+    },
+    {
+      id: 'briefing', title: 'Hear your morning', minutes: 2,
+      why: 'What’s on, what’s to do and who wrote, in one go, before you’ve opened anything else.',
+      todo: ['Open Calendar and press New event: Lunch with Ruth, today at 13:00. Press Create.', 'Open Briefing and press Listen. Pick Evening, and look at what’s next.', 'Under Every day, by itself, turn on the morning one if you want it.'],
+      see: 'The lunch is said with its time, then what’s to do. The recording and the page say the same.',
+      href: '/briefing', open: 'Open Briefing'
+    },
+    {
+      id: 'sections', title: 'Make the sections yours', minutes: 2,
+      why: 'Every family sorts its papers its own way.',
+      todo: ['Open Sections and kinds and press Add a section. Call it Pets.', 'Press Add a kind: Vet record, in Pets, with the words vet and vaccination.', 'Rename a section, move it up, and take one away. Then put it back.'],
+      see: 'Documents and its forms use your sections at once. Taking one away moves its documents; nothing is deleted.',
+      href: '/papers/setup', open: 'Open Sections and kinds'
+    },
+    {
       id: 'pdf', title: 'Write on a recipe without touching it', minutes: 2,
       why: 'Your notes stay yours, and the file stays as Mum sent it.',
       todo: ['Open Mum’s carrot cake from the search, and select a line of the PDF.', 'Pick a colour, then click the line and write a comment.', 'Press Export and pick with highlights and comments. Then export it without them.'],
@@ -168,6 +210,27 @@ export const PARTS: TryPart[] = [
       todo: ['Press Podcast episode, choose everything new from the last week, and set Minutes to 1.', 'Press Make it, go on with something else, then play it.', 'Under Your podcast, turn the address on, and off again.'],
       see: 'Two voices talking about the family’s week. The first time, the voices are downloaded. The address works in a podcast app only while it’s on.',
       href: '/make', open: 'Open Make'
+    },
+    {
+      id: 'spoken', title: 'A summary to listen to', minutes: 5,
+      why: 'Hear what a long call said while you do something else.',
+      todo: ['Search for operation and open the phone call with Mum. Press Listen, then Hear a summary.', 'When it’s ready, play it, and press a line in the words to jump there.', 'Go back to the call, press Listen, then Read it aloud, and press a sentence halfway down.'],
+      see: 'A summary written and read on this computer, with the words following the voice. Reading aloud starts at once, from the sentence you press.',
+      href: '/find?q=operation', open: 'Search for the call'
+    },
+    {
+      id: 'hosts', title: 'A podcast with three hosts', minutes: 8,
+      why: 'A subject is easier to follow when people talk it through.',
+      todo: ['Press Podcast episode, write what it’s about, such as Mum’s operation, and set Minutes to 1.', 'Set three hosts, change a name, and pick a voice for one of them. Leave the others on automatic.', 'Press Make it, then play it.'],
+      see: 'Three voices you can tell apart, each saying their own lines. The small model can get a detail wrong.',
+      href: '/make', open: 'Open Make'
+    },
+    {
+      id: 'talkabout', title: 'Talk with the AI', minutes: 3,
+      why: 'Ask by voice and hear the answer, with no typing.',
+      todo: ['Press Talk on Home, allow the microphone, and ask what’s coming up this week.', 'Open the phone call with Mum, press Listen, then Talk about it, and ask what she needs.', 'Start talking while it answers.'],
+      see: 'It listens, answers aloud from the family’s files, and stops when you speak.',
+      href: '/', open: 'Open Home'
     },
     {
       id: 'studio', title: 'Two voices, line by line', minutes: 3,
@@ -200,6 +263,13 @@ export const PARTS: TryPart[] = [
   ]},
   {id: 'yours', title: 'Make it work your way', about: 'What you know about a file, and what happens to the next one, without writing JSON.', steps: [
     {
+      id: 'files', title: 'Keep your folders here', minutes: 3,
+      why: 'Your folders stay ordinary folders on your computer, with a trash that gives things back.',
+      todo: ['Drop a folder of yours on the page.', 'Press Add, make a folder called Party, and drag a file onto it.', 'Move something to the trash, then open Trash and put it back.'],
+      see: 'The same folders show in Finder or Explorer. What you put back is where it was, with everything Fusion knew about it.',
+      href: '/files', open: 'Open Files'
+    },
+    {
       id: 'collect', title: 'Put anything in one collection', minutes: 3,
       why: 'A trip or a move is never one kind of file.',
       todo: ['Make a collection called The party, and press Add.', 'Pick a photo, a document, a recording and Grace Park.', 'Show it as a gallery, and drag things into your own order.', 'Add a column Status with choices, then show it as a board.'],
@@ -221,6 +291,20 @@ export const PARTS: TryPart[] = [
       href: '/workflows', open: 'Open Workflows'
     },
     {
+      id: 'night', title: 'Let it learn while you sleep', minutes: 5,
+      why: 'Search by meaning, faces, voices and speech get better from your files and your answers, without you doing anything.',
+      todo: ['Open Models in use, and press Learn now to see what a night does.', 'Read what it says about each model.', 'Turn on Learn by itself at night if you like it.'],
+      see: 'It writes questions about the files and tries to learn from them, then says for each model what it learned or why it didn’t. With only the Hartleys’ few files, most have too little to learn from, and it says so.',
+      href: '/learning', open: 'Open Models in use'
+    },
+    {
+      id: 'busy', title: 'Let something else have the computer', minutes: 4, needs: 'a program that works the processor hard',
+      why: 'Fusion makes way by itself when you need your computer for something else.',
+      todo: ['Start something heavy in another app: a video export, a game, a build.', 'Wait a minute, and look at the top of this page.', 'Quit it, and keep an eye on the strip.'],
+      see: 'Pause says Slowed down, then a strip says that Fusion waits and names the program. A few minutes after you quit it, Fusion goes on by itself.',
+      href: '/settings/computer', open: 'Open Speed and memory'
+    },
+    {
       id: 'lock', title: 'Lock it, and put the passport in the vault', minutes: 6, needs: 'an empty folder for a backup',
       why: 'Someone who copies your disk gets nothing they can read. This locks the Hartleys’ files only: yours stay as they are.',
       todo: [
@@ -231,6 +315,18 @@ export const PARTS: TryPart[] = [
       ],
       see: 'Everything opens as before. The passport still opens here and is found by a search, and its file is gone from its folder.',
       href: '/system/backups', open: 'Open Backups'
+    },
+    {
+      id: 'home', title: 'Put Fusion on another drive', minutes: 5, needs: 'a drive with room',
+      why: 'Fusion’s own files grow, and this computer’s disk may be full or worn. This moves everything of Fusion’s, yours too, not only the Hartleys’.',
+      todo: [
+        'Back up first, under Backups.',
+        'Under Where Fusion keeps everything, pick the drive, read what it says, and press Move it.',
+        'Go on working. Fusion restarts by itself at the end.',
+        'Quit Fusion, take the drive out, and open Fusion again. Then connect it.'
+      ],
+      see: 'Everything is there, from the drive. Without the drive Fusion says which one it needs, and goes on by itself once it’s back. The old folder stays until you delete it.',
+      href: '/storage', open: 'Open Storage'
     }
   ]}
 ];

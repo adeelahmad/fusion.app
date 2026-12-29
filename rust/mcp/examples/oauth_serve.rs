@@ -1,6 +1,7 @@
 //! Fusion's MCP server with OAuth (ADR-077), alone on a port, for trying a real MCP client against it (the
 //! official SDK's OAuth flow, `rust/tools/mcp_oauth_client/`): `cargo run --example oauth_serve -- <port> <home>`.
-//! The MCP token is `mcptok`; the tools reach no app (their calls fail, listing them works). Never a real home.
+//! The MCP token is `mcptok`; the tools reach no app (their calls fail, listing them works). Never a real
+//! home. While `<home>/allow` exists, every request is allowed, as the owner's Allow in Settings does.
 
 use std::sync::Arc;
 
@@ -28,7 +29,7 @@ async fn main() {
         oauth::https_fetch(),
         Arc::new(|line: &str| eprintln!("{line}")),
     );
-    gate.set_oauth(Some(o));
+    gate.set_oauth(Some(o.clone()));
     let api = match AppApi::new("http://127.0.0.1:9", home.join("web.token")) {
         Ok(a) => a,
         Err(e) => {
@@ -41,7 +42,15 @@ async fn main() {
         Ok(_running) => {
             eprintln!("listening on http://127.0.0.1:{port}/mcp");
             loop {
-                tokio::time::sleep(std::time::Duration::from_secs(3600)).await;
+                tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+                if !home.join("allow").exists() {
+                    continue;
+                }
+                for r in o.view()["requests"].as_array().into_iter().flatten() {
+                    if let Err(e) = o.answer(r["id"].as_str().unwrap_or(""), true) {
+                        eprintln!("{e}");
+                    }
+                }
             }
         }
         Err(e) => {

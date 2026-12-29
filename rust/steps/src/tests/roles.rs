@@ -175,6 +175,7 @@ fn every_built_in_step_has_its_role() {
         ("video.cues", Extract),
         ("video.redact", Make),
         ("video.spotlight", Make),
+        ("media.cut", Derive),
         ("audio.loudness", Extract),
         ("audio.channels", Extract),
         ("audio.align", Extract),

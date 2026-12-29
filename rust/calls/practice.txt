@@ -1,0 +1,217 @@
+# What Fusion's Ask model practises on (ADR-183): an action, the parts it's given, and ways to ask for it. A {slot} is
+# filled from the invented lists in src/practice.rs, the same in the parts as in the words. Every action's own phrases
+# (`.say(...)` in rust/actions) are practised too, so an action needs a line here only for parts a phrase can't show.
+# held_out.txt measures what was learnt: keep its wording out of here.
+
+pause {} | stop working for a bit | hold everything | quiet down please, the fan is loud | freeze all the background jobs | no more processing for now
+pause {"mode": "now"} | stop right this second | drop what you're doing now and pause
+pause {"mode": "finish"} | finish the file you're on, then stop | pause once the current one is done
+resume {} | you can start again | go on with the work | the pause is over | get going again | pick up where you stopped
+monitor {} | how hard is the processor working | show me the CPU and graphics load | is my computer struggling
+memory {} | how much RAM are you using | what's loaded in memory | what is eating my memory
+free_memory {} | let go of the models | I need my RAM, clear yours | empty the memory
+memory_limit {"limit_mb": "{mb}"} | never use more than {mb} MB of memory | cap the memory at {mb} MB | set the model memory limit to {mb} MB
+workers_set {"limit": "{small}"} | process {small} files in parallel | work on at most {small} files at a time | only {small} at once please
+catch_up {} | who haven't I spoken with lately | what do I owe people | who am I overdue a chat with | which promises are still open
+catch_up_person {"name": "{person}"} | I'm meeting {person} later, what should I ask | what's open between me and {person} | get me ready for a call with {person} | seeing {person} soon, what do I need to remember
+catch_up_add {"person": "{person}", "text": "{do}", "kind": "promise", "side": "mine"} | I promised {person} I'd {do} | I said to {person} that I will {do}, write it down | note that I owe {person}: {do} | remember I told {person} I would {do}
+catch_up_add {"person": "{person}", "text": "{do}", "kind": "promise", "side": "mine", "due": "{due}"} | I promised {person} to {do} {due} | make a note: I told {person} I'd {do} {due}
+catch_up_add {"person": "{person}", "text": "{do}", "kind": "promise", "side": "theirs"} | {person} promised to {do} | {person} told me they would {do}, keep track of it | write down that {person} said they'll {do}
+catch_up_add {"person": "{person}", "text": "{do}", "kind": "promise", "side": "theirs", "due": "{due}"} | {person} is going to {do} {due}, remember that | {person} promised they'd {do} {due}
+catch_up_add {"person": "{person}", "text": "{fact}", "kind": "note"} | make a note about {person}: {fact} | keep in mind about {person} that {fact}
+catch_up_often {"name": "{person}", "every": "{small}"} | I want to talk with {person} every {small} days | nudge me to ring {person} every {small} days
+person {"name": "{person}"} | tell me about {person} | who is {person} | open {person}'s page | what do you know of {person}
+person_feed {"name": "{person}"} | what has {person} said recently | show the latest from {person} | what was {person} talking about this month
+person_files {"name": "{person}"} | which files is {person} in | show me everything with {person} in it
+people {} | list the people you know | who's in here | who are the speakers you recognise
+voices {} | which voices have you not named | show me the unknown voices
+person_rename {"name": "Unknown {small}", "to": "{person}"} | Unknown {small} is {person} | rename Unknown {small} to {person} | the voice called Unknown {small} belongs to {person}, change it
+person_rename {"name": "{person}", "to": "{person2}"} | {person} is spelled wrong, it's {person2} | change the name {person} to {person2} | {person} should be called {person2}
+people_merge {"into": "{person}", "names": ["{person2}"]} | {person2} and {person} are the same, keep {person} | merge {person2} into {person} | {person2} is just another name for {person}, join them
+relate_people {"other": "{person}", "person": "{person2}", "word": "{kin}"} | {person} is {person2}'s {kin} | note that {person} is the {kin} of {person2} | {person2}'s {kin} is {person}
+family {} | how is my family related | show the family tree
+collections {} | list all my collections | which collections do I have | show every collection there is
+collection {"id": "{col}"} | open the {col} collection | what's in {col} | show me what the {col} collection holds
+collection_create {"name": "{col}"} | make a new collection, {col} | I need a collection for {col} | start a collection called {col} | set up {col} as a collection | create {col}
+collection_add {"cid": "{col}", "ids": "{recs}"} | add {recs} to {col} | put {recs} in the {col} collection | {recs} should go in {col} | file {recs} under the collection {col}
+collection_remove {"cid": "{col}", "ids": "{recs}"} | take {recs} out of {col} | remove {recs} from the {col} collection | {recs} shouldn't be in {col}
+collection_rename {"id": "{col}", "name": "{col2}"} | rename the {col} collection to {col2} | call the collection {col} {col2} from now on | {col} should be named {col2} | change {col} to {col2}
+collection_rename {"id": "{col}", "starred": true} | star the {col} collection | mark {col} as a favourite, star it
+collection_delete {"id": "{col}"} | delete the {col} collection | get rid of the collection {col} | I'm done with {col}, remove that collection | throw {col} away
+tags {} | list my tags | show all the tags | what labels do I have
+tagged {"tag": "{tag}"} | show files tagged {tag} | what has the {tag} tag | everything labelled {tag} | find what I tagged {tag}
+tag_add {"add": ["{tag}"], "target": "{any}"} | tag {any} {tag} | put the {tag} tag on {any} | label {any} as {tag} | {any} should have the tag {tag} | add {tag} to {any} as a tag
+tag_add {"add": ["{tag}", "{tag2}"], "target": "{any}"} | tag {any} with {tag} and {tag2} | give {any} the labels {tag} and {tag2} | add the tags {tag}, {tag2} to {any}
+tag_remove {"remove": ["{tag}"], "target": "{any}"} | take the {tag} tag off {any} | remove {tag} from {any}'s tags | {any} is no longer {tag}, untag it | untag {any}, it's not {tag}
+flows {} | show my workflows | what workflows are there | which automations are running
+flow {"flow": "{flow}"} | show me the {flow} workflow | how does the {flow} workflow work
+flow_enable {"id": "{flow}", "enabled": true} | turn on the {flow} workflow | switch {flow} on | enable the {flow} workflow | start using the {flow} workflow again
+flow_enable {"id": "{flow}", "enabled": false} | turn off the {flow} workflow | switch the {flow} workflow off | disable {flow} | the {flow} workflow shouldn't run any more
+flow_run {"id": "{flow}"} | run the {flow} workflow | start {flow} now | run {flow} on my files | set the {flow} workflow going
+flow_runs {} | how did the last runs go | did a workflow fail | show recent runs
+backup_now {} | make a backup | save a copy of my data now | back it all up | start a backup right away
+backups {} | when did you last back up | where do my backups go | is there a backup
+backup_check {} | test my backup | check that the backup can be restored | is the backup any good, check it
+storage_local {} | how big is Fusion on my disk | how much space do you use here | show the disk use
+storage_free {} | free some space | make room on this disk | clear out what you can to save space
+sort_out {} | what could I delete | which old files take the most room | help me tidy up big files
+duplicates {} | do I have files twice | show duplicates | any copies of the same thing
+duplicates {"kind": "{media}"} | do I have the same {media} more than once | show duplicate {media}s | find copies of {media}s
+search_everything {"q": "{thing}"} | search everything for {thing} | look for {thing} everywhere | find anything about {thing}
+search {"q": "{thing}"} | find recordings that mention {thing} | search the transcripts for {thing}
+pictures_search {"q": "{sight}"} | find pictures of {sight} | show me photos with {sight} | do I have a photo of {sight} | any pictures showing {sight}
+scenes_search {"q": "{sight}"} | find the part of a video with {sight} | which videos show {sight} | the moment in the video where you see {sight}
+sounds_search {"q": "{sound}"} | find where you can hear {sound} | recordings with {sound} in them | listen for {sound}
+web_search {"q": "{web}"} | search the web for {web} | look up {web} online | google {web} | find {web} on the internet
+add_folder {"path": "{folder}"} | watch {folder} | keep an eye on the folder {folder} | bring in everything from {folder} | add {folder} to the watched folders
+add_file {"path": "{path}"} | import {path} | add the file {path} | bring {path} into Fusion
+watch {} | which folders do you watch | show me the folders you keep an eye on
+look_for_files {} | check the folders for new files | scan for anything new | see if new files came in
+add_link {"url": "{url}"} | save {url} | keep this page: {url} | add {url} to my library | download {url} for me
+summarise {"file_id": "{rec}"} | summarise {rec} | give me the gist of {rec} | write up {rec} | what are the main points of {rec}, write them down | sum {rec} up
+transcript {"id": "{rec}"} | show the lines of {rec} | open the transcript of {rec}
+export_transcript {"id": "{rec}", "format": "{form}"} | export {rec} as {form} | give me {rec}'s transcript in {form} | save the transcript of {rec} as a {form} file | I need {rec} as {form}
+export_recordings {"ids": "{recs}"} | export {recs} | make a zip of {recs} | download {recs} together
+transcribe_again {"id": "{rec}"} | transcribe {rec} again | {rec} is garbled, do it over | start {rec}'s transcription from scratch | the words in {rec} are wrong, transcribe it anew
+transcribe_rest {"id": "{rec}"} | finish transcribing {rec} | {rec} is only partly done, transcribe the rest | complete the transcription of {rec}
+forget_recordings {"ids": "{recs}"} | remove {recs} from the library | delete {recs} | take {recs} out of Fusion | {recs} can go, delete
+recording_info {"id": "{rec}"} | open {rec} | show me {rec}
+recording_people {"file_id": "{rec}"} | who speaks in {rec} | who is in {rec} | which people talk on {rec}
+recording_meta {"id": "{rec}", "title": "{title}"} | rename {rec} to {title} | change the title of {rec} to {title} | {rec} should be titled {title}
+recording_class {"id": "{rec}", "class": "music"} | {rec} is music | mark {rec} as music
+recording_class {"id": "{rec}", "class": "conversation"} | {rec} is people talking, not music | mark {rec} as a conversation
+find_similar {"id": "{rec}"} | find recordings like {rec} | what is similar to {rec}
+note_add {"file_id": "{rec}", "text": "{note}"} | add a note to {rec}: {note} | write on {rec} that {note} | note for {rec}: {note} | leave a note on {rec}, {note}
+notes {"id": "{rec}"} | what did I note on {rec} | show the notes on {rec}
+line_fix {"id": "{rec}", "idx": "{line}", "text": "{words}"} | in {rec} line {line} should be: {words} | correct line {line} of {rec} to: {words} | line {line} in {rec} is wrong, make it: {words}
+transcript_undo {"id": "{rec}"} | undo the last edit of {rec}'s transcript | take back my change to the transcript of {rec}
+datasets {} | show my datasets | which datasets have I got | list the datasets
+dataset {"id": "{ds}"} | open the {ds} dataset | show me the dataset {ds}
+dataset_create {"slug": "{ds}"} | make a dataset called {ds} | new dataset: {ds} | set up a dataset for {ds}
+dataset_delete {"id": "{ds}"} | delete the {ds} dataset | get rid of the dataset {ds}
+models {} | which models are installed | list the AI models | what models can you use
+taught_models {} | which models did I teach | show my own models
+learning {} | what have my corrections taught you | show what you learnt
+spend {} | how much did AI cost so far | what have I paid for AI | show the costs
+spend_calls {} | list each paid call | what was the money spent on
+budgets {} | what's my AI budget | how much am I allowed to spend
+plugins {} | what plugins do I have | list what's plugged in
+marketplace {} | what can I install | show the marketplace
+screen_recording_start {} | start recording my screen | capture the screen | record what I do on the screen
+screen_recording_stop {} | stop the screen recording | finish recording my screen | end the capture of the screen
+mail_check {} | get my new email | see if mail came in | fetch the email
+mail_inbox {} | show my inbox | what emails came in | open my mail
+mail_inbox {"q": "{topic}"} | find emails about {topic} | any mail about {topic} | show the emails that mention {topic}
+approvals {} | what is waiting for my approval | do I need to approve anything | show what needs my OK
+notifications {} | show my notifications | did I miss any notices | any alerts
+notifications_dismiss {} | clear the notifications | dismiss all my notifications
+dictionary {} | show my dictionary | which words did I add to the dictionary
+dictionary_add {"text": "{word}", "kind": "word"} | add {word} to my dictionary | learn the word {word} | put {word} in the dictionary | {word} is a real word, add it to the dictionary
+dictionary_add {"text": "{long}", "shortcut": "{short}", "kind": "snippet"} | make a snippet {short} that types {long} | when I type {short}, write {long} | {short} should turn into {long}
+dictionary_delete {"id": "{word}"} | delete {word} from the dictionary | remove the word {word} from my dictionary
+documents_of {"person": "{person}"} | show {person}'s documents | what papers do I have for {person} | find the documents of {person}
+file_document {"id": "{file}", "people": ["{person}"]} | file {file} under {person} | {file} is {person}'s, file it as their document | put {file} with {person}'s documents
+file_people_set {"target": "{file}", "people": ["{person}"]} | {file} is about {person} | say that {file} concerns {person}
+todos {} | show my to-dos | what do I have to do | what's on the list
+todo_add {"text": "{do}"} | add {do} to my to-dos | remind me to {do} | put {do} on my list | new to-do: {do} | I need to {do}, add it
+todo_add {"text": "{do}", "due": "{due}"} | remind me to {do} {due} | add to my to-dos: {do}, {due} | I have to {do} {due}, put it on the list
+todo_add {"text": "{do}", "home": "{proj}"} | add {do} to the {proj} project's to-dos | under {proj}, add the to-do {do}
+todo_done {"id": "{do}"} | I've finished {do}, tick it off | mark the to-do {do} as done
+homes {} | list my projects | which areas and projects do I have
+home_create {"name": "{proj}", "kind": "project"} | start a project called {proj} | new project: {proj} | make {proj} a project
+home_create {"name": "{proj}", "kind": "area"} | make an area called {proj} | new area: {proj}
+homes_needs {} | what isn't filed yet | which files need a home
+homes_suggest {} | file everything for me | sort my files into their homes
+namespace_use {"id": "{space}"} | switch to {space} | go to my {space} space | use the {space} namespace
+day {"date": "{date}"} | what happened on {date} | show me {date} | what did I do on {date}
+word_trend {"word": "{word}"} | how often did we say {word} over time | the trend of the word {word}
+words {} | what words do I use most | show my most used words
+graph_path {"from": "{person}", "to": "{person2}"} | how are {person} and {person2} connected | what links {person} to {person2}
+graph_build {} | read the new recordings into the graph | update the knowledge graph
+feeds {} | what podcasts am I following | list the sites I follow
+feed_follow {"url": "{url}"} | follow {url} | subscribe to {url} | keep up with {url} for me
+feeds_check {} | look for new podcast episodes | any new posts on the sites I follow
+make_episode {"about": "{topic}"} | make a podcast episode about {topic} | turn my files on {topic} into an episode
+make_episode {"files": ["{file}"]} | make an episode from {file} | make {file} into a podcast
+make_text {"about": "{topic}", "style": "{style}"} | write a {style} about {topic} | make a {style} on {topic} from my files | I want a {style} about {topic}
+make_picture {"prompt": "{sight}"} | draw {sight} | make a picture of {sight} | generate an image of {sight}
+make_translation {"file": "{file}", "to": "{lang}"} | translate {file} into {lang} | I need {file} in {lang} | make a {lang} version of {file}
+make_translation {"text": "{words}", "to": "{lang}"} | translate this to {lang}: {words} | how do you say in {lang}: {words}
+make_speech {"text": "{words}"} | read this aloud into a file: {words} | make a sound file that says: {words}
+read_document {"target": "{file}"} | read {file} | show the text of {file} | what's written in {file}
+resource_info {"id": "{file}"} | open {file} | show me the file {file}
+copy_subtitles {"target": "{vid}"} | put subtitles on {vid} | make a copy of {vid} with subtitles
+copy_blurred {"target": "{vid}"} | blur the faces in {vid} | make {vid} safe to share, hide the faces
+copy_split {"target": "{rec}"} | split {rec} into parts | cut {rec} up into shorter files
+copy_smaller {"target": "{vid}"} | make {vid} smaller | shrink {vid} | convert {vid} to mp4
+share_label {"files": ["{file}"], "level": "{level}"} | mark {file} as {level} | {file} is {level} | label {file} {level} for sharing
+share_label {"files": ["{file}", "{file2}"], "level": "{level}"} | mark {file} and {file2} as {level} | {file} and {file2} are {level}
+failed {} | what couldn't be imported | which files failed | show me the errors
+failed_retry {} | try the failed files again | retry what failed
+jobs {} | what are you working on | show the background jobs
+nodes {} | which of my machines are connected | show my other computers
+settings {} | show the settings | how is Fusion set up
+server_info {} | which version is this | what version of Fusion do I have
+logs {} | show the logs | open the error log
+undo_last {} | undo that | take that back | reverse the last thing you did
+statistics {} | how much did I record | show my statistics
+outside_apps {} | which AI apps can get to my data | is another app connected to Fusion
+topic_add {"name": "{topic}"} | add the topic {topic} | make a topic called {topic}
+music {} | show my music | list the songs
+made {} | what have you made for me | show the things you made
+photos_from_apple {} | how far is the photo import | is iCloud done
+teach_model {"title": "{topic}", "files": ["{file}"]} | teach a model about {topic} from {file} | make my own model called {topic} from {file}
+
+# several steps about the same thing: calls in order, divided by `;`
+collection_create {"name": "{col}"} ; collection_add {"cid": "{col}", "ids": "{recs}"} | make a collection {col} with {recs} in it | create the collection {col} and add {recs} | put {recs} into a new collection called {col} | new collection {col}, containing {recs}
+collection_rename {"id": "{col}", "name": "{col2}"} ; collection_add {"cid": "{col2}", "ids": "{recs}"} | rename {col} to {col2} and add {recs} to it | call {col} {col2} now, and put {recs} in there
+collection_add {"cid": "{col2}", "ids": "{recs}"} ; collection_remove {"cid": "{col}", "ids": "{recs}"} | move {recs} from {col} to {col2}
+collection_rename {"id": "{col}", "name": "{col2}", "starred": true} | rename {col} to {col2} and star the collection | star {col} and call it {col2}
+transcribe_again {"id": "{rec}"} ; summarise {"file_id": "{rec}"} | transcribe {rec} again and then summarise it | do {rec} over, then write a summary of it
+summarise {"file_id": "{rec}"} ; tag_add {"add": ["{tag}"], "target": "{rec}"} | summarise {rec} and tag it {tag} | write up {rec}, and label it {tag}
+tag_add {"add": ["{tag}"], "target": "{rec}"} ; collection_add {"cid": "{col}", "ids": ["{rec}"]} | tag {rec} {tag} and put it in {col} | {rec} is {tag}, tag it, and it goes in the {col} collection
+note_add {"file_id": "{rec}", "text": "{note}"} ; tag_add {"add": ["{tag}"], "target": "{rec}"} | write on {rec} that {note}, and give it the tag {tag} | note for {rec}: {note}. Also tag it {tag}
+summarise {"file_id": "{rec}"} ; summarise {"file_id": "{rec2}"} | write a summary of {rec} and one of {rec2} | summarise {rec} and also {rec2}, one each
+tag_add {"add": ["{tag}"], "target": "{any}"} ; tag_add {"add": ["{tag}"], "target": "{any2}"} | tag both {any} and {any2} {tag} | put {tag} on {any} and on {any2}
+tag_remove {"remove": ["{tag}"], "target": "{any}"} ; tag_add {"add": ["{tag2}"], "target": "{any}"} | change {any}'s tag from {tag} to {tag2} | {any} isn't {tag}, tag it {tag2} instead
+home_create {"name": "{proj}", "kind": "project"} ; todo_add {"text": "{do}", "home": "{proj}"} | make a project {proj} with the to-do {do} | new project {proj}, first thing to do there: {do}
+todo_add {"text": "{do}"} ; todo_add {"text": "{do2}"} | add two to-dos: {do}, and {do2} | remind me to {do} and to {do2} | I must {do} and {do2}, put both on the list
+person_rename {"name": "Unknown {small}", "to": "{person}"} ; person {"name": "{person}"} | Unknown {small} is {person}, fix that and open {person}'s page
+flow_enable {"id": "{flow}", "enabled": true} ; flow_run {"id": "{flow}"} | turn the {flow} workflow on and run it | enable {flow}, then start it
+flow_enable {"id": "{flow}", "enabled": false} ; flow_enable {"id": "{flow2}", "enabled": true} | disable {flow} and enable {flow2} | turn {flow} off and {flow2} on
+flow_enable {"id": "{flow}", "enabled": true} ; flow_enable {"id": "{flow2}", "enabled": true} | turn on both {flow} and {flow2}
+people_merge {"into": "{person}", "names": ["{person2}"]} ; person_files {"name": "{person}"} | merge {person2} into {person} and show me all of {person}'s files
+export_transcript {"id": "{rec}", "format": "{form}"} ; export_transcript {"id": "{rec2}", "format": "{form}"} | export {rec} and {rec2} as {form} files
+add_folder {"path": "{folder}"} ; look_for_files {} | watch {folder} and look for files right away
+add_link {"url": "{url}"} ; todo_add {"text": "{do}"} | save {url} and remind me to {do}
+
+# something needed wasn't said: the call goes without it, and Ask asks for it
+tag_add {"add": ["{tag}"]} | tag this {tag} | put the {tag} tag on it
+tag_add {"target": "{any}"} | tag {any} | add a tag to {any}
+collection_add {"cid": "{col}"} | put it in {col} | add this to the {col} collection
+collection_add {"ids": "{recs}"} | put {recs} in a collection | add {recs} to one of my collections
+collection_create {} | make a new collection | create a collection for me
+collection_delete {} | delete that collection | remove a collection
+collection_rename {"id": "{col}"} | give the {col} collection another name | rename {col}
+summarise {} | write me a summary | summarise the recording
+transcribe_again {} | transcribe it again | redo the transcription
+export_transcript {"format": "{form}"} | give me the transcript as {form}
+note_add {"file_id": "{rec}"} | add a note to {rec} | I want to write a note on {rec}
+note_add {"text": "{note}"} | write a note: {note}
+flow_enable {"enabled": false} | turn off a workflow | switch the workflow off
+flow_run {} | run a workflow | start the workflow
+todo_add {} | add something to my to-dos | new to-do
+make_translation {"to": "{lang}"} | translate it into {lang}
+make_translation {"file": "{file}"} | translate {file} for me into another language
+people_merge {} | merge two people | two of these people are the same
+person_rename {"name": "{person}"} | rename {person} | {person}'s name is wrong
+dataset_delete {} | throw out a dataset | delete that dataset
+dictionary_add {} | add a word to the dictionary
+add_folder {} | watch another folder | add a folder to watch
+home_create {"kind": "project"} | start a new project | make a project
+
+# no call: a question about what was said or written, or nothing Fusion does
+- | what did {person} say about {topic} | what did we decide on {topic} | when did {person} want to {do} | how much was {topic} going to cost | why was {person} upset about {topic} | did {person} ever {do} | who was going to {do} | where did {person} say they'd go {due} | what were the reasons for {topic} | did anybody talk about {topic} | which of them wanted to {do} | what's the story with {topic} | how did it end with {topic} | what is {person}'s opinion of {topic} | tell me what {person} thought of {topic} | what was the price {person} gave for {topic} | according to {person}, is {fact} true | who told me that {fact} | was {person} happy with {topic} | explain what {person} meant by {words} | what was said on {date} about {topic} | give me the arguments for {topic} | has {person} agreed to {do} | who recommended {topic} | how long did {person} think {topic} would take
+- | did {person} mention a backup | what did {person} say about tags | who asked for the project to be paused | what did we say about deleting the {col} files | did anyone promise to {do} | in which meeting was the {tag} label discussed | what did {person} think of the summary | why did {person} rename the {proj} project
+- | good morning | thank you | that was quick | never mind | how are you | you're great | ok | what can you do | book me a flight | turn up the heating | ring {person} on the phone for me | buy {topic} | play a game with me | order dinner for tonight | text {person} that I'm late | what is the capital of France | tell me a joke
+mail_important {} | what makes an email important to you | which of my emails matter most | how do you decide which emails to tell me about

@@ -63,7 +63,7 @@ fn copy(papers: Papers) -> Result<(), String> {
     let api = crate::added::api();
     let home = fusion_reads::api::home(&api);
     let added = home.join(FOLDER);
-    let added = added.canonicalize().unwrap_or(added);
+    let added = fusion_config::homeplace::real(&added).unwrap_or(added);
     let mut new = Vec::new();
     for (uri, size, modified) in papers {
         let Some(to) = place(&added, &uri) else {
@@ -101,8 +101,8 @@ fn copy(papers: Papers) -> Result<(), String> {
         if storage::disk_free(&added).is_some_and(|f| f < ROOM + size.max(0) as u64) {
             return Err("there are less than 2 GB free, so no more are copied".into());
         }
-        if fusion_reads::rest::state().is_some() {
-            return Ok(()); // (Fusion is paused)
+        if fusion_reads::rest::held() {
+            return Ok(()); // (Fusion is paused, or the computer busy: the next pass goes on)
         }
         // (beside the folder, so what's half copied is never taken in)
         let part = home.join("imports/papers.part");

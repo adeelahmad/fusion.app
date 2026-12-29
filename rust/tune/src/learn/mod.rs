@@ -30,8 +30,11 @@
 
 pub mod api;
 pub mod demo;
+pub mod made;
 pub mod more;
+pub mod night;
 pub mod teacher;
+pub mod terms;
 
 use std::path::Path;
 use std::sync::{Mutex, OnceLock};
@@ -199,7 +202,7 @@ pub fn correct_at(lp: impl Into<Loop>) -> String {
 pub const SURE: f64 = 0.9;
 
 /// Whether a better adapter is used at once or waits for the owner.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, serde::Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Switch {
     Ask,
@@ -691,6 +694,8 @@ pub enum Why {
     Auto,
     /// A workflow's node.
     Flow,
+    /// The night's learning ([`night`]).
+    Night,
 }
 
 impl Why {
@@ -699,6 +704,7 @@ impl Why {
             Why::Manual => "manual",
             Why::Auto => "auto",
             Why::Flow => "flow",
+            Why::Night => "night",
         }
     }
 }
@@ -750,8 +756,11 @@ pub struct TurnOptions {
     pub by_night: bool,
 }
 
-/// Whether a long training must put its work away now: Fusion is paused.
-fn stopping(_by_night: bool) -> bool {
+/// Whether a long training must put its work away now: Fusion is paused, or the night it's part of is over.
+fn stopping(by_night: bool) -> bool {
+    if by_night {
+        return night::over();
+    }
     fusion_reads::rest::state().is_some()
 }
 
@@ -770,7 +779,7 @@ pub fn turn(
     let one = turn_lock().lock().unwrap_or_else(|e| e.into_inner());
     schema::ensure(st)?;
     // a person's press doesn't wait for a long training; the night and a workflow do
-    let apart = why == Why::Manual || (why == Why::Auto && !opts.by_night);
+    let apart = !opts.by_night && matches!(why, Why::Manual | Why::Auto);
     // a training still going on: looked at (or carried on), never a second one beside it
     if let Some(r) = training(st, lp)? {
         if lp == Loop::Ask {
@@ -820,12 +829,17 @@ pub fn turn(
         );
     }
     // enough new corrections (a turn by itself was already counted by `tick`: `every` new, or any after `days`)
+    // examples Fusion made itself ([`made`]) stand for corrections at night
+    let own = made::count(st, lp)?;
+    r.report = json!({"made": own});
+    let by_itself = opts.by_night && own > 0;
     let need = match why {
+        _ if by_itself => 0,
         Why::Auto => 1,
         _ if opts.again || last.is_none() => 0,
         _ => 1,
     };
-    if total == 0 {
+    if total == 0 && !by_itself {
         return end(
             st,
             r,
@@ -865,10 +879,11 @@ pub fn turn(
         other => {
             return match more::train(st, home, other, &s, opts, current.as_deref(), api) {
                 Ok(more::Outcome::Judged(j)) => {
-                    decide_on(st, home, lp, &s, j.into_run(r), opts.by_night, api)
+                    let r = with_made(j.into_run(r), own);
+                    decide_on(st, home, lp, &s, r, opts.by_night, api)
                 }
                 Ok(more::Outcome::Started(j)) => {
-                    let mut r = j.into_run(r);
+                    let mut r = with_made(j.into_run(r), own);
                     r.state = "training".into();
                     r.id = put(st, &r)?;
                     Ok(r)
@@ -898,6 +913,7 @@ pub fn turn(
         kind,
         None,
         &opts.train,
+        opts.by_night,
         loaded.as_ref().map(|(n, a)| (n.as_str(), a)),
     );
     let fitted = match fitted {
@@ -926,8 +942,20 @@ pub fn turn(
     r.report = json!({
         "report": report, "current": fitted.get("current"), "answers": fitted.get("answers"),
         "sure": fitted.get("sure"), "dataset": fitted.get("dataset"), "steps": fitted.get("steps"), "best_step": fitted.get("best_step"),
+        "made": own,
     });
     decide_on(st, home, lp, &s, r, opts.by_night, api)
+}
+
+/// A run with how many examples of Fusion's own there were when it learned: new ones are counted from there.
+fn with_made(mut r: Run, own: i64) -> Run {
+    if r.report.is_null() {
+        r.report = json!({});
+    }
+    if let Some(o) = r.report.as_object_mut() {
+        o.insert("made".into(), json!(own));
+    }
+    r
 }
 
 /// A run's end written: its state and why.
@@ -947,9 +975,15 @@ fn decide_on(
     lp: Loop,
     s: &Settings,
     mut r: Run,
-    _by_night: bool,
+    by_night: bool,
     api: Option<&std::sync::Arc<fusion_reads::api::Api>>,
 ) -> Result<Run> {
+    // the night has its own word on using a better one at once
+    let switch = if by_night {
+        night::load(home).switch
+    } else {
+        s.switch
+    };
     let (cand, cur) = (r.candidate_score, r.current_score);
     r.gain = cand.zip(cur).map(|(c, u)| c - u);
     let gain = r.gain.unwrap_or(f64::NEG_INFINITY);
@@ -972,7 +1006,7 @@ fn decide_on(
     );
     // a gain that chance could give isn't used by itself: the person decides
     let sure = r.report.get("sure").and_then(Value::as_f64);
-    if s.switch == Switch::Auto && sure.is_some_and(|p| p < SURE) {
+    if switch == Switch::Auto && sure.is_some_and(|p| p < SURE) {
         r.decided_by = Some("loop".into());
         return end(
             st,
@@ -983,7 +1017,14 @@ fn decide_on(
             ),
         );
     }
-    if s.switch == Switch::Auto {
+    if switch == Switch::Auto
+        && let Some(harm) = r.report.get("harms").and_then(Value::as_str)
+    {
+        let note = format!("{note}; but {harm}, so it waits for your OK");
+        r.decided_by = Some("loop".into());
+        return end(st, r, "waiting", note);
+    }
+    if switch == Switch::Auto {
         let name = r.candidate.clone().unwrap_or_default();
         if let Err(e) = use_model(st, home, lp, Some(&name), api) {
             r.decided_by = Some("loop".into());
@@ -1055,6 +1096,18 @@ fn look(
     }
 }
 
+/// A training looked at once more, now.
+fn look_now(
+    st: &Store,
+    home: &Path,
+    lp: Loop,
+    r: Run,
+    api: Option<&std::sync::Arc<fusion_reads::api::Api>>,
+) -> Result<Run> {
+    let _one = turn_lock().lock().unwrap_or_else(|e| e.into_inner());
+    look(st, home, lp, r, true, api)
+}
+
 /// The trainings going on away from here looked at ([`tick`] does this every look): the runs that ended.
 pub fn look_all(
     st: &Store,
@@ -1065,11 +1118,16 @@ pub fn look_all(
     for lp in loops() {
         let one = turn_lock().lock().unwrap_or_else(|e| e.into_inner());
         if let Some(r) = training(st, lp)? {
+            // the night's own long training carries on at night
+            if lp == Loop::Ask && r.why == Why::Night.name() {
+                continue;
+            }
             let after = if lp == Loop::Ask {
                 drop(one);
                 teacher::go(st, home, lp, r, false, true, api)?
             } else {
-                look(st, home, lp, r, false, api)?
+                let by_night = r.why == Why::Night.name();
+                look(st, home, lp, r, by_night, api)?
             };
             if after.state != "training" {
                 out.push(after);
@@ -1285,6 +1343,7 @@ pub fn status(st: &Store, home: &Path, lp: impl Into<Loop>) -> Result<Value> {
         "metric": kind.metric(),
         "correct_where": at_name,
         "training": training.map(|t| t.id),
+        "made": made::count(st, kind)?,
         "settings": s,
         "in_use": in_use(home, kind),
         "in_use_score": in_use_score,
@@ -1329,7 +1388,7 @@ pub fn overview(st: &Store, home: &Path) -> Result<Value> {
     for lp in loops() {
         out.push(status(st, home, lp)?);
     }
-    Ok(json!({"loops": out, "elsewhere": []}))
+    Ok(json!({"loops": out, "elsewhere": [], "night": night::view(st, home)?}))
 }
 
 /// Whether a loop that is on is due a turn by itself: `every` new corrections, or (once it has trained) any new one
@@ -1368,6 +1427,10 @@ pub fn tick(
         return Ok(Vec::new());
     }
     let mut out = look_all(st, home, api)?;
+    // with nights on, nothing starts by day
+    if night::load(home).on {
+        return Ok(out);
+    }
     for lp in loops() {
         let s = settings(st, lp)?;
         if !due(st, home, lp, &s)? {
@@ -1408,7 +1471,13 @@ pub fn keep_learning(api: std::sync::Arc<fusion_reads::api::Api>) {
                 std::thread::sleep(LOOK_EVERY);
                 let home = fusion_reads::api::home(&api);
                 let work = fusion_reads::rest::begin("learning from your corrections");
-                let ran = api.store().and_then(|st| tick(&st, &home, Some(&api)));
+                let ran = api.store().and_then(|st| {
+                    let runs = tick(&st, &home, Some(&api))?;
+                    if let Some(k) = night::tick(&st, &home, Some(&api))? {
+                        log::info!("learning: the night: {}", k.headline());
+                    }
+                    Ok(runs)
+                });
                 drop(work);
                 match ran {
                     Ok(runs) => {

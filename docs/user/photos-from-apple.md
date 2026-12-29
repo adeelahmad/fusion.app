@@ -63,7 +63,7 @@ Photos from Apple/
 
 An `.xmp` file is an open format that Lightroom, darktable and digiKam read too. A favourite is five stars.
 
-In your library the pictures and videos show with their dates and places, and each album is a collection. The second
+In your library the pictures and videos show with their dates and places on the [Photos page](photos.md), and each album is a collection. The second
 copies (Live Photo videos, originals of edits, RAW) and hidden pictures stay out of it.
 
 ## Before you turn off iCloud Photos

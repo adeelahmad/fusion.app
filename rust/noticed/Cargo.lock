@@ -671,6 +671,7 @@ dependencies = [
 name = "fusion-datasets"
 version = "0.1.0"
 dependencies = [
+ "bytes",
  "fastrand",
  "fusion-catalogue",
  "fusion-config",

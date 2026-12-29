@@ -559,3 +559,69 @@ fn inbox_recordings_move_once_transcribed_and_play_from_the_store() {
     assert_eq!(remote_of(&done), None);
     assert!(there.is_file());
 }
+
+fn total(w: &World, mb: u64) {
+    save(&w.home, &json!({"total_gb": mb as f64 / 1024.0})).unwrap_or_else(|e| panic!("{e:?}"));
+}
+
+#[test]
+fn one_limit_counts_everything_and_says_what_takes_the_most() {
+    let w = World::new("total");
+    file(&w.home.join("pytts.db"), MB, HOUR);
+    file(&w.home.join("lancedb/a/b.lance"), MB, HOUR);
+    file(&w.home.join("cache/models--x/blobs/m"), 3 * MB, HOUR);
+    file(&w.home.join("cache/backup/repositories/i"), MB, HOUR);
+    file(&w.home.join("mail/a.eml"), MB, HOUR);
+    file(&w.home.join("before-updates/1/pytts.db"), MB, HOUR);
+    let c = w.ctx();
+    let got: Vec<(&str, u64)> = whole::groups(&c)
+        .into_iter()
+        .filter(|g| g.bytes >= MB)
+        .map(|g| (g.name, g.bytes / MB))
+        .collect();
+    assert_eq!(
+        got,
+        [
+            ("mail", 1),
+            ("databases", 1),
+            ("search", 1),
+            ("models", 3),
+            ("updates", 1),
+            ("backup", 1)
+        ]
+    );
+    // no limit: nothing is asked
+    assert!(check(&c, 100 * MB).is_ok());
+    // the backups' cache is enough
+    total(&w, 9);
+    assert!(check(&c, MB).is_ok());
+    assert!(!w.home.join("cache/backup/repositories/i").exists());
+    // nothing else may go: it stops, and the person's files are all there
+    let e = check(&c, 5 * MB).err().unwrap_or_else(|| panic!("fits"));
+    assert_eq!(e.kind, "StorageFull");
+    assert!(e.message.contains("AI models"), "{}", e.message);
+    assert!(e.message.contains("nothing of yours was deleted"));
+    for f in [
+        "pytts.db",
+        "mail/a.eml",
+        "before-updates/1/pytts.db",
+        "cache/models--x/blobs/m",
+    ] {
+        assert!(w.home.join(f).is_file(), "{f}");
+    }
+}
+
+#[test]
+fn the_total_limit_drops_the_mirror_too_and_a_copy_in_use_stays() {
+    let w = World::new("total-mirror");
+    let c = w.ctx();
+    let old = ST::mirror_dir(&c).join("old.wav");
+    let new = w.home.join("cache/backup/repositories/now");
+    file(&old, 2 * MB, HOUR);
+    file(&new, MB, Duration::from_secs(5));
+    file(&w.home.join("added/mine.wav"), 2 * MB, HOUR);
+    total(&w, 5);
+    let r = make_room(&c, MB, &[]).unwrap_or_else(|e| panic!("{e:?}"));
+    assert_eq!((r.dropped, r.freed / MB), (1, 2));
+    assert!(!old.exists() && new.exists() && w.home.join("added/mine.wav").exists());
+}

@@ -22,8 +22,6 @@ use crate::memo::{self, MemoKey, sha256_hex, sha256_of};
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DerivedStore {
     pub root: PathBuf,
-    /// Its files are locked in a locked archive.
-    locked: bool,
 }
 
 /// A file put in the store: what its derivative row holds.
@@ -79,32 +77,26 @@ fn is_hex(s: &str, n: usize) -> bool {
 
 impl DerivedStore {
     pub fn new(root: impl Into<PathBuf>) -> DerivedStore {
-        DerivedStore {
-            root: root.into(),
-            locked: true,
-        }
-    }
-
-    /// A store whose files stay readable in a locked archive too: what the person made, which they open themselves.
-    pub fn readable_files(self) -> DerivedStore {
-        DerivedStore {
-            locked: false,
-            ..self
-        }
-    }
-
-    fn locking(&self) -> bool {
-        self.locked && door::locking()
+        DerivedStore { root: root.into() }
     }
 
     /// The store for a home: flows.json's `derived_dir` when it names one (`~` expanded, relative to the home),
     /// else `<home>/derived`.
     pub fn for_home(home: &Path, env: &Env) -> DerivedStore {
+        Self::named(home, env, "derived")
+    }
+
+    /// The store of what a person had Fusion make: flows.json's `made_dir`, else `<home>/made`.
+    pub fn made(home: &Path, env: &Env) -> DerivedStore {
+        Self::named(home, env, "made")
+    }
+
+    fn named(home: &Path, env: &Env, name: &str) -> DerivedStore {
         let set = std::fs::read_to_string(home.join("flows.json"))
             .ok()
             .and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok())
             .and_then(|v| {
-                v.get("derived_dir")
+                v.get(format!("{name}_dir"))
                     .and_then(|d| d.as_str())
                     .map(str::to_string)
             })
@@ -114,7 +106,7 @@ impl DerivedStore {
                 let p = PathBuf::from(fusion_config::path::expanduser(d.trim(), env));
                 DerivedStore::new(if p.is_absolute() { p } else { home.join(p) })
             }
-            None => DerivedStore::new(home.join("derived")),
+            None => DerivedStore::new(home.join(name)),
         }
     }
 
@@ -151,7 +143,7 @@ impl DerivedStore {
     }
 
     fn write(&self, to: &Path, bytes: &[u8]) -> std::io::Result<()> {
-        if self.locking() {
+        if door::locking() {
             door::write(to, bytes).map(drop)
         } else {
             std::fs::write(to, bytes)
@@ -185,9 +177,9 @@ impl DerivedStore {
         let file = Self::relative(m, name)?;
         let dir = self.folder(m)?;
         let path = dir.join(name);
-        if self.locking() || std::fs::rename(from, &path).is_err() {
+        if door::locking() || std::fs::rename(from, &path).is_err() {
             let tmp = Self::temporary(&dir, name);
-            let copied = if self.locking() {
+            let copied = if door::locking() {
                 // (a step may hand on a file it had from the store: its contents, not a locked file locked again)
                 door::open(from).and_then(|f| door::write(&tmp, f))
             } else {
@@ -255,30 +247,6 @@ impl DerivedStore {
     pub fn readable(&self, file: &str, room: &Path) -> Result<PathBuf> {
         let p = self.path_of(file)?;
         door::readable(&p, room).map_err(|e| os_error(&e, &p))
-    }
-
-    /// Every file in the store, without the ones being written.
-    pub fn files(&self) -> Vec<PathBuf> {
-        let mut out = Vec::new();
-        let folders = |d: &Path, n: usize| -> Vec<PathBuf> {
-            std::fs::read_dir(d)
-                .into_iter()
-                .flatten()
-                .flatten()
-                .filter(|e| is_hex(&e.file_name().to_string_lossy(), n))
-                .map(|e| e.path())
-                .collect()
-        };
-        for memo in folders(&self.root, 2).iter().flat_map(|f| folders(f, 64)) {
-            for e in std::fs::read_dir(memo).into_iter().flatten().flatten() {
-                if e.file_type().is_ok_and(|t| t.is_file())
-                    && plain_name(&e.file_name().to_string_lossy()).is_ok()
-                {
-                    out.push(e.path());
-                }
-            }
-        }
-        out
     }
 
     /// Memo folders no derivative names, older than `grace` (a step writes its files before it commits its rows),

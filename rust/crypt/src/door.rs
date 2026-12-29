@@ -3,7 +3,7 @@
 //! are written as they are, and a locked one says that its key isn't here.
 
 use std::fs::File;
-use std::io::{self, Read, Seek};
+use std::io::{self, Read, Seek, Write};
 use std::path::{Path, PathBuf};
 use std::sync::{PoisonError, RwLock};
 
@@ -16,6 +16,15 @@ struct Held {
 }
 
 static KEY: RwLock<Option<Held>> = RwLock::new(None);
+
+#[cfg(feature = "test-locked")]
+static TESTED: std::sync::Once = std::sync::Once::new();
+
+/// In tests of a locked archive, a key from the start.
+fn tested() {
+    #[cfg(feature = "test-locked")]
+    TESTED.call_once(|| use_key([5; 32], true));
+}
 
 /// The key this process opens Fusion's files with; `lock`: and locks new ones with.
 pub fn use_key(raw: [u8; 32], lock: bool) {
@@ -30,18 +39,21 @@ pub fn forget_key() {
 }
 
 fn key() -> Option<Key> {
+    tested();
     let held = KEY.read().unwrap_or_else(PoisonError::into_inner);
     held.as_ref().map(|h| h.key.clone())
 }
 
 /// Whether new files are locked.
 pub fn locking() -> bool {
+    tested();
     let held = KEY.read().unwrap_or_else(PoisonError::into_inner);
     held.as_ref().is_some_and(|h| h.lock)
 }
 
 /// Whether there's a key at all, so a file may be a locked one.
 pub fn has_key() -> bool {
+    tested();
     KEY.read().unwrap_or_else(PoisonError::into_inner).is_some()
 }
 
@@ -56,6 +68,11 @@ fn looks_sealed(f: &mut File) -> io::Result<bool> {
     }
     f.rewind()?;
     Ok(&start[..n] == MAGIC)
+}
+
+/// Whether a file starts as a locked one does, whoever's it is.
+pub fn looks_locked(p: &Path) -> bool {
+    File::open(p).is_ok_and(|mut f| looks_sealed(&mut f).unwrap_or(false))
 }
 
 /// A file's contents, from its start or from anywhere in it.
@@ -117,9 +134,9 @@ pub fn is_ours(p: &Path) -> bool {
 }
 
 /// Everything in one of Fusion's files.
-pub fn read(p: &Path) -> io::Result<Vec<u8>> {
+pub fn read(p: impl AsRef<Path>) -> io::Result<Vec<u8>> {
     let mut out = Vec::new();
-    open(p)?.read_to_end(&mut out)?;
+    open(p.as_ref())?.read_to_end(&mut out)?;
     Ok(out)
 }
 
@@ -140,7 +157,143 @@ fn fill(mut from: impl Read, to: &Path, lock: bool) -> io::Result<u64> {
 
 /// Writes one of Fusion's files, locked when new files are.
 pub fn write(to: &Path, from: impl Read) -> io::Result<u64> {
-    fill(from, to, locking())
+    fill(from, to, locks(to))
+}
+
+/// Everything in one of Fusion's text files.
+pub fn read_to_string(p: impl AsRef<Path>) -> io::Result<String> {
+    let mut out = String::new();
+    open(p.as_ref())?.read_to_string(&mut out)?;
+    Ok(out)
+}
+
+/// A whole file written at once, as `std::fs::write` does; locked when new files are.
+pub fn put(to: impl AsRef<Path>, bytes: impl AsRef<[u8]>) -> io::Result<()> {
+    let to = to.as_ref();
+    if locks(to) {
+        write(to, bytes.as_ref()).map(drop)
+    } else {
+        std::fs::write(to, bytes)
+    }
+}
+
+/// `from`'s contents in `to`, locked when new files are.
+pub fn copy(from: &Path, to: &Path) -> io::Result<u64> {
+    write(to, open(from)?)
+}
+
+/// A new file of Fusion's, written bit by bit; whole only after [`Making::finish`].
+pub enum Making {
+    Plain(io::BufWriter<File>),
+    Locked(Box<Writer<io::BufWriter<File>>>),
+}
+
+pub fn create(to: &Path) -> io::Result<Making> {
+    match key().filter(|_| locks(to)) {
+        Some(k) => Writer::new(io::BufWriter::with_capacity(1 << 20, private(to)?), &k)
+            .map(|w| Making::Locked(Box::new(w))),
+        None => File::create(to).map(|f| Making::Plain(io::BufWriter::with_capacity(1 << 20, f))),
+    }
+}
+
+/// [`create`], locked with a key that isn't this computer's yet (an archive put back on an empty one).
+pub fn create_with(to: &Path, key: [u8; 32]) -> io::Result<Making> {
+    Writer::new(
+        io::BufWriter::with_capacity(1 << 20, private(to)?),
+        &Key::new(key),
+    )
+    .map(|w| Making::Locked(Box::new(w)))
+}
+
+impl Making {
+    pub fn finish(self) -> io::Result<()> {
+        let mut w = match self {
+            Making::Plain(w) => w,
+            Making::Locked(w) => w.finish()?,
+        };
+        w.flush()
+    }
+}
+
+impl Write for Making {
+    fn write(&mut self, b: &[u8]) -> io::Result<usize> {
+        match self {
+            Making::Plain(w) => w.write(b),
+            Making::Locked(w) => w.write(b),
+        }
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        match self {
+            Making::Plain(w) => w.flush(),
+            Making::Locked(w) => w.flush(),
+        }
+    }
+}
+
+/// Locks a file another program just wrote (`part`, not in its place yet), when new files are locked.
+pub fn keep(part: &Path) -> io::Result<()> {
+    if locks(part) {
+        change(part, true)?;
+    }
+    Ok(())
+}
+
+/// In a folder whose files another program works on: they stay readable until [`lock_up`].
+const LEFT_OPEN: &str = ".left-open";
+
+/// Whether a new file here is locked: new ones are, and no folder it's in was left open.
+fn locks(p: &Path) -> bool {
+    locking()
+        && !p
+            .ancestors()
+            .skip(1)
+            .take(6)
+            .any(|d| d.join(LEFT_OPEN).exists())
+}
+
+/// Every file below `dir`, and below its folders that weren't left open.
+pub fn below(dir: &Path) -> Vec<PathBuf> {
+    let (mut out, mut dirs) = (Vec::new(), vec![dir.to_path_buf()]);
+    while let Some(d) = dirs.pop() {
+        if d.join(LEFT_OPEN).exists() {
+            continue;
+        }
+        for e in std::fs::read_dir(&d).into_iter().flatten().flatten() {
+            match e.file_type() {
+                Ok(t) if t.is_dir() => dirs.push(e.path()),
+                Ok(t) if t.is_file() => out.push(e.path()),
+                _ => {}
+            }
+        }
+    }
+    out
+}
+
+/// Makes a folder's files readable for a program that works on them (a trainer, a sandbox), and keeps new ones there
+/// readable, until [`lock_up`].
+pub fn leave_open(dir: &Path) -> io::Result<()> {
+    std::fs::create_dir_all(dir)?;
+    if has_key() {
+        for p in below(dir) {
+            change(&p, false)?;
+        }
+    }
+    std::fs::write(dir.join(LEFT_OPEN), "")
+}
+
+/// The other program is done with a folder: its files are locked again, when new ones are.
+pub fn lock_up(dir: &Path) -> io::Result<()> {
+    match std::fs::remove_file(dir.join(LEFT_OPEN)) {
+        Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(e),
+        _ => {}
+    }
+    if locking() {
+        for p in below(dir) {
+            change(&p, true)?;
+        }
+    }
+    Ok(())
 }
 
 /// A new file that only this person can read.
@@ -413,6 +566,34 @@ mod tests {
         assert_eq!(std::fs::read(&theirs)?, sealed_by_them);
         write(&b, &words[..])?;
         assert!(has(&b)?);
+
+        // a folder another program works in is readable until it's done, then locked with what was written there
+        use_key([7; 32], true);
+        let work = dir.join("work");
+        std::fs::create_dir_all(work.join("data"))?;
+        put(work.join("data").join("a"), &words)?;
+        assert!(!has(&work.join("data").join("a"))?);
+        leave_open(&work)?;
+        assert!(has(&work.join("data").join("a"))?);
+        put(work.join("data").join("b"), &words)?;
+        assert!(has(&work.join("data").join("b"))?);
+        assert!(below(&dir).iter().all(|p| !p.starts_with(&work)));
+        lock_up(&work)?;
+        for n in ["a", "b"] {
+            assert!(!has(&work.join("data").join(n))?);
+            assert_eq!(read(work.join("data").join(n))?, words);
+        }
+        let mut w = create(&work.join("c"))?;
+        w.write_all(&words[..1000])?;
+        w.write_all(&words[1000..])?;
+        w.finish()?;
+        assert!(!has(&work.join("c"))?);
+        assert_eq!(read(work.join("c"))?, words);
+        assert_eq!(
+            super::copy(&work.join("c"), &work.join("d"))?,
+            words.len() as u64
+        );
+        assert_eq!(read(work.join("d"))?, words);
 
         // another key: said, never handed over as if it were the contents
         use_key([7; 32], true);

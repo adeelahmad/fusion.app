@@ -11,7 +11,7 @@ use crate::client::{Account, Client, Problem};
 use crate::outbox;
 use crate::store::Folder;
 use crate::text::encode;
-use crate::when::{count, length};
+use crate::when::{count, length, spelled};
 
 /// How many results a question or a search brings when nobody says.
 const MOST: usize = 5;
@@ -161,8 +161,19 @@ pub fn run(q: &Quick, with: &With<'_>) -> Said {
         return Said::no(PAIR_FIRST);
     };
     let done = match q {
-        Quick::Ask { words } => ask(c, words),
-        Quick::Search { words, most } => search(c, words, if *most == 0 { MOST } else { *most }),
+        Quick::Ask { words } => match ask(c, words) {
+            Err(Problem::Unreachable) => apart(c, words, MOST, true).ok_or(Problem::Unreachable),
+            r => r,
+        },
+        Quick::Search { words, most } => {
+            let most = if *most == 0 { MOST } else { *most };
+            match search(c, words, most) {
+                Err(Problem::Unreachable) => {
+                    apart(c, words, most, false).ok_or(Problem::Unreachable)
+                }
+                r => r,
+            }
+        }
         Quick::Waiting => waiting(c, a),
         Quick::Decide { id, yes } => decide(with.folder, c, *id, *yes),
         Quick::CatchUp => catch_up(c),
@@ -219,13 +230,27 @@ fn unsourced(text: &str) -> String {
     out.trim().into()
 }
 
+/// What a search brought back.
+struct Near {
+    things: Vec<Thing>,
+    /// None of them has the words: they're only the closest in meaning, however far that is (a search by meaning
+    /// always has a closest file, for a word nobody ever wrote too).
+    only_close: bool,
+}
+
 /// A search's results as things: people first, as on the results page.
-fn found(c: &Client<'_>, words: &str, most: usize) -> Result<Vec<Thing>, Problem> {
+fn found(c: &Client<'_>, words: &str, most: usize) -> Result<Near, Problem> {
     let v = c.json(
         "GET",
         &format!("search?q={}&tab=all&page=1&per={most}", encode(words)),
         None,
     )?;
+    // (an older Fusion doesn't say how a file was found)
+    let by_meaning = |r: &Value| {
+        let by = list(r, "by");
+        !by.is_empty() && by.iter().all(|b| b == "meaning")
+    };
+    let only_close = list(&v, "people").is_empty() && list(&v, "results").iter().all(by_meaning);
     let people = list(&v, "people").iter().map(|p| {
         let name = s(p, "name").to_string();
         Thing {
@@ -263,7 +288,10 @@ fn found(c: &Client<'_>, words: &str, most: usize) -> Result<Vec<Thing>, Problem
             decide: false,
         }
     });
-    Ok(people.chain(files).take(most).collect())
+    Ok(Near {
+        things: people.chain(files).take(most).collect(),
+        only_close,
+    })
 }
 
 /// Things as lines of text, for a shortcut.
@@ -273,6 +301,8 @@ fn lines(things: &[Thing]) -> String {
         .map(|t| match (t.title.as_str(), t.text.as_str()) {
             (a, "") if t.detail.is_empty() => a.to_string(),
             (a, "") => format!("{a} ({})", t.detail),
+            // (a note's name is its first words)
+            (a, b) if b.starts_with(a) => b.to_string(),
             (a, b) => format!("{a}: {b}"),
         })
         .collect::<Vec<_>>()
@@ -292,11 +322,28 @@ fn told(things: Vec<Thing>) -> Said {
     Said::yes(say, lines(&things), things)
 }
 
+/// [`told`], and said plainly when nothing has the words.
+fn told_near(near: Near) -> Said {
+    let closest = near
+        .things
+        .first()
+        .filter(|_| near.only_close)
+        .map(|t| short(&lines(std::slice::from_ref(t)), ALOUD));
+    let t = told(near.things);
+    match closest {
+        Some(closest) => Said {
+            say: format!("Nothing in your Fusion has those words. The closest is {closest}"),
+            ..t
+        },
+        None => t,
+    }
+}
+
 fn search(c: &Client<'_>, words: &str, most: usize) -> Result<Said, Problem> {
     if words.trim().is_empty() {
         return Ok(Said::no("Say what to look for."));
     }
-    Ok(told(found(c, words, most.min(50))?))
+    Ok(told_near(found(c, words, most.min(50))?))
 }
 
 fn ask(c: &Client<'_>, words: &str) -> Result<Said, Problem> {
@@ -308,11 +355,18 @@ fn ask(c: &Client<'_>, words: &str) -> Result<Said, Problem> {
     let v = match c.json("GET", &format!("answer?q={}&ask=1", encode(words)), None) {
         Ok(v) => v,
         Err(Problem::Unpaired) => return Err(Problem::Unpaired),
-        Err(_) => return Ok(told(near)),
+        Err(Problem::Unreachable) => {
+            // (the computer found something just now: it's only slow to write the answer)
+            if c.old().is_none() {
+                return Ok(told_near(near));
+            }
+            return Ok(apart(c, words, MOST, true).unwrap_or_else(|| told_near(near)));
+        }
+        Err(_) => return Ok(told_near(near)),
     };
     let text = unsourced(s(&v, "answer"));
     if text.is_empty() {
-        return Ok(told(near));
+        return Ok(told_near(near));
     }
     let sources = list(&v, "sources")
         .iter()
@@ -326,6 +380,51 @@ fn ask(c: &Client<'_>, words: &str) -> Result<Said, Problem> {
         })
         .collect();
     Ok(Said::yes(short(&text, ALOUD), text, sources))
+}
+
+/// The computer is away: what this device kept, and an answer from it by the device's own AI if it has one.
+fn apart(c: &Client<'_>, words: &str, most: usize, ask: bool) -> Option<Said> {
+    let found = crate::apart::find(c.kept()?, words, most.min(50));
+    if found.is_empty() {
+        return None;
+    }
+    let answer = if ask {
+        crate::apart::answer(words, &found)
+    } else {
+        None
+    };
+    let things: Vec<Thing> = found
+        .into_iter()
+        .map(|p| Thing {
+            link: crate::links::to_file(&p.id, &p.title),
+            id: p.id,
+            title: p.title,
+            text: p.text,
+            ..Thing::default()
+        })
+        .collect();
+    // (`run` says it when an earlier answer was used too)
+    let away = if c.old().is_some() { "" } else { AWAY };
+    const AWAY: &str =
+        "Your computer isn't connected, so this is from what's kept on this device. ";
+    Some(match answer {
+        Some(a) => Said::yes(format!("{away}{}", short(&a, ALOUD)), a, things),
+        None => {
+            let t = told(things);
+            Said {
+                say: format!("{away}{}", t.say),
+                ..t
+            }
+        }
+    })
+}
+
+/// A question that only reads, for [`crate::outside`].
+pub(crate) fn read(q: &Quick, c: &Client<'_>, a: &Account) -> Result<Said, Problem> {
+    match q {
+        Quick::Waiting => waiting(c, a),
+        _ => todos(c, a),
+    }
 }
 
 /// A note's file name: its first words.
@@ -468,7 +567,7 @@ fn todos(c: &Client<'_>, a: &Account) -> Result<Said, Problem> {
                     if due.is_empty() {
                         String::new()
                     } else {
-                        format!("due {due}")
+                        format!("due {}", spelled(due))
                     },
                 ]
                 .into_iter()
@@ -685,7 +784,7 @@ fn catch_up(c: &Client<'_>) -> Result<Said, Problem> {
                 link: crate::links::to_person(&name),
                 id: name.clone(),
                 title: name,
-                detail: s(&p["first"], "due").into(),
+                detail: spelled(s(&p["first"], "due")),
                 text,
                 decide: false,
             })
@@ -814,6 +913,32 @@ mod tests {
     }
 
     #[test]
+    fn says_when_nothing_has_the_words() {
+        let one = |by: Value, people: Value| {
+            let h = fake(move |_| {
+                let file = json!({"ref": "x1", "type": "document", "title": "Passport", "snippets": [], "by": by});
+                say(200, &json!({"people": people, "results": [file]}))
+            });
+            let q = Quick::Search {
+                words: "zzqqxx".into(),
+                most: 5,
+            };
+            with(&h, true, |w, _| run(&q, w))
+        };
+        let r = one(json!(["meaning"]), json!([]));
+        assert!(r.ok && r.things.len() == 1);
+        assert_eq!(
+            r.say,
+            "Nothing in your Fusion has those words. The closest is Passport (Document)"
+        );
+        for by in [json!(["words", "meaning"]), json!(["words"]), Value::Null] {
+            assert_eq!(one(by, json!([])).say, "Found: Passport (Document)");
+        }
+        let r = one(json!(["meaning"]), json!([{"name": "John"}]));
+        assert!(r.say.starts_with("Found 2 things."), "{}", r.say);
+    }
+
+    #[test]
     fn says_what_it_found_when_there_is_no_answer() {
         // the answer takes too long: every address stops answering after the search
         let h = fake(|c| {
@@ -934,7 +1059,7 @@ mod tests {
             assert_eq!(r.say, "2 to-dos. The first ones: Pay the rent; Order tiles");
             assert_eq!(
                 (r.things[0].detail.as_str(), r.things[1].detail.as_str()),
-                ("due 2027-01-31", "Kitchen")
+                ("due 31 January 2027", "Kitchen")
             );
             assert_eq!(run(&Quick::Tick { id: 4, yes: true }, w).say, "Done.");
         });
@@ -1021,6 +1146,20 @@ mod tests {
             "Maya: You said you would send them the photos. Daniel: How did the interview go? Ali: 6 weeks since you talked."
         );
         assert_eq!(r.things.len(), 3);
+        assert_eq!(r.things[0].detail, "28 December 2026");
+    }
+
+    #[test]
+    fn a_note_named_by_its_first_words_is_said_once() {
+        let note = Thing {
+            title: "The key is with Foo".into(),
+            text: "The key is with Foo. Ask before noon.".into(),
+            ..Thing::default()
+        };
+        assert_eq!(
+            told(vec![note]).say,
+            "Found: The key is with Foo. Ask before noon."
+        );
     }
 
     #[test]
@@ -1057,5 +1196,44 @@ mod tests {
         assert_eq!(short("One two. Three four five", 14), "One two.");
         assert_eq!(short("One two three four", 9), "One two…");
         assert_eq!(unsourced("a [b] c[3]"), "a [b] c");
+    }
+
+    #[test]
+    fn a_question_is_answered_from_what_was_kept() {
+        let up = std::sync::atomic::AtomicBool::new(true);
+        let h = fake(|c| {
+            if up.load(std::sync::atomic::Ordering::Relaxed) {
+                library(c)
+            } else {
+                Err("no route".into())
+            }
+        });
+        let d = tempfile::tempdir().unwrap();
+        let folder = Folder::new(d.path());
+        let kept = crate::kept::Kept::new(&d.path().join("kept"), "p1");
+        let a = account();
+        let ask = |q: &Quick| {
+            let c = Client::new(&h, &a, "t").keeping(&kept);
+            let w = With {
+                folder: &folder,
+                fusion: Some((&c, &a)),
+                id: "N1".into(),
+            };
+            run(q, &w)
+        };
+        let q = |words: &str| Quick::Ask {
+            words: words.into(),
+        };
+        assert!(ask(&q("rent")).ok);
+        up.store(false, std::sync::atomic::Ordering::Relaxed);
+        // other words than those asked before
+        let said = ask(&q("is the rent due"));
+        assert!(said.ok, "{said:?}");
+        assert_eq!(said.say.matches("isn't connected").count(), 1, "{said:?}");
+        assert_eq!(said.things[0].id, "m12");
+        assert!(!ask(&q("submarine")).ok);
+        // the same words
+        let said = ask(&q("rent"));
+        assert_eq!(said.say.matches("isn't connected").count(), 1, "{said:?}");
     }
 }

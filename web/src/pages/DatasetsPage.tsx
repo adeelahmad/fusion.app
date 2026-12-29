@@ -17,7 +17,7 @@ import {ToastQueue} from '@react-spectrum/s2/Toast';
 import Add from '@react-spectrum/s2/icons/Add';
 import Download from '@react-spectrum/s2/icons/Download';
 import Play from '@react-spectrum/s2/icons/Play';
-import {MentionedIn} from '../mention/Said';
+import {Linked} from '../mention/Linked';
 import {del, patch, post, useApi} from '../api';
 import {plural} from '../format';
 import {download} from '../download';
@@ -258,7 +258,7 @@ function DatasetView({id, advanced}: {id: string; advanced: boolean}) {
       }} />}
       {shown === 'finish' && v && <Finish key={`${v.version}-${tick}`} d={d} v={v} versions={versions} draft={draft} advanced={advanced} onChanged={changed} />}
       {shown === 'history' && <HistoryTab key={`h${tick}`} slug={d.slug} />}
-      <MentionedIn of={`d${d.id}`} />
+      <Linked of={`d${d.id}`} />
     </div>
   );
 }

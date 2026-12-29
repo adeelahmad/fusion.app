@@ -17,6 +17,7 @@ use std::sync::{Mutex, PoisonError};
 
 use fusion_catalogue::Store;
 use fusion_config::{PyError, Result};
+use fusion_crypt::door;
 use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
 
@@ -76,7 +77,7 @@ impl Exporter for Jsonl {
     }
 
     fn read(&self, path: &Path) -> std::result::Result<Vec<Value>, String> {
-        let text = std::fs::read_to_string(path)
+        let text = door::read_to_string(path)
             .map_err(|e| format!("can't read {}: {e}", path.display()))?;
         text.lines()
             .enumerate()
@@ -139,7 +140,7 @@ pub fn dir_for(home: &Path, slug: &str, version: i64) -> PathBuf {
 }
 
 fn sha256_file(p: &Path) -> std::result::Result<(String, u64), String> {
-    let bytes = std::fs::read(p).map_err(|e| format!("can't read {}: {e}", p.display()))?;
+    let bytes = door::read(p).map_err(|e| format!("can't read {}: {e}", p.display()))?;
     Ok((hex(&Sha256::digest(&bytes)), bytes.len() as u64))
 }
 
@@ -155,15 +156,15 @@ fn write_atomically(
         fastrand::u32(..)
     ));
     let done = (|| {
-        let file = std::fs::File::create(&tmp)
-            .map_err(|e| format!("can't write {}: {e}", tmp.display()))?;
-        let mut w = std::io::BufWriter::new(file);
+        let cant = |e: std::io::Error| format!("can't write {}: {e}", tmp.display());
+        let mut w = door::create(&tmp).map_err(cant)?;
         fill(&mut w)?;
-        let file = w
-            .into_inner()
-            .map_err(|e| format!("can't write {}: {e}", tmp.display()))?;
-        file.sync_all()
-            .map_err(|e| format!("can't write {}: {e}", tmp.display()))?;
+        w.finish().map_err(cant)?;
+        std::fs::File::options()
+            .write(true)
+            .open(&tmp)
+            .and_then(|f| f.sync_all())
+            .map_err(cant)?;
         std::fs::rename(&tmp, dir.join(name)).map_err(|e| format!("can't put {name} in place: {e}"))
     })();
     if done.is_err() {
@@ -250,8 +251,7 @@ fn copy_images(
                     .path_of(&file)
                     .map_err(|_| format!("the picture {name} is gone (its video's keyframes were removed); make the version again"))?;
                 let tmp = dest.with_extension("partial");
-                fusion_crypt::door::open(&from)
-                    .and_then(|mut c| std::io::copy(&mut c, &mut std::fs::File::create(&tmp)?))
+                door::copy(&from, &tmp)
                     .map_err(|e| format!("can't copy the picture {name}: {e}"))?;
                 let (got, bytes) = sha256_file(&tmp)?;
                 if got != sha {

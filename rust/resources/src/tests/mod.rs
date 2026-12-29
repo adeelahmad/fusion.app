@@ -6,6 +6,7 @@ mod api;
 mod cascade;
 mod engine;
 mod highlights;
+mod inside;
 mod language;
 mod results;
 mod salvage;

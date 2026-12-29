@@ -39,7 +39,7 @@ fn keeps(path: &str) -> bool {
 }
 
 /// FNV-1a, twice over, as a file's name. (The call itself stands in the file, so two that meet are told apart.)
-fn name(path: &str) -> String {
+pub(crate) fn name(path: &str) -> String {
     let hash = |start: u64| {
         path.bytes().fold(start, |h, b| {
             (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3)
@@ -123,6 +123,26 @@ impl Kept {
             let _ = f.set_modified(SystemTime::now());
         }
         Some((when.parse().ok()?, body))
+    }
+
+    /// Everything kept: the call and its answer.
+    pub(crate) fn each(&self, mut f: impl FnMut(&str, &[u8])) {
+        for file in fs::read_dir(&self.dir).into_iter().flatten().flatten() {
+            if file.file_name() == "whose" {
+                continue;
+            }
+            let Ok(whole) = fs::read(file.path()) else {
+                continue;
+            };
+            let Some(end) = whole.iter().position(|b| *b == b'\n') else {
+                continue;
+            };
+            if let Ok(head) = std::str::from_utf8(&whole[..end])
+                && let Some((_, call)) = head.split_once(' ')
+            {
+                f(call, &whole[end + 1..]);
+            }
+        }
     }
 
     pub(crate) fn put(&self, path: &str, body: &[u8], now: i64) {

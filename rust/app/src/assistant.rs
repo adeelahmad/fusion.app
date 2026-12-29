@@ -26,7 +26,8 @@ use axum::http::{HeaderMap, Method, Request, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use fusion_actions::{self as actions, Mode, Need, Risk};
-use fusion_ask::assist::{Assist, Choice, Meant, Turn};
+use fusion_ask::assist::{Assist, Choice, Meant, Turn, Wanted};
+use fusion_calls::held_out::Did;
 use fusion_config::Env;
 use fusion_steps::approve;
 use futures_util::future::BoxFuture;
@@ -264,7 +265,7 @@ fn label_of(name: &str, args: &Value) -> String {
 }
 
 /// `do_action`'s call is the action's own: its name and arguments, or this call as it is.
-fn meant<'a>(name: &'a str, args: &'a Value) -> (&'a str, std::borrow::Cow<'a, Value>) {
+pub(crate) fn meant<'a>(name: &'a str, args: &'a Value) -> (&'a str, std::borrow::Cow<'a, Value>) {
     use std::borrow::Cow;
     if name != DO {
         return (name, Cow::Borrowed(args));
@@ -328,6 +329,16 @@ fn size(name: &str, args: &Value) -> Result<Sizing, String> {
 }
 
 impl Assistant {
+    /// How near a request is to each action, when the model that compares meanings is here (`fetch`: or can be had).
+    async fn near(&self, asked: &str, fetch: bool) -> Option<Vec<f32>> {
+        let cache = self.home.join("models").join("fastembed");
+        let asked = [asked.to_string()];
+        tokio::task::spawn_blocking(move || fusion_calls::meaning::near(&cache, &asked, fetch))
+            .await
+            .ok()??
+            .pop()
+    }
+
     fn next_id(&self, prefix: &str) -> String {
         let mut n = lock(&self.seq);
         *n += 1;
@@ -726,9 +737,15 @@ fn today() -> String {
 
 /// Today and the six days ahead: "by Friday" is one of them.
 fn days() -> String {
-    let now = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0.0, |d| d.as_secs_f64());
+    days_from(
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0.0, |d| d.as_secs_f64()),
+    )
+}
+
+/// The same for another moment (seconds since 1970).
+pub(crate) fn days_from(now: f64) -> String {
     let day =
         |n: u32| pycompat::datetime::local_strftime("%A %Y-%m-%d", now + f64::from(n) * 86_400.0);
     let ahead: Vec<String> = (1..7).map(day).collect();
@@ -963,6 +980,49 @@ fn choice(a: &actions::Action, asked: &str) -> Choice {
     }
 }
 
+/// What Ask's own model made of a request, as Ask goes on with it.
+fn as_wanted(did: Did, specs: &[Value], asked: &str) -> Wanted {
+    match did {
+        Did::Nothing => Wanted::Nothing,
+        Did::Asked(name) => {
+            let Some(a) = actions::action(&name) else {
+                return Wanted::Nothing;
+            };
+            let none = serde_json::Map::new();
+            let spec = specs
+                .iter()
+                .find(|s| s["function"]["name"] == name.as_str())
+                .cloned()
+                .unwrap_or_else(|| a.spec());
+            let missing = fusion_ask::doing::checked(&spec, none, asked, false);
+            Wanted::Missing(a.short(), missing.err().unwrap_or_default())
+        }
+        Did::Calls(calls) => {
+            // (a question changes nothing, whatever the model makes of it)
+            let reads = actions::asks(asked);
+            let calls: Vec<(Choice, Value)> = calls
+                .into_iter()
+                .filter_map(|(name, args)| {
+                    let a = actions::action(&name)?;
+                    let c = choice(a, asked);
+                    // (one that needs names read somewhere first is a page to open)
+                    let args = if a.takes_reading() {
+                        c.args.clone()?
+                    } else {
+                        args
+                    };
+                    (!reads || c.reads).then_some((c, args))
+                })
+                .collect();
+            if calls.is_empty() {
+                Wanted::Nothing
+            } else {
+                Wanted::Calls(calls)
+            }
+        }
+    }
+}
+
 /// What an Ask conversation is told so it can act too (ADR-154).
 const ACTING: &str = "You can also do things in Fusion, the app this conversation is in: everything it does is an action. The \
 tools for that are those nearest to what was asked; find_actions finds any other by what it does (do it with do_action, \
@@ -1005,7 +1065,7 @@ impl Assist for Assistant {
     fn specs_for<'a>(&'a self, asked: &'a str, most: usize) -> BoxFuture<'a, Vec<Value>> {
         Box::pin(async move {
             // (a model that compares meanings is used when it's here, not fetched for this)
-            let near = match meaning::near(&self.home, asked, false).await {
+            let near = match self.near(asked, false).await {
                 Some(v) => actions::meant(asked, &v, most, false).near,
                 None => actions::closest(asked, most),
             };
@@ -1027,7 +1087,7 @@ impl Assist for Assistant {
             }
             // (a question changes nothing)
             let reads = actions::asks(asked);
-            let Some(v) = meaning::near(&self.home, asked, true).await else {
+            let Some(v) = self.near(asked, true).await else {
                 return Meant::Perhaps(
                     actions::closest(asked, 20)
                         .into_iter()
@@ -1046,6 +1106,26 @@ impl Assist for Assistant {
                 return Meant::Do(near);
             }
             Meant::Between(near)
+        })
+    }
+
+    fn wanted<'a>(
+        &'a self,
+        model: &'a str,
+        asked: &'a str,
+        _cancel: &'a tokio_util::sync::CancellationToken,
+    ) -> BoxFuture<'a, Option<Wanted>> {
+        Box::pin(async move {
+            // (a page asked for by its name needs no model)
+            if actions::page_asked(asked).is_some() {
+                return None;
+            }
+            let (m, days, request) = (model.to_string(), days(), asked.to_string());
+            let (did, specs) =
+                tokio::task::spawn_blocking(move || crate::ask_model::asked(&m, &days, &request))
+                    .await
+                    .ok()??;
+            Some(as_wanted(did, &specs, asked))
         })
     }
 
@@ -1479,6 +1559,5 @@ pub fn router(env: &Env, host: &str) -> Router<Original> {
         .with_state(st)
 }
 
-mod meaning;
 #[cfg(test)]
 mod tests;

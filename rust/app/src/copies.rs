@@ -25,7 +25,8 @@ Recordings, pictures, documents and other large files aren't in them, nor are pa
 
 /// Commands that never open the databases, so they never wait for a copy. (`api` makes its own once it has the port,
 /// and `ui` only passes calls on to it.)
-const APART: [&str; 20] = [
+const APART: [&str; 21] = [
+    "grep",
     "api",
     "ui",
     "copies",

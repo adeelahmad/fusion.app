@@ -1,0 +1,1 @@
+- A watched folder on Google Drive or another storage remote can take documents, web pages and email files too, when you pick those kinds. Google Docs, Sheets and Slides come as Word, Excel and PowerPoint files.

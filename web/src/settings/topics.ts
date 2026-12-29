@@ -30,7 +30,7 @@ export const TOPICS: Topic[] = [
   {id: 'phones', label: 'iPhone and iPad', about: 'Pair your phone and its keyboard', icon: 'phone', group: 'Everyday', groups: [], cards: ['phone-settings'], was: 'Settings › iPhone and iPad', also: 'ios app qr code'},
   {id: 'sync', label: 'Sync between devices', about: 'Your dictionary, clipboard and search index, through iCloud Drive', icon: 'share', group: 'Everyday', groups: [], cards: ['sync-settings'], also: 'icloud clipboard passphrase mac'},
   {id: 'looks', label: 'Looks', about: 'Light or dark, colour, text size', icon: 'home', group: 'Everyday', groups: [], cards: ['looks'], was: 'The … menu › Appearance', can: ['Accent colour', 'Text size', 'Compact spacing', 'Attention map', 'What Home shows']},
-  page('/settings/notifications', 'Notifications', 'What tells you, and quiet hours', 'bell', 'Everyday', 'Settings › Notifications'),
+  page('/settings/notifications', 'Notifications', 'On your phone and watch, important email, and quiet hours', 'bell', 'Everyday', 'Settings › Notifications'),
   {id: 'speech', label: 'Languages and speech', about: 'How recordings are written down, and voice chat', icon: 'mic', group: 'Everyday',
     groups: ['Speech to text (whisper.cpp)', 'Language and long files', 'Speakers and voices', 'Translation', 'Audio clean-up', 'Repairing garbled lines'], cards: ['voice'], was: 'Settings › Speech to text, Voice', also: 'whisper transcription microphone speak my voice punjabi urdu'},
   page('/settings/music', 'Music', 'What counts as music', 'music', 'Everyday'),
@@ -47,7 +47,7 @@ export const TOPICS: Topic[] = [
   page('/sandboxes', 'Sandboxes', 'Safe places code runs in', 'lock', 'Machines', 'Workflows › Sandboxes', ['See what runs', 'Clean up the disk']),
   page('/system', 'Queue and logs', 'What is waiting, and what failed', 'bolt', 'Machines', 'Workflows › System', ['The queue', 'Logs', 'What each part is doing']),
   {id: 'computer', label: 'Speed and memory', about: 'How much of this computer Fusion uses, its addresses and logs', icon: 'tune', group: 'Machines',
-    groups: ['Hardware and speed', 'Web app and API', 'Nodes', 'Logs and debugging', 'System'], cards: ['memory'], was: 'Settings › Memory, Hardware and speed', can: ['Memory limit', 'Let unused models go']},
+    groups: ['Hardware and speed', 'Web app and API', 'Nodes', 'Logs and debugging', 'System'], cards: ['memory', 'busy'], was: 'Settings › Memory, Hardware and speed', can: ['Memory limit', 'Let unused models go', 'Slow down when this computer is busy'], also: 'pause automatically battery load'},
 
   page('/storage', 'Storage', 'Where files are kept, and limits', 'folder', 'Your data', 'Library › Storage', ['Default store', 'Free up space', 'Biggest items', 'Upload to the cloud']),
   page('/system/backups', 'Backups', 'Copies of the catalogue', 'data', 'Your data', 'Workflows › System › Backups', ['Back up now', 'Go back to a copy']),

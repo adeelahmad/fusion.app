@@ -6,6 +6,7 @@
 import {useState} from 'react';
 import {Button} from '@react-spectrum/s2/Button';
 import {ButtonGroup} from '@react-spectrum/s2/ButtonGroup';
+import {DialogTrigger} from '@react-spectrum/s2/Dialog';
 import {Switch} from '@react-spectrum/s2/Switch';
 import {NumberField} from '@react-spectrum/s2/NumberField';
 import {Picker, PickerItem} from '@react-spectrum/s2/Picker';
@@ -15,6 +16,8 @@ import {ToastQueue} from '@react-spectrum/s2/Toast';
 import {post, put, useApi} from '../api';
 import {plural, dateTime} from '../format';
 import {navigate} from '../router';
+import {TeachAskDialog} from '../components/AskTeach';
+import {Night, type NightView} from '../components/Night';
 import {ErrorNote, Facts, Loading, Page, PageHeader, Section, Stat} from '../components/Page';
 
 type Settings = {auto: boolean; every: number; switch: 'ask' | 'auto'; min_gain: number; runs_a_day: number; days: number; where: string};
@@ -30,7 +33,7 @@ export type Loop = {
   in_use_score: number | null; corrections: number; new: number; dataset: string; correct_at: string;
   last: Run | null; waiting: number | null; can_roll_back: boolean; next: string; runs?: Run[];
 };
-export type Overview = {loops: Loop[]; elsewhere: {kind: string; title: string; at: string; note: string}[]};
+export type Overview = {night: NightView; loops: Loop[]; elsewhere: {kind: string; title: string; at: string; note: string}[]};
 
 export const STATE: Record<string, string> = {
   waiting: 'Better: waiting for your OK',
@@ -69,6 +72,7 @@ export default function LearningPage() {
       <ErrorNote error={all.error} onRetry={all.reload} />
       {all.loading && !all.data ? <Loading /> : all.data && (
         <>
+          <Night night={all.data.night} reload={all.reload} />
           {all.data.loops.map(l => <LoopCard key={l.kind} loop={l} reload={all.reload} />)}
           {all.data.elsewhere.length > 0 && (
             <Section title="Learning elsewhere for now" attn="low" label="Elsewhere">
@@ -105,7 +109,9 @@ function LoopCard({loop, reload}: {loop: Loop; reload: () => void}) {
   let lower = loop.title.toLowerCase();
   return (
     <Section title={loop.title} label={`${loop.title} loop`}
-      description={<>Corrections: your answers to “{loop.question}” on {link(loop.correct_at, loop.correct_where)}. Each turn is a version of the {link(`/datasets/${loop.dataset}`, loop.dataset)} dataset, scored on {loop.metric}.</>}
+      description={<>{loop.kind === 'ask'
+        ? <>Corrections: requests you pick from your conversations in {link(loop.correct_at, loop.correct_where)}. It practises on requests made from Fusion’s own actions too.</>
+        : <>Corrections: your answers to “{loop.question}” on {link(loop.correct_at, loop.correct_where)}.</>} Each turn is a version of the {link(`/datasets/${loop.dataset}`, loop.dataset)} dataset, scored on {loop.metric}.</>}
       actions={
         <ButtonGroup>
           {loop.waiting !== null && (
@@ -125,6 +131,12 @@ function LoopCard({loop, reload}: {loop: Loop; reload: () => void}) {
               onPress={() => act('rollback', () => post(`/api/learning/${loop.kind}/rollback`), r => `Rolled back: ${r.note?.split('; ').pop() ?? ''}`)}>
               <Text>Roll back</Text>
             </Button>
+          )}
+          {loop.kind === 'ask' && (
+            <DialogTrigger>
+              <Button variant="secondary"><Text>Pick requests</Text></Button>
+              <TeachAskDialog onDone={reload} />
+            </DialogTrigger>
           )}
           {loop.kind === 'face' && loop.corrections === 0 && (
             <Button variant="secondary" isPending={busy === 'demo'}
@@ -146,7 +158,7 @@ function LoopCard({loop, reload}: {loop: Loop; reload: () => void}) {
       {last ? (
         <div className="fu-well" style={{marginBlockEnd: 12}}>
           <Facts items={[
-            ['Last turn', `${STATE[last.state] ?? last.state} · ${when(last.started)} · ${last.why === 'auto' ? 'by itself' : last.why === 'flow' ? 'from a workflow' : 'by hand'}`],
+            ['Last turn', `${STATE[last.state] ?? last.state} · ${when(last.started)} · ${last.why === 'auto' ? 'by itself' : last.why === 'night' ? 'at night' : last.why === 'flow' ? 'from a workflow' : 'by hand'}`],
             ['Learnt from', last.version ? <>{plural(last.corrections, 'correction')} ({last.new} new), version {last.version} of {link(`/datasets/${last.dataset}`, last.dataset ?? '')}</> : `${plural(last.corrections, 'correction')} (${last.new} new)`],
             ['Held-out score', last.candidate ? <>model as it is {score(last.base_score)} · in use {score(last.current_score)} · new {score(last.candidate_score)} (<b>{signed(last.gain)}</b>)</> : null],
             ['Trained', last.candidate],
@@ -154,7 +166,7 @@ function LoopCard({loop, reload}: {loop: Loop; reload: () => void}) {
           ]} />
         </div>
       ) : (
-        <p className="fu-muted">No turns yet. Make a few dozen corrections on {link(loop.correct_at, loop.correct_where)}, then press Run now.</p>
+        <p className="fu-muted">No turns yet. {loop.kind === 'ask' ? 'Pick a few requests' : <>Make a few dozen corrections on {link(loop.correct_at, loop.correct_where)}</>}, then press Run now.</p>
       )}
       <details onToggle={e => setOpen((e.target as HTMLDetailsElement).open)}>
         <summary>Settings and history</summary>

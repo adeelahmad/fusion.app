@@ -294,7 +294,7 @@ def by_hand(app, address, cid, ref, status):
         check(app.api("GET", url + "/views")[1]["views"][0]["kind"] == "board", "a view saved, with its tab")
         page.keyboard.press("Escape")
         page.get_by_role("group", name="Views").get_by_role("button", name="All", exact=True).click()
-        page.get_by_role("button", name="List").or_(page.get_by_role("radio", name="List")).first.click()
+        page.get_by_role("button", name="List", exact=True).or_(page.get_by_role("radio", name="List", exact=True)).first.click()
         rows.first.wait_for()
         rows.filter(has_text="Hill viewpoint").locator("p").click()
         page.get_by_role("heading", name="In Lisbon trip").wait_for()

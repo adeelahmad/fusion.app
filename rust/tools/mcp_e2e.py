@@ -209,7 +209,7 @@ def main():
     for n in ("pytts.db-shm", "pytts.db-wal"):
         (WORK / "home" / n).unlink(missing_ok=True)
     os.symlink(FAKE, WORK / "bin" / "cloudflared")
-    env = {k: v for k, v in os.environ.items() if not k.startswith(("PYTTS_", "FUSION_", "WFT_"))}
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("PYTTS_", "FUSION_", "WFT_"))} | {"FUSION_EASE": "off"}
     env.update(PYTTS_HOME=str(WORK / "home"), LANG="C.UTF-8", TZ="UTC",
                PATH=f"{WORK / 'bin'}:{env.get('PATH', '')}",
                # Cloudflare's API where nothing answers: the named tunnel's set-up must say so

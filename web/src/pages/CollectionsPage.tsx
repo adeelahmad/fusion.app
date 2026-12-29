@@ -7,7 +7,6 @@ import {Heading} from '@react-spectrum/s2/Heading';
 import {Content} from '@react-spectrum/s2/Content';
 import {ButtonGroup} from '@react-spectrum/s2/ButtonGroup';
 import {TextField} from '@react-spectrum/s2/TextField';
-import {TextArea} from '@react-spectrum/s2/TextArea';
 import {Form} from '@react-spectrum/s2/Form';
 import {Text} from '@react-spectrum/s2/Text';
 import {Badge} from '@react-spectrum/s2/Badge';
@@ -16,6 +15,8 @@ import {style} from '@react-spectrum/s2/style' with {type: 'macro'};
 import Add from '@react-spectrum/s2/icons/Add';
 import CollectionIllustration from '@react-spectrum/s2/illustrations/linear/FolderOpen';
 import {post, useApi, Collection} from '../api';
+import {MentionArea} from '../mention/MentionArea';
+import {unlinked} from '../mention/Said';
 import {ago, date, hours} from '../format';
 import {navigate} from '../router';
 import {collectionsChanged} from '../App';
@@ -79,7 +80,7 @@ export default function CollectionsPage() {
                     <span className={style({font: 'ui', fontWeight: 'bold'})}>{c.name}</span>
                     {(c.new || 0) > 0 && <Badge variant="accent" size="S">{`${c.new} new`}</Badge>}
                   </span>
-                  {c.description && <span className={style({font: 'body-xs', color: 'neutral-subdued'})}>{c.description}</span>}
+                  {c.description && <span className={style({font: 'body-xs', color: 'neutral-subdued'})}>{unlinked(c.description)}</span>}
                 </div>
               </Cell>
               <Cell textValue={countWords(holds(c.id).counts)}>{!kinds.data ? c.members.toLocaleString() : narrow ? holds(c.id).count.toLocaleString() : <Holds counts={holds(c.id).counts} />}</Cell>
@@ -119,7 +120,10 @@ export function NewCollection() {
 }
 
 /** Making a collection: a name, what it's for, and rules (or none: things picked by hand). */
-export function NewCollectionDialog() {
+export function NewCollectionDialog({onMade}: {
+  /** What's done with it (a page of notes shows it); without this it opens. */
+  onMade?: (c: {id: number; name: string}) => void;
+}) {
   let [name, setName] = useState('');
   let [description, setDescription] = useState('');
   let [rules, setRules] = useState('');
@@ -132,7 +136,7 @@ export function NewCollectionDialog() {
             <Form onSubmit={e => e.preventDefault()}>
               <TextField label="Name" value={name} onChange={setName} isRequired autoFocus
                 description={name.trim() ? `In the side bar: #${channel(name)}` : undefined} />
-              <TextArea label="What it's for (optional)" value={description} onChange={setDescription} />
+              <MentionArea label="What it's for (optional)" value={description} onChange={setDescription} />
             </Form>
             <div className={style({marginTop: 16})}>
               <span className={style({font: 'heading-sm'})}>Rules (optional: leave empty to pick things by hand)</span>
@@ -149,7 +153,11 @@ export function NewCollectionDialog() {
                 }
                 collectionsChanged();
                 close();
-                navigate(`/collections/${c.id}`);
+                if (onMade) {
+                  onMade({id: c.id, name: name.trim()});
+                } else {
+                  navigate(`/collections/${c.id}`);
+                }
               } catch (e: any) {
                 ToastQueue.negative(e.message);
               }

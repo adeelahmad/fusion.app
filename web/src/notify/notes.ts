@@ -150,10 +150,13 @@ export function usePopups() {
   useEffect(() => {
     let sw = 'serviceWorker' in navigator ? navigator.serviceWorker : null;
     let maxed = Number((window as any).Notification?.maxActions ?? 0);
-    if (!sw || maxed < 2) {
+    if (!sw) {
       return;
     }
-    sw.register('/notify-sw.js').then(r => { worker = r; }).catch(() => {});
+    if (maxed >= 2) {
+      sw.register('/notify-sw.js').then(r => { worker = r; }).catch(() => {});
+    }
+    // (a phone has the worker for the notices it's sent, without the buttons)
     let opened = (e: MessageEvent) => {
       if (e.data?.type === 'fusion-open' && typeof e.data.link === 'string') {
         navigate(e.data.link);

@@ -121,7 +121,7 @@ def make_home():
             con.execute("UPDATE media SET path = ?, dir = ? WHERE id = ?",
                         (str(media / Path(path).name), str(media), mid))
     con.close()
-    env = {k: v for k, v in os.environ.items() if not k.startswith(("PYTTS_", "FUSION_"))}
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("PYTTS_", "FUSION_"))} | {"FUSION_EASE": "off"}
     tmp = os.environ.get("TMPDIR") or str(Path.home() / "scratch/tmp")
     env.update(PYTTS_HOME=str(home), PYTTS_CACHE=str(WORK / "cache"), HOME=str(WORK), TZ="UTC", LANG="C.UTF-8",
                NO_PROXY="127.0.0.1,localhost", TMPDIR=tmp, TMP=tmp, TEMP=tmp, FUSION_SETTINGS_STORE="file",

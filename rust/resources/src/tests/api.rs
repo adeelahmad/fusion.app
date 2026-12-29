@@ -839,8 +839,17 @@ fn a_copy_made_from_a_file_can_be_deleted_and_nothing_else() -> Result<()> {
     assert_eq!(delete("m2", ids[2].0).0, 400, "a keyframe isn't a copy");
     assert_eq!(delete("m1", ids[0].0).0, 404, "another file's");
     assert!(ids.iter().all(|(_, p)| p.is_file()));
+    let on_disk: u64 = ids[..2]
+        .iter()
+        .filter_map(|(_, p)| p.metadata().ok())
+        .map(|m| m.len())
+        .sum();
     let (status, said) = delete("m2", ids[0].0);
-    assert_eq!((status, get(&said, "bytes")), (200, &int(10)), "{said:?}");
+    assert_eq!(
+        (status, get(&said, "bytes")),
+        (200, &int(on_disk as i64)),
+        "{said:?}"
+    );
     // its subtitle file went with it; the keyframe beside them stays
     assert!(!ids[0].1.exists() && !ids[1].1.exists() && ids[2].1.is_file());
     assert_eq!(delete("m2", ids[0].0).0, 404);

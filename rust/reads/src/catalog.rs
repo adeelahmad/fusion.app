@@ -804,6 +804,11 @@ impl Query {
         {
             conds.push(crate::audioclass::not_music("m.id"));
         }
+        // what's in the trash is in no list, whatever is asked for (ADR-194)
+        conds.push(format!(
+            "m.id NOT IN (SELECT media_id FROM media_class WHERE COALESCE(chosen, auto) = '{}')",
+            fusion_catalogue::TRASHED
+        ));
         // failed ones and invalid source files only when asked for (Status: failed / invalid)
         if !self.whole && skip != "kind" && self.filter("kind").is_empty() {
             conds.push(format!(

@@ -6,13 +6,13 @@ import {ToastQueue} from '@react-spectrum/s2/Toast';
 import {Act} from '../place/parts';
 import {Btn, Check, Pills} from '../ui/fusion';
 
-type Job = 'proofread' | 'short' | 'points';
-interface Piece {kind: 'same' | 'out' | 'in'; text: string}
-interface Model {name: string; from: string; local: boolean}
+export type Job = 'proofread' | 'short' | 'points';
+export interface Piece {kind: 'same' | 'out' | 'in'; text: string}
+export interface Model {name: string; from: string; local: boolean}
 interface Said {type: string; text?: string; status?: string; message?: string; pieces?: Piece[]; model?: Model; language?: string | null}
 
 /** A POST answered as server-sent events, each given to `on` as it comes. */
-async function streamed(path: string, body: unknown, signal: AbortSignal, on: (v: Said) => void) {
+export async function streamed(path: string, body: unknown, signal: AbortSignal, on: (v: Said) => void) {
   let r = await fetch(path, {method: 'POST', credentials: 'include', signal, headers: {'X-Fusion': '1', 'X-Pytts': '1', 'Content-Type': 'application/json', Accept: 'text/event-stream'}, body: JSON.stringify(body)});
   if (!r.ok || !r.body) {
     let e = await r.json().catch(() => null);

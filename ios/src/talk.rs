@@ -195,6 +195,8 @@ struct Views {
     now: Retained<UILabel>,
     field: Retained<UITextField>,
     microphone: Retained<UIButton>,
+    /// What to do while dictating.
+    how: Option<Retained<UILabel>>,
 }
 
 pub struct State {
@@ -467,10 +469,12 @@ impl TalkPage {
         foot.addArrangedSubview(&says);
         foot.addArrangedSubview(&now);
         foot.addArrangedSubview(&microphone);
+        let mut told = None;
         if self.dictates() {
             let how = "Go back to your app: swipe right along the bottom edge. Keep talking, and tap Done on the keyboard when you've said it all.";
             let how = label(how, &theme::font(17.0, theme::REGULAR), &theme::ink(), mtm);
             lines.addArrangedSubview(&how);
+            told = Some(how);
         } else {
             foot.addArrangedSubview(&write);
         }
@@ -546,6 +550,7 @@ impl TalkPage {
             now,
             field,
             microphone,
+            how: told,
         });
     }
 
@@ -663,6 +668,10 @@ impl TalkPage {
     /// The microphone can't be had, or was lost.
     fn lost(&self, why: &str) {
         self.ivars().talk.trouble(why);
+        // (nothing hears them: "Keep talking" would be wrong)
+        if let Some(how) = self.ivars().views.get().and_then(|v| v.how.as_ref()) {
+            how.setHidden(true);
+        }
         self.end(why);
     }
 

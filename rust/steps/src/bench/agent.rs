@@ -700,7 +700,7 @@ pub fn job_run(
     let file = super::dir(home, &b.slug)
         .join("runs")
         .join(format!("{key}.json"));
-    if let Some(done) = std::fs::read(&file)
+    if let Some(done) = fusion_crypt::door::read(&file)
         .ok()
         .and_then(|x| serde_json::from_slice::<Value>(&x).ok())
     {
@@ -767,7 +767,7 @@ pub fn runs(home: &Path, slug: &str) -> Vec<Value> {
         .flatten()
         .flatten()
         .filter(|e| e.file_name().to_string_lossy().ends_with(".json"))
-        .filter_map(|e| std::fs::read(e.path()).ok())
+        .filter_map(|e| fusion_crypt::door::read(e.path()).ok())
         .filter_map(|x| serde_json::from_slice::<Value>(&x).ok())
         .map(|mut v| {
             if let Some(o) = v.as_object_mut() {

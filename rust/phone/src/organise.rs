@@ -83,8 +83,9 @@ fn plain(icon: &'static str, title: &str, detail: String, act: Act) -> Row {
 }
 
 /// The ways the library is put in order, over its list.
-pub(crate) fn ways() -> [Chip; 6] {
+pub(crate) fn ways() -> [Chip; 7] {
     [
+        ("Photos", crate::photos::go("")),
         ("Homes", Go::Homes),
         ("Collections", Go::Collections),
         ("Tags", Go::Tags),

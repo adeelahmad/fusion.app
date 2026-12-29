@@ -20,6 +20,12 @@ Nothing you say is kept or sent to Apple.
 - When the assistant asks you something before it goes on, answer yes or no by voice for things it looks up or changes
   and can undo. Deleting, sending, paying and running things on your computer always need a press.
 
+## Talk about something
+
+Press **Talk** on Home to start a conversation at once: Ask opens and listens, hands-free. On the page of a file, a collection, a
+person or a topic, and beside anything you made, **Listen › Talk about it** does the same with that thing in hand. Its name shows
+above the question box, and your first question is asked about it. The answers come from your files, with their sources.
+
 ## Hear the answer
 
 An answer to a question asked by voice is read aloud (turn this off with **Speak answers to questions asked by

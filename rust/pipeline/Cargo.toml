@@ -6,6 +6,7 @@ description = "Fusion's transcription pipeline: audio preparation and whisper.cp
 license = "MIT"
 
 [dependencies]
+fusion-crypt = { path = "../crypt" }
 # (vendored: 0.16.0 plus FullParams::set_greedy_best_of, see ../vendor/README.md)
 whisper-rs = { path = "../vendor/whisper-rs" }
 fusion-reads = { path = "../reads" }

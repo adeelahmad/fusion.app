@@ -10,6 +10,7 @@
 //!   files too.
 //! - `PUT …/order` moves things, `PUT …/values` fills columns in, `…/columns` and `…/views` make them.
 //! - `GET /api/collections/kinds`: how many of each kind every collection has.
+//! - `GET /api/collections/of/{ref}`: the collections one thing is in, with its values in each one's columns.
 //!
 //! What it keeps is in `fusion_reads::shelf`. Columns come from three places and look the same: this collection's own
 //! (`field_defs`), the fields it already gave its recordings (`fields.collection_id`), and what a notes import wrote
@@ -30,7 +31,8 @@ use serde_json::{Map, Value, json};
 
 use crate::finder::{self, Doc, files, type_of};
 
-pub const ROUTES: [&str; 13] = [
+pub const ROUTES: [&str; 14] = [
+    "GET /api/collections/of/{ref}",
     "GET /api/collections/kinds",
     "GET /api/collections/{id}/things",
     "POST /api/collections/{id}/things",
@@ -75,6 +77,9 @@ fn answer(api: &Arc<Api>, route: &str, req: &Request) -> Result<Value> {
     let st = api.store()?;
     if route == "GET /api/collections/kinds" {
         return kinds(&st);
+    }
+    if route == "GET /api/collections/of/{ref}" {
+        return holding(&st, req.param("ref"));
     }
     let cid = collect::resolve(&st, &s(req.param("id")))?;
     let changed = |v: Value| {
@@ -969,6 +974,48 @@ fn page(st: &Arc<Store>, cid: i64, a: &Ask) -> Result<Value> {
         "folders": folders, "arranged": arranged,
         "rules": {"any": db::at(&head, "rules").truthy(), "files": shelf::rule_files(st, cid)?},
     }))
+}
+
+/// The collections a thing is in, each with its columns and what this one has in them.
+fn holding(st: &Arc<Store>, target: &str) -> Result<Value> {
+    let (kind, id) = target.split_at_checked(1).unwrap_or_default();
+    let id = Py::Int(id.parse::<i64>().unwrap_or_default().into());
+    let mut found = match kind {
+        "m" => db::all(
+            st,
+            "SELECT DISTINCT collection_id AS c FROM collection_members WHERE media_id = ?",
+            &[id],
+        )?,
+        "x" if files::tables(st)?.contains("collection_resources") => db::all(
+            st,
+            "SELECT collection_id AS c FROM collection_resources WHERE resource_id = ? AND how != 'excluded' ORDER BY at",
+            &[id],
+        )?,
+        "x" => Vec::new(),
+        _ => shelf::holding(st, target)?,
+    };
+    found.truncate(12);
+    let mut out = Vec::new();
+    for r in &found {
+        let Some(cid) = db::i(db::at(r, "c")) else {
+            continue;
+        };
+        let all = Shelf::read(st, cid)?;
+        let Some(t) = all.things.iter().find(|t| t.target == target) else {
+            continue;
+        };
+        let name = db::one(
+            st,
+            "SELECT name FROM collections WHERE id = ?",
+            &[Py::Int(cid.into())],
+        )?
+        .map(|r| opt_text(&r, "name"));
+        out.push(json!({
+            "id": cid, "name": name, "values": t.values,
+            "columns": all.columns.iter().map(Column::json).collect::<Vec<_>>(),
+        }));
+    }
+    Ok(json!({"ref": target, "collections": out}))
 }
 
 /// How many of each kind every collection has: `{collections: {"3": {count, counts}}}`.

@@ -4,6 +4,7 @@ import {PlayFrom} from '../components/bits';
 import {date, stem} from '../format';
 import {when} from '../noticed/model';
 import {useApi} from '../api';
+import {Said} from '../mention/Said';
 import type {SpaceList} from '../components/NamespaceSwitcher';
 import {Line as Icon} from '../shell/icons';
 import {go} from '../shell/Shell';
@@ -35,7 +36,7 @@ export function TodoLine({l, today, reload, suggested}: {l: Line; today: string;
         : <button type="button" className="fu-cutick" data-done={l.done != null || undefined} aria-label={l.done != null ? `Put back: ${l.text}` : `Done: ${l.text}`}
             onClick={() => say(l, 'done', reload, l.done == null)}><span><Icon name="check" size={16} /></span></button>}
       <div>
-        <p className="fu-foundtext">{l.text}</p>
+        <p className="fu-foundtext"><Said text={l.written || l.text} /></p>
         {suggested && l.quote && <p className="fu-foundquote">{`“${l.quote}”`}</p>}
         <div className="fu-todosrc">
           {l.due && <b data-late={l.done == null && l.due < today || undefined}>{when(l.due, today).replace(/^./, c => c.toUpperCase())}</b>}

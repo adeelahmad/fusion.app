@@ -63,6 +63,24 @@ fn is_phone_call(path: &str) -> bool {
         .is_some_and(|call| !call.is_empty() && !call.contains('/'))
 }
 
+/// What was shared by a link (ADR-194): `/s/<link>` and `/s/<link>/file`.
+pub const SHARED: &str = "/s/";
+
+static SHARED_HANDLER: RwLock<Option<HookHandler>> = RwLock::new(None);
+
+/// The app's handler for links someone shared, which knows them (None: they're 404 here).
+pub fn set_shared_handler(h: Option<HookHandler>) {
+    *SHARED_HANDLER.write().unwrap_or_else(|e| e.into_inner()) = h;
+}
+
+/// `/s/<link>` or `/s/<link>/file`, the link 64 hex digits.
+fn is_shared(path: &str) -> bool {
+    path.strip_prefix(SHARED).is_some_and(|rest| {
+        let link = rest.strip_suffix("/file").unwrap_or(rest);
+        link.len() == 64 && link.bytes().all(|b| b.is_ascii_hexdigit())
+    })
+}
+
 /// `/hooks/<id>`: one segment after the prefix.
 fn is_hook_call(path: &str) -> bool {
     path.strip_prefix(HOOKS)
@@ -260,6 +278,15 @@ async fn gate(State(gate): State<Arc<Gate>>, mut req: Request, next: Next) -> Re
             );
             return h(req).await;
         }
+    }
+    if is_shared(req.uri().path())
+        && let Some(h) = read(&SHARED_HANDLER)
+    {
+        req.headers_mut().insert(
+            "x-fusion-via",
+            axum::http::HeaderValue::from_static("tunnel"),
+        );
+        return h(req).await;
     }
     let mcp = !gate.mcp_off.load(std::sync::atomic::Ordering::SeqCst);
     let for_mcp = req.uri().path() == PATH || crate::oauth::is_oauth_path(req.uri().path());

@@ -67,7 +67,7 @@ There are several hundred routes. They group by their first segment:
 | Flows and automation | `/api/flows`, `/api/hooks`, `/api/approvals`, `/api/events`, `/api/jobs`, `/api/failed`, `/api/notifications` | Flows and runs, webhooks, approvals, the event stream (`GET /api/events` is Server-Sent Events) |
 | Extensions | `/api/plugins`, `/api/python`, `/api/sandboxes`, `/api/mcp`, `/api/telegram` | Plugins, the Python node, sandbox VMs, the MCP server's settings, the Telegram bot |
 | Datasets and learning | `/api/datasets`, `/api/dataset-build`, `/api/refine`, `/api/tune`, `/api/bench`, `/api/evals`, `/api/prefer`, `/api/learning`, `/api/topic-data`, `/api/prompts`, `/api/playground` | Datasets and versions, refining, fine-tuning (local and through compute plugins), benchmarks, learning loops |
-| Machines and spend | `/api/mesh`, `/api/nodes`, `/api/spend`, `/api/system`, `/api/settings`, `/api/logs`, `/api/pause`, `/api/memory`, `/api/workers` | The private network, other Fusion machines, AI spend and budgets, settings, logs |
+| Machines and spend | `/api/mesh`, `/api/nodes`, `/api/spend`, `/api/system`, `/api/settings`, `/api/logs`, `/api/pause`, `/api/ease`, `/api/memory`, `/api/workers` | The private network, other Fusion machines, AI spend and budgets, settings, logs |
 
 <details markdown="1">
 <summary>Routes most useful to an agent (1 minute)</summary>

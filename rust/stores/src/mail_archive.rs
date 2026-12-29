@@ -146,7 +146,7 @@ pub fn headers(account: &str, k: &Known) -> String {
 
 /// The archived copy of `src` written to `dest`: the headers, then the message byte for byte.
 pub fn write_copy(src: &Path, dest: &Path, head: &str) -> std::io::Result<()> {
-    let body = std::fs::read(src)?;
+    let body = fusion_crypt::door::read(src)?;
     if let Some(d) = dest.parent() {
         std::fs::create_dir_all(d)?;
     }

@@ -25,6 +25,7 @@ getrandom = "0.3"
 regex = "1"
 fastrand = "2"
 # Parquet files (exports): columns only, none of arrow
+bytes = "1"
 parquet = { version = "60.2", default-features = false, features = ["snap"] }
 log = "0.4"
 

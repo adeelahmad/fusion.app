@@ -5,7 +5,7 @@ license = "MIT"
 edition = "2024"
 rust-version = "1.97"
 publish = false
-description = "The way out of iCloud Photos (ADR-151): Apple's own download of a photo library, or the Photos app on a Mac, into plain folders with .xmp files beside the pictures, a list of everything that came, and a check that nothing is missing. Reads only; nothing at Apple is changed"
+description = "The way out of iCloud Photos and Google Photos (ADR-151, ADR-195): Apple's or Google's own download of a photo library, or the Photos app on a Mac, into plain folders with .xmp files beside the pictures, a list of everything that came, and a check that nothing is missing. Reads only; nothing at Apple or Google is changed"
 
 [dependencies]
 serde = { version = "1", features = ["derive"] }

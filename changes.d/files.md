@@ -1,0 +1,3 @@
+- Files (Library › Files): your folders as they are on this computer. Drop whole folders in, make, rename and move folders, star what you use often, go back to an earlier version of a file you replaced, and get anything back from the trash for 30 days. Files keep their transcripts, tags and links wherever they go (docs/user/files.md).
+- Keep a file on your iPhone or iPad and open it with your computer off or no signal: Keep on this device, in a file's menu (docs/user/files.md).
+- Share a file or folder with a link: anyone who has it can open that one thing in a browser, for as long as you say, with a password if you like. Stop it at any time on the Files page (docs/user/files.md).

@@ -445,6 +445,41 @@ impl Gazetteer {
         Some((info, distance))
     }
 
+    /// The town someone would say a coordinate is in, and how far its middle is: the city around the nearest place, when
+    /// there is one, as a photo taken in Lisbon's Intendente is of Lisbon. A city reaches further the more people it has
+    /// (half a million: 8 km, five million: 25), and never into another region.
+    pub fn town(&self, latitude: f64, longitude: f64) -> Option<(PlaceInfo, f64)> {
+        let (near, far) = self.nearest(latitude, longitude)?;
+        let scale = latitude.to_radians().cos();
+        let around = self
+            .places
+            .iter()
+            .enumerate()
+            .filter(|(_, p)| p.population > near.population.unwrap_or(0))
+            .filter(|(_, p)| {
+                let reach = f64::from(p.population).sqrt() / 90.0;
+                let dy = (f64::from(p.lat_e3) / 1e3 - latitude).abs() * 111.2;
+                let mut dx = (f64::from(p.lon_e3) / 1e3 - longitude).abs();
+                if dx > 180.0 {
+                    dx = 360.0 - dx;
+                }
+                dy <= reach && dy.hypot(dx * scale * 111.2) <= reach
+            })
+            .map(|(i, p)| (p.population, self.info(Target::Place(i as u32))))
+            .filter(|(_, p)| p.country_code == near.country_code && p.region == near.region)
+            .max_by_key(|(people, _)| *people);
+        let Some((_, city)) = around else {
+            return Some((near, far));
+        };
+        let km = haversine_km(
+            latitude,
+            longitude,
+            city.latitude.unwrap_or(latitude),
+            city.longitude.unwrap_or(longitude),
+        );
+        Some((city, km))
+    }
+
     /// Place names mentioned in `text`, longest match first, each place once.
     pub fn mentions(&self, text: &str) -> Vec<Mention> {
         let words = tokens(text);
@@ -511,6 +546,21 @@ P\tVersailles\t48805\t2135\tFR\t11\t85416
 
     fn fixture() -> Gazetteer {
         Gazetteer::parse(FIXTURE).unwrap()
+    }
+
+    #[test]
+    fn a_photo_in_a_city_is_of_the_city() {
+        let g = Gazetteer::embedded().unwrap();
+        for (at, town) in [
+            ((38.7223, -9.1393), "Lisbon"),
+            ((64.1466, -21.9426), "Reykjav\u{ed}k"),
+            ((52.3702, 4.8952), "Amsterdam"),
+            ((52.3808, 4.6368), "Haarlem"),
+            ((-37.8136, 144.9631), "Melbourne"),
+            ((-38.1471, 144.3607), "Geelong"),
+        ] {
+            assert_eq!(g.town(at.0, at.1).unwrap().0.name, town);
+        }
     }
 
     #[test]

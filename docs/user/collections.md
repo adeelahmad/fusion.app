@@ -21,6 +21,8 @@ A collection can itself have a home: file **Receipts for tax** in the area **Hou
 ## Putting things in
 
 - On the collection's page, press **Add**, search, and pick what you want.
+- Press **New note** to write a page that is a row here. On a board, **New note** at the bottom of a column gives it that
+  column's value. It opens as a page, and its **Details** have the collection's columns. More: [your own notes](notes.md#your-own-notes).
 - Anywhere else, use **Add to a collection…** in a file's **⋯** menu, or **Collections** in its details.
 - Pick several things in one collection, then **Add to another collection…**.
 

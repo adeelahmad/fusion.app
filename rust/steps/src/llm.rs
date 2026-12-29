@@ -488,6 +488,22 @@ impl Model {
         Ok(reply.content.trim().to_string())
     }
 
+    /// One chat that may write this much at most, and whether it was cut off there.
+    pub fn chat_up_to(
+        &mut self,
+        messages: &[Py],
+        tokens: i64,
+        what: &str,
+    ) -> Result<(String, bool), StepError> {
+        let server = self.choice.server.clone();
+        let reply = self
+            .runner
+            .client
+            .chat(messages, None, None, Some(tokens), None, what)
+            .map_err(|e| llm_failure(&e, &server))?;
+        Ok((reply.content.trim().to_string(), reply.finish == "length"))
+    }
+
     /// Characters of text that fit in one call (ai_context_tokens, or the server's own smaller context).
     pub fn budget(&mut self) -> i64 {
         self.runner.budget()

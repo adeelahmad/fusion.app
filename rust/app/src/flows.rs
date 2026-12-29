@@ -217,6 +217,19 @@ impl Host for AppHost {
             .filter(|n| *n > 0)
     }
 
+    /// What the runs nobody waits for may have on a computer that's busy with something else (ADR-185).
+    fn own_limit(&self) -> Option<usize> {
+        use fusion_reads::rest::Ease;
+        match fusion_reads::rest::ease() {
+            Ease::Full => None,
+            Ease::Half => {
+                Some(usize::try_from(fusion_reads::limit::cpus() / 2).map_or(1, |n| n.max(1)))
+            }
+            Ease::One => Some(1),
+            Ease::Still | Ease::Stop => Some(0),
+        }
+    }
+
     fn publish(&self, event: &Value) {
         self.api
             .publish(&fusion_resources::model::py_of_json(event));
@@ -371,6 +384,8 @@ fn take_flows(r: &Arc<Runner>, home: &Path) {
     flows.extend(crate::learning::flows());
     // Better answer? on a schedule (ADR-084): off until the owner turns it on
     flows.extend(crate::prefer_fill::flows());
+    // morning and evening briefings (ADR-200)
+    flows.extend(crate::briefing::flows());
     for listed in fusion_steps::files::FlowFiles::for_home(home).list() {
         match listed.flow {
             Ok(f) => flows.push(f),
@@ -704,6 +719,16 @@ fn runner(
         if let Err(p) = catalog.register(step) {
             fusion_reads::logs::warning(&format!(
                 "better answer: {kind} isn't taken: {}",
+                fusion_plugins::home::problems_text(&p)
+            ));
+        }
+    }
+    // morning and evening briefings (ADR-200): `make.briefing`
+    for step in crate::briefing::steps() {
+        let kind = step.spec().kind.clone();
+        if let Err(p) = catalog.register(step) {
+            fusion_reads::logs::warning(&format!(
+                "briefings: {kind} isn't taken: {}",
                 fusion_plugins::home::problems_text(&p)
             ));
         }

@@ -12,7 +12,7 @@
 //!   already has the same copy in the default store isn't copied again.
 //!
 //! The limit and the switch are in `<home>/storage.json` (`local_gb`, 0 or missing: no limit; `offload`, default
-//! true; `pinned`, memo keys and datasets/ or tune/ folders never offloaded), set from Storage › Local storage. With no file nothing changes.
+//! true; `total_gb`, the limit on everything together: [`whole`]; `pinned`, memo keys and datasets/ or tune/ folders never offloaded), set from Storage › Local storage. With no file nothing changes.
 //! When room can't be made, [`check`] says so plainly and new work stops there: a run takes no more files, the
 //! watcher leaves recordings for later, a flow's step that writes files fails.
 
@@ -29,6 +29,7 @@ use crate::py::{dict, float, int, s};
 use crate::storage as ST;
 
 pub mod leftovers;
+pub mod whole;
 
 pub const FILE: &str = "storage.json";
 /// Where offloaded files go below the default store.
@@ -42,6 +43,8 @@ const GB: f64 = 1024.0 * 1024.0 * 1024.0;
 pub struct Limit {
     /// GB; 0: no limit.
     pub local_gb: f64,
+    /// GB everything together may take ([`whole`]); 0: no limit.
+    pub total_gb: f64,
     /// Offload derived and made files to the default store when room is needed.
     pub offload: bool,
     /// Memo keys whose files stay here.
@@ -52,6 +55,7 @@ impl Default for Limit {
     fn default() -> Limit {
         Limit {
             local_gb: 0.0,
+            total_gb: 0.0,
             offload: true,
             pinned: Vec::new(),
         }
@@ -63,8 +67,13 @@ impl Limit {
         (self.local_gb > 0.0).then_some((self.local_gb * GB) as u64)
     }
 
+    /// The limit on everything together.
+    pub fn total(&self) -> Option<u64> {
+        (self.total_gb > 0.0).then_some((self.total_gb * GB) as u64)
+    }
+
     pub fn to_json(&self) -> Value {
-        json!({"local_gb": self.local_gb, "offload": self.offload, "pinned": self.pinned})
+        json!({"local_gb": self.local_gb, "total_gb": self.total_gb, "offload": self.offload, "pinned": self.pinned})
     }
 }
 
@@ -85,12 +94,15 @@ pub fn load(home: &Path) -> Limit {
         return Limit::default();
     };
     let d = Limit::default();
-    Limit {
-        local_gb: v
-            .get("local_gb")
+    let gb = |k: &str| {
+        v.get(k)
             .and_then(Value::as_f64)
             .filter(|g| g.is_finite() && *g >= 0.0)
-            .unwrap_or(d.local_gb),
+            .unwrap_or(0.0)
+    };
+    Limit {
+        local_gb: gb("local_gb"),
+        total_gb: gb("total_gb"),
         offload: v
             .get("offload")
             .and_then(Value::as_bool)
@@ -139,17 +151,18 @@ fn is_memo(k: &str) -> bool {
 /// into place) and returned.
 pub fn save(home: &Path, patch: &Value) -> Result<Limit> {
     let mut l = load(home);
-    if let Some(g) = patch.get("local_gb") {
+    for (k, to) in [("local_gb", &mut l.local_gb), ("total_gb", &mut l.total_gb)] {
+        let Some(g) = patch.get(k) else { continue };
         let g = match g {
             Value::Null => 0.0,
             v => v
                 .as_f64()
-                .ok_or_else(|| value_error("local_gb: a number of GB (0: no limit)"))?,
+                .ok_or_else(|| value_error(format!("{k}: a number of GB (0: no limit)")))?,
         };
         if !g.is_finite() || g < 0.0 {
-            return Err(value_error("local_gb: 0 (no limit) or more"));
+            return Err(value_error(format!("{k}: 0 (no limit) or more")));
         }
-        l.local_gb = g;
+        *to = g;
     }
     if let Some(o) = patch.get("offload") {
         l.offload = o
@@ -390,6 +403,7 @@ pub fn forget() {
     if let Ok(mut g) = SIZES.lock() {
         *g = None;
     }
+    whole::forget();
 }
 
 /// Each part's bytes (folders shared by two parts are counted once).
@@ -475,6 +489,7 @@ pub fn usage(c: &ST::Ctx) -> Py {
         ("full", Py::Bool(limit.is_some_and(|b| used >= b))),
         ("store", store.map_or(Py::None, s)),
         ("parts", Py::List(rows)),
+        ("total", whole::to_py(c)),
     ])
 }
 
@@ -666,18 +681,36 @@ fn limit_error(used: u64, limit: u64, need: u64, why: &str) -> PyError {
 /// enough; Ok with nothing done when there's no limit.
 pub fn make_room(c: &ST::Ctx, need: u64, keep: &[PathBuf]) -> Result<Room> {
     let l = load(c.home);
-    let Some(limit) = l.bytes() else {
+    let (own, total) = (l.bytes(), l.total());
+    if own.is_none() && total.is_none() {
         return Ok(Room::default());
-    };
+    }
     let ps = parts(c);
-    let mut used: u64 = sizes(c, &ps).iter().map(|x| x.1).sum();
+    let mut used: u64 = if own.is_some() {
+        sizes(c, &ps).iter().map(|x| x.1).sum()
+    } else {
+        0
+    };
+    let mut all = if total.is_some() { whole::used(c) } else { 0 };
+    let fits = |used: u64, all: u64| {
+        own.is_none_or(|b| used + need <= b) && total.is_none_or(|b| all + need <= b)
+    };
+    // (what a page says was used: against the limit that's set, Fusion's own files' when both are)
     let mut room = Room {
-        used,
-        limit: Some(limit),
+        used: if own.is_some() { used } else { all },
+        limit: own.or(total),
         ..Room::default()
     };
-    if used + need <= limit {
+    if fits(used, all) {
         return Ok(room);
+    }
+    if let Some(b) = total
+        && all + need > b
+    {
+        let (n, freed) = whole::drop_working_copies(c, all + need - b);
+        all = all.saturating_sub(freed);
+        room.dropped += n;
+        room.freed += freed;
     }
     let store = store(c, &l);
     let busy = in_use(c);
@@ -712,7 +745,7 @@ pub fn make_room(c: &ST::Ctx, need: u64, keep: &[PathBuf]) -> Result<Room> {
             .collect();
         fs.sort_by(|a, b| a.used.cmp(&b.used).then(b.size.cmp(&a.size)));
         for f in fs {
-            if used + need <= limit {
+            if fits(used, all) {
                 break 'parts;
             }
             let done = match how {
@@ -728,6 +761,7 @@ pub fn make_room(c: &ST::Ctx, need: u64, keep: &[PathBuf]) -> Result<Room> {
             match done {
                 Ok(()) => {
                     used = used.saturating_sub(f.size);
+                    all = all.saturating_sub(f.size);
                     room.freed += f.size;
                     if how == How::Drop {
                         room.dropped += 1;
@@ -751,14 +785,25 @@ pub fn make_room(c: &ST::Ctx, need: u64, keep: &[PathBuf]) -> Result<Room> {
             room.dropped,
             room.offloaded,
             gb(room.freed),
-            gb(used),
-            gb(limit)
+            gb(if own.is_some() { used } else { all }),
+            gb(room.limit.unwrap_or_default())
         ));
     }
-    room.used = used;
-    if used + need <= limit {
+    room.used = if own.is_some() { used } else { all };
+    if fits(used, all) {
         return Ok(room);
     }
+    if let Some(b) = total
+        && all + need > b
+    {
+        let why = if failed.is_empty() {
+            String::new()
+        } else {
+            format!("{failed}. ")
+        };
+        return Err(whole::full(c, all, b, need, &why));
+    }
+    let limit = own.unwrap_or_default();
     let why = if !failed.is_empty() {
         format!(
             "{failed}. Check the store under Storage, or raise the limit under Storage › Local storage."
@@ -778,6 +823,23 @@ pub fn make_room(c: &ST::Ctx, need: u64, keep: &[PathBuf]) -> Result<Room> {
 /// what to do, when not.
 pub fn check(c: &ST::Ctx, need: u64) -> Result<()> {
     make_room(c, need, &[]).map(|_| ())
+}
+
+/// [`check`] with the API's settings and home: what a page, a phone or an import asks before it keeps something new.
+pub fn check_api(api: &crate::api::Api, need: u64) -> Result<()> {
+    let home = crate::api::home(api);
+    if load(&home) == Limit::default() {
+        return Ok(());
+    }
+    let cfg = api.cfg()?;
+    check(
+        &ST::Ctx {
+            cfg: &cfg,
+            env: &api.env,
+            home: &home,
+        },
+        need,
+    )
 }
 
 /// [`check`] for this process's home (FUSION_HOME, else the usual one): what a transcription run asks before it
@@ -1057,8 +1119,14 @@ pub fn pin(c: &ST::Ctx, id: &str, on: bool) -> Result<Limit> {
 /// everything else counted here (at least a tenth of it), so whatever is played or opened stays cached until the
 /// limit is reached, and then the least recently used goes.
 pub fn stream_cap_gb(c: &ST::Ctx, set: f64) -> f64 {
-    let Some(limit) = load(c.home).bytes() else {
-        return set;
+    let l = load(c.home);
+    let within = l.total().map(|b| {
+        let others =
+            whole::used(c).saturating_sub(files(&ST::vfs_dir(c.home)).iter().map(|f| f.size).sum());
+        (b.saturating_sub(others) as f64 / GB).max(b as f64 / GB / 10.0)
+    });
+    let Some(limit) = l.bytes() else {
+        return within.unwrap_or(set);
     };
     let ps = parts(c);
     let others: u64 = ps
@@ -1068,13 +1136,15 @@ pub fn stream_cap_gb(c: &ST::Ctx, set: f64) -> f64 {
         .map(|(_, (_, n))| n)
         .sum();
     let left = limit.saturating_sub(others) as f64 / GB;
-    left.max(limit as f64 / GB / 10.0)
+    let left = left.max(limit as f64 / GB / 10.0);
+    within.map_or(left, |w| w.min(left))
 }
 
 /// How long rclone keeps what was streamed: vfs_cache_hours, or (with a local limit) a year, so only the limit
 /// makes it go.
 pub fn stream_hours(c: &ST::Ctx, set: f64) -> f64 {
-    if load(c.home).bytes().is_some() {
+    let l = load(c.home);
+    if l.bytes().is_some() || l.total().is_some() {
         set.max(24.0 * 365.0)
     } else {
         set

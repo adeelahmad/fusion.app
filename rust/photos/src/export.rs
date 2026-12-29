@@ -13,7 +13,7 @@ use std::path::{Path, PathBuf};
 
 use zip::ZipArchive;
 
-use crate::{Fetch, From, Part, Role, Thing, Trouble, is_picture, is_video, split, when};
+use crate::{Fetch, From, Part, Role, Thing, Trouble, is_picture, is_video, split, takeout, when};
 
 /// Apple's row about a file.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -41,6 +41,8 @@ pub struct Plan {
     pub unsure: usize,
     /// Rows whose date couldn't be read.
     pub undated_rows: usize,
+    /// It's Google's download rather than Apple's.
+    pub google: bool,
 }
 
 trait Reads: Read + Seek + Send {}
@@ -50,7 +52,7 @@ type Zip = ZipArchive<Box<dyn Reads>>;
 /// A download, open.
 pub struct Export {
     zips: Vec<Zip>,
-    names: Vec<String>,
+    pub(crate) names: Vec<String>,
 }
 
 /// Part of a file read as a file of its own: a zip kept whole inside another.
@@ -86,14 +88,14 @@ impl Seek for Window {
 }
 
 /// A file of the download.
-struct Found {
+pub(crate) struct Found {
     /// Its folder, the zip's name first.
-    dir: String,
-    name: String,
-    size: u64,
+    pub dir: String,
+    pub name: String,
+    pub size: u64,
     /// Tells it from another download's file of the same name: its checksum in the zip, or when it was written.
-    mark: u64,
-    from: From,
+    pub mark: u64,
+    pub from: From,
 }
 
 const MOST_CSV: u64 = 256 * 1024 * 1024;
@@ -132,7 +134,11 @@ impl Export {
                 return Err(format!("{} isn't there.", p.display()));
             }
         }
-        let plan = e.plan(found)?;
+        let plan = if takeout::is(&found) {
+            takeout::plan(&mut e, found)?
+        } else {
+            e.plan(found)?
+        };
         Ok((e, plan))
     }
 
@@ -186,9 +192,7 @@ impl Export {
             found,
         )
         .map_err(|e| {
-            format!(
-                "{name} is damaged or didn't finish downloading ({e}). Download it from Apple again."
-            )
+            format!("{name} is damaged or didn't finish downloading ({e}). Download it again.")
         })
     }
 
@@ -252,7 +256,7 @@ impl Export {
         Ok(())
     }
 
-    fn text(&mut self, f: &Found) -> Result<Vec<u8>, String> {
+    pub(crate) fn text(&mut self, f: &Found) -> Result<Vec<u8>, String> {
         let mut out = Vec::new();
         match &f.from {
             From::File(p) => File::open(p)
@@ -443,6 +447,29 @@ fn anywhere(_: &str) -> String {
 }
 
 impl Thing {
+    /// The same picture in another place: what's said of it there is added.
+    pub(crate) fn join(&mut self, other: Thing) {
+        self.taken = self.taken.or(other.taken);
+        self.gps = self.gps.or(other.gps);
+        self.favourite |= other.favourite;
+        self.archived |= other.archived;
+        self.hidden |= other.hidden;
+        self.deleted |= other.deleted;
+        if self.description.is_empty() {
+            self.description = other.description;
+        }
+        for (mine, theirs) in [
+            (&mut self.albums, other.albums),
+            (&mut self.people, other.people),
+        ] {
+            for x in theirs {
+                if !mine.contains(&x) {
+                    mine.push(x);
+                }
+            }
+        }
+    }
+
     pub(crate) fn take(&mut self, r: &Row) {
         self.taken = r.taken.or(self.taken);
         self.favourite |= r.favourite;

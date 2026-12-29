@@ -25,7 +25,7 @@ import {Line, LineIcon} from '../shell/icons';
 import {countsChanged} from '../shell/counts';
 import {Folder, FolderDialog, NodeRef} from '../watch/FolderDialog';
 import {KINDS} from '../watch/SourceRules';
-import {ApplePhotos} from './ApplePhotos';
+import {PhotosFrom} from './PhotosFrom';
 import {BringNotes} from './BringNotes';
 import {useIntent} from '../spotlight/intent';
 import {addFiles, addLink, again, filesOf, forget, pickFiles, useAdding} from './add';
@@ -330,6 +330,7 @@ export default function CapturePage() {
           <Act icon="mail" href="/capture/email">Add an email account</Act>
           <Act icon="share" onPress={() => setDialog('follow')}>Follow a website or podcast</Act>
           <Act icon="phone" href="/capture/phone">Add a phone</Act>
+          <Act href="/capture/google-photos">Bring photos from Google</Act>
           <Act href="/capture/photos">Bring photos from Apple</Act>
           <Act href="/capture/notes">Bring notes from other apps</Act>
         </div>
@@ -348,14 +349,14 @@ export default function CapturePage() {
 
 const PARTS: Record<string, {title: string; about: string; body: () => ReactNode}> = {
   screen: {title: 'Your screen', about: 'Record what you do on this computer, to look back at or to teach a model how it’s done. Nothing is recorded until you start it.', body: () => <CaptureSettings />},
-  email: {title: 'Email accounts', about: 'Inboxes Fusion reads for you. Each new message is taken once, with its attachments, and linked to the people you know.', body: () => <MailSettings />},
+  email: {title: 'Email accounts', about: 'Your mail, to read and write in Email. What matters goes to your library too, with its attachments and the people it’s about.', body: () => <MailSettings />},
   phone: {title: 'Phone', about: 'Pair your iPhone or iPad with a code: search your library, and use your words and snippets in any app.', body: () => <PhoneSettings />}
 };
 
-/** /capture/screen, /capture/email, /capture/phone, /capture/photos and /capture/notes: one source and its settings. */
+/** /capture/screen, /capture/email, /capture/phone, /capture/photos, /capture/google-photos and /capture/notes: one source and its settings. */
 export function CapturePart({part}: {part: string}) {
-  if (part === 'photos') {
-    return <ApplePhotos />;
+  if (part === 'photos' || part === 'google-photos') {
+    return <PhotosFrom key={part} whose={part === 'photos' ? 'apple' : 'google'} />;
   }
   if (part === 'notes') {
     return <BringNotes />;

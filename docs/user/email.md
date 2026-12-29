@@ -1,15 +1,79 @@
 # Email (IMAP)
 
-Fusion can watch a mailbox. Mail worth keeping becomes an email in your library (its sender and recipients linked to
-people, its text searchable, by meaning too), and its attachments become files of their own (recordings are
-transcribed as usual). Everyday junk stays out of your library and your graph: it waits in the **Inbox**, dimmed.
-Fusion reads without marking anything read, unless you ask.
+Read, write and file your email in Fusion, laid out the way Gmail does it. What's worth keeping also becomes part of your
+library: its people linked to the people you know, its text searchable by meaning too, and its attachments files of
+their own (recordings are transcribed as usual). Your mail stays on your provider's server, and any other mail app goes on
+working.
 
-![Capture › Email: the inbox, with an invoice open](../screenshots/brochure/inbox.jpg)
+![Email: the inbox, with folders on the left](../screenshots/brochure/inbox.jpg)
 
-## What comes in
+## Your email, all of it
 
-An email comes into your library when it has:
+**Email** (in the bar on the left; on a phone, **More › Email**) is a whole mail app. It works on every folder of your
+accounts, and what you do here happens on the mail server too, so your other mail apps show the same.
+
+- **Inbox** has two lists. **Primary** is mail from people. **Mailings** is newsletters and what services send. The
+  number is what's unread.
+- **Important** has what needs you, and says why: [Important email](#important-email).
+- **Starred**, **Snoozed**, **Sent**, **Drafts**, **All mail**, **Spam** and **Bin** are there, then your own folders.
+- An email and its answers are one line, a **conversation**. Its attachments show under it, to open with one press.
+- Rest on a line to archive, bin, mark unread or snooze it. Tick several to do it to all of them. **Undo** is there for a
+  few seconds after each.
+- **Snooze** takes an email out of the inbox until this evening, tomorrow, next week or a time you pick.
+- Pictures from the web don't load until you press **Show pictures**, because loading one tells the sender you read the
+  email. Nothing in an email can run.
+- **Unsubscribe** shows on a mailing that offers it.
+
+### Find an email
+
+Type in **Search email**. Words look in the subject, the people and the text. You can add `from:`, `to:`, `subject:`,
+`has:attachment`, `is:unread`, `is:starred`, `is:important`, `in:sent`, `before:` and `after:`. The button at the end of the box lists
+them.
+
+### Add to documents
+
+Every attachment has **Add to documents**, and so does the email itself, below it. Fusion reads what it is and fills in the
+form: the kind, the section, the people it belongs to, and what it says, such as an amount or a date. Change what you
+like, or leave the category and the person empty, then press **File it**. It's then in **People › Documents** and on that
+person's page. The two buttons beside it add the attachment to your library, or download it.
+
+![Add to documents: a lease from an email, with what it says filled in](../screenshots/brochure/email-documents.jpg)
+
+### Write
+
+Press **Write**, or **Reply**, **Reply to all** or **Forward** in a conversation.
+
+- Names come up as you type them, from the people you wrote to and who wrote to you.
+- Type **@** to put in a person, a file or a note. For you it's a link. Who you send it to sees only its name.
+- **Attach** files, or drop them on the message (18 MB in all).
+- **Send** waits 10 seconds, so **Undo** can stop it. The clock beside it sends it later. Fusion must be running then.
+- A draft is kept as you type, in Fusion only: your other mail apps don't show it.
+- If an email doesn't go, it stays in **Drafts** with the reason.
+- Your name and signature are in **Accounts and signature**, one for each account.
+
+Only you send email. The assistant, workflows and connected apps can write a draft for you to look at, and no more.
+
+### Keys
+
+| Key | What it does | Key | What it does |
+|---|---|---|---|
+| `c` | Write | `e` | Archive |
+| `/` | Search | `#` | Move to the bin |
+| `j` `k` | Next, previous | `s` | Star |
+| `Enter` | Open | `z` | Snooze |
+| `r` `a` `f` | Reply, to all, forward | `u` | Back to the list |
+
+**Keys** on the page lists them all.
+
+### An account from before
+
+An account you added before this version takes only new mail in the folders you picked. Email offers to bring in the whole
+mailbox: press **Bring it all in**, or turn on **Every folder, older mail too, in step with the server** on the account. The
+newest mail comes first; a large mailbox takes a while, and you can use it meanwhile.
+
+## What becomes part of your library
+
+Your library and your graph get only what's worth keeping. An email goes there by itself when it has:
 
 - a PDF or another document (Word, Pages, OpenDocument, a spreadsheet, slides, RTF, CSV, ePub), a recording, a video
   or a photo (a picture of 200 KB or more; logos and signatures are smaller) attached, or
@@ -17,26 +81,21 @@ An email comes into your library when it has:
 - a person's name or a name from your graph (a place, an organisation, a topic) in its subject or text. Mailing lists
   and newsletters count only their attachments and the people you know, not names.
 
-Everything else is **held back**: Fusion keeps the message (and backs it up), but it isn't in search, collections,
-datasets or the graph. To take all mail in as before, set **Which mail becomes part of your library** on the account
-to **All mail**.
+Everything else stays in Email only: you can read, search and answer it there, but it isn't in Fusion's search,
+collections, datasets or the graph. To take all mail in, set **Which mail becomes part of your library** on the account to
+**All mail**.
 
-## The Inbox
+In an email's **⋯** menu, **Add to your library** takes one in by hand, and **Who it's about** gives it to one person or
+several. Their page then lists it under **Resources**, as it lists the recordings they speak in. A file's own page (a
+document, a picture) has the same **People** box.
 
-**Capture › Email** lists your email, newest first, each with why it came in or was held back.
+## Important email
 
-- **Relevant** shows the mail in your library. **All** shows the held-back mail too, dimmed and marked "Held back".
-  **Held back** shows only those.
-- Emails that answer each other are one line, a **conversation**, with how many messages it has. Pick it to read the
-  whole of it, oldest first: what each person wrote, without the older messages they quoted, held-back ones too. It
-  works across accounts, folders and old mailbox files, and an email's page in your library shows it as well.
-- Pick a message to read it beside the list: who it's from and to, its text and its attachments.
-- **Take it in** brings a held-back message into your library (its attachments follow, of the kinds the account takes).
-- **Assign to a person**: pick someone or type a new name. The email is then about them, and their page lists it
-  under **Resources**, as it lists the recordings they speak in. Assigning a held-back message takes it in first.
-  You can assign one email to several people.
+Fusion marks the email you'd want to hear about at once: from people you know, answers to you, something asked of you,
+and warnings such as a failed payment. **Important** in Email shows it, and an email you open says why. It can tell your phone and
+Apple Watch in seconds: [Important email](notifications.md#important-email).
 
-A file's own page (a document, a picture) has the same **People** box.
+Important and relevant are two things. **Relevant** is what comes into your library; **important** is what tells you.
 
 ## Bring in old mail
 
@@ -46,8 +105,8 @@ Fusion reads a mailbox file (`.mbox`) with years of mail in it:
 - **Apple Mail**: pick a mailbox, then **Mailbox › Export Mailbox**.
 - **Thunderbird**: the files in its profile's `Mail` folder; give a copy the ending `.mbox`.
 
-Drop the file on **Capture**, or put it in a watched folder that takes email. Each message goes through the Inbox
-like new mail: what's worth keeping becomes part of your library, the rest is held back there. Mail in the bin or in
+Drop the file on **Capture**, or put it in a watched folder that takes email. Each message goes to Email
+like new mail: what's worth keeping becomes part of your library too, the rest stays there. Mail in the bin or in
 spam is left out, and an email Fusion already has isn't taken twice, so a newer export of the same mailbox adds only
 what's new. To take every message, open the workflow **Old mail (.mbox files)**, make a copy, set **Which become part
 of the library** to `all` and run it on the file.
@@ -57,12 +116,12 @@ it as an Outlook item is left out.)
 
 ## Search for email
 
-**Search › Type › Email** searches only your email: its subject, text and sender. **Documents**, **Pictures**,
+**Search › Type › Email** searches the email in your library: its subject, text and sender. **Documents**, **Pictures**,
 **Videos** and **Every file** work the same way; **Recordings** is the usual transcript search.
 
 ## Backups
 
-Every message is backed up, held back or not (the backup content **Email**, also taken with **Recordings**). The
+Every message is backed up, in your library or not (the backup content **Email**, also taken with **Recordings**). The
 copy in the backup starts with lines saying what Fusion knows about it: `X-Fusion-Resource` (its id, such as `x12`),
 `X-Fusion-Status` (taken in or held back), `X-Fusion-Why`, `X-Fusion-People` and `X-Fusion-Account`. Any mail program
 still opens it. The message on your disk is never changed.
@@ -83,7 +142,10 @@ Fusion's files.
 
 An account that allows no app password can [sign in with Google or Microsoft](email-sign-in.md) instead.
 
-Under **Flows, senders and more**: **Watch more folders** lists the account's folders (labels, on Gmail) so you can
+A new account brings in every folder, the newest mail first. Fusion works out the server to send through from the one
+above; **Server to send through** changes it.
+
+Under **Flows, senders and more**, for an account that isn't here whole: **Watch more folders** lists the account's folders (labels, on Gmail) so you can
 tick others to take mail from. Tick your sent mail to see both sides of a conversation. The first folder is watched as
 mail arrives; the others are looked at then too, and every few minutes. An email in two folders comes in once. Also
 there: take the mail already there too (else only new mail), mark taken mail as read,
@@ -127,9 +189,17 @@ The steps are `email.split` (a mailbox file's messages) and `email.thread` (a co
 `GET /api/people/{name}/resources` lists a person's files (`how`: `about`, or `in the email` through a linked
 address). The decision is ADR-122.
 
+The mail app itself (ADR-196): `GET /api/mail/box?view=inbox|starred|snoozed|sent|drafts|archive|spam|trash|folder|anywhere&q=&account=&folder=&tab=primary|mailings|all`
+is a page of conversations, `GET /api/mail/boxes` the folders with what's unread, `POST /api/mail/act`
+(`{"do": "archive", "ids": [12], "whole": true}`) does something to messages and answers with an `undo` to post back,
+`POST /api/mail/drafts` begins a message (`mode`: `new`, `reply`, `all`, `forward`), and
+`POST /api/mail/inbox/{id}/files/{n}/keep` makes an attachment a file of its own. Sending is a route only the page uses:
+no action, tool or connected app has it.
+
 ## How it's tested
 
-With invented mail only: a scripted IMAP server in the tests, and (since 2026-12-08) a real Dovecot server with a
+With invented mail only: `rust/tools/mail_e2e.py` runs the real app against an account in memory (reading, folders,
+Undo, snooze, sending, Add to documents), a scripted IMAP server in the tests, and (since 2026-12-08) a real Dovecot server with a
 self-signed certificate: TLS from the first byte and STARTTLS, a certificate nobody vouched for refused, a wrong
 password refused, IDLE waking within seconds of new mail, each message taken once with the server's own UIDs, marked
 read and moved to a folder Fusion made. Set `FUSION_TEST_IMAP` to run those against a server (see

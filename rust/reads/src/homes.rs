@@ -1197,7 +1197,7 @@ pub fn ai_batch(st: &Store, ask: crate::graph_review::Ask<'_>, by: &str) -> Resu
                 ),
                 _ => String::new(),
             };
-            let note = str_or_empty(at(h, "note"));
+            let note = crate::pages::plain(&str_or_empty(at(h, "note")));
             format!(
                 "{}. {} ({}{aliases}){}",
                 i(at(h, "id")).unwrap_or(0),

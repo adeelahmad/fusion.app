@@ -1,0 +1,1 @@
+- `make iphone-cable` puts Fusion on an iPhone or iPad over its cable when Xcode can't connect to it ("The tunnel connection failed"), and says so only once the device lists it.

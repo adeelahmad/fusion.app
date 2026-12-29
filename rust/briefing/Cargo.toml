@@ -1,0 +1,32 @@
+[package]
+name = "fusion-briefing"
+version = "0.1.0"
+license = "MIT"
+edition = "2024"
+rust-version = "1.97"
+publish = false
+description = "Morning and evening briefings (ADR-200): what's on, what's to do, who wrote, whose birthday it is and what's new, gathered from what Fusion knows and put into words by rules on this computer, to read or to hear"
+
+[dependencies]
+pycompat = { path = "../pycompat" }
+fusion-config = { path = "../config" }
+fusion-catalogue = { path = "../catalogue", features = ["bundled"] }
+fusion-reads = { path = "../reads" }
+fusion-datasets = { path = "../datasets" }
+fusion-calendar = { path = "../calendar" }
+fusion-catchup = { path = "../catchup" }
+fusion-todos = { path = "../todos" }
+fusion-papers = { path = "../papers" }
+fusion-noticed = { path = "../noticed" }
+chrono = { version = "0.4", default-features = false, features = ["std", "clock"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+
+[workspace]
+
+[patch.crates-io]
+# SQLite that can open locked databases (rust/sqlite/README.md)
+libsqlite3-sys = { path = "../sqlite" }

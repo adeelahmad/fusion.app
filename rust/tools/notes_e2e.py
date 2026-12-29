@@ -204,8 +204,8 @@ def browser(app, env, work, pic, doc, plan):
                 st, v = app.api("GET", f"/api/refs?to={ref}")
                 check(st == 200 and [r["ref"] for r in v["refs"]] == ["m1"], f"{ref} is mentioned in the page ({v})")
             page.goto(f"{site}/people/Ali")
-            page.get_by_role("region", name="Mentioned in").first.wait_for(timeout=30000)
-            check(page.get_by_role("region", name="Mentioned in").get_by_role("link").count() >= 1, "Ali's page says where Ali is mentioned")
+            page.get_by_role("region", name="Links").first.wait_for(timeout=30000)
+            check(page.get_by_role("region", name="Links").get_by_role("link").count() >= 1, "Ali's page lists where Ali is mentioned")
             page.screenshot(path=str(work / "4-person.png"))
 
             # a highlight on a PDF, by its copied address

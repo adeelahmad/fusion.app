@@ -236,6 +236,7 @@ pub fn resolve(st: &Store, refs: &[String]) -> Result<indexmap::IndexMap<String,
             );
         }
     }
+    crate::links::names(st, refs, &mut out)?;
     Ok(out)
 }
 

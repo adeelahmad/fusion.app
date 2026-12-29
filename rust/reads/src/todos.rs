@@ -87,10 +87,34 @@ fn find(st: &Store, which: &str) -> Result<Dict> {
     }
     let sql = select(st)?;
     if let Some(d) = db::one(st, &format!("{sql} WHERE t.uid = ?"), &[s(which)])? {
-        return Ok(d);
+        return Ok(read(d));
     }
     let id = which.parse::<i64>().map_err(|_| gone())?;
-    db::one(st, &format!("{sql} WHERE t.id = ?"), &[int(id)])?.ok_or_else(gone)
+    db::one(st, &format!("{sql} WHERE t.id = ?"), &[int(id)])?
+        .map(read)
+        .ok_or_else(gone)
+}
+
+/// One to-do, for its own page.
+pub fn one(st: &Store, which: &str) -> Result<Py> {
+    let d = find(st, which)?;
+    if matches!(at(&d, "deleted"), Py::None) {
+        Ok(Py::Dict(d))
+    } else {
+        Err(db::lookup_error("no such to-do"))
+    }
+}
+
+/// A to-do as it reads: `text` is plain, for a phone, a Watch or Siri to show and say; `written` has its links (ADR-197)
+/// and is there only when it has some.
+fn read(mut d: Dict) -> Dict {
+    let written = str_or_empty(at(&d, "text"));
+    let plain = crate::pages::plain(&written);
+    if plain != written {
+        db::set(&mut d, "text", s(plain));
+        db::set(&mut d, "written", s(written));
+    }
+    d
 }
 
 /// The to-dos: open ones, the soonest due first, then the oldest; with `done`, the ones ticked off after them, the
@@ -106,7 +130,7 @@ pub fn list(st: &Store, home: Option<i64>, done: bool) -> Result<Py> {
         let of = |sql: String| -> Result<Vec<Py>> {
             Ok(db::all(st, &sql, &args)?
                 .into_iter()
-                .map(Py::Dict)
+                .map(|d| Py::Dict(read(d)))
                 .collect())
         };
         todos = of(format!(
@@ -134,7 +158,7 @@ fn text_of(d: &Dict) -> Result<Option<String>> {
     if text.is_empty() {
         return Err(db::value_error("Say what there is to do."));
     }
-    if text.chars().count() > LONGEST {
+    if crate::pages::plain(&text).chars().count() > LONGEST {
         return Err(db::value_error(
             "This is too long for a to-do. Add it as a note.",
         ));
@@ -279,7 +303,8 @@ pub fn change(st: &Store, which: &str, d: &Dict) -> Result<Py> {
     let was = find(st, which)?;
     let now = Py::Float(crate::graph::now());
     let mut sets: Vec<(&str, Py)> = Vec::new();
-    if let Some(text) = text_of(d)? {
+    // (a phone sends back the plain words it was given: the links in them stay)
+    if let Some(text) = text_of(d)?.filter(|t| *t != str_or_empty(at(&was, "text"))) {
         sets.push(("text", s(text)));
     }
     if let Some(due) = due_of(d)? {

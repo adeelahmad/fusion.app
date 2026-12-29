@@ -7,6 +7,7 @@ mod hub;
 mod labelstudio;
 mod learn;
 mod math;
+mod night;
 mod prefer;
 mod same;
 mod sets;

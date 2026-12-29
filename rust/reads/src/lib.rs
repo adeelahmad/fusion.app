@@ -56,6 +56,8 @@ pub mod lang;
 pub mod library_api;
 pub mod limit;
 pub mod lines;
+pub mod links;
+pub mod links_api;
 pub mod listen;
 pub mod listening;
 pub mod llm;

@@ -17,7 +17,7 @@ pub fn path(home: &Path) -> PathBuf {
 }
 
 fn read(home: &Path) -> Map<String, Value> {
-    std::fs::read_to_string(path(home))
+    fusion_crypt::door::read_to_string(path(home))
         .ok()
         .and_then(|t| serde_json::from_str::<Value>(&t).ok())
         .and_then(|v| v.as_object().cloned())

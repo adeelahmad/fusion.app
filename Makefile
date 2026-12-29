@@ -122,11 +122,11 @@ dock-icon: ## Make the Dock and Finder show Fusion.app's current icon (macOS cac
 dmg: desktop ## The Mac DMG testers download (dist/Fusion-VERSION-macOS-ARM64.dmg: the app with fusion inside, signed ad-hoc, READ ME FIRST)
 	scripts/dmg.sh "$$(scripts/version.sh)" dist
 
-iphone: ## The iPhone and iPad app with its keyboard, built and put on the connected device (Xcode and a free Apple account; ios/README.md)
-	@TEAM="$(TEAM)" DEVICE="$(DEVICE)" ios/install.sh device
+iphone: ## The iPhone and iPad app with its keyboard, built and put on the connected device (Xcode and a free Apple account; WATCH=1: with the Apple Watch app; ios/README.md)
+	@TEAM="$(TEAM)" DEVICE="$(DEVICE)" WATCH="$(WATCH)" ios/install.sh device
 
 iphone-cable: ## The same over the cable alone, for a device Xcode can't connect to ("The tunnel connection failed")
-	@TEAM="$(TEAM)" DEVICE="$(DEVICE)" $(if $(CLEAR),CLEAR=1) ios/install.sh cable
+	@TEAM="$(TEAM)" DEVICE="$(DEVICE)" WATCH="$(WATCH)" $(if $(CLEAR),CLEAR=1) ios/install.sh cable
 
 iphone-simulator: ## The same in the simulator that's open
 	@ios/install.sh simulator

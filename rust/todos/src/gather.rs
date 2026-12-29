@@ -117,7 +117,7 @@ fn said(st: &Store, w: &Who, today: Day, done: bool, sure: bool) -> Result<Vec<V
                     "duration": i["duration"],
                 })
             };
-            json!({
+            let mut line = json!({
                 "ref": format!("talk:{}", i["id"]),
                 "from": "talk",
                 "text": i["text"],
@@ -126,7 +126,11 @@ fn said(st: &Store, w: &Who, today: Day, done: bool, sure: bool) -> Result<Vec<V
                 "person": person,
                 "quote": i["quote"],
                 "source": source,
-            })
+            });
+            if !i["written"].is_null() {
+                line["written"] = i["written"].clone();
+            }
+            line
         })
         .collect())
 }

@@ -853,7 +853,37 @@ pub fn router() -> Router<Original> {
         )
         .route(
             "/api/papers/sections",
-            post(route_papers_sections).fallback(original::proxy),
+            post(route_papers_sections)
+                .put(route_papers_section)
+                .delete(route_papers_section_drop)
+                .fallback(original::proxy),
+        )
+        .route(
+            "/api/papers/types",
+            put(route_papers_type)
+                .delete(route_papers_type_drop)
+                .fallback(original::proxy),
+        )
+        .route(
+            "/api/papers/setup",
+            get(route_papers_setup).fallback(original::proxy),
+        )
+        .route(
+            "/api/dates",
+            get(route_dates)
+                .post(route_dates_add)
+                .fallback(original::proxy),
+        )
+        .route(
+            "/api/dates/{id}",
+            get(route_dates_one)
+                .put(route_dates_put)
+                .delete(route_dates_drop)
+                .fallback(original::proxy),
+        )
+        .route(
+            "/api/dates/no",
+            post(route_dates_no).fallback(original::proxy),
         )
         .route("/api/family", get(route_family).fallback(original::proxy))
         .route(
@@ -886,10 +916,167 @@ pub fn router() -> Router<Original> {
             post(route_noticed_wrong).fallback(original::proxy),
         )
         .route(
+            "/api/links",
+            get(route_links)
+                .post(route_link)
+                .delete(route_unlink)
+                .fallback(original::proxy),
+        )
+        .route(
             "/api/todos",
             get(route_todos)
                 .post(route_todo_add)
                 .fallback(original::proxy),
+        )
+        .route(
+            "/api/my-notes",
+            get(route_my_notes_get)
+                .post(route_my_notes_post)
+                .fallback(original::proxy),
+        )
+        .route(
+            "/api/my-notes/today",
+            post(route_my_notes_today_post).fallback(original::proxy),
+        )
+        .route(
+            "/api/my-notes/find",
+            get(route_my_notes_find_get).fallback(original::proxy),
+        )
+        .route(
+            "/api/my-notes/templates",
+            get(route_my_notes_templates_get).fallback(original::proxy),
+        )
+        .route(
+            "/api/my-notes/trash",
+            get(route_my_notes_trash_get)
+                .delete(route_my_notes_trash_delete)
+                .fallback(original::proxy),
+        )
+        .route(
+            "/api/my-notes/{ref}",
+            get(route_my_notes_ref_get)
+                .patch(route_my_notes_ref_patch)
+                .delete(route_my_notes_ref_delete)
+                .fallback(original::proxy),
+        )
+        .route(
+            "/api/my-notes/{ref}/copy",
+            post(route_my_notes_ref_copy_post).fallback(original::proxy),
+        )
+        .route(
+            "/api/my-notes/{ref}/restore",
+            post(route_my_notes_ref_restore_post).fallback(original::proxy),
+        )
+        .route(
+            "/api/my-notes/{ref}/add",
+            post(route_my_notes_ref_add_post).fallback(original::proxy),
+        )
+        .route(
+            "/api/my-notes/{ref}/leave",
+            post(route_my_notes_ref_leave_post).fallback(original::proxy),
+        )
+        .route(
+            "/api/my-notes/{ref}/markdown",
+            get(route_my_notes_ref_markdown_get).fallback(original::proxy),
+        )
+        .route(
+            "/api/my-notes/{ref}/download",
+            get(route_my_notes_ref_download_get).fallback(original::proxy),
+        )
+        .route(
+            "/api/pages/{target}/versions",
+            get(route_pages_target_versions_get).fallback(original::proxy),
+        )
+        .route(
+            "/api/pages/{target}/versions/{id}",
+            get(route_pages_target_versions_id_get).fallback(original::proxy),
+        )
+        .route(
+            "/api/pages/{target}/versions/{id}/restore",
+            post(route_pages_target_versions_id_restore_post).fallback(original::proxy),
+        )
+        .route(
+            "/api/collections/of/{ref}",
+            get(route_collections_of_ref_get).fallback(original::proxy),
+        )
+        .route(
+            "/api/files/places",
+            get(route_folders_places).fallback(original::proxy),
+        )
+        .route(
+            "/api/files/folders",
+            get(route_folders_all).fallback(original::proxy),
+        )
+        .route(
+            "/api/files/in",
+            get(route_folders_in).fallback(original::proxy),
+        )
+        .route(
+            "/api/files/one",
+            get(route_folders_one).fallback(original::proxy),
+        )
+        .route(
+            "/api/files/starred",
+            get(route_folders_starred).fallback(original::proxy),
+        )
+        .route(
+            "/api/files/download",
+            get(route_folders_download).fallback(original::proxy),
+        )
+        .route(
+            "/api/files/trash",
+            get(route_folders_trash)
+                .post(route_folders_trash_put)
+                .fallback(original::proxy),
+        )
+        .route(
+            "/api/files/folder",
+            post(route_folders_new).fallback(original::proxy),
+        )
+        .route(
+            "/api/files/rename",
+            post(route_folders_rename).fallback(original::proxy),
+        )
+        .route(
+            "/api/files/move",
+            post(route_folders_move).fallback(original::proxy),
+        )
+        .route(
+            "/api/files/star",
+            post(route_folders_star).fallback(original::proxy),
+        )
+        .route(
+            "/api/files/restore",
+            post(route_folders_restore).fallback(original::proxy),
+        )
+        .route(
+            "/api/files/empty",
+            post(route_folders_empty).fallback(original::proxy),
+        )
+        .route(
+            "/api/files/shared",
+            get(route_folders_shared).fallback(original::proxy),
+        )
+        .route(
+            "/api/files/share",
+            post(route_folders_share).fallback(original::proxy),
+        )
+        .route(
+            "/api/files/share/{link}",
+            delete(route_folders_share_stop).fallback(original::proxy),
+        )
+        .route(
+            "/s/{link}",
+            get(shared_call).post(shared_call).fallback(original::proxy),
+        )
+        .route("/s/{link}/file", get(shared_call).fallback(original::proxy))
+        .route(
+            "/api/files/versions/{version}/restore",
+            post(route_folders_version_restore).fallback(original::proxy),
+        )
+        .route(
+            "/api/files/versions/{version}",
+            delete(route_folders_version_delete).fallback(original::proxy),
         )
         .route(
             "/api/todos/all",
@@ -905,7 +1092,8 @@ pub fn router() -> Router<Original> {
         )
         .route(
             "/api/todos/{id}",
-            patch(route_todo_change)
+            get(route_todo)
+                .patch(route_todo_change)
                 .delete(route_todo_delete)
                 .fallback(original::proxy),
         )
@@ -1046,6 +1234,16 @@ pub fn router() -> Router<Original> {
         )
         .route("/api/monitor", get(route_monitor).fallback(original::proxy))
         .route(
+            "/api/ease",
+            get(route_ease_get)
+                .put(route_ease_put)
+                .fallback(original::proxy),
+        )
+        .route(
+            "/api/ease/go-on",
+            post(route_ease_go_on).fallback(original::proxy),
+        )
+        .route(
             "/api/monitor/limits",
             put(route_monitor_limits).fallback(original::proxy),
         )
@@ -1077,6 +1275,30 @@ pub fn router() -> Router<Original> {
                 .fallback(original::proxy),
         )
         .route("/api/known", get(route_known).fallback(original::proxy))
+        .route(
+            "/api/home",
+            get(route_home_folder_get).fallback(original::proxy),
+        )
+        .route(
+            "/api/home/check",
+            post(route_home_check_post).fallback(original::proxy),
+        )
+        .route(
+            "/api/home/move",
+            post(route_home_move_post).fallback(original::proxy),
+        )
+        .route(
+            "/api/home/finish",
+            post(route_home_finish_post).fallback(original::proxy),
+        )
+        .route(
+            "/api/home/stop",
+            post(route_home_stop_post).fallback(original::proxy),
+        )
+        .route(
+            "/api/home/forget-old",
+            post(route_home_forget_old_post).fallback(original::proxy),
+        )
         .route(
             "/api/before-updates",
             get(route_before_updates_get).fallback(original::proxy),
@@ -1112,6 +1334,54 @@ pub fn router() -> Router<Original> {
         .route(
             "/api/import/note",
             get(route_import_note_get).fallback(original::proxy),
+        )
+        .route(
+            "/api/gallery",
+            get(route_gallery_get).fallback(original::proxy),
+        )
+        .route(
+            "/api/gallery/items",
+            get(route_gallery_items_get).fallback(original::proxy),
+        )
+        .route(
+            "/api/gallery/of",
+            post(route_gallery_of_post).fallback(original::proxy),
+        )
+        .route(
+            "/api/gallery/item/{ref}",
+            get(route_gallery_item_ref_get).fallback(original::proxy),
+        )
+        .route(
+            "/api/gallery/small/{ref}",
+            get(route_gallery_small_ref_get).fallback(original::proxy),
+        )
+        .route(
+            "/api/gallery/full/{ref}",
+            get(route_gallery_full_ref_get).fallback(original::proxy),
+        )
+        .route(
+            "/api/gallery/live/{ref}",
+            get(route_gallery_live_ref_get).fallback(original::proxy),
+        )
+        .route(
+            "/api/gallery/memories",
+            get(route_gallery_memories_get).fallback(original::proxy),
+        )
+        .route(
+            "/api/gallery/explore",
+            get(route_gallery_explore_get).fallback(original::proxy),
+        )
+        .route(
+            "/api/gallery/archive",
+            post(route_gallery_archive_post).fallback(original::proxy),
+        )
+        .route(
+            "/api/gallery/look/{ref}",
+            post(route_gallery_look_ref_post).fallback(original::proxy),
+        )
+        .route(
+            "/api/gallery/edit/{ref}",
+            put(route_gallery_edit_ref_put).fallback(original::proxy),
         )
         .route(
             "/api/photos",
@@ -1875,6 +2145,91 @@ pub fn router() -> Router<Original> {
             post(route_mail_inbox_leave).fallback(original::proxy),
         )
         .route(
+            "/api/mail/inbox/{id}/important",
+            put(route_mail_inbox_important).fallback(original::proxy),
+        )
+        .route(
+            "/api/mail/important",
+            get(route_mail_important)
+                .put(route_mail_important_set)
+                .fallback(original::proxy),
+        )
+        .route(
+            "/api/push",
+            get(route_push)
+                .put(route_push_set)
+                .fallback(original::proxy),
+        )
+        .route(
+            "/api/push/devices",
+            post(route_push_device_add).fallback(original::proxy),
+        )
+        .route(
+            "/api/push/devices/{id}",
+            delete(route_push_device_remove).fallback(original::proxy),
+        )
+        .route(
+            "/api/push/devices/{id}/test",
+            post(route_push_device_test).fallback(original::proxy),
+        )
+        .route(
+            "/api/mail/box",
+            get(route_mail_page).fallback(original::proxy),
+        )
+        .route(
+            "/api/mail/boxes",
+            get(route_mail_page).fallback(original::proxy),
+        )
+        .route(
+            "/api/mail/contacts",
+            get(route_mail_page).fallback(original::proxy),
+        )
+        .route(
+            "/api/mail/act",
+            post(route_mail_page).fallback(original::proxy),
+        )
+        .route(
+            "/api/mail/inbox/{id}/html",
+            get(route_mail_page).fallback(original::proxy),
+        )
+        .route(
+            "/api/mail/inbox/{id}/files/{n}",
+            get(route_mail_page).fallback(original::proxy),
+        )
+        .route(
+            "/api/mail/inbox/{id}/files/{n}/keep",
+            post(route_mail_page).fallback(original::proxy),
+        )
+        .route(
+            "/api/mail/drafts",
+            get(route_mail_page)
+                .post(route_mail_page)
+                .fallback(original::proxy),
+        )
+        .route(
+            "/api/mail/drafts/{id}",
+            get(route_mail_page)
+                .put(route_mail_page)
+                .delete(route_mail_page)
+                .fallback(original::proxy),
+        )
+        .route(
+            "/api/mail/drafts/{id}/files",
+            post(route_mail_page).fallback(original::proxy),
+        )
+        .route(
+            "/api/mail/drafts/{id}/files/{n}",
+            delete(route_mail_page).fallback(original::proxy),
+        )
+        .route(
+            "/api/mail/drafts/{id}/send",
+            post(route_mail_page).fallback(original::proxy),
+        )
+        .route(
+            "/api/mail/drafts/{id}/unsend",
+            post(route_mail_page).fallback(original::proxy),
+        )
+        .route(
             "/api/mesh",
             get(route_mesh).put(route_mesh).fallback(original::proxy),
         )
@@ -2539,6 +2894,16 @@ pub fn router() -> Router<Original> {
         .route(
             "/api/learning/demo",
             post(route_learning_demo_post).fallback(original::proxy),
+        )
+        .route(
+            "/api/learning/night",
+            get(route_learning_night_get)
+                .put(route_learning_night_put)
+                .fallback(original::proxy),
+        )
+        .route(
+            "/api/learning/night/run",
+            post(route_learning_night_run_post).fallback(original::proxy),
         )
         .route(
             "/api/learning/{kind}",
@@ -6854,6 +7219,27 @@ async fn route_learning_demo_post(State(original): State<Original>, req: Request
     fusion_reads::handle("POST /api/learning/demo", HashMap::new(), req).await
 }
 
+async fn route_learning_night_get(State(original): State<Original>, req: Request) -> Response {
+    if sent_to_original("PYTTS_READS") {
+        return original::proxy(State(original), req).await;
+    }
+    fusion_reads::handle("GET /api/learning/night", HashMap::new(), req).await
+}
+
+async fn route_learning_night_put(State(original): State<Original>, req: Request) -> Response {
+    if sent_to_original("PYTTS_READS") {
+        return original::proxy(State(original), req).await;
+    }
+    fusion_reads::handle("PUT /api/learning/night", HashMap::new(), req).await
+}
+
+async fn route_learning_night_run_post(State(original): State<Original>, req: Request) -> Response {
+    if sent_to_original("PYTTS_READS") {
+        return original::proxy(State(original), req).await;
+    }
+    fusion_reads::handle("POST /api/learning/night/run", HashMap::new(), req).await
+}
+
 async fn route_learning_kind_get(State(original): State<Original>, req: Request) -> Response {
     if sent_to_original("PYTTS_READS") {
         return original::proxy(State(original), req).await;
@@ -8217,6 +8603,23 @@ async fn route_mail_inbox_import(State(original): State<Original>, req: Request)
     .await
 }
 
+/// The mail page's routes (ADR-196), each by the path it's listed under.
+async fn route_mail_page(
+    State(original): State<Original>,
+    at: MatchedPath,
+    req: Request,
+) -> Response {
+    let called = format!("{} {}", req.method(), at.as_str());
+    let Some(route) = fusion_mail::client_api::ROUTES
+        .iter()
+        .find(|r| **r == called)
+    else {
+        return original::proxy(State(original), req).await;
+    };
+    let params = path_params(at.as_str(), req.uri().path());
+    fusion_reads::handle(route, params, req).await
+}
+
 async fn route_mail_inbox_leave(State(original): State<Original>, req: Request) -> Response {
     if sent_to_original("PYTTS_READS") {
         return original::proxy(State(original), req).await;
@@ -8224,6 +8627,77 @@ async fn route_mail_inbox_leave(State(original): State<Original>, req: Request) 
     fusion_reads::handle(
         "POST /api/mail/inbox/{id}/leave",
         path_params("/api/mail/inbox/{id}/leave", req.uri().path()),
+        req,
+    )
+    .await
+}
+
+async fn route_mail_inbox_important(State(original): State<Original>, req: Request) -> Response {
+    if sent_to_original("PYTTS_READS") {
+        return original::proxy(State(original), req).await;
+    }
+    fusion_reads::handle(
+        "PUT /api/mail/inbox/{id}/important",
+        path_params("/api/mail/inbox/{id}/important", req.uri().path()),
+        req,
+    )
+    .await
+}
+
+async fn route_mail_important(State(original): State<Original>, req: Request) -> Response {
+    if sent_to_original("PYTTS_READS") {
+        return original::proxy(State(original), req).await;
+    }
+    fusion_reads::handle("GET /api/mail/important", HashMap::new(), req).await
+}
+
+async fn route_mail_important_set(State(original): State<Original>, req: Request) -> Response {
+    if sent_to_original("PYTTS_READS") {
+        return original::proxy(State(original), req).await;
+    }
+    fusion_reads::handle("PUT /api/mail/important", HashMap::new(), req).await
+}
+
+async fn route_push(State(original): State<Original>, req: Request) -> Response {
+    if sent_to_original("PYTTS_READS") {
+        return original::proxy(State(original), req).await;
+    }
+    fusion_reads::handle("GET /api/push", HashMap::new(), req).await
+}
+
+async fn route_push_set(State(original): State<Original>, req: Request) -> Response {
+    if sent_to_original("PYTTS_READS") {
+        return original::proxy(State(original), req).await;
+    }
+    fusion_reads::handle("PUT /api/push", HashMap::new(), req).await
+}
+
+async fn route_push_device_add(State(original): State<Original>, req: Request) -> Response {
+    if sent_to_original("PYTTS_READS") {
+        return original::proxy(State(original), req).await;
+    }
+    fusion_reads::handle("POST /api/push/devices", HashMap::new(), req).await
+}
+
+async fn route_push_device_remove(State(original): State<Original>, req: Request) -> Response {
+    if sent_to_original("PYTTS_READS") {
+        return original::proxy(State(original), req).await;
+    }
+    fusion_reads::handle(
+        "DELETE /api/push/devices/{id}",
+        path_params("/api/push/devices/{id}", req.uri().path()),
+        req,
+    )
+    .await
+}
+
+async fn route_push_device_test(State(original): State<Original>, req: Request) -> Response {
+    if sent_to_original("PYTTS_READS") {
+        return original::proxy(State(original), req).await;
+    }
+    fusion_reads::handle(
+        "POST /api/push/devices/{id}/test",
+        path_params("/api/push/devices/{id}/test", req.uri().path()),
         req,
     )
     .await
@@ -9000,6 +9474,32 @@ reads_route!(
     "POST /api/encryption/vault/out",
     "/api/encryption/vault/out"
 );
+reads_route!(route_home_folder_get, "GET /api/home", "/api/home");
+reads_route!(
+    route_home_check_post,
+    "POST /api/home/check",
+    "/api/home/check"
+);
+reads_route!(
+    route_home_move_post,
+    "POST /api/home/move",
+    "/api/home/move"
+);
+reads_route!(
+    route_home_finish_post,
+    "POST /api/home/finish",
+    "/api/home/finish"
+);
+reads_route!(
+    route_home_stop_post,
+    "POST /api/home/stop",
+    "/api/home/stop"
+);
+reads_route!(
+    route_home_forget_old_post,
+    "POST /api/home/forget-old",
+    "/api/home/forget-old"
+);
 reads_route!(
     route_before_updates_get,
     "GET /api/before-updates",
@@ -9036,6 +9536,62 @@ reads_route!(
     route_import_note_get,
     "GET /api/import/note",
     "/api/import/note"
+);
+reads_route!(route_gallery_get, "GET /api/gallery", "/api/gallery");
+reads_route!(
+    route_gallery_items_get,
+    "GET /api/gallery/items",
+    "/api/gallery/items"
+);
+reads_route!(
+    route_gallery_of_post,
+    "POST /api/gallery/of",
+    "/api/gallery/of"
+);
+reads_route!(
+    route_gallery_item_ref_get,
+    "GET /api/gallery/item/{ref}",
+    "/api/gallery/item/{ref}"
+);
+reads_route!(
+    route_gallery_small_ref_get,
+    "GET /api/gallery/small/{ref}",
+    "/api/gallery/small/{ref}"
+);
+reads_route!(
+    route_gallery_full_ref_get,
+    "GET /api/gallery/full/{ref}",
+    "/api/gallery/full/{ref}"
+);
+reads_route!(
+    route_gallery_live_ref_get,
+    "GET /api/gallery/live/{ref}",
+    "/api/gallery/live/{ref}"
+);
+reads_route!(
+    route_gallery_memories_get,
+    "GET /api/gallery/memories",
+    "/api/gallery/memories"
+);
+reads_route!(
+    route_gallery_explore_get,
+    "GET /api/gallery/explore",
+    "/api/gallery/explore"
+);
+reads_route!(
+    route_gallery_archive_post,
+    "POST /api/gallery/archive",
+    "/api/gallery/archive"
+);
+reads_route!(
+    route_gallery_look_ref_post,
+    "POST /api/gallery/look/{ref}",
+    "/api/gallery/look/{ref}"
+);
+reads_route!(
+    route_gallery_edit_ref_put,
+    "PUT /api/gallery/edit/{ref}",
+    "/api/gallery/edit/{ref}"
 );
 reads_route!(route_photos_get, "GET /api/photos", "/api/photos");
 reads_route!(
@@ -9327,6 +9883,9 @@ reads_route!(
     "POST /api/voice/mine/agree",
     "/api/voice/mine/agree"
 );
+reads_route!(route_ease_get, "GET /api/ease", "/api/ease");
+reads_route!(route_ease_put, "PUT /api/ease", "/api/ease");
+reads_route!(route_ease_go_on, "POST /api/ease/go-on", "/api/ease/go-on");
 reads_route!(
     route_monitor_limits,
     "PUT /api/monitor/limits",
@@ -9388,6 +9947,21 @@ pub fn hook_call(
     Box::pin(async move {
         let params = path_params("/hooks/{id}", req.uri().path());
         fusion_reads::handle("POST /hooks/{id}", params, req).await
+    })
+}
+
+/// What someone shared by a link, opened by whoever has it (`/s/{link}`, `/s/{link}/file`; ADR-194): here, or through
+/// the MCP server's tunnel.
+pub fn shared_call(
+    req: Request,
+) -> std::pin::Pin<Box<dyn std::future::Future<Output = Response> + Send>> {
+    Box::pin(async move {
+        let file = req.uri().path().ends_with("/file");
+        let path = if file { "/s/{link}/file" } else { "/s/{link}" };
+        let post = *req.method() == axum::http::Method::POST && !file;
+        let route = format!("{} {path}", if post { "POST" } else { "GET" });
+        let params = path_params(path, req.uri().path());
+        fusion_reads::handle(&route, params, req).await
     })
 }
 
@@ -10088,6 +10662,42 @@ reads_route!(
     "POST /api/papers/sections",
     "/api/papers/sections"
 );
+// its sections and kinds, and people's birthdays (ADR-193)
+reads_route!(
+    route_papers_section,
+    "PUT /api/papers/sections",
+    "/api/papers/sections"
+);
+reads_route!(
+    route_papers_section_drop,
+    "DELETE /api/papers/sections",
+    "/api/papers/sections"
+);
+reads_route!(
+    route_papers_type,
+    "PUT /api/papers/types",
+    "/api/papers/types"
+);
+reads_route!(
+    route_papers_type_drop,
+    "DELETE /api/papers/types",
+    "/api/papers/types"
+);
+reads_route!(
+    route_papers_setup,
+    "GET /api/papers/setup",
+    "/api/papers/setup"
+);
+reads_route!(route_dates, "GET /api/dates", "/api/dates");
+reads_route!(route_dates_add, "POST /api/dates", "/api/dates");
+reads_route!(route_dates_one, "GET /api/dates/{id}", "/api/dates/{id}");
+reads_route!(route_dates_put, "PUT /api/dates/{id}", "/api/dates/{id}");
+reads_route!(
+    route_dates_drop,
+    "DELETE /api/dates/{id}",
+    "/api/dates/{id}"
+);
+reads_route!(route_dates_no, "POST /api/dates/no", "/api/dates/no");
 reads_route!(route_family, "GET /api/family", "/api/family");
 reads_route!(
     route_family_tie,
@@ -10180,8 +10790,192 @@ reads_route!(
     "GET /api/resources/{id}/annotated",
     "/api/resources/{id}/annotated"
 );
+// The person's own folders (ADR-194)
+reads_route!(
+    route_folders_places,
+    "GET /api/files/places",
+    "/api/files/places"
+);
+reads_route!(
+    route_folders_all,
+    "GET /api/files/folders",
+    "/api/files/folders"
+);
+reads_route!(
+    route_folders_shared,
+    "GET /api/files/shared",
+    "/api/files/shared"
+);
+reads_route!(
+    route_folders_share,
+    "POST /api/files/share",
+    "/api/files/share"
+);
+reads_route!(
+    route_folders_share_stop,
+    "DELETE /api/files/share/{link}",
+    "/api/files/share/{link}"
+);
+reads_route!(route_folders_in, "GET /api/files/in", "/api/files/in");
+reads_route!(route_folders_one, "GET /api/files/one", "/api/files/one");
+reads_route!(
+    route_folders_starred,
+    "GET /api/files/starred",
+    "/api/files/starred"
+);
+reads_route!(
+    route_folders_download,
+    "GET /api/files/download",
+    "/api/files/download"
+);
+reads_route!(
+    route_folders_trash,
+    "GET /api/files/trash",
+    "/api/files/trash"
+);
+reads_route!(
+    route_folders_trash_put,
+    "POST /api/files/trash",
+    "/api/files/trash"
+);
+reads_route!(
+    route_folders_new,
+    "POST /api/files/folder",
+    "/api/files/folder"
+);
+reads_route!(
+    route_folders_rename,
+    "POST /api/files/rename",
+    "/api/files/rename"
+);
+reads_route!(
+    route_folders_move,
+    "POST /api/files/move",
+    "/api/files/move"
+);
+reads_route!(
+    route_folders_star,
+    "POST /api/files/star",
+    "/api/files/star"
+);
+reads_route!(
+    route_folders_restore,
+    "POST /api/files/restore",
+    "/api/files/restore"
+);
+reads_route!(
+    route_folders_empty,
+    "POST /api/files/empty",
+    "/api/files/empty"
+);
+reads_route!(
+    route_folders_version_restore,
+    "POST /api/files/versions/{version}/restore",
+    "/api/files/versions/{version}/restore"
+);
+reads_route!(
+    route_folders_version_delete,
+    "DELETE /api/files/versions/{version}",
+    "/api/files/versions/{version}"
+);
 // To-dos (ADR-163)
+reads_route!(route_my_notes_get, "GET /api/my-notes", "/api/my-notes");
+reads_route!(route_my_notes_post, "POST /api/my-notes", "/api/my-notes");
+reads_route!(
+    route_my_notes_today_post,
+    "POST /api/my-notes/today",
+    "/api/my-notes/today"
+);
+reads_route!(
+    route_my_notes_find_get,
+    "GET /api/my-notes/find",
+    "/api/my-notes/find"
+);
+reads_route!(
+    route_my_notes_templates_get,
+    "GET /api/my-notes/templates",
+    "/api/my-notes/templates"
+);
+reads_route!(
+    route_my_notes_trash_get,
+    "GET /api/my-notes/trash",
+    "/api/my-notes/trash"
+);
+reads_route!(
+    route_my_notes_trash_delete,
+    "DELETE /api/my-notes/trash",
+    "/api/my-notes/trash"
+);
+reads_route!(
+    route_my_notes_ref_get,
+    "GET /api/my-notes/{ref}",
+    "/api/my-notes/{ref}"
+);
+reads_route!(
+    route_my_notes_ref_patch,
+    "PATCH /api/my-notes/{ref}",
+    "/api/my-notes/{ref}"
+);
+reads_route!(
+    route_my_notes_ref_delete,
+    "DELETE /api/my-notes/{ref}",
+    "/api/my-notes/{ref}"
+);
+reads_route!(
+    route_my_notes_ref_copy_post,
+    "POST /api/my-notes/{ref}/copy",
+    "/api/my-notes/{ref}/copy"
+);
+reads_route!(
+    route_my_notes_ref_restore_post,
+    "POST /api/my-notes/{ref}/restore",
+    "/api/my-notes/{ref}/restore"
+);
+reads_route!(
+    route_my_notes_ref_add_post,
+    "POST /api/my-notes/{ref}/add",
+    "/api/my-notes/{ref}/add"
+);
+reads_route!(
+    route_my_notes_ref_leave_post,
+    "POST /api/my-notes/{ref}/leave",
+    "/api/my-notes/{ref}/leave"
+);
+reads_route!(
+    route_my_notes_ref_markdown_get,
+    "GET /api/my-notes/{ref}/markdown",
+    "/api/my-notes/{ref}/markdown"
+);
+reads_route!(
+    route_my_notes_ref_download_get,
+    "GET /api/my-notes/{ref}/download",
+    "/api/my-notes/{ref}/download"
+);
+reads_route!(
+    route_pages_target_versions_get,
+    "GET /api/pages/{target}/versions",
+    "/api/pages/{target}/versions"
+);
+reads_route!(
+    route_pages_target_versions_id_get,
+    "GET /api/pages/{target}/versions/{id}",
+    "/api/pages/{target}/versions/{id}"
+);
+reads_route!(
+    route_pages_target_versions_id_restore_post,
+    "POST /api/pages/{target}/versions/{id}/restore",
+    "/api/pages/{target}/versions/{id}/restore"
+);
+reads_route!(
+    route_collections_of_ref_get,
+    "GET /api/collections/of/{ref}",
+    "/api/collections/of/{ref}"
+);
+reads_route!(route_links, "GET /api/links", "/api/links");
+reads_route!(route_link, "POST /api/links", "/api/links");
+reads_route!(route_unlink, "DELETE /api/links", "/api/links");
 reads_route!(route_todos, "GET /api/todos", "/api/todos");
+reads_route!(route_todo, "GET /api/todos/{id}", "/api/todos/{id}");
 reads_route!(route_todos_all, "GET /api/todos/all", "/api/todos/all");
 reads_route!(route_todos_look, "POST /api/todos/look", "/api/todos/look");
 reads_route!(

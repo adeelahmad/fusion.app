@@ -7,6 +7,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use block2::RcBlock;
 use dispatch2::MainThreadBound;
+use fusion_phone::sent::{self, With};
 use fusion_phone::store::Folder;
 use fusion_phone::{changes, outbox};
 use objc2::rc::{Retained, Weak};
@@ -149,7 +150,8 @@ define_class!(
                 .filter_map(|u| u.path().map(|p| PathBuf::from(p.to_string())))
                 .collect();
             let to = Weak::new(&*page);
-            background(page.mtm(), move || take(&all), move |r, _| {
+            let with = sent::on(&page.go());
+            background(page.mtm(), move || take(&all, &with), move |r, _| {
                 if let Some(p) = to.load() {
                     taken(&p, r);
                 }
@@ -178,8 +180,22 @@ impl Picked {
     }
 }
 
-/// Keep copies of these files. How many couldn't be, with why.
-fn take(files: &[PathBuf]) -> Result<(), String> {
+/// A place in the outbox for a file added on a screen, with what goes with it from there ([`sent::on`]).
+pub fn place(folder: &Folder, name: &str, with: &With) -> Result<PathBuf, String> {
+    let id = new_id();
+    goes_with(folder, &id, with)?;
+    outbox::place(folder, &id, name)
+}
+
+fn goes_with(folder: &Folder, id: &str, with: &With) -> Result<(), String> {
+    if with.is_empty() {
+        return Ok(());
+    }
+    sent::put(folder, &[id.into()], &[], with)
+}
+
+/// Keep copies of these files, with what goes with each. How many couldn't be, with why.
+fn take(files: &[PathBuf], with: &With) -> Result<(), String> {
     let folder = folder().ok_or(NO_FOLDER)?;
     let mut wrong = Vec::new();
     for f in files {
@@ -187,7 +203,10 @@ fn take(files: &[PathBuf]) -> Result<(), String> {
             .file_name()
             .map(|n| n.to_string_lossy().into_owned())
             .unwrap_or_default();
-        if let Err(e) = outbox::copy(&folder, &new_id(), &name, f) {
+        let id = new_id();
+        if let Err(e) =
+            goes_with(&folder, &id, with).and_then(|()| outbox::copy(&folder, &id, &name, f))
+        {
             wrong.push(format!("{name}: {e}"));
         }
         // (iOS made this copy for us alone)
@@ -255,6 +274,7 @@ fn take_photos(page: &PageView, results: &NSArray<AnyObject>) {
     let left = Arc::new(AtomicUsize::new(results.count()));
     let wrong = Arc::new(AtomicUsize::new(0));
     let to = Arc::new(MainThreadBound::new(Weak::new(page), page.mtm()));
+    let with = Arc::new(sent::on(&page.go()));
     page.busy(true);
     for r in results {
         // SAFETY: each is a PHPickerResult, whose itemProvider is always there
@@ -265,11 +285,11 @@ fn take_photos(page: &PageView, results: &NSArray<AnyObject>) {
         } else {
             "public.image"
         };
-        let (left, wrong, to) = (left.clone(), wrong.clone(), to.clone());
+        let (left, wrong, to, with) = (left.clone(), wrong.clone(), to.clone(), with.clone());
         let done = RcBlock::new(move |url: *mut NSURL, _: *mut NSError| {
             // SAFETY: a valid address or null, for the length of this call
             let from = unsafe { url.as_ref() }.and_then(NSURL::path);
-            let kept = from.is_some_and(|p| take(&[PathBuf::from(p.to_string())]).is_ok());
+            let kept = from.is_some_and(|p| take(&[PathBuf::from(p.to_string())], &with).is_ok());
             if !kept {
                 wrong.fetch_add(1, Ordering::SeqCst);
             }

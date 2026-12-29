@@ -266,11 +266,11 @@ async fn keep_graph(me: Arc<Runtime>) {
             .cfg()
             .map(|c| !matches!(c.get("graph_auto"), Py::Bool(false)))
             .unwrap_or(false);
-        if auto && !me.paused() {
+        if auto && !fusion_reads::rest::held() {
             let m = me.clone();
             let dbp_on = fusion_catalogue::clock::time() >= link_pause;
             let got = tokio::task::spawn_blocking(move || -> Result<Py> {
-                let _going = fusion_reads::rest::start("reading names in new recordings");
+                let _going = fusion_reads::rest::begin("reading names in new recordings");
                 let st = m.api.store()?;
                 let cfg = m.api.cfg()?;
                 fusion_reads::graph_build::catch_up(

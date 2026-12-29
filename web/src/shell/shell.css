@@ -45,9 +45,7 @@
   background: var(--fu-surface); border-top: 1px solid var(--fu-line);
 }
 .fu-tabbar .fu-railitem[aria-current="page"] { background: none; }
-.fu-shell[data-phone] .fu-player, .fu-shell[data-phone] .fu-selbar { bottom: var(--fu-tabbar); }
 .fu-shell[data-phone] .fu-selbar { bottom: calc(var(--fu-tabbar) + 8px); }
-.fu-shell[data-phone] .fu-corner { bottom: calc(var(--fu-tabbar) + 80px); }
 .fu-phonesearch { padding: 4px 12px 8px; }
 
 /* a place's sections: a column, or chips */

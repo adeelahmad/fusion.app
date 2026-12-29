@@ -1,0 +1,31 @@
+[package]
+name = "fusion-files"
+version = "0.1.0"
+license = "MIT"
+edition = "2024"
+rust-version = "1.97"
+publish = false
+description = "The person's own folders, as they're on disk (ADR-194): looking through them, making, renaming and moving, stars, a trash that gives back what's in it, and earlier versions of a file; /api/files/in, …/star, …/trash"
+
+[dependencies]
+pycompat = { path = "../pycompat" }
+fusion-config = { path = "../config" }
+fusion-catalogue = { path = "../catalogue", features = ["bundled"] }
+fusion-reads = { path = "../reads" }
+fusion-resources = { path = "../resources" }
+serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
+getrandom = "0.3"
+# links: their passwords, and what a browser shows once it gave one
+argon2 = "0.6"
+sha2 = "0.10"
+form_urlencoded = "1"
+zip = { version = "9.9.0", default-features = false, features = ["deflate"] }
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+
+[workspace]
+
+[patch.crates-io]
+# SQLite that can open locked databases (rust/sqlite/README.md)
+libsqlite3-sys = { path = "../sqlite" }

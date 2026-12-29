@@ -204,7 +204,7 @@ pub fn describe() -> Value {
         "tools": [
             {"param": "when", "label": "Time", "choices": when},
             {"param": "exact", "label": "Results", "choices": labelled(&[("", "All results"), ("1", "Exact words only")])},
-            {"param": "sort", "label": "Sort by", "choices": labelled(&[("", "Best match"), ("newest", "Newest"), ("oldest", "Oldest"), ("added", "Just added")])},
+            {"param": "sort", "label": "Sort by", "choices": labelled(&[("", "Best match"), ("newest", "Newest"), ("oldest", "Oldest"), ("added", "Just added"), ("largest", "Largest"), ("smallest", "Smallest"), ("longest", "Longest"), ("shortest", "Shortest"), ("name", "Name")])},
             {"param": "type", "label": "Kind", "choices": labelled(&types)},
             {"param": "person", "label": "Person", "complete": "person:"},
             {"param": "lang", "label": "Language", "complete": "lang:"},

@@ -358,6 +358,12 @@ async fn quick_start(State(s): State<McpState>, m: Method, h: HeaderMap) -> Resp
     answer(s.mcp.quick_start().await)
 }
 
+/// A way in for links someone shares (ADR-194), pressed on the Files page.
+async fn links_open(State(s): State<McpState>, m: Method, h: HeaderMap) -> Response {
+    guarded!(s, m, h);
+    answer(s.mcp.open_for_links(true).await)
+}
+
 async fn quick_stop(State(s): State<McpState>, m: Method, h: HeaderMap) -> Response {
     guarded!(s, m, h);
     answer(s.mcp.quick_stop().await)
@@ -416,6 +422,7 @@ pub fn router(state: McpState) -> Router<Original> {
             "/api/mcp/token",
             get(token).post(new_token).fallback(other_method),
         )
+        .route("/api/mcp/links", post(links_open).fallback(other_method))
         .route(
             "/api/mcp/quick/start",
             post(quick_start).fallback(other_method),

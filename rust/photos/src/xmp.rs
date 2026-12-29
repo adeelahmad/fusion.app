@@ -1,4 +1,4 @@
-//! What Apple knew about a picture and its file doesn't say, as an `.xmp` beside it: the open format Lightroom,
+//! What Apple or Google knew about a picture and its file doesn't say, as an `.xmp` beside it: the open format Lightroom,
 //! darktable, digiKam and Fusion's own `meta.sidecar` read. The picture itself is never touched.
 
 use serde::{Deserialize, Serialize};
@@ -15,6 +15,13 @@ pub struct Note {
     pub albums: Vec<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub gps: Option<(f64, f64)>,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub description: String,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub people: Vec<String>,
+    /// Kept off the main page of photos. No field of XMP says that: it's only on the list.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub archived: bool,
 }
 
 impl Note {
@@ -32,6 +39,15 @@ impl Note {
                 self.albums.push(a.clone());
             }
         }
+        self.archived |= other.archived;
+        if self.description.is_empty() {
+            self.description.clone_from(&other.description);
+        }
+        for p in &other.people {
+            if !self.people.contains(p) {
+                self.people.push(p.clone());
+            }
+        }
     }
 
     pub fn packet(&self) -> String {
@@ -40,7 +56,8 @@ impl Note {
              x:xmptk=\"Fusion\">\n <rdf:RDF xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\">\n  \
              <rdf:Description rdf:about=\"\"\n    xmlns:dc=\"http://purl.org/dc/elements/1.1/\"\n    \
              xmlns:xmp=\"http://ns.adobe.com/xap/1.0/\"\n    xmlns:exif=\"http://ns.adobe.com/exif/1.0/\"\n    \
-             xmlns:photoshop=\"http://ns.adobe.com/photoshop/1.0/\">\n",
+             xmlns:photoshop=\"http://ns.adobe.com/photoshop/1.0/\"\n    \
+             xmlns:Iptc4xmpExt=\"http://iptc.org/std/Iptc4xmpExt/2008-02-29/\">\n",
         );
         if let Some(t) = &self.taken {
             out.push_str(&format!(
@@ -57,6 +74,19 @@ impl Note {
                 coordinate(lat, 'N', 'S'),
                 coordinate(lon, 'E', 'W')
             ));
+        }
+        if !self.description.is_empty() {
+            out.push_str(&format!(
+                "   <dc:description><rdf:Alt><rdf:li xml:lang=\"x-default\">{}</rdf:li></rdf:Alt></dc:description>\n",
+                escape(&self.description)
+            ));
+        }
+        if !self.people.is_empty() {
+            out.push_str("   <Iptc4xmpExt:PersonInImage>\n    <rdf:Bag>\n");
+            for p in &self.people {
+                out.push_str(&format!("     <rdf:li>{}</rdf:li>\n", escape(p)));
+            }
+            out.push_str("    </rdf:Bag>\n   </Iptc4xmpExt:PersonInImage>\n");
         }
         if !self.albums.is_empty() {
             out.push_str("   <dc:subject>\n    <rdf:Bag>\n");

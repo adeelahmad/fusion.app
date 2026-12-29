@@ -2138,6 +2138,7 @@ dependencies = [
  "candle-core",
  "candle-nn",
  "candle-transformers",
+ "fusion-crypt",
  "realfft",
  "serde",
  "serde_json",
@@ -2369,6 +2370,7 @@ dependencies = [
  "fusion-candle",
  "fusion-catalogue",
  "fusion-config",
+ "fusion-crypt",
  "fusion-memory",
  "fusion-ml",
  "fusion-prints",
@@ -2457,6 +2459,7 @@ dependencies = [
 name = "fusion-sandbox"
 version = "0.1.0"
 dependencies = [
+ "fusion-crypt",
  "serde",
  "serde_json",
  "sha2 0.10.9",
@@ -2481,6 +2484,7 @@ dependencies = [
  "fusion-audio",
  "fusion-catalogue",
  "fusion-config",
+ "fusion-crypt",
  "fusion-db",
  "fusion-memory",
  "fusion-ml",
@@ -2543,6 +2547,7 @@ dependencies = [
  "rusqlite",
  "rustic_backend",
  "rustic_core",
+ "rustix",
  "scrypt 0.11.0",
  "serde_json",
  "sha1 0.10.7",

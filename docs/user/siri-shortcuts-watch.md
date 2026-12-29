@@ -75,7 +75,7 @@ Apps like Drafts, Bear or a web page can open a link to Fusion. They follow
 | `fusion://x-callback-url/todo?text=…&home=…` | Adds a to-do. `home` is a project's or area's name, and can be left out |
 | `fusion://x-callback-url/project?name=…` or `area?name=…` | Adds a project or an area |
 | `fusion://x-callback-url/record` | Opens Capture. You press Record |
-| `fusion://x-callback-url/open?screen=…` | Opens `home`, `library`, `people`, `capture`, `review`, `alerts` or `dictionary` |
+| `fusion://x-callback-url/open?screen=…` | Opens `home`, `library`, `people`, `capture`, `review`, `todos`, `catch-up`, `alerts` or `dictionary` |
 
 Write what you look for the way links need it: `rent%20due` for "rent due".
 
@@ -114,7 +114,7 @@ Fusion on that Mac, and works offline.
 
 ## Use it on Apple Watch
 
-The Watch app comes with the iPhone app: when `make iphone` has put Fusion on an iPhone with a paired Apple Watch, open
+The Watch app comes with the iPhone app: when `make iphone WATCH=1` has put Fusion on an iPhone with a paired Apple Watch, open
 the **Watch** app on the iPhone and press **Install** beside Fusion. It needs watchOS 10 or newer.
 
 | Screen | Does |
@@ -126,6 +126,9 @@ the **Watch** app on the iPhone and press **Install** beside Fusion. It needs wa
 | **To review** | What waits for you, with **Approve** and **Reject** |
 | **Catch up** | What to do for people, and what to ask them |
 
+**On the Watch face**, hold the face, tap **Edit**, and pick Fusion for a place on it: **Ask Fusion**, **Record**, **Add to
+Fusion** or **To-dos**. A tap opens that screen; Record starts at once. They show no text of yours.
+
 Siri on the Watch knows the same phrases as on the iPhone, and opens the Watch app to answer.
 
 **The Watch asks through your iPhone**, so the iPhone must be near and have been unlocked since it started; it can stay
@@ -134,9 +137,11 @@ in your pocket. What you record or add doesn't need that: it waits on the Watch 
 
 ## What a free Apple account changes
 
-All of the above works with a free account. Two things follow from it:
+All of the above works with a free account. Three things follow from it:
 
-- The app and the Watch app stop opening after 7 days, and Siri's phrases stop with them. Run `make iphone` again.
+- The app and the Watch app stop opening after 7 days, and Siri's phrases stop with them. Run `make iphone WATCH=1` again (without `WATCH=1` if you don't use the Watch app).
+- Apple's servers send no notices for Fusion, so [your device makes them itself](iphone.md#outside-the-app), when iOS lets it
+  look.
 - Apple's older SiriKit needs a paid account, so Fusion doesn't use it. That one would let you say "send a message with
   Fusion"; nothing on this page needs it.
 
@@ -148,6 +153,7 @@ All of the above works with a free account. Two things follow from it:
 | "Pair this device with your Fusion first" | Pair it: **More › Set up** in the app |
 | "Kept for now" | Your computer didn't answer. Open the app while it's awake |
 | Nothing found, or a match instead of an answer | An answer needs an AI model: **Settings › AI** on your computer |
+| "Nothing in your Fusion has those words. The closest is …" | No file has what you said, so it tells you the nearest one in meaning, which may have nothing to do with it. Try other words |
 | "This link wants Fusion's answer sent somewhere that isn't an app" | `x-success` must be an app's own link, like `drafts://…` |
 | "Your iPhone is out of reach" on the Watch | Bring the iPhone closer, and unlock it once if it was restarted |
-| No Fusion in the iPhone's Watch app | Xcode built it without the Watch part. In Xcode › Settings › Components, install watchOS, then run `make iphone` again |
+| No Fusion in the iPhone's Watch app | It was built without the Watch part. In Xcode › Settings › Components, install watchOS, then run `make iphone WATCH=1` |

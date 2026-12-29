@@ -72,7 +72,10 @@ pub fn score(
     let mut s = Score::default();
     let mut heard = Vec::new();
     for (clip, text, _, kind) in rows {
-        let Some(samples) = std::fs::read(clip).ok().and_then(|b| data::unwav(&b)) else {
+        let Some(samples) = fusion_crypt::door::read(clip)
+            .ok()
+            .and_then(|b| data::unwav(&b))
+        else {
             s.failed += 1;
             continue;
         };
@@ -111,7 +114,7 @@ pub fn score(
 /// model (`report.json`). Nothing switches.
 pub fn import(home: &Path, name: &str, cfg: &Settings) -> Result<Value> {
     let run = job::run_dir(home, name);
-    let jb: Value = std::fs::read(run.join("job.json"))
+    let jb: Value = fusion_crypt::door::read(run.join("job.json"))
         .ok()
         .and_then(|b| serde_json::from_slice(&b).ok())
         .ok_or_else(|| lookup_error(format!("there's no run {name}")))?;
@@ -130,10 +133,10 @@ pub fn import(home: &Path, name: &str, cfg: &Settings) -> Result<Value> {
     let io = |e: std::io::Error, p: &Path| fusion_config::path::os_error(&e, &p.to_string_lossy());
     std::fs::create_dir_all(dest.join("adapter")).map_err(|e| io(e, &dest))?;
     for f in ["adapter_model.safetensors", "adapter_config.json"] {
-        std::fs::copy(adapter.join(f), dest.join("adapter").join(f))
+        fusion_crypt::door::copy(&adapter.join(f), &dest.join("adapter").join(f))
             .map_err(|e| io(e, &adapter))?;
     }
-    let result: Value = std::fs::read(run.join("out").join("result.json"))
+    let result: Value = fusion_crypt::door::read(run.join("out").join("result.json"))
         .ok()
         .and_then(|b| serde_json::from_slice(&b).ok())
         .unwrap_or(Value::Null);
@@ -152,7 +155,7 @@ pub fn import(home: &Path, name: &str, cfg: &Settings) -> Result<Value> {
         .take(8)
         .map(|(b, a)| json!({"text": b.text, "before": b.got, "after": a.got}))
         .collect();
-    let manifest: Value = std::fs::read(run.join("data").join("manifest.json"))
+    let manifest: Value = fusion_crypt::door::read(run.join("data").join("manifest.json"))
         .ok()
         .and_then(|b| serde_json::from_slice(&b).ok())
         .unwrap_or(Value::Null);
@@ -185,7 +188,7 @@ pub fn import(home: &Path, name: &str, cfg: &Settings) -> Result<Value> {
 }
 
 pub fn report(home: &Path, name: &str) -> Option<Value> {
-    let b = std::fs::read(folder(home, name).join("report.json")).ok()?;
+    let b = fusion_crypt::door::read(folder(home, name).join("report.json")).ok()?;
     serde_json::from_slice(&b).ok()
 }
 
@@ -218,7 +221,7 @@ fn active_path(home: &Path) -> PathBuf {
 }
 
 pub fn active(home: &Path) -> Option<Active> {
-    let b = std::fs::read(active_path(home)).ok()?;
+    let b = fusion_crypt::door::read(active_path(home)).ok()?;
     serde_json::from_slice(&b).ok()
 }
 
@@ -365,7 +368,8 @@ pub fn publish(
     let hub = crate::hub::Hub::new(&crate::hub::setup(home))?;
     let dir = folder(home, name);
     let read = |p: PathBuf| {
-        std::fs::read(&p).map_err(|e| fusion_config::path::os_error(&e, &p.to_string_lossy()))
+        fusion_crypt::door::read(&p)
+            .map_err(|e| fusion_config::path::os_error(&e, &p.to_string_lossy()))
     };
     let mut files = vec![
         (

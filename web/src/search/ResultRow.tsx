@@ -7,7 +7,7 @@ import {Text} from '@react-spectrum/s2/Text';
 import {ToastQueue} from '@react-spectrum/s2/Toast';
 import More from '@react-spectrum/s2/icons/More';
 import {clock} from '../format';
-import {usePlayer} from '../player';
+import {usePlayer, type Track} from '../player';
 import {navigate} from '../router';
 import {go} from '../shell/Shell';
 import {Line} from '../shell/icons';
@@ -38,6 +38,14 @@ export function Thumb({c, quiet}: {c: Card; quiet?: boolean}) {
     : <span className="fu-nothumb" aria-hidden><Line name={TYPE[c.type]?.icon || 'doc'} size={24} /></span>;
 }
 
+const trackOf = (c: Card, id: number): Track => ({id, name: c.name, duration: c.duration, video: c.type === 'video'});
+
+/** The recordings in a list of results, for Next and Previous (`usePlayList`). */
+export const tracksOf = (l: Card[]) => l.flatMap(c => {
+  let id = mediaId(c);
+  return id != null ? [trackOf(c, id)] : [];
+});
+
 function Picture({c}: {c: Card}) {
   let player = usePlayer();
   let id = mediaId(c);
@@ -53,7 +61,7 @@ function Picture({c}: {c: Card}) {
         if (player.track?.id === id) {
           player.toggle();
         } else {
-          player.play({id: id!, name: c.name, duration: c.duration, video: c.type === 'video'}, Math.max(0, (start || 0) - 0.5));
+          player.play(trackOf(c, id!), Math.max(0, (start || 0) - 0.5));
         }
       }}><Line name={on ? 'pause' : 'play'} size={22} /></button>
     );

@@ -29,18 +29,18 @@ CHROME = os.environ.get("CHROME") or next(
 
 # every fixed address App.tsx routes (the ones with a part in them are found as links, or named in MORE)
 PAGES = [
-    "/", "/find", "/find?q=budget", "/find?tab=pictures", "/find/advanced", "/more", "/dashboard", "/search", "/resources", "/resources?tab=all", "/collections", "/people", "/faces", "/same", "/benchmarks", "/prefer", "/rank", "/make-data",
+    "/", "/find", "/find?q=budget", "/find?tab=pictures", "/find/advanced", "/find/folders", "/find/folders?q=tide", "/more", "/dashboard", "/search", "/resources", "/resources?tab=all", "/files", "/files?view=starred", "/files?view=shared", "/files?view=trash", "/collections", "/notes", "/notes/templates", "/notes/trash", "/people", "/faces", "/same", "/benchmarks", "/prefer", "/rank", "/make-data",
     "/playground", "/tags", "/approvals", "/graph", "/ask", "/watch", "/nodes", "/workflows", "/workflows/runs",
     "/workflows/hooks", "/workflows/dashboard", "/workflows/compare", "/workflows/events", "/datasets",
     "/datasets/topics", "/datasets/refine", "/datasets/tune", "/storage", "/sandboxes", "/functions", "/system", "/system/backups",
     "/duplicates", "/scenes", "/make", "/share", "/settings", "/settings/music", "/settings/notifications", "/settings/use", "/settings/plugins", "/plugin-pages",
-    "/homes", "/homes/needs", "/homes/review", "/todos", "/kinds", "/kinds/needs", "/kinds/relations", "/day", "/day/2024-03-02",
-    "/review", "/capture", "/capture/record", "/capture/live", "/check", "/check?tab=compare", "/check?tab=photo", "/check?tab=tone", "/check?tab=draw", "/capture/new", "/send", "/send?url=https://example.org/kitchen&title=Kitchen", "/capture/screen", "/capture/email", "/capture/phone", "/capture/photos", "/capture/notes", "/teach", "/models", "/learning",
+    "/homes", "/homes/needs", "/homes/review", "/todos", "/briefing", "/briefing?when=morning", "/briefing?when=evening", "/calendar", "/calendar?day=2027-01-15", "/kinds", "/kinds/needs", "/kinds/relations", "/day", "/day/2024-03-02",
+    "/review", "/capture", "/capture/record", "/capture/live", "/check", "/check?tab=compare", "/check?tab=photo", "/check?tab=tone", "/check?tab=draw", "/capture/new", "/send", "/send?url=https://example.org/kitchen&title=Kitchen", "/capture/screen", "/capture/email", "/capture/phone", "/capture/photos", "/capture/notes", "/data", "/data?source=library&table=recordings", "/data?source=library&sql=SELECT%201", "/teach", "/models", "/learning", "/capture/google-photos", "/photos", "/photos?show=people",
     "/people?show=unnamed", "/people?show=voices", "/people?show=text", "/people?view=table", "/catch-up", "/family", "/papers", "/review?part=papers", "/make-data?tab=prompts",
     "/resources?tab=all&view=grid", "/resources?tab=all&view=table", "/resources?tab=all&view=timeline",
     "/settings/all", "/settings/account", "/settings/phones", "/settings/sync", "/settings/mesh", "/settings/looks", "/settings/speech", "/settings/models", "/settings/costs", "/settings/search",
     "/settings/assistant", "/settings/map", "/settings/computer", "/settings/files", "/settings/connected", "/settings/privacy",
-    "/dictionary", "/dictionary/ideas", "/dictionary/writing", "/clipboard", "/noticed", "/try", "/inbox", "/inbox?show=all", "/search?type=email", "/search?type=documents",
+    "/dictionary", "/dictionary/ideas", "/dictionary/writing", "/clipboard", "/noticed", "/try", "/inbox", "/inbox?show=all", "/inbox?view=important", "/inbox?view=starred", "/inbox?view=sent", "/inbox?view=drafts", "/inbox?view=trash", "/inbox?compose=1", "/search?type=email", "/search?type=documents",
 ]
 # datasets other pages link to before they exist, and a made-up one: each must show as empty
 MORE = ["/datasets/prefer-sft", "/datasets/prefer-dpo", "/datasets/same-faces", "/datasets/no-such-dataset"]
@@ -58,6 +58,34 @@ def shape(path):
     m = SHAPE.match(path)
     base = path.split("?")[0].split("#")[0]
     return re.sub(r"/\d+", "/N", (f"/{m.group(1)}/X" + base[m.end():]) if m else base)
+
+
+# a plugin with one node of each kind and a setting of each type, so Settings › Plugins has all it can draw
+PLUGIN = """id: sweep-check
+name: Sweep check
+version: 0.1.0
+description: One node of each kind, for pages_sweep.
+permissions: {network: [api.example.org, mcp.example.org]}
+settings:
+  word: {type: string, default: Hello, label: Word}
+  key: {type: secret, label: Key}
+  many: {type: number, default: 3, label: How many}
+  loud: {type: boolean, default: true, label: Loud}
+  size: {type: choice, default: small, label: Size, choices: [small, large]}
+nodes:
+  - {id: runs, role: extract, title: Runs a program, exec: ["true"], inputs: {resource: Resource}, outputs: {text: Text}}
+  - {id: tool, role: derive, title: Runs a tool, cli: {argv: ["true", "--all"]}, inputs: {word: Text}, outputs: {text: Text}}
+  - {id: asks, role: derive, title: Asks a site, http: {method: GET, url: "https://api.example.org/a", outputs: {text: /a}}, inputs: {word: Text}, outputs: {text: Text}}
+  - {id: server, role: derive, title: Asks a server, mcp: {url: "https://mcp.example.org/mcp", tool: fetch}, inputs: {word: Text}, outputs: {text: Text}}
+hooks:
+  - {events: [resource.added], run: runs}
+"""
+
+
+def add_plugin(home):
+    d = home / "plugins" / "sweep-check"
+    d.mkdir(parents=True)
+    (d / "plugin.yml").write_text(PLUGIN)
 
 
 def discovered(app):
@@ -169,6 +197,7 @@ def main():
     if not (fe.ROOT / "web/dist/index.html").is_file():
         raise SystemExit("build the web app first: npm --prefix web run build")
     env = fe.setup()
+    add_plugin(Path(env["PYTTS_HOME"]))
     app = fe.App(env)
     app.start()
     from playwright.sync_api import sync_playwright
@@ -177,6 +206,9 @@ def main():
                            cwd=str(fe.WORK), stdout=open(fe.WORK / "ui.log", "a"), stderr=subprocess.STDOUT)
     base = f"http://127.0.0.1:{port}"
     try:
+        took = app.api("GET", "/api/plugins")[1] or {}
+        mine = next((p for p in took.get("plugins", []) if p["id"] == "sweep-check"), {})
+        fe.check(len(mine.get("nodes", [])) == 4, f"the plugin with every kind of node is taken ({took.get('refused')})")
         fe.until("the web app answers", lambda: fe.http("GET", base + "/")[0], lambda s: s == 200, 30)
         with sync_playwright() as p:
             b = p.chromium.launch(executable_path=CHROME, args=["--no-sandbox", "--disable-gpu", "--no-proxy-server"])

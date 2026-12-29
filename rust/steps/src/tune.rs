@@ -268,6 +268,11 @@ fn beside(t: f64, long: f64) -> f32 {
     ALONE + (UNDER_WORDS - ALONE) * quiet
 }
 
+/// Seconds before the first word, when `music` plays under them.
+pub(crate) fn lead(music: &str) -> f64 {
+    if music.is_empty() { 0.0 } else { BEFORE }
+}
+
 /// The words with music before, under and after them, in stereo at the music's own rate.
 pub(crate) fn under_words(
     words: &[f32],

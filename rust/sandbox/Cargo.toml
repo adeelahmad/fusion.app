@@ -8,6 +8,7 @@ publish = false
 description = "Fusion's sandboxes (ADR-031, ADR-100): microVMs on this machine or on one of the owner's nodes, one plan for all"
 
 [dependencies]
+fusion-crypt = { path = "../crypt" }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 sha2 = "0.10"

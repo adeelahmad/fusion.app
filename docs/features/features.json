@@ -248,6 +248,14 @@
     },
     {
      "status": "d",
+     "feature": "On iPhone and iPad, your photos: the camera roll goes to your Fusion by itself (all of it or only new ones, videos too if you like, on Wi-Fi unless you allow mobile data), each once and as it was taken, Live Photos with their moving part; and every photo by day, with favourites, videos and this day in other years",
+     "where": "More › Set up › Your photos; More › Library › Photos (ADR-195)",
+     "gap": "What goes, once each, is tested with an invented camera roll; the part that asks iOS for the photos only compiles so far. Never used on a real device. iOS decides when there's time in the background.",
+     "journey": "More › Set up › Send new photos by itself › All of them › they're in Photos on your computer",
+     "verified": false
+    },
+    {
+     "status": "d",
      "feature": "Record on iPhone and iPad with or without a connection: sound with the screen locked, video with either camera, or the whole screen with its sound and yours; kept as it's made, sent in parts, deleted on the device once your computer has checked it; who agreed and what isn't in it stay with the recording; protected video is left out",
      "where": "Capture › Record, Film or Record screen; the lock screen, Control Centre, the Action button and Shortcuts (ADR-157)",
      "gap": "Sending, joining the parts and what the page says are checked against a real Fusion. The screen recorder passed in Apple's simulator, on a picture and sound made there. Nothing was recorded on a real device yet, so not after a call or with the screen locked. No app may record calls.",
@@ -336,9 +344,17 @@
     },
     {
      "status": "d",
+     "feature": "Fusion outside its app on iPhone, iPad and Watch: your newest files and people in the device's own search, widgets for to-dos and what waits, Control Center and Action button choices, buttons on the Watch face, notices when something waits or a to-do is due, Handoff to your other devices, a Focus filter, and Apple's on-device AI answering from what you opened before while the computer is away",
+     "where": "The Home Screen, lock screen, Control Center and Watch face; More › Set up › On this device (ADR-187)",
+     "gap": "Ran in Apple's simulators 29 Dec with invented data: widgets, ticking on one, notices, links. Never tried on a real device. Notices come when iOS lets the app look, which can take hours. Apple's AI needs iOS 26 on an iPhone 15 Pro or newer, or an iPad with an M chip.",
+     "journey": "More › Set up › Tell me what waits and what's due › add the To-dos widget to the Home Screen › tap a circle to tick one off",
+     "verified": false
+    },
+    {
+     "status": "d",
      "feature": "Apple Watch app: ask and hear the answer, record with the wrist down, add a to-do, a note, a project or an area, tick off to-dos, approve or reject what waits, catch up; through the iPhone in your pocket, and what you add or record waits on the Watch when it's out of reach",
      "where": "Fusion on the Apple Watch (ADR-149, ADR-163)",
-     "gap": "Never used on a real Apple Watch. Answers need the iPhone near.",
+     "gap": "Every screen ran in Apple's simulator 29 Dec with invented data. Never used on a real Apple Watch. Answers need the iPhone near.",
      "journey": "Open Fusion on the Watch › Ask › say your question; or Record › Stop and keep, and it's in your library",
      "verified": false
     },
@@ -377,17 +393,41 @@
     },
     {
      "status": "d",
+     "feature": "Files: your folders as they are on disk, on one page: drop files or whole folders in, new folder, rename, move by dragging, star, a trash that gives things back for 30 days, earlier versions of a replaced file, downloads as a zip; a file keeps its transcript, people, tags and links",
+     "where": "Library › Files (ADR-194)",
+     "gap": "Tested end to end in the cloud with invented files, in a real browser at desktop and phone sizes. Not used on the Mac or an iPhone yet.",
+     "journey": "Library › Files › drop a folder on the page › drag a file onto another folder › Undo › star it › move it to the trash › Trash › Put back",
+     "verified": false
+    },
+    {
+     "status": "d",
+     "feature": "Share a file or folder with a link: anyone who has it opens that one thing in a browser, until a day you pick, with a password if you like; stop it at any time",
+     "where": "Library › Files › ⋯ › Share with a link (ADR-194)",
+     "gap": "Tested end to end in the cloud as a stranger with no sign-in, on invented files. Not tried through a real Cloudflare address yet.",
+     "journey": "Library › Files › ⋯ beside a file › Share with a link › copy the link › open it on another device › Shared › Stop sharing",
+     "verified": false
+    },
+    {
+     "status": "d",
+     "feature": "Keep files on your iPhone or iPad and open them with your computer off or no signal; add photos, files and scans from there straight into a folder you choose",
+     "where": "Phone: More › Library › Files › ⋯ › Keep on this device (ADR-194)",
+     "gap": "Tested against a real Fusion with invented files, and the phone's code is checked. Not seen on an iPhone yet.",
+     "journey": "Phone: Files › ⋯ beside a file › Keep on this device › turn on aeroplane mode › Files › On this device › open it",
+     "verified": false
+    },
+    {
+     "status": "d",
      "feature": "Collections of anything: recordings, videos, pictures, documents, web pages, emails, people, topics, datasets, workflows and other collections in one, each with its kind's icon; list, gallery, table and board; your own order by dragging; sort, group, filter; columns of your own; saved views; rules that pick files too; /api/collections/{id}/things",
      "where": "Library › Collections › open one (ADR-175)",
      "gap": "Tested end to end in the cloud with invented data, in a real browser at desktop and phone sizes. Not used on the Mac or an iPhone yet. The index, Words and the graph still read a collection's recordings only.",
      "journey": "Library › Collections › New collection › Add › pick a picture, a document and a person › drag them into your order › Columns › New column › Table › fill it in › Save view",
-      "verified": false
-     },
-     {
-      "status": "d",
+     "verified": false
+    },
+    {
+     "status": "d",
      "feature": "Everything there is to do, collected for the open namespace and shown on Home and To-dos: your to-dos, the checkboxes in your notes, what you said you'd do in calls and what email asks of you; found ones are suggestions to add or put away; ticked in one place, ticked in both; by rules on your computer, free; /api/todos/all",
      "where": "Home, Library › To-dos (ADR-180)",
-     "gap": "Tested end to end in the cloud with invented data. The iPhone, Watch and Siri show only the to-dos you added. Rules miss things said in unusual ways.",
+     "gap": "Tested end to end in the cloud with invented data. The iPhone, Watch, Siri and the widget show only the to-dos you added. Rules miss things said in unusual ways.",
      "journey": "Home › To do › Add beside a suggestion › tick it off › Undo; or type [] in a page of notes and find it on Home",
      "verified": false
     },
@@ -395,7 +435,7 @@
      "status": "d",
      "feature": "To-dos in your projects and areas: add them on the computer, by Siri, a shortcut, a link, the Apple Watch or the assistant, with or without a connection; tick off, a due day, move, Undo; /api/todos",
      "where": "Library › To-dos, and each home's page (ADR-163)",
-     "gap": "Tested end to end in the cloud with invented data. No reminders when a day comes. Ran on the Mac 28 Dec with invented files: a to-do added to a project with a due day, ticked, opened again and deleted, through the API. The page, Siri and the Watch not tried.",
+     "gap": "Tested end to end in the cloud with invented data. A reminder on the day only on an iPhone or iPad, not tried on a device. Ran on the Mac 28 Dec with invented files: a to-do added to a project with a due day, ticked, opened again and deleted, through the API. The page, Siri and the Watch not tried.",
      "journey": "Library › To-dos › write what there is to do › pick a project › Enter › tick it off when it's done",
      "verified": false,
      "ran": "2026-12-28"
@@ -684,7 +724,7 @@
     },
     {
      "status": "d",
-     "feature": "Capture: record with the microphone, add or drop files, paste a link, and see what is being uploaded and read",
+     "feature": "Capture: record with the microphone, add or drop files, paste a link, and see what is being uploaded and read; a file whose name doesn't say what it is, is known by what's inside",
      "where": "Capture (docs/user/capture.md)",
      "gap": "Not used by a person on a real computer or phone yet. Recording was tried in a browser with its stand-in microphone, not a real one. Partly run on the Mac 28 Dec with invented files: a file added and a recording saved with a browser's pretend microphone. A real microphone not tried.",
      "journey": "Capture › Record › talk › Stop › it is in Just in › press it to read what was said",
@@ -736,6 +776,14 @@
      "journey": "Pause beside the search box › finish this file, or stop now › Resume; or a run's page › Pause › Resume",
      "verified": false,
      "ran": "2026-12-28"
+    },
+    {
+     "status": "d",
+     "feature": "Slows down and waits by itself when the computer is busy: other programs, load average, graphics, memory, heat and battery; a step at a time, says why, and goes on when it's calm; what you start yourself goes on",
+     "where": "Settings › Speed and memory › When this computer is busy; the strip across the top (docs/user/busy-computer.md)",
+     "gap": "Tested with the real app on Linux, every core kept busy by other programs (ease_e2e). Heat, battery and memory pressure are tested with invented readings only. Not run on a Mac or Windows yet. Graphics used by another program count only while Fusion is at rest.",
+     "journey": "Start something heavy in another app › Pause says Slowed down, then a strip says Fusion waits and why › quit that app › within a few minutes Fusion goes on; or press Go on anyway",
+     "verified": false
     },
     {
      "status": "d",
@@ -1337,12 +1385,19 @@
     },
     {
      "status": "d",
-     "feature": "The small player at the bottom shows the sound's shape; click it to go there",
-     "where": "ADR-166",
-     "gap": "Ran on the Mac 28 Dec with invented files: a recording kept playing after leaving its page, and a click on its shape moved to that moment.",
-     "journey": "Play a recording › open another page › the player at the bottom shows where it's loud and quiet › click to go there",
-     "verified": false,
-     "ran": "2026-12-28"
+     "feature": "A floating player: what's playing goes on over any page, or when you scroll away, with the video's picture and the sound's shape to click; drag it, send it to a corner, make it small",
+     "where": "Every page (ADR-166)",
+     "gap": "Run in a browser on Linux 29 Dec with invented files (floating_player_e2e). Not run on a Mac since it floats.",
+     "journey": "Play a recording › open another page › the player floats with it › drag it where you want › click the sound's shape to go there › press its name to go back",
+     "verified": false
+    },
+    {
+     "status": "d",
+     "feature": "Media keys and Now Playing: the keyboard's play, next and previous keys, headphones and the system's media controls work what Fusion plays, from any app",
+     "where": "Every page",
+     "gap": "Tried in Chromium on Linux, with the system's own media controls. Not tried on a Mac yet, neither in Fusion.app nor with the keys on its keyboard.",
+     "journey": "Play a recording from Library › switch to another app › press the keyboard's play key › press Next for the next one in the list",
+     "verified": false
     },
     {
      "status": "d",
@@ -1585,6 +1640,14 @@
     },
     {
      "status": "d",
+     "feature": "Cut a recording by its words: leave lines of the transcript out, keep only the ones you pick, or shorten long silences",
+     "where": "ADR-192",
+     "gap": "Tested in the cloud with invented recordings (made_copies_e2e). It cuts at whole lines, not at single words.",
+     "journey": "Open a recording › Make a copy › Without some of its words › pick the lines to leave out › Create › Copies › play it",
+     "verified": false
+    },
+    {
+     "status": "d",
      "feature": "Split a long meeting into named parts where nobody is cut off",
      "where": "ADR-166",
      "gap": "Ran on the Mac 28 Dec with invented files: made_copies_e2e: a short recording split at its pauses into three named parts.",
@@ -1617,10 +1680,10 @@
     },
     {
      "status": "d",
-     "feature": "HEIC / HEIF (iPhone photos) through macOS ImageIO",
+     "feature": "HEIC / HEIF (iPhone photos) on every computer: read by Fusion itself, on a Mac also by macOS ImageIO",
      "where": "PR 25",
-     "gap": "Used by the pictures flow on every new photo. Ran on the Mac 28 Dec with invented files (two HEIC pictures read, their GPS place and people found). Real iPhone photos still to try.",
-     "journey": "Add your iPhone photos folder › HEIC opens like any picture on the Mac",
+     "gap": "Used by the pictures flow on every new photo. Ran on the Mac 28 Dec with invented files (two HEIC pictures read, their GPS place and people found). The reader for Windows and Linux tested in the cloud with invented pictures. Real iPhone photos still to try.",
+     "journey": "Add your iPhone photos folder › HEIC opens like any picture",
      "verified": false,
      "ran": "2026-12-28"
     },
@@ -1845,19 +1908,43 @@
     },
     {
      "status": "d",
+     "feature": "Email as your main mail app: every folder in step with the server, conversations, search (from:, has:attachment), archive, bin, star, snooze, folders, Undo, keys; write, answer, forward, attach, signature, send later and undo a send; pictures that report back left out; only the person can send",
+     "where": "ADR-196, /inbox",
+     "gap": "Run in the cloud (Linux, 29 Dec) against an invented mail server: every folder in, archive, move, star, snooze and Undo on the server too, a reply with a file sent once. Not yet with a real Gmail, iCloud or Microsoft 365 mailbox.",
+     "journey": "Email › open a conversation › Reply › Send › Undo or let it go › it's in Sent, and in your other mail apps",
+     "verified": false
+    },
+    {
+     "status": "d",
+     "feature": "Add to documents from an email: on each attachment and on the email itself, with what it is filled in and the category and the person to choose or leave",
+     "where": "ADR-196, with ADR-148's form",
+     "gap": "Run in the cloud (Linux, 29 Dec) with an invented lease: kind, amount and names filled in, filed under a person.",
+     "journey": "Email › open an email with a PDF › Add to documents › pick a category and a person, or neither › File it › it's in People › Documents",
+     "verified": false
+    },
+    {
+     "status": "d",
      "feature": "Email Inbox: only relevant mail comes in (a PDF, document, recording, video or photo attached, someone you know, or a name from your graph); newsletters and everyday mail held back, dimmed, readable and taken in by hand",
      "where": "ADR-122",
      "gap": "Run in the cloud (Linux, 26 Dec) with a real mail server (Dovecot) and invented mail: 2 of 4 taken in, 2 held back, as they should be. Not yet on the owner's own mailbox. Ran on the Mac 28 Dec with invented files: eight invented emails from a small mail server: what matters came in with the reason, a newsletter was held back and one was taken in by hand. No real mailbox.",
-     "journey": "Capture › Email › relevant mail listed with why it came in › All shows the held-back mail dimmed › open one › Take it in",
+     "journey": "Email › open an email › its details say why it's in your library or not › ⋯ › Add to your library",
      "verified": false,
      "ran": "2026-12-28"
+    },
+    {
+     "status": "d",
+     "feature": "Important email: told of as it comes, and marked in Email with why (from people you know, answers, asks, warnings), by rules on your computer, no AI; your own senders and words, and one press to put it right",
+     "where": "Email › Important; Settings › Notifications › Important email (ADR-199)",
+     "gap": "Tested with invented mail. Not yet on a real mailbox. Asks and warnings are understood in English only.",
+     "journey": "An answer from someone you know arrives › you're told, with why › Settings › Notifications › Important email › Not important, if it wasn't",
+     "verified": false
     },
     {
      "status": "d",
      "feature": "Assign a document or an email to one or more people; their page lists it on a Resources tab, with the email they're in",
      "where": "ADR-122",
      "gap": "Partly run on the Mac 28 Dec with invented files: a person given to two documents. An email, and the list on their page, not tried yet.",
-     "journey": "Open an email in the Inbox (or a document) › Assign to a person › Ahad › open Ahad's page › Resources lists it",
+     "journey": "Email › open an email › ⋯ › Who it's about (or a document › Assign to a person) › Ahad › open Ahad's page › Resources lists it",
      "verified": false
     },
     {
@@ -1920,6 +2007,30 @@
      "journey": "In WhatsApp: the chat › Export chat › drop the file on Capture › search for something someone wrote › open the conversation",
      "verified": false,
      "ran": "2026-12-28"
+    },
+    {
+     "status": "d",
+     "feature": "Your library, spreadsheets, SQLite files as tables: search, filter, sort, count by a column, ask in SQL (reading only), save a query with blanks to fill in, and save any table as CSV, JSON, SQLite or one web page to give away",
+     "where": "Data page, rust/tables (ADR-189)",
+     "gap": "Tested on Linux with invented files and the fixture library: data_e2e. Not run on a Mac yet.",
+     "journey": "Data › press a table, or open a spreadsheet › Filter › Count by › Ask in SQL › Save as a file › A web page",
+     "verified": false
+    },
+    {
+     "status": "d",
+     "feature": "Ask the graph in Cypher: patterns, shortest paths, groups and what matters most over people, topics, recordings, files, email and projects, drawn as a map and saved as a file, reading only",
+     "where": "Data page, rust/cypher (ADR-190)",
+     "gap": "Tested on Linux with invented data and the fixture library: data_e2e. Not run on a Mac yet.",
+     "journey": "Data › Ask the graph › How two people are connected › type their names › Run › press a name on the map",
+     "verified": false
+    },
+    {
+     "status": "d",
+     "feature": "GitHub repositories, a person's or an organisation's, and starred ones: README, issues, pull requests, comments, commits and releases come in as notes and as tables, and only what's new after that",
+     "where": "Data page, rust/tables/src/github.rs (ADR-189)",
+     "gap": "Tested against a stand-in for GitHub, not yet with a real account.",
+     "journey": "Data › GitHub › type owner/name, a name, or stars of name › Bring in › search for what an issue said, or ask in SQL",
+     "verified": false
     },
     {
      "status": "l",
@@ -2058,6 +2169,14 @@
     },
     {
      "status": "d",
+     "feature": "Notes of your own: pages inside pages in a side bar, dragged into order; today's note, templates (eight, and your own), icons, stars, older versions, a trash; notes from other apps in the same list and open to write in; a collection's row that opens as a page, with its columns on the note; a summary, key points or questions for a dataset made from a note on this computer; each note a Markdown file in Fusion's folder; two windows on one note merged",
+     "where": "Notes, /notes/x<id>, /api/my-notes (ADR-198)",
+     "gap": "Tested end to end in the cloud with invented notes, in a real browser at desktop and phone sizes. Not used on the Mac or an iPhone yet, nor with thousands of real imported notes.",
+     "journey": "Notes › New note › type a name and write › / › New page inside › drag it › History › Put this version back",
+     "verified": false
+    },
+    {
+     "status": "d",
      "feature": "Knowledge editor: BlockSuite (the editor AFFiNE is built on) on every recording, collection, person, topic and graph name; slash menu for blocks, pictures and files dropped in, kept as you type",
      "where": "/notes/<thing>, recording page › Notes, topic and person pages",
      "gap": "Ran on the Mac 28 Dec with invented files: by hand: notes on two recordings and a person, saved, with a to-do block. Pictures and files dropped into a note not tried.",
@@ -2075,12 +2194,11 @@
     },
     {
      "status": "d",
-     "feature": "Connected notes: @ tags anything Fusion knows (people, places, topics, files, collections, homes, tags, workflows, datasets, days), in notes, in comments and in the Ask box, which reads what you tagged; each thing lists the notes and comments that mention it",
-     "where": "/notes/<thing>, comments on a recording, Ask",
-     "gap": "People and recordings in notes ran on the Mac 28 Dec with invented files. The rest was tried in a browser on Linux.",
-     "journey": "Type @Foo › pick Foo › the link opens their page › their page lists this one under Mentioned in",
-     "verified": false,
-     "ran": "2026-12-28"
+     "feature": "Link anything to anything with @: people, places, topics, files, collections, homes, tags, workflows, datasets, days, to-dos, birthdays, folders and emails, typed in notes, comments, to-dos, homes, collections, documents, Catch up, the search box and Ask, which reads what you tagged; each thing lists its links both ways, and can be linked by hand; links follow people you merge; /api/links",
+     "where": "Any box you write in; Links on the page of a file, person, collection, home, tag, day, dataset or to-do",
+     "gap": "People and recordings in notes ran on the Mac 28 Dec with invented files. The rest was tried in a browser on Linux with invented data.",
+     "journey": "Type @Foo in a to-do › pick Foo › the link opens their page › their page lists the to-do under Links",
+     "verified": false
     },
     {
      "status": "d",
@@ -2110,12 +2228,35 @@
     },
     {
      "status": "d",
+     "feature": "Photos from Google: everything in Google Photos out of a Google Takeout into plain folders: dates, places, captions, people's names, albums and favourites put back with each photo; edited versions with their originals, Live and motion photos; photos in two albums kept once; long names mended; stops and goes on, names a missing zip, checks every file by checksum; never changes anything at Google; albums become collections; command fusion photos",
+     "where": "Capture › Photos from Google, /api/photos?from=google, fusion photos (ADR-195)",
+     "gap": "Tested end to end in the cloud (Linux) with an invented Takeout of seven years of photos; not yet with a real one from Google.",
+     "journey": "Ask for Google Photos at takeout.google.com › download the zip files › Capture › Photos from Google › Find it in Downloads › Bring them over › All are here › Check every file › See them in Photos",
+     "verified": false
+    },
+    {
+     "status": "d",
+     "feature": "Photos: every photo and video by day, however many there are, with a slider to any month; people, places, albums, videos and screenshots; this day in other years; search by what a photo shows; a photo as large as the screen with zoom, swipe, slide show, Live Photos, details and a caption with @; pick many for an album, tags, share or download; put away without deleting",
+     "where": "Library › Photos, /api/gallery (ADR-195)",
+     "gap": "Tested end to end in the cloud (Linux) with invented photos, on a computer's and a phone's screen size; not yet with a real library, nor on a Mac or a phone in the hand.",
+     "journey": "Library › Photos › drag the slider to a summer › press a photo › swipe › Details › write a caption › close › tick a day › Album",
+     "verified": false
+    },
+    {
+     "status": "d",
+     "feature": "Change a photo: crop, turn, straighten and mirror, light, contrast, colour and warmth, auto and black and white; the file stays as it was taken and the changes can always be taken back; download either",
+     "where": "Library › Photos › a photo › Edit, PUT /api/gallery/edit (ADR-195)",
+     "gap": "Tested in the cloud (Linux) with invented photos. Other pages, such as a note the photo is in, still show the original.",
+     "journey": "Library › Photos › press a photo › Edit › Auto › drag a corner to crop › Save › Edit › Put all back",
+     "verified": false
+    },
+    {
+     "status": "d",
      "feature": "Notes from other apps: Trilium, Notion, Apple Notes, Obsidian or any folder of Markdown, brought in with folders, dates, tags, columns, links and attached files as plain Markdown; zip files of any size sent from any device, in pieces that go on after a dropped connection; works in the background, stops and goes on; the same export again changes nothing; databases and notebooks become collections; command fusion import",
      "where": "Capture › Notes from other apps, a note's page, /api/import, fusion import (ADR-176)",
      "gap": "Tested end to end with invented exports, one of them over 2 GB; not yet with a real one from Trilium, Notion or Apple, nor with the Notes app on a real Mac.",
      "journey": "Export your notes as zip files › Capture › Notes from other apps › Choose the zip files › Bring them over › do something else › open a note › follow its links",
-     "verified": false,
-     "ran": "2026-12-28"
+     "verified": false
     },
     {
      "status": "d",
@@ -2146,12 +2287,36 @@
     },
     {
      "status": "d",
-     "feature": "Documents under the people they belong to: drop a file or a folder, photograph a paper or forward an email, and Fusion says what it is (30 types), whose, its number and its dates; one press files one, or all that wait; one document can belong to several people; a newer version takes the old one's place; what's expiring comes up by itself; numbers stay hidden until shown and out of remote AI models, connected apps, datasets, sync and logs; found by rules on your computer, free; step people.papers, MCP list_documents",
-     "where": "People › Documents, a person's Documents tab, a file's page, To review, /api/papers (ADR-148)",
+     "feature": "Documents under the people they belong to: drop a file or a folder, photograph a paper or forward an email, and Fusion says what it is (30 types), whose, its number and its dates; one press files one, or all that wait; one document can belong to several people; a newer version takes the old one's place; what's expiring comes up by itself; numbers stay hidden until shown and out of remote AI models, connected apps, datasets, sync and logs; found by rules on your computer, free; add them from an iPhone or iPad too (scan, Files, Photos, camera); sections and kinds of document are yours to add, rename, move and take away, a kind of your own with the words that tell it and the fields to read; step people.papers, MCP list_documents",
+     "where": "People › Documents, a person's Documents tab, a file's page, To review, Sections and kinds (/papers/setup), the phone's Documents, /api/papers (ADR-148, ADR-193)",
      "gap": "Tested end to end with invented documents; not yet with real ones, whose wording varies more. Ran on the Mac 28 Dec with invented files (papers_e2e: 28 of 28).",
      "journey": "People › Documents › drop a folder › File all › the newer passport says which one it takes the place of › File it › Got it on the one that's expiring",
      "verified": false,
      "ran": "2026-12-28"
+    },
+    {
+     "status": "d",
+     "feature": "Birthdays: everyone's, with a reminder a week before and on the day (or when you say), how old they'll be, and a note; anniversaries and other days too; a birthday a document says is asked about, never assumed; on Home in the week before, on each person's page, on iPhone and iPad with notices there, and linked with @",
+     "where": "People › Birthdays, a person's page and card, Home, /api/dates (ADR-193)",
+     "gap": "Tested end to end with invented people; not yet on a real phone.",
+     "journey": "People › Birthdays › Add a birthday › a name, a day and a month › Add › the reminder comes a week before",
+     "verified": false
+    },
+    {
+     "status": "d",
+     "feature": "Morning and evening briefings: what's on, what's to do, who wrote and what they ask, birthdays, what runs out and what's new, said in a minute or two; in the evening how the day went and what's next; to read or hear at once from Home; a podcast episode by itself at the time and on the days you say, told when it's ready, and in your podcast app; what goes in, how long, one voice, two, or a conversation your AI writes; put together by rules on your computer, free; step make.briefing, flow make-briefing",
+     "where": "Home, Home › Briefing, Workflows, /api/briefing (ADR-200)",
+     "gap": "Tested end to end with invented calendars, to-dos and people; not yet with a real day.",
+     "journey": "Home › Listen on the briefing › Every day, by itself › Have the morning one ready by 07:00 › it's in Make and in your podcast app",
+     "verified": false
+    },
+    {
+     "status": "d",
+     "feature": "Your calendars in Fusion: Google, Apple, Outlook and any other by its iCal address, or an .ics file, only read; invitations in email come in, and one from somebody you don't know waits for your yes; events of your own, repeating too; people named with @; Join on online meetings; yours can be read by other calendar apps as .ics",
+     "where": "Home › Calendar, Briefing, /api/calendar (ADR-201)",
+     "gap": "Tested with invented calendars written the way Google, Apple and Outlook write them; not yet with a real account.",
+     "journey": "Home › Calendar › Add a calendar › pick where it is › paste its address › Add › it's on the page and in the briefing",
+     "verified": false
     },
     {
      "status": "d",
@@ -2168,6 +2333,22 @@
      "where": "The search box on every page, /find, Advanced search (ADR-141)",
      "gap": "Tested in the cloud with invented files and stand-ins for the model and the web server. Ran on the Mac 28 Dec with invented files (search_e2e). The model and web server were stand-ins.",
      "journey": "Home › type how much is the rent? › read the answer and press its numbered source › Tools › pick a kind and a time › press a result to see its summary, speakers, facts and tags beside the list › Save as a collection",
+     "verified": false
+    },
+    {
+     "status": "d",
+     "feature": "Search in plain words: \"big videos from last month about boats\" is read as kinds, sizes, lengths, dates, people and orders, by rules on your computer; what was understood is a button to take off; the words as typed when that finds nothing; files that have nothing to do with the words are left out of search by meaning, and doubtful ones are called only the closest",
+     "where": "The search box on every page, /find, Cmd+K",
+     "gap": "Tested in the cloud with invented files (search_e2e) and 135 invented searches with the default model. English only. Not yet on a real library, where wrong files can come closer.",
+     "journey": "Home › type big videos from last month › see Videos, Large and the dates over the results › press one to take it off › Save as a collection",
+     "verified": false
+    },
+    {
+     "status": "d",
+     "feature": "Search a folder where it is: notes, code and other text files on this computer, by words, by a pattern and by meaning, without bringing them into the library; results are whole functions and headings' texts with their lines; keys, hidden files and what git ignores are left out; fusion grep on the command line; the assistant can do it too",
+     "where": "Home › Search a folder, fusion grep, /api/folders (ADR-191)",
+     "gap": "Tested in the cloud on invented notes and code (folders_e2e) with the default model. Not yet on a large folder, where reading by meaning takes a while the first time.",
+     "journey": "Settings › Ask › add a folder › Search a folder › type what a function does › read it with its lines › Copy path",
      "verified": false
     }
    ]
@@ -2488,8 +2669,8 @@
     },
     {
      "status": "d",
-     "feature": "The learning loop for every model Fusion trains, running by itself: your corrections (Same or not? answers for faces, voices and pictures; passage answers and similarity sets for search by meaning; Which passage answers? picks for reranking; corrected lines for the speech model; Better answer? picks for the cheap model) become a frozen dataset version, a model is trained and judged on held-out corrections against the one in use, and is used only when it is better (after your OK, or by itself if you say so); roll back in one click; a daily budget of runs; on by itself every 20 new corrections or weekly (the cheap model only when you turn it on); Learning page, seven learning-* workflows, learning_status MCP tool, a demo world",
-     "where": "PR (unit LL, ADR-103, ADR-126)",
+     "feature": "The learning loop for every model Fusion trains, running by itself: your corrections (Same or not? answers for faces, voices and pictures; passage answers and similarity sets for search by meaning; Which passage answers? picks for reranking; corrected lines for the speech model; Better answer? picks for the cheap model) become a frozen dataset version, a model is trained and judged on held-out corrections against the one in use, and is used only when it is better (after your OK, or by itself if you say so); roll back in one click; a daily budget of runs; on by itself every 20 new corrections or weekly (the cheap model only when you turn it on), or once a night while nobody uses the computer (off until you turn it on): questions written about new files, each model taught if it is worth it, what it learned said in the morning; Learning page, seven learning-* workflows, learning_status MCP tool, a demo world",
+     "where": "PR (unit LL, ADR-103, ADR-126, ADR-184)",
      "gap": "Speech and cheap-model turns tested with their training stubbed; a real Whisper or fine-tune turn not yet run end to end. Partly run on the Mac 28 Dec with invented files: on the demo's invented faces: trained, compared, switched on and rolled back. The other kinds not trained.",
      "journey": "Teach › Models in use › Faces › answer pairs in Same or not? › Run now › a new dataset version, its score against the model in use › Use it › faces regrouped › answer more › next turn › Roll back if it got worse",
      "verified": false
@@ -2543,10 +2724,34 @@
     },
     {
      "status": "d",
-     "feature": "Podcast episodes from your files: a script for two or a bulletin for one, read aloud, and a private feed any podcast app can follow",
-     "where": "Home › Make (ADR-167)",
-     "gap": "Ran on the Mac 28 Dec with invented files: with Fusion's own small model and voices: one voice and two, and the private feed gave the sound. The small model made up a date in the two-voice script.",
-     "journey": "Home › Make › Podcast episode › pick files or the last week › Make it › listen › turn on Your episodes as a podcast › paste the address in your podcast app",
+     "feature": "Spoken summaries: what a file, a collection, a person, a topic or the last week says, written and read to you",
+     "where": "Listen on their pages, Home › Make (ADR-186)",
+     "gap": "Run on Linux 29 Dec with invented files, Fusion's own small model and voices: a minute of summary of two files took two and a half minutes on four cores, with one slip (a water butt called installed that was only proposed). No person has judged it, and not run on a Mac.",
+     "journey": "Open a recording › Listen › Hear a summary › play it › press a line to jump",
+     "verified": false
+    },
+    {
+     "status": "d",
+     "feature": "Listen to any text at once: press a sentence to hear it from there, a sentence back or on, faster or slower, in any voice",
+     "where": "Listen on a file's page, Home › Make (ADR-186)",
+     "gap": "Run in a browser on Linux 29 Dec with the real voices (listen_e2e). Not run on a Mac or a phone.",
+     "journey": "Open a document › Listen › Read it aloud › press a sentence › change the speed › Keep as a sound file",
+     "verified": false
+    },
+    {
+     "status": "d",
+     "feature": "Talk with the AI hands-free from Home, or about one file, collection, person, topic or episode",
+     "where": "Talk on Home, Listen › Talk about it (ADR-186)",
+     "gap": "Run in a browser on Linux 29 Dec with a pretend microphone and a stand-in AI: it opens listening and the question goes with its file (listen_e2e). A real conversation from Home isn't tried yet.",
+     "journey": "Home › Talk › ask aloud › hear the answer › interrupt it by talking",
+     "verified": false
+    },
+    {
+     "status": "d",
+     "feature": "Podcast episodes from your files, a collection, a person, a topic or just an idea: one to four hosts, each with a name and a voice, the words following the sound, and a private feed any podcast app can follow",
+     "where": "Home › Make (ADR-167, ADR-186)",
+     "gap": "Ran on the Mac 28 Dec with invented files: with Fusion's own small model and voices: one voice and two, and the private feed gave the sound. The small model made up a date in the two-voice script. Three hosts with Fusion's own model on Linux 29 Dec: 100 seconds in three voices, made in just over three minutes on four cores.",
+     "journey": "Home › Make › Podcast episode › say what it’s about or pick files › choose the hosts and their voices › Make it › listen › press a line to jump › turn on Your episodes as a podcast › paste the address in your podcast app",
      "verified": false,
      "ran": "2026-12-28"
     },
@@ -2597,6 +2802,14 @@
     },
     {
      "status": "d",
+     "feature": "Notices on your phone and Apple Watch as they happen, with Fusion closed: an important email or an approval in seconds, any other kind you pick, locked so only your device can read it; iPhone, iPad, Android and other computers, free, no app store",
+     "where": "Settings › Notifications › On your phone and watch (ADR-199)",
+     "gap": "Tested with invented email and a stand-in for Apple's service. Never seen on a real iPhone or Apple Watch. Your computer has to be on, and Fusion opened to the internet with a sign-in.",
+     "journey": "Settings › Notifications › scan the code with your phone › Add to Home Screen › Turn on › an important email shows on your Lock Screen and Watch",
+     "verified": false
+    },
+    {
+     "status": "d",
      "feature": "Locked databases: every database in SQLCipher's format with a key kept in the system's secret store, opened again by the passphrase or the recovery key; an existing archive changed over with every row compared, and back",
      "where": "Settings › Backups, fusion encryption, /api/encryption (ADR-150)",
      "gap": "Ran on the Mac 28 Dec with invented files (encryption_e2e: 43 of 43). Not yet tried on a large real archive.",
@@ -2615,9 +2828,9 @@
     },
     {
      "status": "d",
-     "feature": "Locked files: the frames, thumbnails, page images, face pictures and attachments Fusion makes are locked in rclone's crypt format in a locked archive, the ones from before too, and readable again when you go back",
+     "feature": "Locked files: what Fusion makes and archives (frames, thumbnails, attachments, things made for you, packages to share, email, datasets, taught models, the browser's copies, old logs) is locked in rclone's crypt format in a locked archive, the ones from before too, and readable again when you go back",
      "where": "Settings › Backups, fusion encryption, <home>/derived (ADR-150)",
-     "gap": "Transcript files beside recordings, things Fusion made for you, archived email messages, datasets, models and the cache stay readable. Ran on the Mac 28 Dec with invented files (encryption_e2e). Not yet tried on a large real archive.",
+     "gap": "Transcript files beside recordings, exports, copies fetched from a cloud drive and the logs being written stay readable. Frames and thumbnails ran on the Mac 28 Dec; the rest only in the cloud, 29 Dec, with invented files (encryption_e2e). Not yet tried on a large real archive.",
      "journey": "Lock the databases › open a video: its frames show › Settings › Backups › Delete them (the readable copies) › the page counts the files being locked › open the video again",
      "verified": false,
      "ran": "2026-12-28"
@@ -2641,6 +2854,22 @@
     },
     {
      "status": "d",
+     "feature": "Fusion's folder on another drive: moved while you work, every file checked, the old one kept until you delete it; with the drive away Fusion waits and never starts an empty library",
+     "where": "Settings › Storage, fusion home, /api/home (ADR-188)",
+     "gap": "Tried with invented archives on Linux; not yet moved on a Mac or Windows, nor to a real external drive.",
+     "journey": "Settings › Storage › Where Fusion keeps everything › pick a drive › Move it › go on working › Fusion restarts from there › see that everything is there › Delete the old folder",
+     "verified": false
+    },
+    {
+     "status": "d",
+     "feature": "One limit on everything Fusion takes on this computer, with what uses what: it clears what can be made again, then stops taking in new things, and never deletes yours",
+     "where": "Settings › Storage › What Fusion uses, /api/storage/local (ADR-188)",
+     "gap": "",
+     "journey": "Settings › Storage › What Fusion uses › the most it may take › Save limit",
+     "verified": false
+    },
+    {
+     "status": "d",
      "feature": "Storage remotes; nodes over Noise with schedules; desktop app (Tauri)",
      "where": "pre-PR (pytts)",
      "gap": "",
@@ -2649,7 +2878,7 @@
     },
     {
      "status": "d",
-     "feature": "Encrypted backups and restore to your own storage: one press on a drive or cloud drive, only what changed is sent, they go on after an interruption, check themselves, put files back as a test, and hold everything a new computer needs",
+     "feature": "Encrypted backups and restore to your own storage: one press on a drive or cloud drive, only what changed is sent, they go on after an interruption, check themselves, put files back as a test, hold everything a new computer needs, and say what takes the space",
      "where": "Settings › Backups, fusion backup, /api/backups (ADR-164)",
      "gap": "Tried with invented archives and with restic itself; not yet seen finishing on a very large archive in daily use. Ran on the Mac 28 Dec with invented files: backup_e2e: 26 of 26, with a dropped connection that goes on by itself.",
      "journey": "Settings › Backups › Back up here › keep the recovery key › it says when the last good backup was › on a new computer, the recovery key puts everything back",
@@ -2755,6 +2984,14 @@
      "journey": "Settings › Sync between devices › Make one › Save › turn sync on › Clipboard history › the same on the other computer › what you copied is there",
      "verified": false,
      "ran": "2026-12-28"
+    },
+    {
+     "status": "d",
+     "feature": "Ask's own model taught to do what you say: several things in one request, on this computer; it learns from practice requests and from your own requests you pick; judged on requests it never saw before it's used, and one click goes back; a larger 4B model to pick in Ask",
+     "where": "Teach › Models in use › Ask, Ask's list of models, /api/ask/teach (ADR-183)",
+     "gap": "Teaching a full round with a person's own picked requests hasn't been run on a Mac; it was taught and measured on a Linux server with practice requests.",
+     "journey": "Teach › Models in use › Ask › Pick requests › tick the ones Ask got right › Teach with them › Run now › its score against Ask as it was › Use it › ask for two things at once",
+     "verified": false
     },
     {
      "status": "d",
@@ -3545,11 +3782,28 @@
    ]
   },
   {
+   "match": "Ask's own model taught to do",
+   "journeys": [
+    {
+     "title": "Teach it with your requests",
+     "steps": "Teach › Models in use › Ask › Pick requests › tick the ones Ask got right › Teach with them › Run now › its score on requests it never saw › Use it"
+    },
+    {
+     "title": "Ask for two things at once",
+     "steps": "Ask › \"tag recording 4 with garden, then make a backup\" › both are done, in order › Ask says what it did"
+    }
+   ]
+  },
+  {
    "match": "The learning loop",
    "journeys": [
     {
      "title": "One turn by hand",
      "steps": "Teach › Models in use › Faces › Correct in Same or not? › answer pairs › back to Teach › Models in use › Run now › Fusion freezes a new version of same-faces, trains an adapter, scores it on held-out answers against the one in use › Use it or Keep what is in use"
+    },
+    {
+     "title": "Learn at night",
+     "steps": "Teach › Models in use › Learn by itself at night on › leave the computer alone overnight › in the morning Home says what got better › open it: each model, what it learned or why it didn't › Roll back if you don't like it"
     },
     {
      "title": "Let it run",

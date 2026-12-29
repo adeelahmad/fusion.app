@@ -51,7 +51,8 @@ flowchart LR
 | `config.yml`, `flows.json`, `plugins.json`, `mcp.json`, `telegram.json`, `prompts/` | Settings. On macOS and Windows the `config.yml` values can live in the plist or registry instead | `rust/config/src/prefs.rs`, `rust/native-prefs` | ✅ |
 | `web.token` | The API's access token | `rust/app/src/guard.rs` | no |
 | Secrets files (`secrets.yml`, `ask-secrets.json`, `mail-secrets.json`, `mesh-ca.key` and others) | Keys and passwords; moved into the Keychain, Credential Manager or Secret Service when that's on | `rust/config/src/vault.rs` (`FILES`) | ✅ (the backup is encrypted) |
-| `mesh.json`, `faces.json`, `approvals.json`, `mail.json`, `storage.json`, `sandboxes.json` | Small settings and records, one file each | the crate that owns each | ✅ |
+| `mesh.json`, `faces.json`, `approvals.json`, `mail.json`, `mail-important.json`, `storage.json`, `sandboxes.json` | Small settings and records, one file each | the crate that owns each | ✅ |
+| `push.json` | The phones and browsers told of notices | `rust/push/src/devices.rs` | ✅ (put back only on the same computer, or one with no Fusion yet) |
 | `models/`, `whisper.cpp/`, `python/` | Downloaded models and runtimes, pinned by checksum, shared by every namespace | `rust/ml/src/models.rs` | no |
 | `capture/screen` | Screen recordings, when screen capture is on | `rust/server/src/capture.rs` | with the recordings |
 | `logs/` | Logs, one per watcher run in `logs/runs/` | `rust/reads/src/logs.rs` | no |

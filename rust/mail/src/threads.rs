@@ -92,7 +92,7 @@ pub fn backfill(st: &Store, limit: i64) -> Result<usize> {
         &[int(limit.clamp(1, 5000))],
     )?;
     for r in &rows {
-        let email = std::fs::read(db::at(r, "path").to_str())
+        let email = fusion_crypt::door::read(std::path::Path::new(&db::at(r, "path").to_str()))
             .ok()
             .and_then(|b| crate::parse::parse(&b).ok());
         if let Some(id) = db::i(db::at(r, "id")) {

@@ -1,5 +1,5 @@
 //! The Telegram bot (rust/telegram, fusion-telegram), run with the API: the notifications' alerts (through
-//! `fusion_reads::notify::set_forward`, registered as it starts), questions to Ask through the API itself, and its
+//! `fusion_reads::notify::add_forward`, registered as it starts), questions to Ask through the API itself, and its
 //! settings page's routes, /api/telegram/..., behind the app's own guard (signed in, X-Pytts on changes, this
 //! machine's Host). The bot opens no port: it asks Telegram for its messages (long polling).
 
@@ -67,7 +67,7 @@ pub async fn start(env: &Env, host: &str, port: u16) -> Option<Arc<Telegram>> {
     };
     match Telegram::new(setup) {
         Ok(telegram) => {
-            fusion_reads::notify::set_forward(forward(&telegram));
+            fusion_reads::notify::add_forward(forward(&telegram));
             fusion_steps::approve::set_messenger(Arc::new(Approvals(Arc::downgrade(&telegram))));
             telegram.start().await;
             Some(telegram)
@@ -333,7 +333,7 @@ mod tests {
         })
         .unwrap();
         telegram.start().await;
-        fusion_reads::notify::set_forward(forward(&telegram));
+        fusion_reads::notify::add_forward(forward(&telegram));
 
         let notifier = fusion_reads::notify::Notifier::open(&home, Box::new(|_| {})).unwrap();
         let s = |t: &str| Py::Str(t.to_string());

@@ -161,7 +161,10 @@ fn a_model_is_read_and_copied_byte_for_byte() {
         let out = d.0.join(format!("copy{q}.bin"));
         let done = ggml::merge(&m, &[], &out).unwrap();
         assert_eq!(done.changed, 0);
-        assert_eq!(std::fs::read(&out).unwrap(), std::fs::read(&src).unwrap());
+        assert_eq!(
+            fusion_crypt::door::read(&out).unwrap(),
+            std::fs::read(&src).unwrap()
+        );
     }
     // not whisper.cpp's: refused with why
     let junk = d.0.join("junk.bin");
@@ -182,7 +185,11 @@ fn the_weights_are_handed_over_as_safetensors() {
     let m = ggml::open(&src).unwrap();
     let out = d.0.join("base").join("model.safetensors");
     ggml::export_safetensors(&m, &out).unwrap();
-    let st = candle_core::safetensors::load(&out, &Device::Cpu).unwrap();
+    let st = candle_core::safetensors::load_buffer(
+        &fusion_crypt::door::read(&out).unwrap(),
+        &Device::Cpu,
+    )
+    .unwrap();
     assert_eq!(st.len(), parts(8).len());
     let bias = &st["model.encoder.conv1.bias"];
     assert_eq!(bias.dims(), &[D]);
@@ -205,9 +212,10 @@ fn the_weights_are_handed_over_as_safetensors() {
         .fold(0f32, f32::max);
     assert!(worst < 0.01, "q8_0 then f16 off by {worst}");
     assert_eq!(st["model.encoder.conv1.weight"].dims(), &[D, 80, 3]);
-    let about: Value =
-        serde_json::from_slice(&std::fs::read(d.0.join("base").join("fusion-base.json")).unwrap())
-            .unwrap();
+    let about: Value = serde_json::from_slice(
+        &fusion_crypt::door::read(d.0.join("base").join("fusion-base.json")).unwrap(),
+    )
+    .unwrap();
     assert_eq!(about["config"]["encoder_ffn_dim"], json!(4 * D));
     assert_eq!(about["processor_repo"], json!("openai/whisper-tiny"));
 }
@@ -265,7 +273,7 @@ fn an_adapter_is_merged_in_each_weights_own_type() {
         let done = ggml::merge(&m, &lora.deltas, &out).unwrap();
         assert_eq!(done.changed, 2);
         assert_eq!(
-            std::fs::metadata(&out).unwrap().len(),
+            fusion_crypt::door::open(&out).unwrap().len().unwrap(),
             std::fs::metadata(&src).unwrap().len()
         );
         let m2 = ggml::open(&out).unwrap();

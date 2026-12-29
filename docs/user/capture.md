@@ -12,7 +12,7 @@
   thing and it is followed as it moves. **Words** writes down what is said, as it is said. It keeps nothing unless you save
   it. See [google-models.md](../nodes/google-models.md#live-from-a-camera-or-a-microphone).
 - **Screen** records what you do. See [screen-capture.md](screen-capture.md).
-- **Add files**, or drop them anywhere on the page. They are copied into Fusion's folder; the ones on your disk stay as
+- **Add files**, or drop them anywhere on the page. They are copied into Fusion's folder (a file whose name doesn't say what it is, like `Scan 12`, is known by what's inside); the ones on your disk stay as
   they are.
 - **Paste a link** to a web page and Fusion keeps the page.
 - **Follow a website or podcast**, and what's new on it comes in by itself. See [websites.md](websites.md), which also

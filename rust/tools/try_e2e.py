@@ -50,7 +50,7 @@ def main():
     home = WORK / "home"
     home.mkdir(parents=True)
     SHOTS.mkdir(parents=True, exist_ok=True)
-    env = {k: v for k, v in os.environ.items() if not k.startswith(("PYTTS_", "FUSION_"))}
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("PYTTS_", "FUSION_"))} | {"FUSION_EASE": "off"}
     env.update(FUSION_HOME=str(home), FUSION_CACHE=str(CACHE), HOME=str(WORK), TZ="UTC", LANG="C.UTF-8", NO_PROXY="127.0.0.1,localhost",
                FUSION_SETTINGS_STORE="file", FUSION_SECRET_STORE="file")
     # (`fusion serve`, as people run it: it starts the app again on another namespace)

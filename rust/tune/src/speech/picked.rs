@@ -74,7 +74,7 @@ pub fn id_of(media_id: i64, idx: i64) -> String {
 
 /// The passages, oldest first (none when the file isn't there or can't be read).
 pub fn load(home: &Path) -> Vec<Passage> {
-    let Ok(b) = std::fs::read(path(home)) else {
+    let Ok(b) = fusion_crypt::door::read(path(home)) else {
         return Vec::new();
     };
     match serde_json::from_slice::<Value>(&b) {

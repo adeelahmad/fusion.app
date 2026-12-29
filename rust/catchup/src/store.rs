@@ -129,7 +129,8 @@ fn checked_text(s: &str) -> Result<String> {
     if s.is_empty() {
         return Err(value_error("write something first"));
     }
-    if s.chars().count() > LONGEST {
+    // (as it's read: a mention's address isn't words)
+    if fusion_reads::pages::plain(&s).chars().count() > LONGEST {
         return Err(value_error(format!("keep it under {LONGEST} characters")));
     }
     Ok(s)

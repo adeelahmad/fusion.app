@@ -18,8 +18,7 @@ impl At {
         let mut big = vec![0u8; 3 * BLOCK + 17];
         big[2 * BLOCK + 5] = 7;
         std::fs::write(h.join("models/m.bin"), big)?;
-        #[cfg(unix)]
-        std::os::unix::fs::symlink(h.join("models"), h.join("spaces/work/models"))?;
+        H::link(&h.join("spaces/work/models"), &h.join("models"))?;
         for db in ["pytts.db", "spaces/work/pytts.db"] {
             let c = fusion_db::open(h.join(db)).map_err(io::Error::other)?;
             c.execute_batch(
@@ -33,7 +32,7 @@ impl At {
         self.0.join("config/home")
     }
     fn drive(&self) -> PathBuf {
-        self.0.join("drive/Fusion")
+        self.0.join("drive").join("Fusion")
     }
     /// A move to `to` as if it were on another disk.
     fn begin(&self, to: &Path) -> Result<Moving> {

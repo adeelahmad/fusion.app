@@ -36,8 +36,9 @@ const NAME: &str = "Fusion";
 /// Left free on the drive beside the copy.
 const SPARE: u64 = 500 << 20;
 const BLOCK: usize = 1 << 20;
-/// How a stopped move's files are told: Fusion's own names at the top of the home that aren't the home's.
-const APART: [&str; 3] = [MOVING, MARK, LEFT];
+/// Fusion's own names at the top of the home that aren't copied: how a move is, and the lock held while it ends (empty, made
+/// again where it's needed; Windows lets nobody read it while it's held).
+const APART: [&str; 4] = [MOVING, MARK, LEFT, fusion_db::TURN];
 
 type Result<T> = std::result::Result<T, String>;
 
@@ -960,8 +961,16 @@ fn stamps(dbs: &[String]) -> Vec<Option<(u64, SystemTime)>> {
 }
 
 fn last(home: &Path, from: &Path, address: &Path, m: &mut Moving) -> Result<String> {
-    let _alone = fusion_db::turn(from, true, Duration::from_secs(30))
-        .map_err(|e| format!("the clipboard history is being written: {e}"))?;
+    let mut alone = Some(
+        fusion_db::turn(from, true, Duration::from_secs(30))
+            .map_err(|e| format!("the clipboard history is being written: {e}"))?,
+    );
+    // (Windows doesn't rename a folder while a file in it is open: the lock is let go just before the switch)
+    let mut let_go = || {
+        if cfg!(windows) {
+            drop(alone.take());
+        }
+    };
     let was = H::id_of(from);
     let mut p = Place {
         id: m.id.clone(),
@@ -975,6 +984,7 @@ fn last(home: &Path, from: &Path, address: &Path, m: &mut Moving) -> Result<Stri
         let mark = from.join(MARK);
         H::write(&mark, &json!({"id": m.id})).map_err(at_path(&mark))?;
         p.save(address).map_err(at_path(address))?;
+        let_go();
         if from != address && m.to != address {
             let moved = (|| {
                 if m.to.is_dir() {
@@ -1040,6 +1050,7 @@ fn last(home: &Path, from: &Path, address: &Path, m: &mut Moving) -> Result<Stri
         p.save(address).map_err(at_path(address))?;
         Some(old)
     };
+    let_go();
     H::settle(home).map_err(|e| {
         if !m.rename {
             // (the copy isn't the home)

@@ -206,6 +206,10 @@ pub fn ensure(st: &Store) -> Result<()> {
     if lock(&READY).contains(&st.id) {
         return Ok(());
     }
+    let _turn = turn(st);
+    if lock(&READY).contains(&st.id) {
+        return Ok(()); // (another thread did, meanwhile)
+    }
     st.with(|d| d.executescript(SCHEMA))?;
     for (table, col, decl) in COLUMNS {
         let cols = db::rows(st, &format!("PRAGMA table_info({table})"), &[])?;
@@ -1040,6 +1044,67 @@ pub const PUBLISH_HOLD: f64 = 0.5;
 /// The stores publishing now (one publish at a time per connection).
 static PUBLISHING: Mutex<Vec<u64>> = Mutex::new(Vec::new());
 
+/// One change at a time on a connection. Everything a node does writes through the same one: two pulls (this node's,
+/// and the one the other asks for), publishing, claims, a node's status. Without a turn each, one's commit or rollback
+/// ends another's transaction halfway. Hold it from a change's first write to its commit or rollback; a thread that
+/// has it already may take it again.
+pub struct Turn {
+    held: Option<(u64, Arc<Taken>)>,
+}
+
+#[derive(Default)]
+struct Taken {
+    taken: Mutex<bool>,
+    free: std::sync::Condvar,
+}
+
+thread_local! {
+    static MINE: std::cell::RefCell<Vec<u64>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+pub fn turn(st: &Store) -> Turn {
+    static ALL: Mutex<Vec<(u64, std::sync::Weak<Taken>)>> = Mutex::new(Vec::new());
+    if MINE.with_borrow(|m| m.contains(&st.id)) {
+        return Turn { held: None };
+    }
+    let t = {
+        let mut all = lock(&ALL);
+        all.retain(|(_, w)| w.strong_count() > 0);
+        match all
+            .iter()
+            .find(|(id, _)| *id == st.id)
+            .and_then(|(_, w)| w.upgrade())
+        {
+            Some(t) => t,
+            None => {
+                let t = Arc::new(Taken::default());
+                all.push((st.id, Arc::downgrade(&t)));
+                t
+            }
+        }
+    };
+    let mut taken = lock(&t.taken);
+    while *taken {
+        taken = t.free.wait(taken).unwrap_or_else(|e| e.into_inner());
+    }
+    *taken = true;
+    drop(taken);
+    MINE.with_borrow_mut(|m| m.push(st.id));
+    Turn {
+        held: Some((st.id, t)),
+    }
+}
+
+impl Drop for Turn {
+    fn drop(&mut self) {
+        if let Some((id, t)) = self.held.take() {
+            MINE.with_borrow_mut(|m| m.retain(|x| *x != id));
+            *lock(&t.taken) = false;
+            t.free.notify_one();
+        }
+    }
+}
+
 fn rollback(st: &Store) {
     let _ = st.with(|d| d.rollback());
 }
@@ -1072,6 +1137,7 @@ fn publish_now(st: &Store, self_id: &str, limit: i64, seconds: Option<f64>) -> R
         if !is_busy(&e.message) {
             return Err(e);
         }
+        let _turn = turn(st);
         rollback(st);
         note_busy(st, "publishing");
         return Ok(0);
@@ -1085,6 +1151,7 @@ fn publish_now(st: &Store, self_id: &str, limit: i64, seconds: Option<f64>) -> R
     let mut n = 0;
     let start = Instant::now();
     let mut began = start;
+    let mut held = Some(turn(st));
     let mut go = || -> Result<()> {
         for row in &rows {
             let kind = row.first().map(Py::to_str).unwrap_or_default();
@@ -1104,6 +1171,9 @@ fn publish_now(st: &Store, self_id: &str, limit: i64, seconds: Option<f64>) -> R
             n += 1;
             if n >= PUBLISH_CHUNK || began.elapsed().as_secs_f64() > PUBLISH_HOLD {
                 db::commit(st)?;
+                // (others' changes in between)
+                held = None;
+                held = Some(turn(st));
                 n = 0;
                 began = Instant::now();
                 if seconds.is_some_and(|t| began.duration_since(start).as_secs_f64() > t) {
@@ -2255,6 +2325,7 @@ const AWAY_HOURS: f64 = 24.0;
 /// Claim a file for this node; false when another node holds a live claim on it.
 pub fn claim(st: &Store, fp: &str, self_id: &str, hours: f64) -> Result<bool> {
     ensure(st)?;
+    let _turn = turn(st);
     let now = clock::time();
     if let Some(c) = db::one(
         st,
@@ -2351,6 +2422,7 @@ pub fn apply_safely(
     paths: &PathMap,
     self_id: &str,
 ) -> Result<String> {
+    let _turn = turn(st);
     let tried = apply(st, doc, peer_id, paths, self_id).and_then(|what| {
         db::exec(
             st,
@@ -2424,6 +2496,113 @@ pub fn counts_dict(counts: &Counts) -> Dict {
     out
 }
 
+/// Recordings that came only in part, or not at all, while their document says they're here: up to December 2026 two
+/// pulls at once could undo each other's work ([`turn`]). Brought again from the document itself, once for each node.
+/// How many.
+fn mend(st: &Store, peer_id: &str, paths: &PathMap) -> Result<usize> {
+    let done = s(format!("node_mended:{peer_id}"));
+    if db::one(
+        st,
+        "SELECT 1 FROM meta WHERE key = ?",
+        std::slice::from_ref(&done),
+    )?
+    .is_some()
+    {
+        return Ok(0);
+    }
+    // one changed or deleted here since has a mark: that's this node's own change, never undone
+    let part = db::rows(
+        st,
+        "WITH m AS (SELECT content_key AS fp, MIN(id) AS id FROM media WHERE content_key IS NOT NULL GROUP BY content_key), \
+         seg AS (SELECT media_id, COUNT(*) AS n FROM segments GROUP BY media_id), \
+         spk AS (SELECT media_id, COUNT(*) AS n FROM speakers GROUP BY media_id) \
+         SELECT n.id, m.id FROM node_docs n LEFT JOIN m ON m.fp = substr(n.id, 5) \
+         LEFT JOIN seg ON seg.media_id = m.id LEFT JOIN spk ON spk.media_id = m.id \
+         LEFT JOIN results r ON r.media_id = m.id \
+         WHERE n.id LIKE 'rec:%' AND NOT n.deleted AND n.body IS NOT NULL \
+         AND (m.id IS NULL \
+              OR (r.media_id IS NULL AND COALESCE(json_extract(n.body, '$.result'), '{}') != '{}') \
+              OR COALESCE(seg.n, 0) < COALESCE(json_array_length(n.body, '$.segments'), 0) \
+              OR COALESCE(spk.n, 0) < COALESCE(json_array_length(n.body, '$.speakers'), 0)) \
+         AND NOT EXISTS (SELECT 1 FROM node_dirty WHERE (kind = 'recgone' AND ref = substr(n.id, 5)) \
+                         OR (kind = 'rec' AND ref = CAST(m.id AS TEXT))) \
+         AND (json_extract(n.body, '$.origin.node') = ? \
+              OR COALESCE(json_extract(n.body, '$.origin.node'), '') NOT IN (SELECT id FROM peers))",
+        &[s(peer_id)],
+    )?;
+    let mut mended = 0;
+    let taken = |body: &Py| -> Result<bool> {
+        let op = get(&as_dict(get(&as_dict(body), "origin")), "path").to_str();
+        let here = paths.here(&op).unwrap_or_else(|| op.clone());
+        let n = db::scalar(
+            st,
+            "SELECT COUNT(*) FROM media WHERE path IN (?, ?)",
+            &[s(op), s(here)],
+        )?;
+        Ok(n != int(0))
+    };
+    for row in &part {
+        let id = row.first().map(Py::to_str).unwrap_or_default();
+        let _turn = turn(st);
+        let tried = (|| -> Result<bool> {
+            let Some(l) = db::one(
+                st,
+                "SELECT body FROM node_docs WHERE id = ? AND NOT deleted",
+                &[s(&id)],
+            )?
+            else {
+                return Ok(false);
+            };
+            let body = db::loads(at(&l, "body")).unwrap_or(Py::None);
+            if !body.truthy() {
+                return Ok(false);
+            }
+            // (its file is here with other contents: this document is of what it was before)
+            if matches!(row.get(1), Some(Py::None)) && taken(&body)? {
+                return Ok(false);
+            }
+            for (k, r) in apply_rec(st, &skip(&id, 4), &body, paths, peer_id)? {
+                db::exec(
+                    st,
+                    "DELETE FROM node_dirty WHERE kind = ? AND ref = ?",
+                    &[s(k), s(r.to_str())],
+                )?;
+            }
+            db::commit(st)?;
+            Ok(true)
+        })();
+        match tried {
+            Ok(true) => mended += 1,
+            Ok(false) => {}
+            Err(e) => {
+                rollback(st);
+                if is_busy(&e.message) {
+                    return Err(busy(st, "bringing back what came in part"));
+                }
+                fusion_reads::logs::warning(&format!(
+                    "sync with {}: {id} came only in part, and couldn't be brought again: {}",
+                    head(peer_id, 7),
+                    described(&e)
+                ));
+            }
+        }
+    }
+    let _turn = turn(st);
+    db::exec(
+        st,
+        "INSERT INTO meta(key, value) VALUES (?, '1') ON CONFLICT(key) DO NOTHING",
+        &[done],
+    )?;
+    db::commit(st)?;
+    if mended > 0 {
+        fusion_reads::logs::info(&format!(
+            "sync with {}: {mended} recordings that had come only in part are whole again",
+            head(peer_id, 7)
+        ));
+    }
+    Ok(mended)
+}
+
 /// Everything the other node changed since last time, brought here (and what failed to come last
 /// time). A catalogue too busy to write stops it: what came over stays, `counts["busy"]` says so
 /// and `notes` gets why.
@@ -2445,6 +2624,7 @@ pub async fn pull(
             }
             let st2 = st.clone();
             blocking(move || {
+                let _turn = turn(&st2);
                 rollback(&st2);
                 Ok(())
             })
@@ -2508,6 +2688,12 @@ async fn pull_now(
     paths: &PathMap,
     counts: &mut Counts,
 ) -> Result<()> {
+    let (st2, peer, maps) = (st.clone(), peer_id.to_string(), paths.clone());
+    blocking(move || {
+        ensure(&st2)?;
+        mend(&st2, &peer, &maps)
+    })
+    .await?;
     let (st2, peer, feed_id) = (st.clone(), peer_id.to_string(), feed.to_string());
     let feed_id2 = feed_id.clone();
     let (mut since, again) = blocking(move || {
@@ -2600,6 +2786,7 @@ async fn pull_now(
         since = db_int(need(&feed, "last")?)?;
         let (st2, peer) = (st.clone(), feed_id.clone());
         blocking(move || {
+            let _turn = turn(&st2);
             db::exec(
                 &st2,
                 "INSERT INTO node_checkpoints(peer, since, at) VALUES (?, ?, ?) ON CONFLICT(peer) DO \
@@ -2677,6 +2864,129 @@ mod tests {
         // one that was here a minute ago gave it up
         seen(60.0, 3600.0);
         assert!(claim(&st, "f", "MAC", 1.0).unwrap());
+        let _ = std::fs::remove_dir_all(&h);
+    }
+
+    /// Two pulls of the same changes at once (this node's, and the one the other node asked for), while the node's
+    /// status is written and given up: every recording comes whole, at the first try.
+    #[test]
+    fn two_pulls_at_once_dont_break_each_other() {
+        let h = std::env::temp_dir().join(format!("fusion-pulls-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&h);
+        std::fs::create_dir_all(&h).unwrap();
+        let open = |n: &str| {
+            let st = Store::new(&h.join(n).to_string_lossy())
+                .unwrap()
+                .open()
+                .unwrap();
+            ensure(&st).unwrap();
+            st
+        };
+        let (there, here) = (open("there.db"), open("here.db"));
+        let many = 60;
+        for i in 1..=many {
+            for (sql, args) in [
+                (
+                    "INSERT INTO media(id, path, name, content_key, first_seen) VALUES (?, ?, 'call', ?, 1)",
+                    vec![int(i), s(format!("/calls/{i}.m4a")), s(format!("{i:040x}"))],
+                ),
+                (
+                    "INSERT INTO results(media_id, kind, status, transcript) VALUES (?, 'speech', 'done', 'hello')",
+                    vec![int(i)],
+                ),
+                (
+                    "INSERT INTO segments(media_id, idx, t0, t1, text) VALUES (?, 0, 0, 1, 'hello')",
+                    vec![int(i)],
+                ),
+                (
+                    "INSERT INTO speakers(media_id, label, seconds, turns) VALUES (?, 'S1', 1, 1)",
+                    vec![int(i)],
+                ),
+            ] {
+                db::exec(&there, sql, &args).unwrap();
+            }
+        }
+        db::commit(&there).unwrap();
+        publish(&there, "THERE", 5000, None).unwrap();
+        let ids: Vec<Py> = (1..=many).map(|i| s(format!("rec:{i:040x}"))).collect();
+        let got = docs(&there, &ids).unwrap();
+        assert_eq!(got.len(), ids.len());
+        db::exec(
+            &here,
+            "INSERT INTO peers(id, pubkey) VALUES ('THERE', 'k')",
+            &[],
+        )
+        .unwrap();
+        db::commit(&here).unwrap();
+
+        let paths = PathMap::new(&Py::None);
+        let failed = std::sync::atomic::AtomicUsize::new(0);
+        let over = std::sync::atomic::AtomicBool::new(false);
+        let seqcst = std::sync::atomic::Ordering::SeqCst;
+        std::thread::scope(|sc| {
+            let pulls: Vec<_> = (0..2)
+                .map(|_| {
+                    sc.spawn(|| {
+                        for doc in &got {
+                            let what = apply_safely(&here, &as_dict(doc), "THERE", &paths, "HERE");
+                            if !["take", "same"].contains(&what.unwrap_or_default().as_str()) {
+                                failed.fetch_add(1, seqcst);
+                            }
+                        }
+                    })
+                })
+                .collect();
+            sc.spawn(|| {
+                while !over.load(seqcst) {
+                    let _turn = turn(&here);
+                    db::exec(
+                        &here,
+                        "UPDATE peers SET status = 'online' WHERE id = 'THERE'",
+                        &[],
+                    )
+                    .unwrap();
+                    rollback(&here);
+                }
+            });
+            for p in pulls {
+                p.join().unwrap();
+            }
+            over.store(true, seqcst);
+        });
+        assert_eq!(failed.load(seqcst), 0, "documents that couldn't be brought");
+        for table in ["media", "results", "segments", "speakers"] {
+            let n = db::scalar(&here, &format!("SELECT COUNT(*) FROM {table}"), &[]).unwrap();
+            assert_eq!(n, int(many), "{table}");
+        }
+
+        // what an older Fusion left: one gone, one without its result, one without its speaker; and one deleted here
+        for sql in [
+            "DELETE FROM media WHERE id IN (1, 4)",
+            "DELETE FROM results WHERE media_id = 2",
+            "DELETE FROM speakers WHERE media_id = 3",
+            "UPDATE media SET content_key = 'newer', path = '/calls/5.m4a' WHERE id = 5",
+            "DELETE FROM node_dirty WHERE ref != printf('%040x', 4)",
+        ] {
+            db::exec(&here, sql, &[]).unwrap();
+        }
+        db::commit(&here).unwrap();
+        let count =
+            |table: &str| db::scalar(&here, &format!("SELECT COUNT(*) FROM {table}"), &[]).unwrap();
+        assert_eq!(mend(&here, "THERE", &paths).unwrap(), 3);
+        for table in ["media", "results", "segments", "speakers"] {
+            assert_eq!(count(table), int(many - 1), "{table}");
+        }
+        let kept = "SELECT content_key FROM media WHERE path = '/calls/5.m4a'";
+        assert_eq!(db::scalar(&here, kept, &[]).unwrap(), s("newer"));
+        // it stays deleted, nothing brought back is sent as a change of this node's, and it's done once
+        let marks = db::rows(&here, "SELECT kind, ref FROM node_dirty", &[]).unwrap();
+        assert!(
+            !marks.is_empty() && marks.iter().all(|m| m[1] == s(format!("{:040x}", 4))),
+            "{marks:?}"
+        );
+        db::exec(&here, "DELETE FROM results WHERE media_id = 2", &[]).unwrap();
+        db::commit(&here).unwrap();
+        assert_eq!(mend(&here, "THERE", &paths).unwrap(), 0);
         let _ = std::fs::remove_dir_all(&h);
     }
 }

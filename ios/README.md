@@ -39,6 +39,11 @@ With a free account Apple ends the app's signature after 7 days: run `make iphon
 device stays. A free account can't use iCloud or VPN extensions, so the app has neither; the mesh goes through the
 Mobile Nebula app.
 
+When Xcode says "The tunnel connection failed while the system tried to connect to the device", plug the device in, unlock
+it and run `make iphone-cable` instead. It builds and signs the same app, puts it on over the cable without that connection
+(`cable.c`), and says it's there only once the device's own list has it. Apple must know the device first: if it doesn't,
+the command says how.
+
 ## Check a change
 
 ```sh

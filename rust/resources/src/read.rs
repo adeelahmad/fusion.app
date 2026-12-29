@@ -1329,7 +1329,7 @@ pub fn collect(st: &Store, cid: i64, action: &str, refs: &[Ref]) -> Result<Py> {
                     added += 1;
                 }
                 "remove" => {
-                    // (one a flow added is kept out, so the flow doesn't bring it back)
+                    // (one a flow or a rule added is kept out, so that doesn't bring it back)
                     db::exec(
                         st,
                         "DELETE FROM collection_resources WHERE collection_id = ? AND resource_id = ? AND how = 'added'",
@@ -1338,7 +1338,7 @@ pub fn collect(st: &Store, cid: i64, action: &str, refs: &[Ref]) -> Result<Py> {
                     db::exec(
                         st,
                         "UPDATE collection_resources SET how = 'excluded', at = ? WHERE collection_id = ? AND \
-                         resource_id = ? AND how LIKE 'flow:%'",
+                         resource_id = ? AND (how LIKE 'flow:%' OR how = 'rule')",
                         &[now.clone(), at[0].clone(), at[1].clone()],
                     )?;
                     removed += 1;

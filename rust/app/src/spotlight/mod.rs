@@ -6,7 +6,10 @@
 //! - `?q=&part=files`: what was said or written, by the search everything else uses (`fusion_steps::finder`);
 //!   `&by=words` leaves meaning out, for an answer to show until the whole one comes.
 //!
-//! Both give `items`, each `{key, kind, group, title, detail, href, icon, score}` with what its kind adds (`text` to
+//! - `?q=&for=mention`: only what a page of notes, a comment or a question can link to (what @ offers): people, topics and
+//!   places, files, collections, homes, tags, datasets, workflows and days. No clipboard, no settings, no answers.
+//!
+//! All give `items`, each `{key, kind, group, title, detail, href, icon, score}` with what its kind adds (`text` to
 //! copy or insert, `image`, `snippet`). A higher score is a better match, on one scale, so the two are put together
 //! by it. `more` is what can always be done with the words: ask, search, or leave it to the assistant.
 //!
@@ -55,6 +58,9 @@ pub fn route(api: &Arc<Api>, route: &str, req: &Request) -> Option<Result<Reply>
             .q("today")
             .and_then(Day::parse)
             .unwrap_or_else(utc_today);
+        if req.q("for") == Some("mention") {
+            return Ok(answer(&mentionable(api, &q, today)?));
+        }
         Ok(answer(&names(api, &q, today)?))
     })
 }
@@ -757,8 +763,8 @@ fn more(t: &Typed, q: &str, first: &mut Found) -> Vec<Value> {
     vec![ask, agent, search]
 }
 
-/// Nothing typed yet: the files opened last, and the newest you copied.
-fn lately(st: &Store, home: &std::path::Path, out: &mut Found) {
+/// The recordings opened last.
+fn lately_opened(st: &Store, out: &mut Found) {
     for (i, r) in rows(
         st,
         "SELECT m.id, COALESCE(NULLIF(m.title, ''), m.name) AS name, m.dated FROM (SELECT media_id, MAX(at) AS at FROM \
@@ -776,6 +782,11 @@ fn lately(st: &Store, home: &std::path::Path, out: &mut Found) {
             "href": format!("/file/{id}"),
         }));
     }
+}
+
+/// Nothing typed yet: the files opened last, and the newest you copied.
+fn lately(st: &Store, home: &std::path::Path, out: &mut Found) {
+    lately_opened(st, out);
     for (i, (id, title, _, href, icon)) in DO.iter().take(3).enumerate() {
         out.add(30.0 - i as f64, json!({
             "key": format!("do:{id}"), "kind": "action", "group": "Do", "title": title, "icon": icon, "href": href, "detail": "",
@@ -850,6 +861,47 @@ fn names(api: &Arc<Api>, q: &str, today: Day) -> Result<Value> {
     Ok(
         json!({"q": q, "items": out.items, "more": more, "seconds": started.elapsed().as_secs_f64()}),
     )
+}
+
+/// What @ offers for what's typed after it: each has a page of its own to link to.
+fn mentionable(api: &Arc<Api>, q: &str, today: Day) -> Result<Value> {
+    let started = Instant::now();
+    let t = Typed::new(q);
+    let st = api.store()?;
+    let mut out = Found::default();
+    let mut days = Found::default();
+    let mut on = |score: f64, d: Day| {
+        let (y, m, n) = d.ymd();
+        if (1..=9999).contains(&y) {
+            let at = format!("{y:04}-{m:02}-{n:02}");
+            let (said, away) = d.words(today);
+            days.add(score, json!({
+                "key": format!("day:{at}"), "kind": "day", "group": "Days", "title": said, "detail": away, "icon": "calendar",
+                "href": format!("/day/{at}"),
+            }));
+        }
+    };
+    if t.words().is_empty() {
+        if q.is_empty() {
+            lately_opened(&st, &mut out);
+            on(20.0, today);
+            on(19.0, today.next());
+        }
+    } else {
+        people(&st, &t, &mut out);
+        things(&st, &t, &mut out);
+        sorted_by_you(&st, &t, &mut out);
+        titled(&st, &t, &mut out);
+        app(&t, &lists(api), &mut out);
+        out.items
+            .retain(|i| !matches!(i["kind"].as_str(), Some("setting" | "action")));
+        if let Some(d) = answers::day(&q.to_lowercase(), today) {
+            on(88.0, d);
+        }
+    }
+    out.items.extend(days.items);
+    discreet(&mut out.items);
+    Ok(json!({"q": q, "items": out.items, "seconds": started.elapsed().as_secs_f64()}))
 }
 
 // ------------------------------------------------------------------------------------------------ what's in files

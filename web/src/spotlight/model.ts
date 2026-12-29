@@ -6,7 +6,7 @@ import type {LineIcon} from '../shell/icons';
 
 export interface Item {
   key: string;
-  kind: 'answer' | 'page' | 'action' | 'setting' | 'person' | 'thing' | 'file' | 'collection' | 'home' | 'tag' | 'workflow' | 'dataset' | 'entry' | 'clip' | 'note' | 'claim' | 'ask' | 'agent' | 'search';
+  kind: 'answer' | 'page' | 'action' | 'setting' | 'person' | 'thing' | 'file' | 'collection' | 'home' | 'tag' | 'workflow' | 'dataset' | 'day' | 'entry' | 'clip' | 'note' | 'claim' | 'ask' | 'agent' | 'search';
   group: string;
   title: string;
   detail?: string;
@@ -74,7 +74,7 @@ export function grouped(items: Item[], most = 8): Group[] {
     .sort((a, b) => (b.items[0].score || 0) - (a.items[0].score || 0));
 }
 
-const today = () => {
+export const today = () => {
   let d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 };

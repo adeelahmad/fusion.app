@@ -12,6 +12,7 @@ import {MenuTrigger, Menu, MenuItem} from '@react-spectrum/s2/Menu';
 import {Text} from '@react-spectrum/s2/Text';
 import {ToastQueue} from '@react-spectrum/s2/Toast';
 import {TooltipTrigger, Tooltip} from '@react-spectrum/s2/Tooltip';
+import {Said} from '../../mention/Said';
 import {AIButton} from '../../components/SetUpAI';
 import {style} from '@react-spectrum/s2/style' with {type: 'macro'};
 import Delete from '@react-spectrum/s2/icons/Delete';
@@ -309,7 +310,7 @@ const Line = memo(function Line({s, name, slot, active, selected, edited, transl
           <div className={style({display: 'flex', flexDirection: 'column', gap: 4})}>
             {marks.notes.map(n => (
               <span key={n.id} className={style({font: 'body-sm', backgroundColor: 'notice-subtle', borderRadius: 'default', paddingX: 8, paddingY: 4})}>
-                <NoteIcon aria-label="Note" /> {n.text}
+                <NoteIcon aria-label="Note" /> <Said text={n.text} />
               </span>
             ))}
           </div>

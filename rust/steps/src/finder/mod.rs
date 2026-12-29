@@ -179,6 +179,21 @@ impl Ask {
     }
 }
 
+/// Files as results show them, with no search behind it.
+pub fn cards(st: &Arc<Store>, page: &[Doc]) -> Result<Vec<Value>> {
+    // (a catalogue that never had a file beside recordings has no tables for them yet)
+    fusion_resources::schema::ensure(st)?;
+    show::results(
+        st,
+        None,
+        &[],
+        page,
+        &HashMap::new(),
+        &HashSet::new(),
+        &mut Vec::new(),
+    )
+}
+
 fn bad(m: impl Into<String>) -> PyError {
     PyError::new("ValueError", m.into())
 }
@@ -649,6 +664,12 @@ fn fts_here(st: &Store) -> Result<bool> {
 type FileRow = (i64, String, Option<f64>, String);
 
 fn found_files(st: &Store, a: &Ask, r: &Read, rule: &Py) -> Result<Vec<FileRow>> {
+    if !a.tools.collection.is_empty() || a.q.contains("in:") || a.q.contains("collection:") {
+        // (what a collection's rules pick, brought up to date before it's asked what's in it)
+        for cid in fusion_reads::shelf::with_rule_files(st)? {
+            crate::shelf::pick_files(st, cid)?;
+        }
+    }
     let mut f = files::Files::new(st)?;
     let sql = f.node(rule).map_err(fusion_reads::collect::rule_error)?;
     let order = if a.sort == "oldest" { "ASC" } else { "DESC" };
@@ -1306,7 +1327,32 @@ pub fn route(api: &Arc<Api>, route: &str, req: &Request) -> Option<Result<Reply>
     })
 }
 
+/// These files as results show them (`?refs=m1,x12`, in that order): a file put in a page of notes. One that's gone is
+/// left out.
+fn these(st: &Arc<Store>, refs: &str) -> Result<Value> {
+    fusion_resources::schema::ensure(st)?;
+    let mut page: Vec<Doc> = Vec::new();
+    for d in refs.split(',').filter_map(Doc::parse).take(100) {
+        if !page.contains(&d) {
+            page.push(d);
+        }
+    }
+    let cards = show::results(
+        st,
+        None,
+        &[],
+        &page,
+        &HashMap::new(),
+        &HashSet::new(),
+        &mut Vec::new(),
+    )?;
+    Ok(json!({"total": cards.len(), "results": cards}))
+}
+
 fn all(api: &Arc<Api>, req: &Request) -> Result<Value> {
+    if let Some(refs) = req.q("refs").filter(|r| !r.is_empty()) {
+        return these(&api.store()?, refs);
+    }
     let a = Ask::of(req)?;
     let st = api.store()?;
     let started = std::time::Instant::now();

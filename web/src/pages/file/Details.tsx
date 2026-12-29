@@ -21,6 +21,8 @@ import {parseDate} from '@internationalized/date';
 import {style} from '@react-spectrum/s2/style' with {type: 'macro'};
 import Add from '@react-spectrum/s2/icons/Add';
 import Delete from '@react-spectrum/s2/icons/Delete';
+import {MentionArea} from '../../mention/MentionArea';
+import {Said} from '../../mention/Said';
 import {del, get, patch, post, useApi, FileDoc} from '../../api';
 import {clock, date as fmtDate, duration, language, size} from '../../format';
 import {Facts, Section} from '../../components/Page';
@@ -148,7 +150,7 @@ export function Details({doc, onChanged, onSeek}: {doc: FileDoc & {fields?: Fiel
               </Picker>
             </div>
             <TextArea label="Description" value={form.description || ''} onChange={v => setForm({...form, description: v})} />
-            <TextArea label="Notes" value={form.notes || ''} onChange={v => setForm({...form, notes: v})} description="Your notes about the whole recording. They're searchable." />
+            <MentionArea label="Notes" value={form.notes || ''} onChange={v => setForm({...form, notes: v})} description="Your notes about the whole recording. They're searchable. Type @ to tag anything in Fusion." />
           </Form>
         </Section>
         <Section title="Your fields" description="Fields you add exist on every recording; set them here or for many at once from a list."
@@ -241,7 +243,7 @@ function NotesList({fileId, notes, onChanged, onSeek}: {fileId: number; notes: N
           <div key={n.id} className={style({display: 'flex', gap: 12, alignItems: 'start', backgroundColor: 'notice-subtle', borderRadius: 'lg', padding: 12})}>
             {n.t != null && <ActionButton size="S" isQuiet onPress={() => onSeek(n.t!)}><Text>{clock(n.t)}</Text></ActionButton>}
             <div className={style({flexGrow: 1, display: 'flex', flexDirection: 'column', gap: 4})}>
-              <span className={style({font: 'body'})}>{n.text}</span>
+              <span className={style({font: 'body'})}><Said text={n.text} /></span>
               {n.line && <span className={style({font: 'body-xs', color: 'neutral-subdued'})}>On: “{n.line}”</span>}
             </div>
             <ActionButton size="S" isQuiet aria-label="Delete the note" onPress={async () => {
@@ -251,7 +253,7 @@ function NotesList({fileId, notes, onChanged, onSeek}: {fileId: number; notes: N
           </div>
         ))}
         <div className={style({display: 'flex', gap: 8, alignItems: 'end'})}>
-          <TextField label="A note on the whole recording" value={text} onChange={setText} styles={style({flexGrow: 1})} />
+          <MentionArea label="A note on the whole recording" value={text} onChange={setText} />
           <Button variant="secondary" isDisabled={!text.trim()} onPress={async () => {
             await post(`/api/files/${fileId}/notes`, {text});
             setText('');
@@ -273,7 +275,7 @@ export function NoteDialog({fileId, idx, line, onDone}: {fileId: number; idx: nu
           <Heading slot="title">Note on this line</Heading>
           <Content>
             <p className={style({font: 'body-sm', color: 'neutral-subdued', marginTop: 0})}>“{line}”</p>
-            <TextArea label="Note" value={text} onChange={setText} autoFocus styles={style({width: 'full'})} />
+            <MentionArea label="Note" value={text} onChange={setText} autoFocus />
           </Content>
           <ButtonGroup>
             <Button variant="secondary" onPress={close}>Cancel</Button>

@@ -67,6 +67,8 @@ pub fn ensure(st: &Store) -> Result<()> {
     if lock(&READY).contains(&st.id) {
         return Ok(());
     }
+    // (making the table commits what is open)
+    let _turn = crate::replicate::turn(st);
     if db::one(
         st,
         "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'node_sends'",
@@ -93,6 +95,7 @@ pub struct Item {
 /// What to send; one sent before goes again only if it changed (or `again`). How many were queued.
 pub fn enqueue(st: &Store, items: &[Item], again: bool) -> Result<i64> {
     ensure(st)?;
+    let _turn = crate::replicate::turn(st);
     let (mut n, now) = (0, clock::time());
     for it in items {
         if it.peer.is_empty() {
@@ -687,6 +690,7 @@ impl Inbox {
             };
             #[cfg(not(unix))]
             let mtime_ns = fusion_config::win::mtime_ns(&meta);
+            let _turn = crate::replicate::turn(st);
             db::exec(
                 st,
                 "UPDATE media SET path = ?, dir = ?, size = ?, mtime_ns = ? WHERE id = ?",
@@ -829,6 +833,7 @@ impl Sender {
     async fn fail(&self, row: &Dict, error: &str) {
         let (st, id, error) = (self.st.clone(), at(row, "id").clone(), head(error, 500));
         let _ = blocking(move || {
+            let _turn = crate::replicate::turn(&st);
             db::exec(
                 &st,
                 "UPDATE node_sends SET status = 'failed', error = ?, tries = tries + 1, at = ? WHERE id = ?",
@@ -843,6 +848,7 @@ impl Sender {
     async fn wait(&self, peer: &str, error: &str) {
         let (st, peer, error) = (self.st.clone(), peer.to_string(), head(error, 500));
         let _ = blocking(move || {
+            let _turn = crate::replicate::turn(&st);
             db::exec(
                 &st,
                 "UPDATE node_sends SET status = 'queued', error = ? WHERE peer = ? AND status IN ('queued', 'sending')",
@@ -951,6 +957,7 @@ impl Sender {
         let (st, id) = (self.st.clone(), at(row, "id").clone());
         let (sha2, fp2) = (sha.clone(), fp.clone());
         blocking(move || {
+            let _turn = crate::replicate::turn(&st);
             db::exec(
                 &st,
                 "UPDATE node_sends SET status = 'sending', size = ?, mtime_ns = ?, fp = ?, sha256 = ?, at = ? \
@@ -1020,6 +1027,7 @@ impl Sender {
         let place = went?;
         let (st, id) = (self.st.clone(), at(row, "id").clone());
         blocking(move || {
+            let _turn = crate::replicate::turn(&st);
             db::exec(
                 &st,
                 "UPDATE node_sends SET status = 'sent', error = NULL, sent_bytes = ?, remote_path = ?, \
@@ -1127,6 +1135,7 @@ impl Sender {
             if pos - already > 64 * CHUNK as i64 {
                 let (st, id) = (self.st.clone(), at(row, "id").clone());
                 blocking(move || {
+                    let _turn = crate::replicate::turn(&st);
                     db::exec(
                         &st,
                         "UPDATE node_sends SET sent_bytes = ? WHERE id = ?",

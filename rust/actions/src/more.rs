@@ -31,7 +31,7 @@ pub static MORE: &[Action] = &[
     act("notifications_dismiss", "Computer", "POST", "/api/notifications/dismiss", "ids:array read:boolean", Change, "Clear notifications (ids, or read: true for the ones already read).").say("clear my notifications"),
     act("notification_settings", "Computer", "GET", "/api/notifications/settings", "", Read, "Which notifications are shown."),
     act("notification_settings_set", "Computer", "PUT", "/api/notifications/settings", "", Change, "Choose which notifications are shown (read notification_settings first for the names).").say("stop the notifications | turn off notifications"),
-    act("settings_set", "Settings", "POST", "/api/settings", "", Change, "Change settings: names and new values, as settings lists them. Addresses, keys, programs and sign-in are the person's own to change.").say("change a setting | turn on a setting"),
+    act("settings_set", "Settings", "POST", "/api/settings", "", Change, "Change settings: names and new values, as settings lists them. Addresses, keys, programs and sign-in are the person's own to change.").say("change a setting | turn on a setting | change the language of speech"),
     act("activity", "Computer", "GET", "/api/activity", "limit:integer media:integer action before:number", Read, "What was done in Fusion lately: opened, edited, transcribed, exported.").say("what did I do lately | recent activity"),
     act("statistics", "Computer", "GET", "/api/analytics", "days:integer", Read, "How Fusion was used over the last days: hours, files, listening.").say("statistics | how much have I recorded this month"),
     act("check_catalogue", "Computer", "GET", "/api/catalogue/check", "", Read, "Whether the library's database is sound.").say("check my library for damage"),
@@ -112,7 +112,7 @@ pub static MORE: &[Action] = &[
     act("sort_out_check", "Library", "POST", "/api/triage/check", "ids:array!", Read, "Look at files before archiving or deleting them: what's lost, what has a copy."),
     act("archive_files", "Library", "POST", "/api/triage/archive", "ids:array dest confirm name", Destructive, "Move files to an archive place; the first call answers a plan with a confirm code, the second runs it.").say("archive old files | move these to the archive"),
     act("undo_merge", "Library", "POST", "/api/dedup/undo", "ids:array all:boolean", Change, "Bring back duplicates that were hidden."),
-    act("duplicates", "Library", "GET", "/api/library/duplicates", "kind:video|picture|document limit:integer", Read, "The same or very similar videos, pictures and documents.").say("find duplicates | duplicate photos | do I have copies | files I have twice"),
+    act("duplicates", "Library", "GET", "/api/library/duplicates", "kind:video|picture|document limit:integer", Read, "The same or very similar videos, pictures and documents.").say("find duplicates | duplicate photos | do I have copies | files I have twice | is the same file here more than once"),
     act("duplicates_look", "Library", "POST", "/api/library/duplicates/look", "kind limit:integer", Change, "Look for duplicate videos, pictures and documents (a background job).").say("look for duplicates"),
     act("duplicates_hidden", "Library", "GET", "/api/dedup/hidden", "", Read, "Duplicate recordings that were hidden."),
     act("duplicates_hide", "Library", "POST", "/api/dedup/hide", "pairs:array!", Change, "Hide one of each pair of duplicate recordings: pairs of [keep, hide]."),
@@ -178,6 +178,13 @@ pub static MORE: &[Action] = &[
     act("topic_edit", "Organise", "PATCH", "/api/ontology/topics/{id}", "name definition keywords:array", Change, "Change a topic of your own."),
     act("topic_delete", "Organise", "DELETE", "/api/ontology/topics/{id}", "", Destructive, "Delete a topic of your own."),
 
+    // ------------------------------------------------------------ AI writing (ADR-174)
+    act("writing_templates", "Dictionary", "GET", "/api/writing", "", Read, "The tones and prompt templates of the iPhone keyboard's pencil: their ids, which one a tap uses (tap), which the menu leaves out (hidden).").say("my writing templates | what tones can the keyboard use"),
+    act("writing_template_add", "Dictionary", "POST", "/api/writing", "id name ask!", Change, "Add a writing template of your own for the keyboard's pencil, or change one (its id).").parts("ask=what to do with a text, such as: Turn it into a polite reminder").say("add a writing template | make a prompt for my keyboard | add a tone").undo("writing_template_delete", ""),
+    act("writing_template_change", "Dictionary", "PATCH", "/api/writing/{id}", "tap:boolean hidden:boolean", Change, "Make a template the one a tap on the pencil uses (tap true), or show or hide it in the keyboard's menu (hidden).").say("use this tone when I tap the pencil | change the default tone | hide a tone from the keyboard").named("id=writing_templates"),
+    act("writing_template_delete", "Dictionary", "DELETE", "/api/writing/{id}", "", Destructive, "Delete a writing template of your own.").named("id=writing_templates"),
+    act("rewrite", "Dictionary", "POST", "/api/writing/run", "text! id ask", Read, "Rewrite a text with a writing template (id), or as asked (ask). Changes nothing: it gives the new text.").say("rewrite this politely | fix the grammar | make this shorter | make it sound professional"),
+
     // ------------------------------------------------------------ Graph
     act("graph_entity", "Graph", "GET", "/api/graph/node/{nid}", "", Read, "One person, place or thing in the graph: what it's linked with and where it's mentioned."),
     act("graph_page", "Graph", "GET", "/api/graph/node/{nid}/dossier", "page:integer", Read, "Everything known about a person, place or thing, with quotes.").say("everything about"),
@@ -194,6 +201,21 @@ pub static MORE: &[Action] = &[
     act("graph_review", "Graph", "POST", "/api/graph/review", "ai:boolean", Change, "Clean up names that aren't people or places (a background job).").say("clean up the junk names"),
 
     // ------------------------------------------------------------ Collections and chats
+    act("collection_kinds", "Collections", "GET", "/api/collections/kinds", "", Read, "How many recordings, videos, pictures, documents, emails, web pages, people and other things each collection holds.").say("how much is in my collections"),
+    act("collection_things", "Collections", "GET", "/api/collections/{id}/things", "type:recording|video|picture|document|page|email|collection|person|topic|group|dataset|workflow q filter sort dir:desc group page:integer per:integer", Read, "Everything in a collection, of any kind, with its own columns' values and saved views. sort: order (the person's own), title, type, dated, added, duration, size, folder or field:<column>; group: type or field:<column>; filter: a JSON list of {by, op: is|isnt|has|lacks|set|unset|over|under, value}.").say("show the pictures in my collection | list everything in the collection | sort the collection by date | what kinds of files are in the collection").named("id=collections"),
+    act("collection_put", "Collections", "POST", "/api/collections/{id}/things", "refs:array!", Change, "Put anything into a collection: files (m12, x45), people (v3), topics (e7), other collections (c4), datasets (d2) or workflows (f:<id>).").say("put this document in the collection | add these pictures and this person to the collection").named("id=collections").with(r#"{"action": "add"}"#).undo("collection_take_out", ""),
+    act("collection_take_out", "Collections", "POST", "/api/collections/{id}/things", "refs:array!", Change, "Take anything out of a collection (it stays in Fusion). refs: as collection_things gives them.").say("take this document out of the collection").named("id=collections").with(r#"{"action": "remove"}"#).undo("collection_put", ""),
+    act("collection_rules_files", "Collections", "POST", "/api/collections/{id}/things", "files:boolean!", Change, "Whether a collection's rules pick pictures, documents, web pages and emails too, or only recordings.").say("let the collection's rules pick files too").named("id=collections").with(r#"{"action": "rules"}"#),
+    act("collection_order", "Collections", "PUT", "/api/collections/{id}/order", "refs:array before after first:boolean sort dir:desc", Change, "Arrange a collection by hand: move refs before or after another thing, to the top (first: true) or, with none of these, to the bottom; or make a sort (sort, dir) its own order.").say("move this to the top of the collection | put the collection in this order").named("id=collections"),
+    act("collection_values", "Collections", "PUT", "/api/collections/{id}/values", "refs:array! values:object!", Change, "Fill in a collection's columns for some of what's in it: values {column: value}, null to clear.").say("mark this as done in the collection | set the status in the collection").named("id=collections"),
+    act("collection_columns", "Collections", "GET", "/api/collections/{id}/columns", "", Read, "A collection's columns: name, type and choices.").named("id=collections"),
+    act("collection_column_add", "Collections", "POST", "/api/collections/{id}/columns", "label! type:text|longtext|number|boolean|date|choice|tags|url|link options:object", Change, "Add a column to a collection. For type choice: options {\"choices\": [\"To do\", \"Done\"]}.").say("add a status column to the collection").named("id=collections"),
+    act("collection_column_edit", "Collections", "PATCH", "/api/collections/{id}/columns/{column}", "label options:object", Change, "Rename a collection's column or change its choices.").named("id=collections"),
+    act("collection_column_delete", "Collections", "DELETE", "/api/collections/{id}/columns/{column}", "", Destructive, "Delete a collection's column and what's in it.").named("id=collections"),
+    act("collection_views", "Collections", "GET", "/api/collections/{id}/views", "", Read, "A collection's saved views.").named("id=collections"),
+    act("collection_view_add", "Collections", "POST", "/api/collections/{id}/views", "name! kind:list|gallery|table|board settings:object", Change, "Save a view of a collection. settings: sort, dir, group, type, filter, hide, as collection_things takes them.").say("make a board of the collection by status | save this view of the collection").named("id=collections"),
+    act("collection_view_edit", "Collections", "PATCH", "/api/collections/{id}/views/{view}", "name kind:list|gallery|table|board settings:object", Change, "Rename a collection's saved view or change what it shows.").named("id=collections"),
+    act("collection_view_delete", "Collections", "DELETE", "/api/collections/{id}/views/{view}", "", Change, "Delete a collection's saved view (what's in the collection stays).").named("id=collections"),
     act("collection_ask_ready", "Collections", "POST", "/api/collections/{id}/rag/build", "force:boolean", Change, "Make a collection ready to be asked about by meaning (a background job).").named("id=collections"),
     act("chats", "Chats", "GET", "/api/chats", "collection:integer file:integer", Read, "Earlier conversations with the AI.").say("my earlier chats | what did I ask before"),
     act("chat", "Chats", "GET", "/api/chats/{id}", "", Read, "One earlier conversation, with its answers."),
@@ -208,7 +230,7 @@ pub static MORE: &[Action] = &[
     act("mail_keep", "Email", "POST", "/api/mail/inbox/{id}/import", "people:array", Change, "Keep an email in the library.").undo("mail_leave", ""),
     act("mail_leave", "Email", "POST", "/api/mail/inbox/{id}/leave", "undo:boolean", Change, "Leave an email out of the library."),
     act("mail_people", "Email", "GET", "/api/mail/people", "q person:integer limit:integer", Read, "The people email came from and which person each address is."),
-    act("mail_check", "Email", "POST", "/api/mail/accounts/{id}/look", "", Change, "Look for new email now.").say("check my email").named("id=mail?"),
+    act("mail_check", "Email", "POST", "/api/mail/accounts/{id}/look", "", Change, "Look for new email now.").say("check my email | new messages | check the inbox").named("id=mail?"),
 
     // ------------------------------------------------------------ Datasets and models
     act("dataset_edit", "Datasets", "PATCH", "/api/datasets/{id}", "title description", Change, "Change a dataset's title or description.").named("id=datasets"),
@@ -341,6 +363,7 @@ pub static MORE: &[Action] = &[
     act("plugins_available", "Extend", "GET", "/api/plugins/available", "", Read, "Plugins that can be installed."),
     act("plugin_remove", "Extend", "DELETE", "/api/plugins/{id}", "", Destructive, "Remove a plugin."),
     act("marketplace_publish", "Extend", "POST", "/api/marketplace/publish", "kind! flow! id! name! version! description tags:array", Destructive, "Publish a workflow to the marketplace, where everyone can see it."),
+    act("write_again", "Make", "POST", "/api/write", "job! text! by", Read, "Put right the spelling and grammar of a text (job proofread), or make it shorter (job short, or points for a list), with a small model on this computer. by ai uses the person's own AI model.").say("proofread this | fix the spelling in this text | shorten this text | summarise this text"),
     act("spend_calls", "Costs", "GET", "/api/spend/calls", "limit:integer", Read, "Each paid call: when, which model, how much.").say("what did I spend it on"),
     act("budgets", "Costs", "GET", "/api/spend/budgets", "", Read, "The budgets the person set.").say("how much may I spend | my spending limit"),
 ];

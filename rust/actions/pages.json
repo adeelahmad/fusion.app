@@ -104,7 +104,7 @@
    "label": "Collections",
    "also": "",
    "about": "",
-   "words": "Rules that keep a collection up to date, Voice rules, Star and sort"
+   "words": "Anything in one collection: recordings, videos, pictures, documents, emails, people, List, gallery, table and board, Your own order, columns and saved views, Rules that keep a collection up to date, Voice rules, Star and sort"
   },
   {
    "href": "/dashboard",
@@ -153,6 +153,13 @@
    "label": "Suggested words",
    "also": "",
    "about": "",
+   "words": ""
+  },
+  {
+   "href": "/dictionary/writing",
+   "label": "AI writing",
+   "also": "",
+   "about": "Tones and prompts for the pencil on the keyboard",
    "words": ""
   },
   {
@@ -279,7 +286,7 @@
    "label": "Make",
    "also": "",
    "about": "Texts, podcast episodes, videos, translations and pictures from your files",
-   "words": "Write a summary, letter or article, Turn files into a podcast episode, Read a text aloud, Voice studio: a script with a voice for each line, Make a video from your pictures, Translate a file, Draw a picture with ComfyUI, Email it to yourself, Follow your episodes in a podcast app"
+   "words": "Write a summary, letter or article, Proofread or shorten a text you paste, Turn files into a podcast episode, Read a text aloud, Voice studio: a script with a voice for each line, Make a video from your pictures, Translate a file, Draw a picture with ComfyUI, Email it to yourself, Follow your episodes in a podcast app"
   },
   {
    "href": "/make-data",

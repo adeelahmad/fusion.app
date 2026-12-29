@@ -28,6 +28,7 @@ import {asOneLine, askedOf, Card, findHref, Found, mediaId, NARROW, useLanguage}
 import {OtherDevices} from './OtherDevices';
 import {ResultRow, RowAction, Thumb} from './ResultRow';
 import {RunOnFiles} from './RunOnFiles';
+import {AddTo} from '../collections/AddTo';
 import {TagFiles} from './TagFiles';
 import {Tools} from './Tools';
 import {WebResults} from './Web';
@@ -146,6 +147,7 @@ export default function FindPage() {
   let d = res.data || (res.loading && anything ? shown.current : null);
   let base = Object.fromEntries(Object.entries(asked).filter(([k]) => k !== 'tab'));
   let current = d?.results.find(c => c.ref === picked) || d?.results[0] || null;
+  let [collect, setCollect] = useState<Card | null>(null);
   let onAction = (a: RowAction, c: Card) => {
     let id = mediaId(c);
     if (a === 'details') {
@@ -154,6 +156,8 @@ export default function FindPage() {
       } else {
         setOver(c);
       }
+    } else if (a === 'collection') {
+      setCollect(c);
     } else if (a === 'run' || a === 'tag') {
       setDialog({kind: a, one: c});
     } else if (id != null) {
@@ -262,6 +266,9 @@ export default function FindPage() {
         {wide && current && !pics && <aside className="fu-details" aria-label={`About ${current.title}`}><DetailsPanel c={current} /></aside>}
       </div>
       {batch.dialogs}
+      <DialogContainer onDismiss={() => setCollect(null)}>
+        {collect && <AddTo refs={async () => [collect!.ref]} title={collect.title} onDone={res.reload} />}
+      </DialogContainer>
       <DialogContainer onDismiss={() => setDialog(null)}>
         {dialog?.kind === 'keep' && <KeepDialog asked={asked} />}
         {dialog?.kind === 'tag' && <TagFiles onDone={res.reload} refs={async () => (dialog.one ? [dialog.one.ref] : allRefs(asked))}

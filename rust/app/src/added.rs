@@ -22,12 +22,18 @@ use crate::ask::{AskState, ok};
 use crate::guard::fail;
 use crate::original::Original;
 
-pub const ROUTES: [&str; 2] = ["POST /api/added", "POST /api/added/link"];
+pub const ROUTES: [&str; 3] = [
+    "POST /api/added",
+    "POST /api/added/link",
+    "POST /api/page-pictures",
+];
 
 /// The folder in Fusion's home that keeps them.
 pub const FOLDER: &str = "added";
 /// The largest file a link may bring (it's held in memory while it comes; bigger ones are downloaded, then added).
 const LINK_BYTES: usize = 128 * 1024 * 1024;
+/// The largest picture brought in with words pasted from the web.
+const PICTURE_BYTES: usize = 32 * 1024 * 1024;
 pub(crate) const KINDS: [&str; 8] = [
     "audio", "video", "image", "document", "email", "webpage", "archive", "other",
 ];
@@ -36,6 +42,7 @@ pub fn router(state: AskState) -> Router<Original> {
     Router::new()
         .route("/api/added", post(files))
         .route("/api/added/link", post(link))
+        .route("/api/page-pictures", post(page_picture))
         .with_state(state)
 }
 
@@ -501,6 +508,94 @@ async fn link(
     )
 }
 
+/// What a picture is by its first bytes: sites say all sorts of things about them, and only a picture may come through.
+fn picture_kind(body: &[u8], said: &str) -> Option<&'static str> {
+    let at = |i: usize, b: &[u8]| body.get(i..).is_some_and(|r| r.starts_with(b));
+    if at(0, b"\x89PNG\r\n\x1a\n") {
+        Some("image/png")
+    } else if at(0, b"\xff\xd8\xff") {
+        Some("image/jpeg")
+    } else if at(0, b"GIF8") {
+        Some("image/gif")
+    } else if at(0, b"RIFF") && at(8, b"WEBP") {
+        Some("image/webp")
+    } else if at(4, b"ftypavif") || at(4, b"ftypavis") {
+        Some("image/avif")
+    } else if at(0, b"BM") && said.starts_with("image/") {
+        Some("image/bmp")
+    } else if at(0, b"\0\0\x01\0") {
+        Some("image/x-icon")
+    } else if said.starts_with("image/svg") {
+        Some("image/svg+xml")
+    } else {
+        None
+    }
+}
+
+/// What a site may call a picture (some don't say, or say it's any file).
+fn maybe_picture(kind: &str) -> bool {
+    kind.starts_with("image/")
+        || kind.starts_with("application/octet-stream")
+        || kind.starts_with("binary/")
+}
+
+/// `POST /api/page-pictures` `{url}`: a picture in words pasted into a page of notes, fetched from its own site by this
+/// computer (never through a service in between) so the page keeps its own copy. Only from the public web, as Ask reads
+/// pages.
+async fn page_picture(
+    State(s): State<AskState>,
+    m: Method,
+    h: HeaderMap,
+    axum::Json(body): axum::Json<Value>,
+) -> Response {
+    if let Err(r) = s.guard.check(&m, &h) {
+        return r.into_response();
+    }
+    let url = body.get("url").and_then(Value::as_str).unwrap_or_default();
+    if url.trim().is_empty() {
+        return fail(StatusCode::BAD_REQUEST, "url: the picture's address");
+    }
+    let got = match fusion_ask::web::fetch(
+        &s.ask.web_settings(),
+        url,
+        PICTURE_BYTES,
+        maybe_picture,
+        &CancellationToken::new(),
+    )
+    .await
+    {
+        Ok(g) if g.cut => {
+            return fail(
+                StatusCode::BAD_REQUEST,
+                &format!("The picture is larger than {} MB.", PICTURE_BYTES >> 20),
+            );
+        }
+        Ok(g) => g,
+        Err(e) => {
+            return fail(
+                StatusCode::BAD_REQUEST,
+                &format!("The picture wasn't fetched: {e}"),
+            );
+        }
+    };
+    let Some(kind) = picture_kind(&got.body, &got.kind) else {
+        return fail(
+            StatusCode::BAD_REQUEST,
+            &format!("What {} sent isn't a picture.", got.url),
+        );
+    };
+    (
+        [
+            (header::CONTENT_TYPE, kind),
+            (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
+            (header::CONTENT_SECURITY_POLICY, "sandbox"),
+            (header::CACHE_CONTROL, "no-store"),
+        ],
+        got.body,
+    )
+        .into_response()
+}
+
 /// What a link leads to, read from the public web.
 pub(crate) async fn fetch_link(
     settings: &fusion_ask::settings::WebSettings,
@@ -559,6 +654,24 @@ mod tests {
         let _ = std::fs::remove_dir_all(&d);
         std::fs::create_dir_all(&d).unwrap();
         d
+    }
+
+    #[test]
+    fn a_picture_is_known_by_its_bytes() {
+        let png = b"\x89PNG\r\n\x1a\n....";
+        assert_eq!(
+            picture_kind(png, "application/octet-stream"),
+            Some("image/png")
+        );
+        assert_eq!(picture_kind(b"RIFF1234WEBPVP8 ", ""), Some("image/webp"));
+        assert_eq!(
+            picture_kind(b"<svg/>", "image/svg+xml; charset=utf-8"),
+            Some("image/svg+xml")
+        );
+        // a page or anything else that calls itself a picture isn't one
+        assert_eq!(picture_kind(b"<html><script>", "image/png"), None);
+        assert_eq!(picture_kind(b"", "image/png"), None);
+        assert!(maybe_picture("image/jpeg") && !maybe_picture("text/html"));
     }
 
     #[test]

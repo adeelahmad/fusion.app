@@ -110,7 +110,8 @@ export function ResultRow({c, current, onPick, onAction}: {c: Card; current?: bo
             <MenuItem id="like"><Text>Find more like it</Text></MenuItem>
             <MenuItem id="tag"><Text>Tag it…</Text></MenuItem>
             <MenuItem id="run"><Text>Run a workflow on it…</Text></MenuItem>
-            {mediaId(c) != null ? [<MenuItem key="collection" id="collection"><Text>Add to a collection…</Text></MenuItem>, <MenuItem key="export" id="export"><Text>Export…</Text></MenuItem>] : []}
+            <MenuItem id="collection"><Text>Add to a collection…</Text></MenuItem>
+            {mediaId(c) != null ? <MenuItem id="export"><Text>Export…</Text></MenuItem> : null}
             <MenuItem id="link"><Text>Copy a link to it</Text></MenuItem>
           </Menu>
         </MenuTrigger>

@@ -60,6 +60,10 @@ pub fn good() -> Retained<UIColor> {
 pub fn chip() -> Retained<UIColor> {
     color(0xE9E9E9, 0x2E2E2E)
 }
+/// Something to tap on the keyboard's own ground.
+pub fn tile() -> Retained<UIColor> {
+    color(0xFFFFFF, 0x4A4A4D)
+}
 pub fn source() -> Retained<UIColor> {
     color(0xEBEFFF, 0x243054)
 }

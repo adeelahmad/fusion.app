@@ -212,6 +212,19 @@ export const AWAY: TryPart = {id: 'away', title: 'If you have a phone or an acco
     href: '/settings/phones', open: 'Open iPhone and iPad'
   },
   {
+    id: 'phone-pencil', title: 'Let the keyboard write it better', minutes: 3, needs: 'an iPhone or iPad with the Fusion keyboard turned on, paired',
+    why: 'A message that sounds like you on a good day.',
+    todo: ['In Notes on the phone, with the Fusion keyboard, type: i am goin to the shop tomorow. Tap the pencil.', 'Tap Use it.', 'Touch and hold the pencil and pick a tone.', 'Type 12*4.5 and look at the bar.'],
+    see: 'The sentence is corrected only once you tap Use it. The menu opens in place of the keys, and the bar offers 54.',
+    href: '/dictionary/writing', open: 'Open AI writing'
+  },
+  {
+    id: 'phone-dictate', title: 'Say it, and the keyboard types it', minutes: 2, needs: 'an iPhone or iPad with the Fusion keyboard turned on, paired',
+    why: 'Some messages are easier said than typed.',
+    todo: ['In Notes on the phone, with the Fusion keyboard, tap the microphone.', 'When Fusion opens, swipe right along the bottom edge to go back to Notes.', 'Say two sentences, in any language you speak at home. Tap Done.'],
+    see: 'The words show on the keyboard as you speak, and go into the note once you tap Done. The orange dot goes out.'
+  },
+  {
     id: 'phone-record', title: 'Record on your phone, with the Mac out of reach', minutes: 5, needs: 'an iPhone or iPad with the Fusion app, paired',
     why: 'A meeting or a walk doesn’t wait for a connection.',
     todo: [

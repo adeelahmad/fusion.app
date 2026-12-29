@@ -6,6 +6,7 @@ use std::ptr::NonNull;
 use block2::RcBlock;
 use fusion_phone::changes::refused;
 use fusion_phone::links::{self, Add, Back, Link};
+use fusion_phone::now_ms;
 use fusion_phone::page::{Act, Go, Who};
 use fusion_phone::quick::{PAIR_FIRST, Quick};
 use objc2::rc::{Allocated, Retained, Weak};
@@ -14,9 +15,9 @@ use objc2::{ClassType, DefinedClass, MainThreadMarker, MainThreadOnly, define_cl
 use objc2_foundation::{NSArray, NSDictionary, NSObjectProtocol, NSSet, NSString, NSTimer};
 use objc2_ui_kit::{
     NSLayoutConstraint, NSTextAlignment, UIAlertActionStyle, UIAlertController, UIApplication,
-    UIApplicationDelegate, UICommand, UIDevice, UIImage, UIMenuBuilder, UINavigationController,
-    UIOpenURLContext, UIResponder, UIScene, UISceneConnectionOptions, UISceneDelegate,
-    UISceneSession, UISplitViewController, UISplitViewControllerColumn,
+    UIApplicationDelegate, UIApplicationState, UICommand, UIDevice, UIImage, UIMenuBuilder,
+    UINavigationController, UIOpenURLContext, UIResponder, UIScene, UISceneConnectionOptions,
+    UISceneDelegate, UISceneSession, UISplitViewController, UISplitViewControllerColumn,
     UISplitViewControllerDisplayMode, UISplitViewControllerSplitBehavior,
     UISplitViewControllerStyle, UITabBarController, UITabBarItem, UIUserInterfaceIdiom,
     UIViewController, UIWindow, UIWindowScene, UIWindowSceneDelegate,
@@ -138,6 +139,7 @@ define_class!(
             // and what was added here while the computer was away goes now
             // (and the microphone may be free again after a call)
             crate::sound::try_again();
+            self.dictate();
             self.in_step(true);
         }
     }
@@ -375,6 +377,14 @@ impl FusionScene {
                     pair_with(l, &set_up);
                 }
             }
+            // (it does something only while the keyboard's wish is there; `active` does the same)
+            Link::Dictate => {
+                if UIApplication::sharedApplication(self.mtm()).applicationState()
+                    == UIApplicationState::Active
+                {
+                    self.dictate();
+                }
+            }
             Link::Open(go) => self.go(go),
             _ if folder().is_none_or(|f| f.account().is_none()) => {
                 let _ = self.set_up();
@@ -382,6 +392,26 @@ impl FusionScene {
             }
             Link::Add { what, back } => self.add(what, back),
             Link::Answer { what, back } => self.answer(what, back),
+        }
+    }
+
+    /// The keyboard just asked for an ear, in another app: listen, or tell it why not.
+    fn dictate(&self) {
+        let Some(f) = folder() else { return };
+        let Some(id) = f.wants_to_dictate(now_ms()) else {
+            return;
+        };
+        if crate::sound::recording() || crate::film::filming() {
+            let why = "A recording is going on in Fusion. Stop it first, then try again.";
+            return f.cannot_listen(id, why, now_ms());
+        }
+        crate::talk::leave();
+        match self.front() {
+            Some(on) => crate::talk::dictate(&on, f, id),
+            None => {
+                let why = "Fusion is asking you something. Answer it in the app, then try again.";
+                f.cannot_listen(id, why, now_ms());
+            }
         }
     }
 

@@ -5,12 +5,17 @@
 
 use std::sync::Mutex;
 
+use fusion_dictionary::writing::Shown;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::kept::Kept;
+use crate::keyboard::Order;
 use crate::link::{Pair, address_ok, key_of};
 use crate::text::encode;
+
+/// How many times a text that's still being written is asked for: each waits up to 12 seconds on the computer.
+const TURNS: usize = 14;
 
 /// One HTTP call, as the platform's own networking sends it.
 #[derive(Clone, Debug, PartialEq)]
@@ -573,6 +578,58 @@ impl<'a> Client<'a> {
         Ok(items(&v))
     }
 
+    /// The pencil's templates and tones, and which one a tap uses.
+    pub fn templates(&self) -> Result<Shown, Problem> {
+        serde_json::from_value(self.json("GET", "writing", None)?).map_err(|_| {
+            Problem::Said("Fusion's templates couldn't be read. Update Fusion and this app.".into())
+        })
+    }
+
+    /// A text written as `order` says, and the model that wrote it. A small model may take a minute or more: each call
+    /// ends in time and the next asks how far it is, until `stop` says that nobody waits for it.
+    pub fn reword(
+        &self,
+        order: &Order,
+        stop: &dyn Fn() -> bool,
+    ) -> Result<(String, String), Problem> {
+        let mut v = self.json(
+            "POST",
+            "reword",
+            Some(&json!({"text": order.text, "id": order.id, "ask": order.ask})),
+        )?;
+        let mut missed = 0;
+        for _ in 0..TURNS {
+            if let Some(t) = v["text"].as_str() {
+                let by = v["by"]["name"].as_str().unwrap_or_default();
+                return Ok((t.into(), by.into()));
+            }
+            if stop() {
+                break;
+            }
+            let Some(run) = v["run"].as_str().map(encode) else {
+                return Err(Problem::Said(
+                    "Your Fusion can't write for the keyboard yet. Update Fusion on your computer."
+                        .into(),
+                ));
+            };
+            match self.json("GET", &format!("reworded?id={run}"), None) {
+                Ok(next) => v = next,
+                // (one answer lost on its way isn't the end of the text)
+                Err(Problem::Unreachable) if missed < 2 => missed += 1,
+                Err(p) => return Err(p),
+            }
+        }
+        Err(Problem::Said(
+            "The writing took too long. Try again.".into(),
+        ))
+    }
+
+    /// Keep a template of the person's own.
+    pub fn keep_template(&self, name: &str, ask: &str) -> Result<(), Problem> {
+        self.json("POST", "template", Some(&json!({"name": name, "ask": ask})))
+            .map(drop)
+    }
+
     /// A long clip's whole text.
     pub fn clip_text(&self, id: &str) -> Result<String, Problem> {
         let b = self.raw("GET", &format!("clip?id={}", encode(id)), None)?;
@@ -663,6 +720,46 @@ pub(crate) mod tests {
             status,
             body: v.to_string().into_bytes(),
         })
+    }
+
+    #[test]
+    fn a_text_that_takes_long_is_asked_for_again() {
+        let n = std::sync::atomic::AtomicUsize::new(0);
+        let http = fake(
+            move |c| match n.fetch_add(1, std::sync::atomic::Ordering::SeqCst) {
+                0 => {
+                    assert!(c.url.ends_with("/reword") && c.method == "POST");
+                    say(200, &json!({"run": "r1"}))
+                }
+                1 => Err("gone".into()),
+                2 => say(200, &json!({"run": "r1"})),
+                _ => {
+                    assert!(c.url.ends_with("/reworded?id=r1"), "{}", c.url);
+                    say(
+                        200,
+                        &json!({"text": "the cat", "by": {"name": "Qwen", "local": true}}),
+                    )
+                }
+            },
+        );
+        let a = account();
+        let a = Account {
+            addresses: a.addresses[..1].to_vec(),
+            ..a
+        };
+        let c = Client::new(&http, &a, "t");
+        let order = Order {
+            text: "teh cat".into(),
+            id: "fix".into(),
+            ..Order::default()
+        };
+        assert_eq!(
+            c.reword(&order, &|| false),
+            Ok(("the cat".into(), "Qwen".into()))
+        );
+        let http = fake(|_| say(200, &json!({"run": "r1"})));
+        let c = Client::new(&http, &a, "t");
+        assert!(c.reword(&order, &|| true).is_err(), "nobody waits for it");
     }
 
     pub fn account() -> Account {

@@ -11,17 +11,53 @@ use crate::masks::Mask;
 
 /// The name the cut-outs are stored under.
 pub const MODEL_NAME: &str = "edgetam-512";
-const SIDE: usize = 512;
-/// The side of the mask the model gives.
-const LOW: usize = 128;
+
+/// Which of the model's sizes looks: what a frame is made to fit.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Size {
+    /// 256 pixels a side: several times quicker, for a live camera.
+    Quick,
+    /// 512 pixels a side: finer edges, and small things.
+    #[default]
+    Fine,
+}
+
+impl Size {
+    pub fn model_name(self) -> &'static str {
+        match self {
+            Size::Quick => "edgetam-256",
+            Size::Fine => MODEL_NAME,
+        }
+    }
+
+    fn side(self) -> usize {
+        match self {
+            Size::Quick => 256,
+            Size::Fine => 512,
+        }
+    }
+
+    /// The side of the mask the model gives.
+    fn low(self) -> usize {
+        self.side() / 4
+    }
+
+    /// The side of the grid it thinks in.
+    fn grid(self) -> usize {
+        self.side() / 16
+    }
+
+    fn part(self, name: &str) -> String {
+        let id = match self {
+            Size::Quick => "mp-tracker-quick",
+            Size::Fine => "mp-tracker",
+        };
+        format!("{id}/mask_tracker.xpak/{name}")
+    }
+}
+
 /// How much it remembers: this many pieces of 64 numbers.
 const KEPT: usize = 1088;
-
-macro_rules! part {
-    ($name:literal) => {
-        concat!("mp-tracker/mask_tracker.xpak/", $name)
-    };
-}
 
 /// What to follow, in the picture's pixels.
 #[derive(Debug, Clone, PartialEq)]
@@ -36,6 +72,7 @@ pub enum Shown {
 
 /// A frame as the model sees it, read once however many things are followed in it.
 pub struct Frame {
+    size: Size,
     img: RgbImage,
     vision: Tensor,
     fine: Tensor,
@@ -44,15 +81,21 @@ pub struct Frame {
 
 impl Frame {
     pub fn see(img: &DynamicImage) -> Result<Frame> {
-        const ID: &str = part!("image_encoder.tflite");
+        Frame::sized(img, Size::Fine)
+    }
+
+    pub fn sized(img: &DynamicImage, size: Size) -> Result<Frame> {
+        let id = size.part("image_encoder.tflite");
+        let side = size.side();
         let img = img.to_rgb8();
-        let input = Region::whole(&img).cut(&img, SIDE, SIDE, (0.0, 255.0), Outside::Edge);
-        let mut seen = infer::run(ID, vec![input])?;
+        let input = Region::whole(&img).cut(&img, side, side, (0.0, 255.0), Outside::Edge);
+        let mut seen = infer::run(&id, vec![input])?;
         Ok(Frame {
-            vision: take(&mut seen, "vision_features", ID)?,
-            fine: take(&mut seen, "high_res_feats_0", ID)?,
-            finer: take(&mut seen, "high_res_feats_1", ID)?,
+            vision: take(&mut seen, "vision_features", &id)?,
+            fine: take(&mut seen, "high_res_feats_0", &id)?,
+            finer: take(&mut seen, "high_res_feats_1", &id)?,
             img,
+            size,
         })
     }
 }
@@ -97,6 +140,41 @@ impl Followed {
         Ok(mask.map(|m| (thing, m)))
     }
 
+    /// The same thing put right on a frame: what is at each place joins its cut-out (true) or leaves it. It is
+    /// followed from here as it looks now.
+    pub fn better(&mut self, frame: &Frame, places: &[(f32, f32, bool)]) -> Result<Option<Mask>> {
+        // (a cut-out of a large picture has fewer dots than the picture)
+        let mut cut = self.look(frame, None)?;
+        for &(x, y, on) in places {
+            let at = Shown::Places(vec![(x, y, true)]);
+            let Some((_, there)) = Followed::start(frame, &at, &self.label)? else {
+                continue;
+            };
+            let Some(now) = &cut else {
+                cut = on.then_some(there);
+                continue;
+            };
+            let rows: Vec<bool> = now
+                .decode()
+                .iter()
+                .zip(there.decode())
+                .map(|(was, here)| if on { *was || here } else { *was && !here })
+                .collect();
+            // (what's there is all of the thing: taking it away would leave nothing to follow)
+            if let Some(next) = Mask::of(&self.label, 1.0, &rows, now.size) {
+                cut = Some(next);
+            }
+        }
+        let Some(cut) = cut else {
+            return Ok(None);
+        };
+        let again = Followed::start(frame, &Shown::Mask(cut), &self.label)?;
+        Ok(again.map(|(thing, mask)| {
+            *self = thing;
+            mask
+        }))
+    }
+
     /// The thing cut out of the next frame, None when it is out of sight (it is looked for again in the frame
     /// after).
     pub fn next(&mut self, frame: &Frame) -> Result<Option<Mask>> {
@@ -106,7 +184,9 @@ impl Followed {
     fn look(&mut self, frame: &Frame, shown: Option<&Shown>) -> Result<Option<Mask>> {
         let img = &frame.img;
         let whole = Region::whole(img);
-        let side = SIDE as f32;
+        let size = frame.size;
+        let (low, grid) = (size.low(), size.grid());
+        let side = size.side() as f32;
 
         // where it is shown: up to eight places, each with what it is (1 on it, 0 not, 2 and 3 a box's corners)
         let (kx, ky) = (side / img.width() as f32, side / img.height() as f32);
@@ -120,9 +200,9 @@ impl Followed {
                 .collect(),
         };
         places.resize(8, (0.0, 0.0, -1.0));
-        const PLACES: &str = part!("prompt_encoder_sparse.tflite");
+        let places_id = size.part("prompt_encoder_sparse.tflite");
         let sparse = infer::run(
-            PLACES,
+            &places_id,
             vec![
                 named(
                     "points",
@@ -137,30 +217,38 @@ impl Followed {
             ],
         )?
         .pop()
-        .ok_or_else(|| odd(PLACES))?;
+        .ok_or_else(|| odd(&places_id))?;
         // its cut-out, as the model's square sees it: 1 on it, 0 elsewhere
         let given = match shown {
-            Some(Shown::Mask(m)) => Some(m.square(SIDE)),
+            Some(Shown::Mask(m)) => Some(m.square(size.side())),
             _ => None,
         };
-        const DENSE: &str = part!("prompt_encoder_dense.tflite");
+        let dense_id = size.part("prompt_encoder_dense.tflite");
         let dense = match &given {
             Some(on) => {
-                infer::run(DENSE, vec![Tensor::new(vec![1, SIDE, SIDE, 1], on.clone())])?
-                    .pop()
-                    .ok_or_else(|| odd(DENSE))?
-                    .data
+                infer::run(
+                    &dense_id,
+                    vec![Tensor::new(
+                        vec![1, size.side(), size.side(), 1],
+                        on.clone(),
+                    )],
+                )?
+                .pop()
+                .ok_or_else(|| odd(&dense_id))?
+                .data
             }
-            None => table(part!("no_mask_embed.pb"))?.data.repeat(32 * 32),
+            None => table(&size.part("no_mask_embed.pb"))?
+                .data
+                .repeat(grid * grid),
         };
         let first = vec![f32::from(u8::from(shown.is_some()))];
 
-        const CUT: &str = part!("mask_decoder.tflite");
+        let cut_id = size.part("mask_decoder.tflite");
         let mut out = infer::run(
-            CUT,
+            &cut_id,
             vec![
                 called(frame.vision.clone(), "vision_features"),
-                called(table(part!("vision_pos_enc.pb"))?, "vision_pos_enc"),
+                called(table(&size.part("vision_pos_enc.pb"))?, "vision_pos_enc"),
                 called(frame.fine.clone(), "high_res_feats_0"),
                 called(frame.finer.clone(), "high_res_feats_1"),
                 called(self.memory.clone(), "memory_features"),
@@ -172,32 +260,32 @@ impl Followed {
                 ),
                 called(self.held.clone(), "memory_mask"),
                 called(sparse, "sparse_embeddings"),
-                named("dense_embeddings", &[1, 32, 32, 256], dense),
+                named("dense_embeddings", &[1, grid, grid, 256], dense),
                 named("is_reference_frame", &[1], first.clone()),
             ],
         )?;
-        let mut logits = take(&mut out, "low_res_mask_logits", CUT)?;
-        let sure = take(&mut out, "iou_predictions", CUT)?;
-        let mut sight = take(&mut out, "object_score_logits", CUT)?;
-        let token = take(&mut out, "sam_output_token", CUT)?;
-        if logits.data.len() != LOW * LOW || sight.data.is_empty() || sure.data.is_empty() {
-            return Err(odd(CUT));
+        let mut logits = take(&mut out, "low_res_mask_logits", &cut_id)?;
+        let sure = take(&mut out, "iou_predictions", &cut_id)?;
+        let mut sight = take(&mut out, "object_score_logits", &cut_id)?;
+        let token = take(&mut out, "sam_output_token", &cut_id)?;
+        if logits.data.len() != low * low || sight.data.is_empty() || sure.data.is_empty() {
+            return Err(odd(&cut_id));
         }
         if let Some(Shown::Mask(m)) = shown {
             // the cut-out given is the truth: it is what is remembered
-            logits.data = m.square(LOW).iter().map(|v| v * 20.0 - 10.0).collect();
+            logits.data = m.square(low).iter().map(|v| v * 20.0 - 10.0).collect();
             sight.data[0] = 10.0;
         }
         let mask = (sight.data[0] > 0.0).then(|| {
-            let mut m = cutouts::paste(img, whole, &logits.data, LOW, LOW, 0.0);
+            let mut m = cutouts::paste(img, whole, &logits.data, low, low, 0.0);
             m.label.clone_from(&self.label);
             m.score = sure.data[0].clamp(0.0, 1.0);
             m
         });
 
-        const KEEP: &str = part!("memory_encoder.tflite");
+        let keep_id = size.part("memory_encoder.tflite");
         let mut kept = infer::run(
-            KEEP,
+            &keep_id,
             vec![
                 frame.vision.clone(),
                 called(logits, "mask_logits"),
@@ -208,8 +296,8 @@ impl Followed {
                 called(self.held.clone(), "current_memory_mask"),
             ],
         )?;
-        self.memory = take(&mut kept, "updated_memories", KEEP)?;
-        self.held = take(&mut kept, "updated_memory_mask", KEEP)?;
+        self.memory = take(&mut kept, "updated_memories", &keep_id)?;
+        self.held = take(&mut kept, "updated_memory_mask", &keep_id)?;
         Ok(mask.filter(|m| m.area > 0.0))
     }
 }

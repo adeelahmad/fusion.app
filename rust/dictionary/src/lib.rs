@@ -6,6 +6,7 @@
 //! - [`Store`]: `<home>/dictionary.json`. [`Store::changes`] and [`Store::push`] keep a copy elsewhere (a phone,
 //!   offline for days) in step: the newest edit of an entry wins, and sending the same edits twice changes nothing.
 //! - [`typing::Typing`]: what a keyboard does with each key.
+//! - [`writing`]: the tones and prompt templates of the iPhone keyboard's pencil.
 //!
 //! ```
 //! use fusion_dictionary::{Entry, Index, Kind};
@@ -21,6 +22,7 @@ mod entry;
 mod index;
 mod store;
 pub mod typing;
+pub mod writing;
 
 pub use entry::{Entry, From, Kind, MAX_NOTE, MAX_SHORTCUT, MAX_TEXT, clean_id};
 pub use index::Index;

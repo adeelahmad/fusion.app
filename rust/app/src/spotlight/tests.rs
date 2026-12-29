@@ -99,6 +99,24 @@ fn things_are_done_and_sums_are_answered() {
 }
 
 #[test]
+fn a_mention_is_of_something_with_a_page() {
+    let (_gone, api) = archive("mention");
+    let today = Day::of(2026, 12, 27).unwrap();
+    let of = |q: &str| array(&mentionable(&api, q, today).unwrap()["items"]).to_vec();
+    assert!(keys(&of("sara")).contains(&"person:Sara Malik".into()));
+    assert!(keys(&of("launch")).contains(&"file:m1".into()));
+    assert!(keys(&of("launch")).contains(&"collection:3".into()));
+    let friday = of("friday");
+    assert_eq!(friday[0]["href"], "/day/2027-01-01", "{friday:?}");
+    assert_eq!(keys(&of("25 dec")), ["day:2027-12-25"]);
+    // no pages of the app, no settings, nothing to do and no sum
+    for q in ["record", "settings", "12*7", "dark mode"] {
+        assert!(of(q).is_empty(), "{q}: {:?}", of(q));
+    }
+    assert_eq!(keys(&of("")), ["day:2026-12-27", "day:2026-12-28"]);
+}
+
+#[test]
 fn nothing_typed_shows_what_was_opened_lately() {
     let (_gone, api) = archive("lately");
     let st = api.store().unwrap();

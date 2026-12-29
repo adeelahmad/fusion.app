@@ -14,6 +14,7 @@ use std::time::Duration;
 use fusion_phone::changes;
 use fusion_phone::client::{Account, Answer, Call, Client, Http, Problem, pair};
 use fusion_phone::kept::{Kept, notice};
+use fusion_phone::keyboard::Order;
 use fusion_phone::links::{self, Link};
 use fusion_phone::quick::{self, Quick, With};
 use fusion_phone::screens::{self, Here};
@@ -212,6 +213,23 @@ fn run(args: &[String]) -> Result<Value, String> {
             let found = client()?.archive(&words, 5).map_err(|e| e.to_string())?;
             json!(found.iter().map(|f| &f.text).collect::<Vec<_>>())
         }
+        // what the pencil does (ADR-174), as the keyboard finds it on the phone after a sync
+        "templates" => json!(folder.templates()),
+        // {"id": "fix", "text": "..."} or {"ask": "...", "text": "..."}
+        "reword" => {
+            let v: Value = serde_json::from_str(&words).map_err(|e| e.to_string())?;
+            let word = |k: &str| v[k].as_str().unwrap_or_default().to_string();
+            let order = Order {
+                id: word("id"),
+                ask: word("ask"),
+                text: word("text"),
+                ..Order::default()
+            };
+            let (text, by) = client()?
+                .reword(&order, &|| false)
+                .map_err(|e| e.to_string())?;
+            json!({"text": text, "by": by})
+        }
         "clips" => json!(client()?.clips(&words, 5).map_err(|e| e.to_string())?),
         "clip" => json!(client()?.clip_text(&words).map_err(|e| e.to_string())?),
         // a screen as the app shows it: {"Library": {"tab": "all", "page": 1, "day": ""}}, "Home"
@@ -278,6 +296,7 @@ fn run(args: &[String]) -> Result<Value, String> {
         // a link another app opens, and where its answer would go once the owner says yes
         "link" => match links::parse(&words)? {
             Link::Pair(_) => json!({"pair": true}),
+            Link::Dictate => json!({"dictate": true}),
             Link::Open(go) => json!({ "open": go }),
             Link::Add { what, .. } => json!({"add": what.shown()}),
             Link::Answer { what, back } => {

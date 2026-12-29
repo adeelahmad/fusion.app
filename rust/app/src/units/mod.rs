@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 
 use axum::Router;
-use axum::extract::{Request, State};
+use axum::extract::{MatchedPath, Request, State};
 use axum::response::Response;
 use axum::routing::{delete, get, patch, post, put};
 
@@ -160,6 +160,42 @@ pub fn router() -> Router<Original> {
         .route(
             "/api/collections/{id}/seen",
             post(route_54).fallback(original::proxy),
+        )
+        .route(
+            "/api/collections/kinds",
+            get(route_shelf).fallback(original::proxy),
+        )
+        .route(
+            "/api/collections/{id}/things",
+            get(route_shelf).post(route_shelf).fallback(original::proxy),
+        )
+        .route(
+            "/api/collections/{id}/order",
+            put(route_shelf).fallback(original::proxy),
+        )
+        .route(
+            "/api/collections/{id}/values",
+            put(route_shelf).fallback(original::proxy),
+        )
+        .route(
+            "/api/collections/{id}/columns",
+            get(route_shelf).post(route_shelf).fallback(original::proxy),
+        )
+        .route(
+            "/api/collections/{id}/columns/{column}",
+            patch(route_shelf)
+                .delete(route_shelf)
+                .fallback(original::proxy),
+        )
+        .route(
+            "/api/collections/{id}/views",
+            get(route_shelf).post(route_shelf).fallback(original::proxy),
+        )
+        .route(
+            "/api/collections/{id}/views/{view}",
+            patch(route_shelf)
+                .delete(route_shelf)
+                .fallback(original::proxy),
         )
         .route(
             "/api/collections/{id}/voices",
@@ -3534,6 +3570,17 @@ async fn route_56(State(original): State<Original>, req: Request) -> Response {
         req,
     )
     .await
+}
+
+/// What's in a collection, of any kind, and how it's arranged (ADR-175): every route of `fusion_steps::shelf`, told
+/// apart by the path it was matched with.
+async fn route_shelf(State(original): State<Original>, at: MatchedPath, req: Request) -> Response {
+    if sent_to_original("PYTTS_READS") {
+        return original::proxy(State(original), req).await;
+    }
+    let route = format!("{} {}", req.method(), at.as_str());
+    let given = path_params(at.as_str(), req.uri().path());
+    fusion_reads::handle(&route, given, req).await
 }
 
 async fn route_57(State(original): State<Original>, req: Request) -> Response {

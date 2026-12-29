@@ -213,6 +213,20 @@ struct State {
     /// The question being answered, on the computer.
     run: Option<String>,
     thinking: bool,
+    /// Dictation: how many things said are still being worked out.
+    waits: usize,
+}
+
+/// What was dictated so far.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Dictated {
+    pub text: String,
+    /// The words being said now.
+    pub now: String,
+    /// How many things said are still being worked out.
+    pub waits: usize,
+    /// The last thing that went wrong, or "".
+    pub why: String,
 }
 
 /// One conversation.
@@ -220,16 +234,50 @@ pub struct Talk {
     fusion: Arc<dyn Fusion>,
     stage: Arc<dyn Stage>,
     system: String,
+    /// What's said is written down, not asked.
+    dictates: bool,
     apple: Mutex<Languages>,
     state: Mutex<State>,
     /// Each question's number: an answer whose number has passed is nobody's any more.
     number: AtomicU64,
 }
 
+impl State {
+    /// A free line for what was just said, when it's dictated.
+    fn slot(&mut self, dictates: bool) -> Option<usize> {
+        if !dictates {
+            return None;
+        }
+        // (its words so far stand there until the whole is worked out)
+        let text = std::mem::take(&mut self.shown.now);
+        self.waits += 1;
+        self.shown.lines.push(Line {
+            who: Who::You,
+            text,
+        });
+        Some(self.shown.lines.len() - 1)
+    }
+}
+
 impl Talk {
     /// `system`: this device's language (BCP-47).
     pub fn new(fusion: Arc<dyn Fusion>, stage: Arc<dyn Stage>, system: &str) -> Arc<Talk> {
+        Talk::made(fusion, stage, system, false)
+    }
+
+    /// One that writes down what's said and asks nothing: [`Talk::dictated`] has it.
+    pub fn dictation(fusion: Arc<dyn Fusion>, stage: Arc<dyn Stage>, system: &str) -> Arc<Talk> {
+        Talk::made(fusion, stage, system, true)
+    }
+
+    fn made(
+        fusion: Arc<dyn Fusion>,
+        stage: Arc<dyn Stage>,
+        system: &str,
+        dictates: bool,
+    ) -> Arc<Talk> {
         Arc::new(Talk {
+            dictates,
             fusion,
             stage,
             system: system.into(),
@@ -252,9 +300,49 @@ impl Talk {
         *self.apple.lock().unwrap_or_else(PoisonError::into_inner) = languages;
     }
 
+    pub fn dictated(&self) -> Dictated {
+        let st = self.state();
+        let (mut parts, mut why) = (Vec::new(), "");
+        for l in &st.shown.lines {
+            match l.who {
+                Who::Trouble => why = &l.text,
+                _ if l.text.is_empty() => {}
+                _ => parts.push(l.text.as_str()),
+            }
+        }
+        Dictated {
+            text: parts.join(" "),
+            now: st.shown.now.clone(),
+            waits: st.waits,
+            why: why.into(),
+        }
+    }
+
+    /// Nothing more is said: the last words are worked out. The microphone is the caller's to turn off.
+    pub fn no_more(self: &Arc<Self>) {
+        let turn = {
+            let mut st = self.state();
+            st.shown.microphone = false;
+            st.shown.doing.clear();
+            let turn = st.turn.take();
+            turn.map(|t| (t, st.slot(self.dictates)))
+        };
+        self.stage.changed();
+        if let Some((turn, slot)) = turn {
+            let me = self.clone();
+            std::thread::spawn(move || me.finish(&turn, slot));
+        }
+    }
+
     fn change(&self, how: impl FnOnce(&mut State)) {
         how(&mut self.state());
         self.stage.changed();
+    }
+
+    fn with_change<T>(&self, how: impl FnOnce(&mut State) -> T) -> T {
+        let out = how(&mut self.state());
+        self.stage.changed();
+        out
     }
 
     /// The microphone was turned on or off.
@@ -322,9 +410,11 @@ impl Talk {
         if new {
             st.shown.now = now.text;
         }
+        let mut slot = None;
         if ended {
             st.turn = None;
             st.shown.doing = "Working out the last words.".into();
+            slot = st.slot(self.dictates);
         }
         drop(st);
         if new || ended {
@@ -332,7 +422,7 @@ impl Talk {
         }
         if ended {
             let me = self.clone();
-            std::thread::spawn(move || me.finish(&turn));
+            std::thread::spawn(move || me.finish(&turn, slot));
         }
     }
 
@@ -349,12 +439,40 @@ impl Talk {
         self.change(|s| {
             s.turn = Some(turn);
             s.shown.now.clear();
-            s.shown.doing = "Listening. Pause to send.".into();
+            s.shown.doing = if self.dictates {
+                "Listening."
+            } else {
+                "Listening. Pause to send."
+            }
+            .into();
         });
     }
 
-    fn finish(self: &Arc<Self>, turn: &Turn) {
+    /// `slot`: the line it goes in when it's dictated, kept free while later ones may be done sooner.
+    fn finish(self: &Arc<Self>, turn: &Turn, slot: Option<usize>) {
         let got = turn.finish();
+        if let Some(n) = slot {
+            let on = self.state().shown.microphone;
+            let why = self.with_change(|s| {
+                s.waits = s.waits.saturating_sub(1);
+                if s.turn.is_none() {
+                    s.shown.now.clear();
+                    s.shown.doing = idle(on);
+                }
+                let line = s.shown.lines.get_mut(n)?;
+                match got {
+                    Ok(now) => {
+                        line.text = now.text.trim().into();
+                        None
+                    }
+                    Err(why) => Some(why),
+                }
+            });
+            if let Some(why) = why {
+                self.trouble(&why);
+            }
+            return;
+        }
         let on = self.state().shown.microphone;
         self.change(|s| {
             s.shown.now.clear();
@@ -586,7 +704,7 @@ fn short(before: &str) -> bool {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::client::Http;
     use crate::client::tests::{account, fake, say};
@@ -671,6 +789,51 @@ mod tests {
         ) -> Result<(), Problem> {
             work(&Client::new(&self.0, &account(), "t"))
         }
+    }
+
+    pub(crate) fn hears_nothing() -> Arc<Talk> {
+        let http = fake(|_| say(500, &serde_json::json!({})));
+        Talk::dictation(Arc::new(Near(http)), Arc::new(Paper::default()), "en-AU")
+    }
+
+    #[test]
+    fn what_is_dictated_is_written_down_in_order_and_asks_nothing() {
+        let calls = Arc::new(Mutex::new(Vec::<String>::new()));
+        let seen = calls.clone();
+        let http = fake(move |c| {
+            let at = c.url.rsplit("/v1/").next().unwrap_or_default().to_string();
+            let mut all = seen.lock().unwrap();
+            all.push(at.clone());
+            let nth = all.iter().filter(|a| a.starts_with("heard")).count();
+            drop(all);
+            if !at.starts_with("heard") {
+                return say(200, &serde_json::json!({"odds":[["pa",0.9]]}));
+            }
+            if nth == 1 {
+                // the first takes longer than the second
+                std::thread::sleep(Duration::from_millis(300));
+                return say(200, &serde_json::json!({"text":"Kal milte hain."}));
+            }
+            say(200, &serde_json::json!({"text":"Theek hai?"}))
+        });
+        let t = Talk::dictation(Arc::new(Near(http)), Arc::new(Paper::default()), "pa");
+        t.microphone(true);
+        for _ in 0..2 {
+            t.sound(&tone(200, 0.3));
+            t.sound(&tone(200, 0.3));
+            for _ in 0..10 {
+                t.sound(&tone(100, 0.0));
+            }
+        }
+        assert_eq!(t.dictated().waits, 2);
+        until("both", || t.dictated().waits == 0);
+        assert_eq!(t.dictated().text, "Kal milte hain. Theek hai?");
+        t.sound(&tone(400, 0.3));
+        t.no_more();
+        until("the last", || t.dictated().waits == 0);
+        assert_eq!(t.dictated().text, "Kal milte hain. Theek hai? Theek hai?");
+        let all = calls.lock().unwrap();
+        assert!(all.iter().all(|a| !a.starts_with("talk")), "{all:?}");
     }
 
     fn until(what: &str, ok: impl Fn() -> bool) {

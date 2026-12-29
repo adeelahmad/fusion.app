@@ -23,6 +23,7 @@ pub mod meaning;
 pub mod recordings;
 pub mod research;
 pub mod retry;
+pub mod reword;
 pub mod sandbox;
 pub mod service;
 pub mod settings;

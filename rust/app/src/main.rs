@@ -69,6 +69,8 @@ mod ui;
 mod units;
 mod usage;
 mod voice;
+mod write;
+mod writing;
 // Automate › Functions and `fusion functions`: Lambda handlers in sandboxes (ADR-106, ADR-114)
 mod functions;
 
@@ -273,6 +275,7 @@ fn run() -> ExitCode {
     // what a Merge people moved, to be moved back on Unmerge (ADR-093)
     fusion_catalogue::people::register();
     fusion_reads::homes::register();
+    fusion_reads::shelf::register();
     fusion_reads::todos::register();
     // fine-tuning the embedding model (ADR-034): its extension, and the adapter search by meaning uses
     fusion_tune::register();
@@ -1122,9 +1125,11 @@ fn start_services(alone: bool) {
     fusion_reads::api::add_handler(fusion_steps::everything::route);
     // search over every kind of file with operators, tabs and tools (`/api/search/all…`, ADR-141)
     fusion_reads::api::add_handler(fusion_steps::finder::route);
+    fusion_reads::api::add_handler(fusion_steps::shelf::route);
     fusion_reads::api::add_handler(fusion_steps::decide::route);
     // a live camera or microphone read as it goes, nothing kept (`/api/live`, ADR-179)
     fusion_reads::api::add_handler(fusion_steps::live::route);
+    fusion_steps::live_words::set_hearer(voice::hear_live);
     // scene search (`/api/scenes/search`, ADR-089): a video's shots found by words or by a picture
     fusion_reads::api::add_handler(fusion_steps::scenes::route);
     // the Sandboxes page (`/api/sandboxes…`): the microVMs, what started each, their images and disk
@@ -1350,6 +1355,8 @@ fn ask_routes(env: &Env, host: &str) -> axum::Router<original::Original> {
                 .merge(share::router(state.clone()))
                 .merge(gym::router(state.clone()))
                 .merge(talk::router(state.clone()))
+                .merge(write::router(state.clone()))
+                .merge(writing::router(state.clone()))
                 .merge(search::router(state))
         }
         Err(e) => {

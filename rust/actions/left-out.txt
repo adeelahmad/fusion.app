@@ -23,6 +23,7 @@ DELETE /api/talk/{id}
 GET /api/talk/{id}
 POST /api/talk
 POST /api/voice/hear
+GET /api/writing/run/{id}
 DELETE /api/activity
 POST /api/activity
 POST /api/ai/ask
@@ -94,6 +95,7 @@ GET /api/nothing-here
 GET /api/notifications/popups
 POST /api/notifications/test
 POST /api/live
+POST /api/page-pictures
 GET /api/page-blobs
 DELETE /api/page-blobs/k1
 GET /api/page-blobs/k1

@@ -273,6 +273,13 @@ pub const PASSED: &[(&str, &str, &str, Needs)] = &[
     ("GET", "homeof", "/api/homes/of", Needs::Library),
     ("GET", "collections", "/api/collections", Needs::Library),
     ("GET", "collection", "/api/collections/{id}", Needs::Library),
+    (
+        "GET",
+        "things",
+        "/api/collections/{id}/things",
+        Needs::Library,
+    ),
+    ("GET", "holds", "/api/collections/kinds", Needs::Library),
     ("GET", "tags", "/api/tags", Needs::Library),
     (
         "GET",
@@ -304,6 +311,13 @@ pub const PASSED: &[(&str, &str, &str, Needs)] = &[
         "/api/dictionary/ideas/skip",
         Needs::Change,
     ),
+    // (the keyboard's pencil: a text rewritten, and the templates for that, ADR-174)
+    ("GET", "writing", "/api/writing", Needs::Library),
+    ("POST", "reword", "/api/writing/run", Needs::Library),
+    ("GET", "reworded", "/api/writing/run/{id}", Needs::Library),
+    ("POST", "template", "/api/writing", Needs::Change),
+    ("PATCH", "template", "/api/writing/{id}", Needs::Change),
+    ("DELETE", "template", "/api/writing/{id}", Needs::Change),
     ("PATCH", "inhome", "/api/homes/{id}", Needs::Change),
     ("DELETE", "inhome", "/api/homes/{id}", Needs::Change),
     (

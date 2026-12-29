@@ -268,7 +268,10 @@ impl Step for Proofread {
         for (i, line) in lines.into_iter().enumerate() {
             let cancel = ctx.cancel.clone();
             let old = line.clone();
-            let new = blocking(&ctx, move || put_right(&line, &|| cancel.is_cancelled())).await?;
+            let new = blocking(&ctx, move || {
+                put_right(&line, &|| cancel.is_cancelled(), &mut |_| {})
+            })
+            .await?;
             let mut diff = changes(&old, &new);
             for (was, now) in pairs(&diff) {
                 list.push(json!({"line": i + 1, "was": was, "now": now}));
@@ -294,20 +297,59 @@ impl Step for Proofread {
     }
 }
 
-/// One line put right; its spaces at either end stay.
-fn put_right(line: &str, stop: &dyn Fn() -> bool) -> Result<String, StepError> {
+/// One line put right; its spaces at either end stay. `say` is given the words as they are written.
+fn put_right(
+    line: &str,
+    stop: &dyn Fn() -> bool,
+    say: &mut dyn FnMut(&str),
+) -> Result<String, StepError> {
     let inside = line.trim();
     if !inside.chars().any(char::is_alphabetic) {
+        say(line);
         return Ok(line.to_string());
     }
     let length = |t: &str| slm::length(Job::Proofread, t).map_err(|e| failed(&e));
     let mut out = Vec::new();
     for part in parts(inside, PROOFREAD_AT_ONCE, &length)? {
         let most = length(&part)? * 2 + 32;
-        let new = slm::run(Job::Proofread, &part, most, stop).map_err(|e| failed(&e))?;
+        if !out.is_empty() {
+            say(" ");
+        }
+        let new = slm::write(Job::Proofread, &part, most, stop, say).map_err(|e| failed(&e))?;
         out.push(if sound(&part, &new) { new } else { part });
     }
     Ok(line.replacen(inside, &out.join(" "), 1))
+}
+
+/// The language of `text` when it is one these models don't read (they were trained on English only): its name.
+pub fn other_language(text: &str) -> Option<String> {
+    let l = fusion_reads::lang::detect(text)?;
+    not_english(text).map(|_| fusion_reads::lang::name(&l.tag).to_string())
+}
+
+/// A text the person typed, proofread or summarised at once, outside a workflow (`POST /api/write`, the app's
+/// `write.rs`); `say` is given the words as they come. The text returned is the one to keep: a line the model lost
+/// its way in stays as it was.
+pub fn write(
+    job: Job,
+    text: &str,
+    stop: &dyn Fn() -> bool,
+    say: &mut dyn FnMut(&str),
+) -> Result<String, String> {
+    if job != Job::Proofread {
+        return summary(text.trim(), job, stop, say).map_err(|e| e.message);
+    }
+    let mut lines = Vec::new();
+    for (i, line) in text.split('\n').enumerate() {
+        if i > 0 {
+            say("\n");
+        }
+        if stop() {
+            break;
+        }
+        lines.push(put_right(line, stop, say).map_err(|e| e.message)?);
+    }
+    Ok(lines.join("\n"))
 }
 
 // ------------------------------------------------------------------------------------------------ text.summarise
@@ -358,18 +400,23 @@ fn points(said: &str) -> Vec<String> {
         .collect()
 }
 
-fn summary(text: &str, job: Job, stop: &dyn Fn() -> bool) -> Result<String, StepError> {
+/// `say` is given the summary as it is written (not those of a long text's parts, which come before it).
+fn summary(
+    text: &str,
+    job: Job,
+    stop: &dyn Fn() -> bool,
+    say: &mut dyn FnMut(&str),
+) -> Result<String, StepError> {
     let length = |t: &str| slm::length(job, t).map_err(|e| failed(&e));
-    let say = |job: Job, t: &str| slm::run(job, t, 512, stop).map_err(|e| failed(&e));
     let mut text = text.to_string();
     loop {
         let some = parts(&text, SUMMARISE_AT_ONCE, &length)?;
         if let [one] = &some[..] {
-            return say(job, one);
+            return slm::write(job, one, 512, stop, say).map_err(|e| failed(&e));
         }
         let each: Vec<String> = some
             .iter()
-            .map(|p| say(Job::Short, p))
+            .map(|p| slm::run(Job::Short, p, 512, stop).map_err(|e| failed(&e)))
             .collect::<Result<_, _>>()?;
         let next = each.join("\n");
         // (a summary is far shorter than its part, so this ends; if one ever isn't, stop here)
@@ -415,7 +462,10 @@ impl Step for Summarise {
                 .value("note", json!(note)));
         }
         let cancel = ctx.cancel.clone();
-        let said = blocking(&ctx, move || summary(&text, job, &|| cancel.is_cancelled())).await?;
+        let said = blocking(&ctx, move || {
+            summary(&text, job, &|| cancel.is_cancelled(), &mut |_| {})
+        })
+        .await?;
         let list = if job == Job::Points {
             points(&said)
         } else {

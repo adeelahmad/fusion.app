@@ -26,6 +26,7 @@ import {style} from '@react-spectrum/s2/style' with {type: 'macro'};
 import Add from '@react-spectrum/s2/icons/Add';
 import ChevronLeft from '@react-spectrum/s2/icons/ChevronLeft';
 import History from '@react-spectrum/s2/icons/History';
+import {Asked, AT, completions, plainly, question} from '../mention/ask';
 import {get, useApi, ChatSummary, ChatMessage} from '../api';
 import {ago, plural} from '../format';
 import {describe, JobEvent, toolLabel} from '../jobs';
@@ -740,7 +741,7 @@ export function AskPanel({suggestions = [], initial, chat, height = 640, onAnswe
             setListOpen(false);
             open(c.id);
           }} aria-current={c.id === chatId ? 'true' : undefined} className={historyItem({isCurrent: c.id === chatId})}>
-            <span className={style({font: 'ui-sm', display: 'block', truncate: true})}>{c.title}</span>
+            <span className={style({font: 'ui-sm', display: 'block', truncate: true})}>{plainly(c.title || '')}</span>
             <span className={style({font: 'ui-xs', color: 'neutral-subdued'})}>{ago(c.updated)}{c.questions ? ` · ${plural(c.questions, 'question')}` : ''}</span>
           </button>
         );
@@ -928,7 +929,7 @@ export function AskPanel({suggestions = [], initial, chat, height = 640, onAnswe
                     case 'user':
                       return (
                         <ThreadItem id={m.id} textValue={m.text} styles={style({display: 'flex', flexDirection: 'column', alignItems: 'end', gap: 4})}>
-                          <UserMessage>{m.text}</UserMessage>
+                          <UserMessage><Asked text={m.text} /></UserMessage>
                           {!!m.meta?.attachments?.length && (
                             <span className={style({font: 'body-xs', color: 'neutral-subdued'})}>
                               {`Attached: ${m.meta.attachments.map((a: {name: string}) => a.name).join(', ')}`}
@@ -1027,11 +1028,11 @@ export function AskPanel({suggestions = [], initial, chat, height = 640, onAnswe
                   if (problem) {
                     return;
                   }
-                  let q = v.toString().trim();
+                  let q = question(v);
                   setValue(new PromptFieldValue([]));
                   ask(q);
                 }}>
-                <PromptTokenField placeholder={problem || (choice?.depth === 'collect' ? 'Describe the recordings to collect, such as every talk about the product launch in London' : placeholder || (assistant ? 'Ask Fusion to find, organise, clean, train or set up something' : 'Ask a question, or say what to do in Fusion'))} pixelLoader={choice?.depth === 'quick' ? comment : mag} />
+                <PromptTokenField completionTrigger={AT} renderCompletions={completions} menuWidth={320} placeholder={problem || (choice?.depth === 'collect' ? 'Describe the recordings to collect, such as every talk about the product launch in London' : placeholder || (assistant ? 'Ask Fusion to find, organise, clean, train or set up something' : 'Ask a question, or say what to do in Fusion'))} pixelLoader={choice?.depth === 'quick' ? comment : mag} />
                 <PromptFieldToolbar>
                   <input ref={picker} type="file" multiple hidden onChange={e => {
                     attach(e.currentTarget.files);

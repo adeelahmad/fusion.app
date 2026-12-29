@@ -7,6 +7,9 @@ archive) and keeps it small: organise just enough to keep things easier.
 
 Open it from the **Library** menu: **Homes**.
 
+A home is where a thing belongs, so each thing has one. To put things side by side, in as many sets as you like, use a
+[collection](collections.md).
+
 ## The three kinds of home
 
 | Kind | What it is | Example |

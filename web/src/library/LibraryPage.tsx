@@ -21,6 +21,7 @@ import {DetailsPanel} from '../search/DetailsPanel';
 import {Card, Found, mediaId, TYPE} from '../search/model';
 import {ResultRow, RowAction, Thumb} from '../search/ResultRow';
 import {RunOnFiles} from '../search/RunOnFiles';
+import {AddTo} from '../collections/AddTo';
 import {TagFiles} from '../search/TagFiles';
 import {go} from '../shell/Shell';
 import {Pills} from '../ui/fusion';
@@ -183,12 +184,15 @@ export default function LibraryPage({added}: {added?: boolean}) {
       return () => clearTimeout(t);
     }
   }, [adding.length]);
+  let [collect, setCollect] = useState<Card | null>(null);
   let onAction = (a: RowAction, c: Card) => {
     let id = mediaId(c);
     if (a === 'details') {
       picked.pick(c);
     } else if (a === 'run') {
       setRun(c);
+    } else if (a === 'collection') {
+      setCollect(c);
     } else if (a === 'tag') {
       setTag(c);
     } else if (id != null) {
@@ -273,6 +277,9 @@ export default function LibraryPage({added}: {added?: boolean}) {
         )}
       </div>
       {batch.dialogs}
+      <DialogContainer onDismiss={() => setCollect(null)}>
+        {collect && <AddTo refs={async () => [collect!.ref]} title={collect.title} onDone={res.reload} />}
+      </DialogContainer>
       <DialogContainer onDismiss={() => setTag(null)}>
         {tag && <TagFiles onDone={res.reload} refs={tag === 'all' ? async () => cards.map(x => x.ref) : async () => [tag.ref]}
           title={tag === 'all' ? `The ${plural(cards.length, 'file')} on this page.` : tag.title} />}

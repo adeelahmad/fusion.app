@@ -1,6 +1,6 @@
 // /capture/live - what this computer sees and hears right now: a camera (or a video file) read frame by frame and the
 // microphone second by second, by models on this computer (POST /api/live, ADR-179). Nothing is kept unless you save
-// the picture yourself.
+// the picture or the words yourself.
 import {ReactNode, useCallback, useEffect, useRef, useState} from 'react';
 import {Picker, PickerItem} from '@react-spectrum/s2/Picker';
 import {Slider} from '@react-spectrum/s2/Slider';
@@ -8,6 +8,7 @@ import {TextField} from '@react-spectrum/s2/TextField';
 import {ToastQueue} from '@react-spectrum/s2/Toast';
 import {api} from '../api';
 import {PlacePage} from '../place/parts';
+import {language} from '../format';
 import {Mask, maskCanvas} from '../resources/CutOut';
 import {Btn, Check, Pills} from '../ui/fusion';
 import {addFiles} from './add';
@@ -16,12 +17,15 @@ import './live.css';
 
 type Point = [number, number, number?];
 interface Item {
+  id?: number;
   label: string; confidence?: number; box?: [number, number, number, number];
   points?: Record<string, Point>; mesh?: Point[]; mask?: Mask;
   side?: string; gesture?: string; movements?: Record<string, number>; head?: {pitch: number; yaw: number; roll: number};
   left_hand?: Item; right_hand?: Item; face?: Item;
 }
-interface Answer {items: Item[]; words: string; model: string; ms: number}
+interface Answer {items: Item[]; words: string; model: string; ms: number; lost?: number[]}
+/** Something to follow: a place pressed on (or not on it), or a box drawn round it. */
+interface Shown {id: number; label: string; places?: [number, number, boolean][]; box?: number[]}
 type Setting = Record<string, unknown>;
 interface Look {id: string; label: string; step: string; params?: Setting; at: number; lists?: string; sizes?: [string, string, string][]; size?: string; about: string}
 
@@ -35,7 +39,7 @@ const LOOKS: Look[] = [
   {id: 'people', label: 'People cut out', step: 'image.cutout', params: {what: 'people'}, at: 0, about: 'Everyone, apart from what is behind them.'},
   {id: 'parts', label: 'Hair and clothes', step: 'image.cutout', params: {what: 'parts'}, at: 0, about: 'Hair, skin, clothes and accessories, each on its own.'},
   {id: 'kinds', label: 'What it is', step: 'image.classify', params: {max: 5}, at: 0.1, lists: 'violin, cup', about: 'Which of 1,000 kinds of thing fills the picture.'},
-  {id: 'mark', label: 'What I press on', step: 'image.touch', at: 0, about: 'Press on something in the picture: it’s cut out, and stays cut out while it’s there.'}
+  {id: 'mark', label: 'What I press on', step: 'objects.follow', at: 0, size: 'size', sizes: [['quick', 'Quick', ''], ['fine', 'Fine', 'cleaner edges, slower']], about: 'Press on something, or draw a box round it: it’s cut out and followed as it moves, up to five things at once. If it goes out of sight, it’s picked up again when it’s back.'}
 ];
 const COLOURS: [number, number, number][] = [[59, 130, 246], [22, 163, 74], [217, 119, 6], [219, 39, 119], [124, 58, 237], [13, 148, 136]];
 const HAND = ['thumb base', 'thumb knuckle', 'thumb joint', 'thumb tip'];
@@ -50,6 +54,7 @@ const WHY: Record<string, string> = {
   NotFoundError: 'wasn’t found. Connect one, then try again.',
   NotReadableError: 'is in use by another app. Close it there, then try again.'
 };
+const some = () => Math.random().toString(36).slice(2) + Date.now().toString(36);
 const asList = (s: string) => s.split(',').map(x => x.trim()).filter(Boolean);
 const percent = (n?: number) => (n == null ? '' : `${Math.round(n * 100)}%`);
 
@@ -147,7 +152,7 @@ function draw(canvas: HTMLCanvasElement, video: HTMLVideoElement, items: Item[],
     }
   };
   items.forEach((i, n) => {
-    let [r, g, b] = COLOURS[n % COLOURS.length].map(v => Math.round(v * 0.85));
+    let [r, g, b] = COLOURS[(i.id ? i.id - 1 : n) % COLOURS.length].map(v => Math.round(v * 0.85));
     let colour = `rgb(${r} ${g} ${b})`;
     if (i.mask) {
       ctx.save();
@@ -196,7 +201,12 @@ function Watching() {
   let [at, setAt] = useState<Record<string, number>>({});
   let [only, setOnly] = useState('');
   let [behind, setBehind] = useState<Behind>('show');
-  let [mark, setMark] = useState<Point | null>(null);
+  let [things, setThings] = useState<{id: number; label: string}[]>([]);
+  let [chosen, setChosen] = useState(0);  // the one a press adds to or takes from
+  let [press, setPress] = useState<'new' | 'add' | 'less'>('new');
+  let [drawn, setDrawn] = useState<{from: Point; to: Point} | null>(null);
+  let next = useRef(1);
+  let todo = useRef<{show: Shown[]; drop: number[]}>({show: [], drop: []});  // for the next frame
   let [answer, setAnswer] = useState<Answer | null>(null);
   let [pace, setPace] = useState(0);
   let [error, setError] = useState('');
@@ -274,9 +284,6 @@ function Watching() {
   if (look.lists && only.trim()) {
     params.only = asList(only);
   }
-  if (id === 'mark' && mark) {
-    params.strokes = [{on: true, places: [mark]}];
-  }
   let asked = JSON.stringify([look.step, params]);
   let shown = useRef({flip, behind});
   shown.current = {flip, behind};
@@ -286,7 +293,7 @@ function Watching() {
     let canvas = over.current;
     canvas?.getContext('2d')?.clearRect(0, 0, canvas.width, canvas.height);
     setAnswer(null);
-    if (!on || (id === 'mark' && !mark)) {
+    if (!on) {
       return;
     }
     let end = new AbortController();
@@ -294,6 +301,9 @@ function Watching() {
     let [step, settings] = JSON.parse(asked);
     let wait = (ms: number) => new Promise(r => setTimeout(r, ms));
     let last = 0;
+    let follows = step === 'objects.follow';
+    let session = follows ? some() : undefined;
+    let watched = 0;
     void (async () => {
       while (!end.signal.aborted) {
         let v = video.current;
@@ -301,14 +311,30 @@ function Watching() {
           await wait(200);
           continue;
         }
+        let {show, drop} = todo.current;
+        if (follows && !show.length && !drop.length && !watched) {
+          await wait(80);
+          continue;
+        }
+        todo.current = {show: [], drop: []};
         let k = Math.min(1, 640 / Math.max(v.videoWidth, v.videoHeight));
         frame.width = Math.round(v.videoWidth * k);
         frame.height = Math.round(v.videoHeight * k);
         frame.getContext('2d')!.drawImage(v, 0, 0, frame.width, frame.height);
         try {
-          let r = await api<Answer>('/api/live', {method: 'POST', signal: end.signal, body: {step, params: settings, picture: frame.toDataURL('image/jpeg', 0.85)}});
+          let r = await api<Answer>('/api/live', {method: 'POST', signal: end.signal, body: {step, params: settings, picture: frame.toDataURL('image/jpeg', 0.85), ...(follows ? {session, show, drop} : {})}});
           if (end.signal.aborted) {
             return;
+          }
+          if (follows) {
+            let here = [...r.items.map(i => i.id!), ...(r.lost || [])];
+            watched = here.length;
+            // (nothing was at the place pressed on)
+            let none = show.filter(s => !here.includes(s.id)).map(s => s.id);
+            if (none.length) {
+              setThings(t => t.filter(x => !none.includes(x.id)));
+              ToastQueue.neutral('Nothing to follow there. Press on the middle of it, or draw a box round it.', {timeout: 4000});
+            }
           }
           let now = performance.now();
           setPace(p => (last ? p * 0.7 + (1000 / (now - last)) * 0.3 : 0));
@@ -327,16 +353,49 @@ function Watching() {
         }
       }
     })();
-    return () => end.abort();
-  }, [on, asked, id, mark]);
+    return () => {
+      end.abort();
+      todo.current = {show: [], drop: []};
+      setThings([]);
+      setChosen(0);
+      setPress('new');
+      if (session) {
+        void api('/api/live', {method: 'POST', body: {step, session, end: true}}).catch(() => {});
+      }
+    };
+  }, [on, asked, id]);
 
-  function press(e: React.PointerEvent<HTMLElement>) {
-    if (id !== 'mark' || !on) {
+  // where in the picture (not in the mirror) a finger or the mouse is
+  function place(e: React.PointerEvent<HTMLElement>): Point {
+    let r = e.currentTarget.getBoundingClientRect();
+    let part = (v: number) => Math.min(1, Math.max(0, v));
+    let x = part((e.clientX - r.left) / r.width);
+    return [flip ? 1 - x : x, part((e.clientY - r.top) / r.height)];
+  }
+  function follow(at: Point, to?: Point) {
+    let box = to && [Math.min(at[0], to[0]), Math.min(at[1], to[1]), Math.abs(at[0] - to[0]), Math.abs(at[1] - to[1])];
+    let old = things.find(t => t.id === chosen);
+    if (!box && press !== 'new' && old) {
+      todo.current.show.push({...old, places: [[at[0], at[1], press === 'add']]});
       return;
     }
-    let r = e.currentTarget.getBoundingClientRect();
-    let x = (e.clientX - r.left) / r.width;
-    setMark([flip ? 1 - x : x, (e.clientY - r.top) / r.height]);
+    if (things.length >= 5) {
+      ToastQueue.neutral('Five things are followed at once. Let go of one first.', {timeout: 4000});
+      return;
+    }
+    let n = next.current++;
+    let thing = {id: n, label: `Thing ${n}`};
+    todo.current.show.push({...thing, ...(box ? {box} : {places: [[at[0], at[1], true]]})});
+    setThings([...things, thing]);
+    setChosen(n);
+  }
+  function letGo(gone: number) {
+    todo.current.drop.push(gone);
+    setThings(things.filter(t => t.id !== gone));
+    if (chosen === gone) {
+      setChosen(0);
+      setPress('new');
+    }
   }
   function save() {
     let v = video.current;
@@ -360,7 +419,7 @@ function Watching() {
   let items = answer?.items || [];
   let moves = items.map(i => i.movements).find(Boolean);
   let head = items.map(i => i.head).find(Boolean);
-  let words = !on ? '' : id === 'mark' && !mark ? 'Press on something in the picture' : answer ? inWords(items) : error ? '' : 'Getting the model ready. The first time, it downloads';
+  let words = !on ? '' : id === 'mark' && !things.length ? 'Press on something in the picture' : id === 'mark' && answer?.lost?.length ? things.map(t => `${t.label}: ${answer!.lost!.includes(t.id) ? 'out of sight' : 'followed'}`).join(', ') : answer ? inWords(items) : error ? '' : 'Getting the model ready. The first time, it downloads';
   // said aloud when it changes, and at most every few seconds
   let [aloud, setAloud] = useState('');
   useEffect(() => {
@@ -381,9 +440,22 @@ function Watching() {
       <div className="fu-livegrid">
         <div>
           <div className="fu-livepic" data-on={on || undefined} data-press={id === 'mark' || undefined}>
-            <div onPointerDown={press}>
+            <div onPointerDown={e => {
+              if (id === 'mark' && on) {
+                e.currentTarget.setPointerCapture(e.pointerId);
+                let p = place(e);
+                setDrawn({from: p, to: p});
+              }
+            }} onPointerMove={e => drawn && setDrawn({from: drawn.from, to: place(e)})} onPointerCancel={() => setDrawn(null)} onPointerUp={() => {
+              if (drawn) {
+                let {from: a, to: b} = drawn;
+                setDrawn(null);
+                follow(a, Math.abs(a[0] - b[0]) > 0.03 && Math.abs(a[1] - b[1]) > 0.03 ? b : undefined);
+              }
+            }}>
               <video ref={video} muted playsInline data-flip={flip || undefined} aria-label="The camera" />
               <canvas ref={over} aria-hidden />
+              {drawn && <i className="fu-livebox" style={{left: percent(flip ? 1 - Math.max(drawn.from[0], drawn.to[0]) : Math.min(drawn.from[0], drawn.to[0])), top: percent(Math.min(drawn.from[1], drawn.to[1])), width: percent(Math.abs(drawn.from[0] - drawn.to[0])), height: percent(Math.abs(drawn.from[1] - drawn.to[1]))}} />}
             </div>
             {!on && <p>The camera is off. The picture is read on this computer and not kept.</p>}
           </div>
@@ -392,7 +464,7 @@ function Watching() {
           {error && <p className="fu-livebad" role="alert">{error}</p>}
         </div>
         <div className="fu-liveside">
-          <Picker label="Look for" selectedKey={id} onSelectionChange={k => { setId(String(k)); setMark(null); setOnly(''); setBehind('show'); }}>
+          <Picker label="Look for" selectedKey={id} onSelectionChange={k => { setId(String(k)); setOnly(''); setBehind('show'); }}>
             {LOOKS.map(l => <PickerItem key={l.id} id={l.id}>{l.label}</PickerItem>)}
           </Picker>
           <p>{look.about}</p>
@@ -408,7 +480,25 @@ function Watching() {
           )}
           {!!look.at && <Slider label="At least this sure" minValue={0.05} maxValue={0.95} step={0.05} value={sure} formatOptions={{style: 'percent'}} onChange={v => setAt({...at, [id]: v})} />}
           {look.lists && <TextField label="Only these" description={`Such as ${look.lists}. Empty: all of them`} value={only} onChange={setOnly} />}
-          {id === 'people' && <Pills label="Behind them" value={behind} onChange={b => setBehind(b as Behind)} options={[['show', 'Show'], ['blur', 'Blur'], ['clear', 'Clear']]} />}
+          {id === 'mark' && on && (
+            <>
+              <Btn onPress={() => follow([0.5, 0.5])}>Follow what’s in the middle</Btn>
+              {things.length > 0 && (
+                <>
+                  <ul className="fu-livethings" aria-label="Followed">
+                    {things.map(t => (
+                      <li key={t.id}>
+                        <button type="button" aria-pressed={chosen === t.id} onClick={() => setChosen(t.id)}><i style={{background: `rgb(${COLOURS[(t.id - 1) % COLOURS.length].join(' ')})`}} />{t.label}{answer?.lost?.includes(t.id) ? ', out of sight' : ''}</button>
+                        <Btn small onPress={() => letGo(t.id)} label={`Let go of ${t.label}`}>Let go</Btn>
+                      </li>
+                    ))}
+                  </ul>
+                  <Pills label="A press" value={press} onChange={p => setPress(p as typeof press)} options={[['new', 'Follows another'], ['add', 'Adds to it'], ['less', 'Takes from it']]} />
+                </>
+              )}
+            </>
+          )}
+          {(id === 'people' || id === 'mark') && <Pills label={id === 'mark' ? 'Everything else' : 'Behind them'} value={behind} onChange={b => setBehind(b as Behind)} options={[['show', 'Show'], ['blur', 'Blur'], ['clear', 'Clear']]} />}
           {id === 'kinds' && <Bars label="What it is" items={items.map(i => ({name: i.label, value: i.confidence || 0}))} />}
           {head && <p>Head turned {Math.round(head.yaw)}° sideways, {Math.round(head.pitch)}° up or down, tilted {Math.round(head.roll)}°.</p>}
           {moves && <Bars label="Parts of the face that move most" items={Object.entries(moves).sort((a, b) => b[1] - a[1]).slice(0, 8).map(([name, value]) => ({name: name.replace(/([A-Z])/g, ' $1').toLowerCase(), value}))} />}
@@ -418,60 +508,44 @@ function Watching() {
   );
 }
 
-function Listening() {
-  let [state, setState] = useState<'off' | 'asking' | 'on'>('off');
+/** The microphone, its sound given to `on` as it comes; gives what turns it off. */
+async function microphone(calm: boolean, on: (x: Float32Array, rate: number) => void, ended: () => void): Promise<() => void> {
+  let sound = await navigator.mediaDevices.getUserMedia({audio: {echoCancellation: calm, noiseSuppression: calm, autoGainControl: calm}});
+  let ctx = new AudioContext();
+  let source = ctx.createMediaStreamSource(sound);
+  let node = ctx.createScriptProcessor(4096, 1, 1);
+  let quiet = ctx.createGain();
+  quiet.gain.value = 0;
+  node.onaudioprocess = e => on(e.inputBuffer.getChannelData(0), ctx.sampleRate);
+  source.connect(node);
+  node.connect(quiet).connect(ctx.destination);
+  sound.getTracks().forEach(t => {
+    t.onended = ended;
+  });
+  return () => {
+    sound.getTracks().forEach(t => t.stop());
+    node.disconnect();
+    void ctx.close();
+  };
+}
+
+const NO_MIC = 'This browser can’t use the microphone here. Open Fusion on this computer, or over https.';
+const micSays = (e: any) => (WHY[e?.name] ? `The microphone ${WHY[e.name]}` : `The microphone didn’t start: ${e?.message || e}`);
+const pcm64 = (x: Float32Array, rate: number) => base64(new Uint8Array(pcm16(x, rate).buffer));
+
+function Sounds({off}: {off: () => void}) {
   let [heard, setHeard] = useState<Item[]>([]);
   let [log, setLog] = useState<{at: string; what: string}[]>([]);
   let [error, setError] = useState('');
-  let end = useRef<(() => void) | null>(null);
   let [sure, setSure] = useState(0.3);
   let least = useRef(sure);
   least.current = sure;
-  useEffect(() => () => end.current?.(), []);
 
-  async function start() {
-    if (!navigator.mediaDevices?.getUserMedia) {
-      ToastQueue.negative('This browser can’t use the microphone here. Open Fusion on this computer, or over https.');
-      return;
-    }
-    setState('asking');
-    setError('');
-    let sound: MediaStream;
-    try {
-      // (as it is: what a call takes away as noise is what this listens for)
-      sound = await navigator.mediaDevices.getUserMedia({audio: {echoCancellation: false, noiseSuppression: false, autoGainControl: false}});
-    } catch (e: any) {
-      setState('off');
-      ToastQueue.negative(WHY[e?.name] ? `The microphone ${WHY[e.name]}` : `The microphone didn’t start: ${e?.message || e}`);
-      return;
-    }
-    let ctx = new AudioContext();
-    let source = ctx.createMediaStreamSource(sound);
-    let node = ctx.createScriptProcessor(4096, 1, 1);
-    let quiet = ctx.createGain();
-    quiet.gain.value = 0;
-    let last = new Float32Array(Math.ceil(ctx.sampleRate));  // the last second
-    node.onaudioprocess = e => {
-      let x = e.inputBuffer.getChannelData(0);
-      last.copyWithin(0, x.length);
-      last.set(x, last.length - x.length);
-    };
-    source.connect(node);
-    node.connect(quiet).connect(ctx.destination);
+  useEffect(() => {
     let done = false;
-    let stop = () => {
-      done = true;
-      end.current = null;
-      sound.getTracks().forEach(t => t.stop());
-      void ctx.close();
-      setState('off');
-      setHeard([]);
-    };
-    end.current = stop;
-    sound.getTracks().forEach(t => {
-      t.onended = stop;
-    });
-    setState('on');
+    let close = () => {};
+    let last = new Float32Array(48000);  // the last second
+    let rate = 48000;
     let before = '';
     let next = async () => {
       if (done) {
@@ -479,8 +553,7 @@ function Listening() {
       }
       let began = performance.now();
       try {
-        let sound = base64(new Uint8Array(pcm16(last, ctx.sampleRate).buffer));
-        let r = await api<Answer>('/api/live', {method: 'POST', body: {step: 'sound.classify', params: {min_confidence: least.current, max: 5, never: ['Silence']}, sound}});
+        let r = await api<Answer>('/api/live', {method: 'POST', body: {step: 'sound.classify', params: {min_confidence: least.current, max: 5, never: ['Silence']}, sound: pcm64(last, rate)}});
         if (done) {
           return;
         }
@@ -496,26 +569,176 @@ function Listening() {
       }
       setTimeout(next, Math.max(50, 500 - (performance.now() - began)));
     };
-    setTimeout(next, 700);
-  }
+    // (as it is: what a call takes away as noise is what this listens for)
+    microphone(false, (x, r) => {
+      if (r !== rate) {
+        rate = r;
+        last = new Float32Array(Math.ceil(r));
+      }
+      last.copyWithin(0, x.length);
+      last.set(x, last.length - x.length);
+    }, off).then(c => {
+      close = c;
+      done ? c() : setTimeout(next, 700);
+    }, e => {
+      ToastQueue.negative(micSays(e));
+      off();
+    });
+    return () => {
+      done = true;
+      close();
+    };
+  }, [off]);
+  return (
+    <div className="fu-livegrid">
+      <div>
+        {heard.length ? <Bars label="Heard now" items={heard.map(i => ({name: i.label, value: i.confidence || 0}))} /> : <p>Nothing it is sure of.</p>}
+        {error && <p className="fu-livebad" role="alert">{error}</p>}
+      </div>
+      <div className="fu-liveside">
+        <Slider label="At least this sure" minValue={0.05} maxValue={0.95} step={0.05} value={sure} formatOptions={{style: 'percent'}} onChange={setSure} />
+        <ol className="fu-livelog" aria-label="Heard so far" aria-live="polite">{log.map((l, n) => <li key={l.at + n}><time>{l.at}</time> {l.what}</li>)}</ol>
+      </div>
+    </div>
+  );
+}
 
+interface Line {start: number; end?: number; text: string}
+interface Written {final: Line[]; now: Line | null; model: string; ms: number}
+const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+/** What the speech model is asked to hear, by its code. */
+const SPOKEN = ['pa', 'ur', 'hi', 'en', 'ar', 'bn', 'zh', 'fr', 'de', 'id', 'it', 'ja', 'ko', 'fa', 'pl', 'pt', 'ru', 'es', 'ta', 'tr', 'uk', 'vi'];
+
+/** Words written as they are said: finished lines stay, the last one changes until the speaker rests. */
+function Words({on, off, step, spoken, lines, setLines}: {on: boolean; off: () => void; step: string; spoken: string; lines: Line[]; setLines: (f: (l: Line[]) => Line[]) => void}) {
+  let [now, setNow] = useState<Line | null>(null);
+  let [by, setBy] = useState<{model: string; ms: number} | null>(null);
+  let [error, setError] = useState('');
+
+  useEffect(() => {
+    if (!on) {
+      return;
+    }
+    let session = some();
+    let done = false;
+    let close = () => {};
+    let waiting: Float32Array[] = [];
+    let held = 0;
+    let rate = 48000;
+    let ask = (end: boolean) => {
+      let x = new Float32Array(held);
+      let at = 0;
+      for (let w of waiting) {
+        x.set(w, at);
+        at += w.length;
+      }
+      waiting = [];
+      held = 0;
+      return api<Written>('/api/live', {method: 'POST', body: {step, session, end, params: spoken ? {language: spoken} : {}, sound: pcm64(x, rate)}});
+    };
+    let add = (r: Written) => {
+      if (r.final.length) {
+        setLines(l => [...l, ...r.final]);
+      }
+      setNow(r.now);
+      setError('');
+      r.model && setBy({model: r.model, ms: r.ms});
+    };
+    let going: Promise<unknown> = Promise.resolve();
+    let loop = async () => {
+      while (!done) {
+        if (held < rate * 0.4) {
+          await new Promise(r => setTimeout(r, 100));
+          continue;
+        }
+        try {
+          add(await ask(false));
+        } catch (e: any) {
+          setError(e?.message || String(e));
+          await new Promise(r => setTimeout(r, 3000));
+        }
+      }
+    };
+    microphone(true, (x, r) => {
+      rate = r;
+      waiting.push(x.slice());
+      held += x.length;
+      // (a model that is still downloading gets the last 50 seconds)
+      while (held > 50 * r) {
+        held -= waiting.shift()!.length;
+      }
+    }, off).then(c => {
+      close = c;
+      if (done) {
+        c();
+      } else {
+        going = loop();
+      }
+    }, e => {
+      ToastQueue.negative(micSays(e));
+      off();
+    });
+    return () => {
+      done = true;
+      close();
+      // the last words, once what was on its way is back
+      void going.then(() => ask(true)).then(add, () => setNow(null));
+    };
+  }, [on, off, step, spoken, setLines]);
+
+  return (
+    <div>
+      <div className="fu-livewords" tabIndex={0} aria-label="What is said">
+        <div role="log" aria-live="polite">{lines.map((l, n) => <p key={n} dir="auto"><time>{clock(l.start)}</time>{l.text}</p>)}</div>
+        {now && <p dir="auto" data-now><time>{clock(now.start)}</time>{now.text}</p>}
+        {!lines.length && !now && <p>{!on ? '' : by ? 'Say something.' : 'Say something. The first words take a few seconds, or longer while the model downloads.'}</p>}
+      </div>
+      {by && <p className="fu-livesay"><span>{by.model} · {by.ms} ms each</span></p>}
+      {error && <p className="fu-livebad" role="alert">{error}</p>}
+    </div>
+  );
+}
+
+function Listening() {
+  let [on, setOn] = useState(false);
+  let [what, setWhat] = useState<'sounds' | 'words'>('sounds');
+  let [step, setStep] = useState('asr.parakeet');
+  let [spoken, setSpoken] = useState('');
+  let [lines, setLines] = useState<Line[]>([]);
+  let off = useCallback(() => setOn(false), []);
+  let whole = () => lines.map(l => l.text).join('\n');
   return (
     <section className="fu-live" aria-labelledby="live-hear">
       <h2 id="live-hear">What it hears</h2>
       <div className="fu-liverow">
-        {state === 'on' ? <Btn primary onPress={() => end.current?.()}>Turn off the microphone</Btn> : <Btn primary disabled={state === 'asking'} onPress={start}>{state === 'asking' ? 'Waiting for the microphone' : 'Turn on the microphone'}</Btn>}
+        <Pills label="Listen for" value={what} onChange={w => { setOn(false); setWhat(w as typeof what); }} options={[['sounds', 'Sounds'], ['words', 'Words']]} />
+        {on ? <Btn primary onPress={off}>Turn off the microphone</Btn> : <Btn primary onPress={() => (navigator.mediaDevices ? setOn(true) : ToastQueue.negative(NO_MIC))}>Turn on the microphone</Btn>}
       </div>
-      {state !== 'on' ? <p>Names the sounds around you, of 521 kinds: speech, a dog, a doorbell, rain. It never says whose voice it is.</p> : (
-        <div className="fu-livegrid">
-          <div>
-            {heard.length ? <Bars label="Heard now" items={heard.map(i => ({name: i.label, value: i.confidence || 0}))} /> : <p>Nothing it is sure of.</p>}
-            {error && <p className="fu-livebad" role="alert">{error}</p>}
+      {what === 'sounds' ? (on ? <Sounds off={off} /> : <p>Names the sounds around you, of 521 kinds: speech, a dog, a doorbell, rain. It never says whose voice it is.</p>) : (
+        <>
+          <p>Writes down what is said, as it is said. Neither the sound nor the words are kept unless you save them.</p>
+          <div className="fu-livegrid">
+            <Words on={on} off={off} step={step} spoken={step === 'asr.whisper' ? spoken : ''} lines={lines} setLines={setLines} />
+            <div className="fu-liveside">
+              <Picker label="Model" selectedKey={step} onSelectionChange={k => { setOn(false); setStep(String(k)); }}>
+                <PickerItem id="asr.parakeet" textValue="Parakeet">Parakeet: quick, 25 European languages</PickerItem>
+                <PickerItem id="asr.whisper" textValue="Your speech model">Your speech model: Punjabi, Urdu and the rest, slower</PickerItem>
+              </Picker>
+              {step === 'asr.whisper' && (
+                <Picker label="Language" selectedKey={spoken || 'auto'} onSelectionChange={k => { setOn(false); setSpoken(k === 'auto' ? '' : String(k)); }}>
+                  {[<PickerItem key="auto" id="auto">It tells by itself</PickerItem>, ...SPOKEN.map(l => <PickerItem key={l} id={l}>{language(l)}</PickerItem>)]}
+                </Picker>
+              )}
+              {lines.length > 0 && (
+                <div className="fu-liverow">
+                  <Btn onPress={() => void navigator.clipboard.writeText(whole()).then(() => ToastQueue.positive('Copied', {timeout: 2000}), e => ToastQueue.negative(e?.message || String(e)))}>Copy</Btn>
+                  <Btn onPress={() => void addFiles([new File([whole() + '\n'], `Said ${new Date().toISOString().slice(0, 19).replace('T', ' ').replace(/:/g, '.')}.txt`, {type: 'text/plain', lastModified: Date.now()})])}>Save the words</Btn>
+                  <Btn onPress={() => setLines([])}>Clear</Btn>
+                </div>
+              )}
+            </div>
           </div>
-          <div className="fu-liveside">
-            <Slider label="At least this sure" minValue={0.05} maxValue={0.95} step={0.05} value={sure} formatOptions={{style: 'percent'}} onChange={setSure} />
-            <ol className="fu-livelog" aria-label="Heard so far" aria-live="polite">{log.map((l, n) => <li key={l.at + n}><time>{l.at}</time> {l.what}</li>)}</ol>
-          </div>
-        </div>
+        </>
       )}
     </section>
   );

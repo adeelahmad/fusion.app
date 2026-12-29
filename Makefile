@@ -29,7 +29,7 @@ NODE_MAX := 26
 ZIP ?= $(firstword $(wildcard $(HOME)/Downloads/fusion.zip) $(wildcard $(HOME)/Downloads/pytts.zip) $(HOME)/Downloads/fusion.zip)
 
 .DEFAULT_GOAL := all
-.PHONY: all help tools web app desktop plugins plugins-wasm builtin-plugins linux-gpu run sandbox install update test clean signing hooks commits fmt version changelog release features scan a11y dmg dock-icon iphone iphone-simulator iphone-try
+.PHONY: all help tools web app desktop plugins plugins-wasm builtin-plugins linux-gpu run sandbox install update test clean signing hooks commits fmt version changelog release features scan a11y dmg dock-icon iphone iphone-cable iphone-simulator iphone-try
 LINK := $(HOME)/.local/bin/fusion
 OLD_LINK := $(HOME)/.local/bin/pytts
 
@@ -124,6 +124,9 @@ dmg: desktop ## The Mac DMG testers download (dist/Fusion-VERSION-macOS-ARM64.dm
 
 iphone: ## The iPhone and iPad app with its keyboard, built and put on the connected device (Xcode and a free Apple account; ios/README.md)
 	@TEAM="$(TEAM)" DEVICE="$(DEVICE)" ios/install.sh device
+
+iphone-cable: ## The same over the cable alone, for a device Xcode can't connect to ("The tunnel connection failed")
+	@TEAM="$(TEAM)" DEVICE="$(DEVICE)" $(if $(CLEAR),CLEAR=1) ios/install.sh cable
 
 iphone-simulator: ## The same in the simulator that's open
 	@ios/install.sh simulator

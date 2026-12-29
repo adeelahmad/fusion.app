@@ -147,6 +147,8 @@ pub enum Go {
     Dictionary,
     /// Words the archive suggests for it.
     Ideas,
+    /// What the keyboard's pencil can do: tones, and templates of the person's own.
+    Writing,
     /// What was copied on the computer.
     Clips {
         words: String,

@@ -84,7 +84,7 @@ function Item({c, current, onStar}: {c: Row; current: boolean; onStar: (c: Row) 
   return (
     <li>
       <a href={`/collections/${c.id}`} className="fu-chan" aria-current={current ? 'page' : undefined} data-new={fresh || undefined}
-        title={`${c.name}${c.description ? ` - ${c.description}` : ''} (${c.members.toLocaleString()} recording${c.members === 1 ? '' : 's'})`}
+        title={`${c.name}${c.description ? ` - ${c.description}` : ''}`}
         onClick={e => {
           if (e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) {
             e.preventDefault();
@@ -218,7 +218,7 @@ export function CollectionsSidebar({onNavigate, embedded}: {onNavigate?: () => v
           {!shut.all && (
             <ul id={`${id}-all`} className="fu-chans">
               {rest.map(c => <Item key={c.id} c={c} current={c.id === openId} onStar={star} />)}
-              {rows && !rows.length && <li className="fu-sideempty">No collections yet: group recordings by hand or by rules.</li>}
+              {rows && !rows.length && <li className="fu-sideempty">No collections yet. Put anything that belongs together in one, by hand or by rules.</li>}
             </ul>
           )}
         </section>

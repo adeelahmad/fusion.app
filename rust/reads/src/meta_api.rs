@@ -312,6 +312,9 @@ pub fn handle(api: &Api, st: &Arc<Store>, route: &str, req: &Request) -> Option<
                         "Cache-Control".into(),
                         "private, max-age=31536000, immutable".into(),
                     ),
+                    // (a picture off the web can be an SVG with a script in it: opened by itself, it runs nothing)
+                    ("Content-Security-Policy".into(), "sandbox".into()),
+                    ("X-Content-Type-Options".into(), "nosniff".into()),
                 ],
                 body,
             })

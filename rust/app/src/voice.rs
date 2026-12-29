@@ -189,6 +189,30 @@ pub(crate) fn hear(
     Ok(words_of(&segs))
 }
 
+/// The live page's sound (`fusion_steps::live_words`), heard by the speech model recordings are transcribed with.
+pub(crate) fn hear_live(samples: &[f32], language: &str) -> Result<(String, String), String> {
+    let place = crate::place::get();
+    let api = fusion_reads::api::shared(place.env.clone(), place.config.clone(), place.db.clone());
+    let cfg = api.cfg().map_err(|e| e.message)?;
+    let voice = VoiceSettings {
+        language: String::new(),
+        ..VoiceSettings::default()
+    };
+    // (no language given: the recordings' own setting is for recordings, so the model tells by itself)
+    let language = if language.is_empty() {
+        "auto"
+    } else {
+        language
+    };
+    let o = opts(&cfg, &voice, language)?;
+    let name = o
+        .model
+        .file_stem()
+        .map(|n| n.to_string_lossy().trim_start_matches("ggml-").to_string())
+        .unwrap_or_default();
+    Ok((hear(&o, samples, false)?, name))
+}
+
 /// The transcription's model, for what's said ([`fusion_voice::turn`]).
 struct Own {
     cfg: Arc<fusion_config::Settings>,

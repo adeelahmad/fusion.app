@@ -19,6 +19,7 @@
 
 pub mod changes;
 pub mod client;
+pub mod dictate;
 mod fields;
 pub mod kept;
 pub mod keyboard;
@@ -36,6 +37,7 @@ pub mod recording;
 pub mod review;
 pub mod screens;
 pub mod sent;
+pub mod smart;
 pub mod store;
 pub mod sync;
 #[cfg(feature = "talk")]

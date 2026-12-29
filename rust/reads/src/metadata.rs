@@ -834,7 +834,7 @@ fn docs_for(st: &Store, mid: i64) -> Result<Vec<(String, String, String, String)
             "notes".into(),
             String::new(),
             "Notes".into(),
-            at(&m, "notes").to_str(),
+            crate::pages::plain(&at(&m, "notes").to_str()),
         ));
     }
     if at(&m, "chapters").truthy()
@@ -890,7 +890,7 @@ fn docs_for(st: &Store, mid: i64) -> Result<Vec<(String, String, String, String)
             "note".into(),
             at(&n, "id").to_str(),
             label,
-            at(&n, "text").to_str(),
+            crate::pages::plain(&at(&n, "text").to_str()),
         ));
     }
     for f in db::all(

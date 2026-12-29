@@ -22,6 +22,7 @@ import {del, patch, post, qs, useApi} from '../api';
 import {plural} from '../format';
 import {navigate} from '../router';
 import {Empty, ErrorNote, Loading, Page, PageHeader} from '../components/Page';
+import {NewTemplate, WritingView} from './WritingView';
 
 type Kind = 'word' | 'snippet';
 
@@ -212,24 +213,31 @@ function Ideas() {
   );
 }
 
-export default function DictionaryPage({view}: {view?: 'ideas'}) {
+export default function DictionaryPage({view}: {view?: 'ideas' | 'writing'}) {
   let [added, setAdded] = useState(0);
   return (
     <Page>
-      <PageHeader title="Dictionary" description="Your own words and snippets. Fusion’s keyboards and Quick Search type them for you in any app."
+      <PageHeader title="Dictionary" description={view === 'writing'
+        ? 'What the pencil on Fusion’s iPhone and iPad keyboard does with your text.'
+        : 'Your own words and snippets. Fusion’s keyboards and Quick Search type them for you in any app.'}
         actions={
           <>
-            <SegmentedControl aria-label="Show" selectedKey={view || 'entries'} onSelectionChange={k => navigate(k === 'ideas' ? '/dictionary/ideas' : '/dictionary')}>
+            <SegmentedControl aria-label="Show" selectedKey={view || 'entries'} onSelectionChange={k => navigate(k === 'entries' ? '/dictionary' : `/dictionary/${k}`)}>
               <SegmentedControlItem id="entries">Entries</SegmentedControlItem>
               <SegmentedControlItem id="ideas">Ideas</SegmentedControlItem>
+              <SegmentedControlItem id="writing">AI writing</SegmentedControlItem>
             </SegmentedControl>
-            <DialogTrigger>
-              <Button variant="accent"><Add /><Text>New entry</Text></Button>
-              <EntryDialog onSaved={() => { setAdded(n => n + 1); navigate('/dictionary'); }} />
-            </DialogTrigger>
+            {view === 'writing'
+              ? <NewTemplate onSaved={() => setAdded(n => n + 1)} />
+              : (
+                <DialogTrigger>
+                  <Button variant="accent"><Add /><Text>New entry</Text></Button>
+                  <EntryDialog onSaved={() => { setAdded(n => n + 1); navigate('/dictionary'); }} />
+                </DialogTrigger>
+              )}
           </>
         } />
-      {view === 'ideas' ? <Ideas /> : <Entries onAdd={added} />}
+      {view === 'writing' ? <WritingView added={added} /> : view === 'ideas' ? <Ideas /> : <Entries onAdd={added} />}
     </Page>
   );
 }

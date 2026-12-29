@@ -6,6 +6,7 @@ import {useEffect, useState} from 'react';
 import {ActionButton} from '@react-spectrum/s2/ActionButton';
 import {Button} from '@react-spectrum/s2/Button';
 import {style} from '@react-spectrum/s2/style' with {type: 'macro'};
+import {MentionedIn} from '../mention/Said';
 import {qs, useApi} from '../api';
 import {duration, plural} from '../format';
 import {navigate} from '../router';
@@ -129,6 +130,7 @@ export default function DayPage({date}: {date?: string}) {
           </div>
         } />
       <ErrorNote error={res.error} onRetry={res.reload} />
+      <MentionedIn of={`day:${day}`} />
       {nothing && (
         <Empty title="Nothing from this day">
           {d?.prev || d?.next ? 'Back and Next go to the nearest day with recordings or files.' : 'Recordings and files show up here on the day they were made.'}

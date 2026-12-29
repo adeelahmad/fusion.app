@@ -2,6 +2,7 @@
 dictionaries in step both ways, search the archive, read the clipboard history once it's allowed, and unpair; then the
 app's own screens (ADR-142): what each holds while the library is off and on, a recording's lines and sound, small
 pictures, a document, files added in pieces, an approval answered, and a device of another space told where it belongs.
+The keyboard's pencil (ADR-174): templates in step, a text rewritten by a stand-in model, a slow one waited for.
 Also what Siri, Shortcuts, the Watch and links ask (ADR-149): search, ask, a note, what waits, catch up, a decision.
 
 On a copy of the HTTP fixture (invented people; never real data).
@@ -19,9 +20,11 @@ import sqlite3
 import subprocess
 import sys
 import threading
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -400,7 +403,7 @@ def organised(app, go):
         check("error" not in p, f"{label} opens ({p.get('error') or kinds(p)[:4]})")
     tell(app, picked(chips(screen(app, go))["Add to a collection"]["Pick"], "Tea trips", True))
     p = screen(app, "Collections")
-    check(row(p, "Tea trips").get("detail", "").startswith("1 file"), f"a new collection with the recording in it ({rows(p)})")
+    check(row(p, "Tea trips").get("detail", "").startswith("1 recording"), f"a new collection with the recording in it ({rows(p)})")
     c = row(p, "Tea trips")["act"]["Open"]
     inside = screen(app, c)
     more = screen(app, next(l["go"] for l in of(inside, "Later") if "Files" in l["go"]))
@@ -439,7 +442,7 @@ def organised(app, go):
     tell(app, picked(do["Add a tag"]["Pick"], "chosen", True))
     tell(app, picked(do["Add to a collection"]["Pick"], "Three at once", True))
     p = screen(app, "Collections")
-    check(row(p, "Three at once").get("detail", "").startswith(f"{len(files)} file"), f"several files into a collection at once ({[r['detail'] for r in of(p, 'Row')]})")
+    check(row(p, "Three at once").get("detail", "").startswith(f"{len(files)} recording"), f"several files into a collection at once ({[r['detail'] for r in of(p, 'Row')]})")
     check(all("#chosen" in chips(screen(app, {"Item": {"id": i, "name": i}})) for i in files), "and a tag on each of them")
 
     app.api("POST", "/api/fields", {"label": "Where it was", "type": "text"})
@@ -603,6 +606,94 @@ def spoken(app, home, word):
     check("isn't an app" in a.get("error", ""), "a web page never gets an answer")
 
 
+class Model(BaseHTTPRequestHandler):
+    """A stand-in for the owner's model: says SAYS after SLOW seconds, and keeps what it was asked."""
+    SAYS, SLOW, ASKED = "", 0, []
+
+    def log_message(self, *_):
+        pass
+
+    def do_POST(self):
+        body = json.loads(self.rfile.read(int(self.headers.get("content-length") or 0)) or b"{}")
+        Model.ASKED.append(body)
+        time.sleep(Model.SLOW)
+        self.send_response(200)
+        self.send_header("content-type", "text/event-stream" if body.get("stream") else "application/json")
+        self.end_headers()
+        try:
+            if body.get("stream"):
+                for w in Model.SAYS.split(" "):
+                    self.wfile.write(f"data: {json.dumps({'choices': [{'delta': {'content': w + ' '}}]})}\n\n".encode())
+                self.wfile.write(b'data: {"choices":[{"delta":{},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n')
+            else:
+                self.wfile.write(json.dumps({"choices": [{"message": {"role": "assistant", "content": Model.SAYS}, "finish_reason": "stop"}]}).encode())
+        except OSError:
+            pass
+
+
+def pencil(app, may):
+    """The keyboard's pencil (ADR-174): what a tap uses, the person's own template, and a text rewritten."""
+    b = between(app)
+    with b.held:  # (a device paired before calls were locked made a few open ones, on purpose)
+        b.asked.clear()
+        b.told.clear()
+    fake = ThreadingHTTPServer(("127.0.0.1", 0), Model)
+    threading.Thread(target=fake.serve_forever, daemon=True).start()
+    st, _ = app.api("POST", "/api/settings", {"ai_provider": "custom", "ai_base_url": f"http://127.0.0.1:{fake.server_port}/v1",
+                                              "ai_model": "stand-in", "ai_api_key": ""})
+    check(st == 200, f"a stand-in model is set ({st})")
+    phone(app, "sync")
+    t = phone(app, "templates")
+    names = [x["name"] for x in t["items"]]
+    check(t["tap"] == "fix" and len(names) > 10, f"the keyboard has the templates after a sync ({names[:4]}, a tap: {t['tap']})")
+    app.api("POST", "/api/dictionary", {"text": "Shehnai"})
+    Model.SAYS = "I am going to the Shehnai concert."
+    text = "i am goin to the Shehnai concert"
+    a = phone(app, "reword", json.dumps({"id": "fix", "text": text}))
+    asked = json.dumps(Model.ASKED[-1]) if Model.ASKED else ""
+    check(a.get("text") == Model.SAYS and "stand-in" in a.get("by", ""), f"a tap: the text corrected ({a})")
+    check("Correct the spelling" in asked and text in asked and "Shehnai" in asked.replace(text, ""), "the model gets the prompt, the text and the dictionary's spellings in it")
+    Model.SAYS, Model.SLOW = "Happy birthday, Ali!", 26
+    a = phone(app, "reword", json.dumps({"ask": "Wish Ali a happy birthday", "text": ""}))
+    check(a.get("text") == Model.SAYS, f"a model slower than a phone's call is waited for ({a})")
+    Model.SLOW = 0
+    a = phone(app, "reword", json.dumps({"id": "fix", "text": " "}))
+    check("Type something first" in a.get("error", ""), f"nothing typed: said so ({a})")
+
+    p = screen(app, "Writing")
+    check("Correct it" in rows(p) and "Yours" not in str(of(p, "Head")), f"the app's page lists them ({rows(p)[:3]}, {p.get('error')})")
+    new = chips(p)["+ New prompt"]["Write"]
+    tell(app, typed(new, "Make it sound like me, short and warm"))
+    row = next((r for r in of(screen(app, "Writing"), "Row") if r["detail"].startswith("Make it sound")), None)
+    check(row is not None, "a prompt of one's own is added in the app")
+    tell(app, chosen(row["act"]["Menu"]["choices"], "Use it for a tap")["Tell"])
+    tap = next(r for r in of(screen(app, "Writing"), "Row") if r["title"] == "Formal")
+    tell(app, chosen(tap["act"]["Menu"]["choices"], "Hide it from the menu")["Tell"])
+    phone(app, "sync")
+    t = phone(app, "templates")
+    mine = next(x for x in t["items"] if x["group"] == "yours")
+    check(t["tap"] == mine["id"] and next(x for x in t["items"] if x["name"] == tap["title"])["hidden"], f"the keyboard's tap uses it, and one is off the menu ({t['tap']})")
+    Model.SAYS = "Coming, five min!"
+    phone(app, "reword", json.dumps({"id": mine["id"], "text": "I will be there in five minutes"}))
+    check("short and warm" in json.dumps(Model.ASKED[-1]), "its own words reach the model")
+    st, w = app.api("GET", "/api/writing")
+    check(st == 200 and w["tap"] == mine["id"], "the computer's page has the same")
+    may(change=False)
+    a = phone(app, "tell", json.dumps(chosen(row["act"]["Menu"]["choices"], "Delete")["Sure"]["tell"]))
+    check("error" in a and not of(screen(app, "Writing"), "Try"), f"a device that may only look changes no template ({str(a)[:90]})")
+    may(change=True)
+    app.api("DELETE", f"/api/writing/{mine['id']}")
+    phone(app, "sync")
+    check(phone(app, "templates")["tap"] == "fix", "deleted: a tap corrects again")
+    may(library=False)
+    a = phone(app, "reword", json.dumps({"id": "fix", "text": text}))
+    check("Library" in a.get("error", ""), f"library off: nothing is rewritten ({a})")
+    may(library=True)
+    nothing_read(app, "goin to the", "Wish Ali", "short and warm")
+    app.api("POST", "/api/settings", {k: "" for k in ("ai_provider", "ai_base_url", "ai_model")})
+    fake.shutdown()
+
+
 def screens(app, home, word, big):
     """The app's own screens (ADR-142)."""
     st, a = app.api("POST", "/api/phones/pair", {})
@@ -640,6 +731,7 @@ def screens(app, home, word, big):
     check(len(lines) > 0, f"a recording's lines, each played from where it's said ({len(lines)})")
     recording(app, go)
     organised(app, go)
+    pencil(app, may)
     offline(app, home, go)
     may(change=False)
     p = screen(app, go)

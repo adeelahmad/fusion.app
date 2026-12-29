@@ -34,7 +34,7 @@
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Fusion searches your archive on your own computer over your private mesh.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Fusion hears you when you talk with it, press Record or film a video. What you say stays on this device and your own computer.</string>
+	<string>Fusion hears you when you talk with it, tap the microphone on its keyboard, press Record or film a video. What you say stays on this device and your own computer.</string>
 	<!-- a recording shows on the lock screen for as long as it goes on (app/Live.swift) -->
 	<key>NSSupportsLiveActivities</key><true/>
 	<key>NSCameraUsageDescription</key>

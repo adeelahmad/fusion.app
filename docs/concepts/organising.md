@@ -13,7 +13,8 @@ short tags.**
 | Tag | What short label does this file carry? | `invoice`, `to check` |
 | Topic | What is my library about? | The places, events and ideas the graph found |
 
-Collections (a named set of recordings, by hand or by a rule such as `said contains budget`) sit alongside these.
+[Collections](../user/collections.md) sit alongside these: a named set of anything, by hand or by a rule such as
+`said contains budget`, sorted, grouped and arranged your way. A thing has one home; it can be in many collections.
 
 **Where.** The namespace menu at the top left; **Library › Homes**, **Library › Kinds**, **Library › Days**;
 **Library › Tags**; **Teach › Topics**. Code: `rust/app/src/namespaces.rs` (ADR-076), `rust/reads/src/homes_api.rs`

@@ -9,13 +9,13 @@ import {Content} from '@react-spectrum/s2/Content';
 import {ButtonGroup} from '@react-spectrum/s2/ButtonGroup';
 import {Button} from '@react-spectrum/s2/Button';
 import {ActionButton} from '@react-spectrum/s2/ActionButton';
-import {TextArea} from '@react-spectrum/s2/TextArea';
-import {TextField} from '@react-spectrum/s2/TextField';
 import {Text} from '@react-spectrum/s2/Text';
 import {ToastQueue} from '@react-spectrum/s2/Toast';
 import {style} from '@react-spectrum/s2/style' with {type: 'macro'};
 import Delete from '@react-spectrum/s2/icons/Delete';
 import Edit from '@react-spectrum/s2/icons/Edit';
+import {MentionArea} from '../../mention/MentionArea';
+import {Said} from '../../mention/Said';
 import {del, patch, post} from '../../api';
 import {clock, ago} from '../../format';
 
@@ -270,7 +270,7 @@ export function HighlightDialog({fileId, h, startComment, onChanged, onSeek, cal
                 <div key={n.id} className={comment}>
                   {editing === n.id ? (
                     <div className={style({display: 'flex', gap: 8, alignItems: 'end'})}>
-                      <TextField aria-label="Comment" value={edit} onChange={setEdit} autoFocus styles={style({flexGrow: 1})} />
+                      <MentionArea aria-label="Comment" value={edit} onChange={setEdit} autoFocus />
                       <Button size="S" variant="secondary" isDisabled={!edit.trim()} onPress={() => act(async () => {
                         await to.edit(n.id, edit);
                         setEditing(null);
@@ -278,7 +278,7 @@ export function HighlightDialog({fileId, h, startComment, onChanged, onSeek, cal
                     </div>
                   ) : (
                     <div className={style({display: 'flex', gap: 8, alignItems: 'start'})}>
-                      <span className={style({font: 'body-sm', flexGrow: 1, whiteSpace: 'pre-wrap'})}>{n.text}</span>
+                      <span className={style({font: 'body-sm', flexGrow: 1, whiteSpace: 'pre-wrap'})}><Said text={n.text} /></span>
                       <span className={muted}>{ago(n.updated || n.created)}</span>
                       <ActionButton size="XS" isQuiet aria-label="Edit comment" onPress={() => {
                         setEditing(n.id);
@@ -289,8 +289,7 @@ export function HighlightDialog({fileId, h, startComment, onChanged, onSeek, cal
                   )}
                 </div>
               ))}
-              <TextArea label={h.notes.length ? 'Add a comment' : 'Comment'} value={text} onChange={setText} autoFocus={startComment}
-                styles={style({width: 'full'})} />
+              <MentionArea label={h.notes.length ? 'Add a comment' : 'Comment'} value={text} onChange={setText} autoFocus={startComment} />
             </div>
           </Content>
           <ButtonGroup>
@@ -327,7 +326,7 @@ export function HighlightList({hs, onOpen, onSeek}: {hs: Highlight[]; onOpen: (i
               {h.quote.length > 160 ? h.quote.slice(0, 158) + '…' : h.quote}
             </button>
           </div>
-          {h.notes.map(n => <p key={n.id} className={style({font: 'body-sm', margin: 0, whiteSpace: 'pre-wrap'})}>💬 {n.text}</p>)}
+          {h.notes.map(n => <p key={n.id} className={style({font: 'body-sm', margin: 0, whiteSpace: 'pre-wrap'})}>💬 <Said text={n.text} /></p>)}
           {h.stale && <p className={muted}>Its words changed since.</p>}
         </div>
       ))}

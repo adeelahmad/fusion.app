@@ -153,7 +153,16 @@ export function language(code: string | null | undefined) {
   if (!code) {
     return '';
   }
-  return ({'roman-urdu': 'Roman Urdu', english: 'English', urdu: 'Urdu', mixed: 'Mixed'} as Record<string, string>)[code] || title(code.replace(/-/g, ' '));
+  return ({'roman-urdu': 'Roman Urdu', english: 'English', urdu: 'Urdu', mixed: 'Mixed'} as Record<string, string>)[code] || tagged(code) || title(code.replace(/-/g, ' '));
+}
+
+/** A language written as a BCP-47 tag (documents and emails have those): `ur-Latn` is Urdu (Latin). */
+function tagged(code: string) {
+  try {
+    return /^[a-z]{2,3}(-|$)/.test(code) ? new Intl.DisplayNames(['en'], {type: 'language', fallback: 'none'}).of(code) : '';
+  } catch {
+    return '';
+  }
 }
 
 /** Remove the extension for display. */

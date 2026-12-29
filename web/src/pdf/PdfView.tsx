@@ -24,6 +24,7 @@ import ZoomOut from '@react-spectrum/s2/icons/ZoomOut';
 import {copy} from '../components/CopyLine';
 import {download} from '../download';
 import {keep, kept} from '../kept';
+import {Said} from '../mention/Said';
 import {HL_COLORS, HL_FILL, HL_SOLID, HighlightDialog, HighlightToolbar} from '../pages/file/Highlights';
 import type {HLColor} from '../pages/file/Highlights';
 import {openPdf} from './engine';
@@ -731,7 +732,7 @@ export function PdfHighlightList({all, onShow, onOpen}: {all: PdfHighlight[] | u
             <b>{`Page ${h.page}`}</b>
             {h.image ? <img src={h.image} alt="" loading="lazy" /> : <span>{(h.quote || '').length > 240 ? `${h.quote!.slice(0, 238)}…` : h.quote}</span>}
           </button>
-          {h.comments.map(c => <p key={c.id}>{c.text}</p>)}
+          {h.comments.map(c => <p key={c.id}><Said text={c.text} /></p>)}
           <span className="fu-pdf-acts">
             <ActionButton size="XS" isQuiet onPress={() => onOpen(h.id, true)}><Text>{h.comments.length ? 'Comments' : 'Comment'}</Text></ActionButton>
             <ActionButton size="XS" isQuiet onPress={() => linkOf(h)}><Text>Copy link</Text></ActionButton>

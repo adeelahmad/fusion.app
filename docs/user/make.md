@@ -13,6 +13,7 @@ is kept with your other files, and says which files and which model it came from
 | **Voice studio** | A script line by line, each with its own voice, pace and pause |
 | **Video** | Your pictures and moments of your videos, with words read aloud over them |
 | **Translate** | A text or a file, in another language |
+| **Proofread or shorten** | A text you paste, put right or made shorter, word by word as it is written |
 | **Picture** | A picture from words, drawn by ComfyUI |
 
 Say what it's about, pick files by typing a word that's in them, or take everything new from the last day, week or month.
@@ -20,6 +21,8 @@ Press **Make it**. You can leave the page while it works.
 
 - **Writing and translating** use the model in Settings › AI, which is Fusion's own unless you chose another. Fusion tells it
   to keep to your files, but a model can still get things wrong, so read what it wrote before you use it.
+- **Proofread or shorten** needs no AI set up for English: a small model does it on this computer. It marks what it
+  changed, and it can miss a mistake. A text in another language goes to the model in Settings › AI. The text isn't kept.
 - **A long file** may not fit in one go. The card beside it says when only part of a file was read.
 - **Voices** are made on this computer. The first time, Fusion downloads them once.
 - **For two voices**, start each line with a name and a colon, such as `Sam:` and `Alex:`.

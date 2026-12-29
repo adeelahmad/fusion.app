@@ -186,7 +186,7 @@ pub fn put(st: &Store, target: &str, ch: &Changes) -> Result<Py> {
         }
         let refs: Vec<String> = refs
             .into_iter()
-            .filter(|r| crate::fieldsets::parse(r).is_ok() && is_target(r) && r != target)
+            .filter(|r| is_ref(r) && r != target)
             .take(2000)
             .collect();
         db::exec(st, "DELETE FROM page_links WHERE target = ?", &[s(target)])?;
@@ -219,11 +219,127 @@ pub fn put(st: &Store, target: &str, ch: &Changes) -> Result<Py> {
     ]))
 }
 
-/// `FS.TARGET.match(r)`: exactly a target (no spaces around).
-fn is_target(r: &str) -> bool {
-    pycompat::re!(r"^([mcver])([1-9][0-9]*)$")
-        .match_start(r)
-        .is_some()
+/// What a page can link to: a recording (m), a collection (c), a person (v), a name in the graph (e), a link (r), a file
+/// (x), a home (h) or a dataset (d) by its number, or `tag:`, `flow:` and `day:` by their own names.
+fn is_ref(r: &str) -> bool {
+    // `$` also matches before a last newline, as Python's does
+    !r.ends_with('\n')
+        && pycompat::re!(r"^([mcverxhd][1-9][0-9]{0,17}|(tag|flow):[^\s][^\n]{0,200}|day:[0-9]{4}-[0-9]{2}-[0-9]{2})$")
+            .match_start(r)
+            .is_some()
+}
+
+/// The page a mention of it opens, as comments write it: `[@Anna Lee](/graph/node/v5)`.
+fn path_of(r: &str) -> Option<String> {
+    if !is_ref(r) {
+        return None;
+    }
+    if let Some((kind, name)) = r.split_once(':') {
+        let at = match kind {
+            "tag" => "tags",
+            "flow" => "workflows",
+            _ => "day",
+        };
+        return Some(format!("/{at}/{}", db::quote(name)));
+    }
+    let n = r.get(1..)?;
+    Some(match r.get(..1)? {
+        "m" => format!("/file/{n}"),
+        "c" => format!("/collections/{n}"),
+        "v" | "e" => format!("/graph/node/{r}"),
+        "x" => format!("/resource/{r}"),
+        "h" => format!("/homes/{n}"),
+        "d" => format!("/datasets/{n}"),
+        _ => return None,
+    })
+}
+
+/// Everything written by the owner that mentions this: pages of notes, then comments on recordings and on PDFs. Numbers kept hidden
+/// (ADR-148) aren't in the words shown.
+pub fn mentions(st: &Store, r: &str) -> Result<Vec<Py>> {
+    let shown = |t: &str| fusion_config::screen::text(t).unwrap_or_else(|| t.to_string());
+    let mut out = Vec::new();
+    for p in linked_from(st, r)? {
+        let Py::Dict(mut d) = p else { continue };
+        // a page of notes opens as one, whatever it's the notes of
+        let of = at(&d, "ref").to_str();
+        set(&mut d, "href", s(format!("/notes/{of}")));
+        set(&mut d, "what", s("note"));
+        for k in ["name", "page_title"] {
+            let clean = shown(&crate::py::str_or_empty(at(&d, k)));
+            set(&mut d, k, s(clean));
+        }
+        out.push(Py::Dict(d));
+    }
+    let Some(path) = path_of(r) else {
+        return Ok(out);
+    };
+    for c in db::all(
+        st,
+        "SELECT * FROM (SELECT n.media_id, n.t, n.text, COALESCE(NULLIF(m.title, ''), m.name) AS name, \
+         COALESCE(n.updated, n.created) AS at FROM notes n JOIN media m ON m.id = n.media_id WHERE instr(n.text, ?1) > 0 \
+         UNION ALL SELECT id, NULL, notes, COALESCE(NULLIF(title, ''), name), 0 FROM media WHERE instr(notes, ?1) > 0) \
+         ORDER BY at DESC LIMIT 100",
+        &[s(format!("]({path})"))],
+    )? {
+        let id = at(&c, "media_id").to_str();
+        let t = match at(&c, "t") {
+            Py::Float(t) if *t > 0.0 => format!("?t={}", t.floor()),
+            _ => String::new(),
+        };
+        let said: String = plain(&at(&c, "text").to_str()).chars().take(160).collect();
+        out.push(dict([
+            ("ref", s(format!("m{id}"))),
+            ("kind", s("recording")),
+            ("name", s(shown(&crate::fieldsets::stem(at(&c, "name"))))),
+            ("href", s(format!("/file/{id}{t}"))),
+            ("page_title", s(shown(&said))),
+            ("what", s("comment")),
+        ]));
+    }
+    if !table(st, "resource_comments")? {
+        return Ok(out);
+    }
+    for c in db::all(
+        st,
+        "SELECT h.id, h.resource_id, c.text, COALESCE(NULLIF(r.title, ''), r.name) AS name FROM resource_comments c \
+         JOIN resource_highlights h ON h.id = c.highlight_id JOIN resources r ON r.id = h.resource_id \
+         WHERE instr(c.text, ?) > 0 ORDER BY COALESCE(c.updated, c.created) DESC LIMIT 100",
+        &[s(format!("]({path})"))],
+    )? {
+        let rid = at(&c, "resource_id").to_str();
+        let said: String = plain(&at(&c, "text").to_str()).chars().take(160).collect();
+        out.push(dict([
+            ("ref", s(format!("x{rid}"))),
+            ("kind", s("document")),
+            ("name", s(shown(&crate::fieldsets::stem(at(&c, "name"))))),
+            (
+                "href",
+                s(format!(
+                    "/resource/x{rid}?highlight={}",
+                    at(&c, "id").to_str()
+                )),
+            ),
+            ("page_title", s(shown(&said))),
+            ("what", s("comment")),
+        ]));
+    }
+    Ok(out)
+}
+
+fn table(st: &Store, name: &str) -> Result<bool> {
+    Ok(db::one(
+        st,
+        "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?",
+        &[s(name)],
+    )?
+    .is_some())
+}
+
+/// A comment as it reads: `[@Anna Lee](/graph/node/v5)` is `@Anna Lee`.
+pub fn plain(text: &str) -> String {
+    pycompat::re!(r"\[(@[^\]\n]+)\]\(/[^)\s]+\)")
+        .sub_with(text, 0, |m| m.group(1).unwrap_or_default().to_string())
 }
 
 /// The pages whose notes link to this (with what they're the notes of).
@@ -345,4 +461,39 @@ pub fn blob_keys(st: &Store) -> Result<Vec<Py>> {
             .map(|r| at(r, "key").clone())
             .collect(),
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn what_can_be_linked_to() {
+        for (r, path) in [
+            ("m12", "/file/12"),
+            ("x3", "/resource/x3"),
+            ("v5", "/graph/node/v5"),
+            ("e7", "/graph/node/e7"),
+            ("c3", "/collections/3"),
+            ("h2", "/homes/2"),
+            ("d1", "/datasets/1"),
+            ("tag:to read", "/tags/to%20read"),
+            ("day:2027-01-01", "/day/2027-01-01"),
+        ] {
+            assert_eq!(path_of(r).as_deref(), Some(path));
+        }
+        for r in ["", "m0", "z4", "m1 ", "day:soon", "tag:", "x1;", "m1\n"] {
+            assert!(!is_ref(r), "{r:?}");
+        }
+    }
+
+    #[test]
+    fn a_comment_reads_as_it_was_typed() {
+        assert_eq!(
+            plain(
+                "Ask [@Anna Lee](/graph/node/v5) about [@Tea](/file/2). [this](https://a.example)"
+            ),
+            "Ask @Anna Lee about @Tea. [this](https://a.example)"
+        );
+    }
 }

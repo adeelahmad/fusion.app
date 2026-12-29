@@ -237,6 +237,43 @@ fn main_words(question: &str) -> Vec<String> {
     out
 }
 
+/// What the person tagged with @, written after its name as `[#2]` (a recording), `[x12]` (another file), `[v5]` (a
+/// person) or `[e7]` (a name in the graph): the call that reads each, at most three, and the question without the ids.
+fn tagged(question: &str) -> (Vec<(&'static str, Value)>, String) {
+    let mut calls = Vec::new();
+    let mut said = String::new();
+    let mut rest = question;
+    while let Some(at) = rest.find("” [") {
+        let (before, after) = rest.split_at(at + "” ".len());
+        said.push_str(before);
+        let id = after[1..].split(']').next().unwrap_or_default();
+        let number = id.get(1..).and_then(|n| n.parse::<i64>().ok());
+        let call = match (id.chars().next(), number) {
+            (Some('#'), Some(n)) => Some(("read_recording", json!({"file_id": n}))),
+            (Some('x'), Some(_)) => Some(("read_document", json!({"file": id}))),
+            (Some('v' | 'e'), Some(_)) => Some(("graph_walk", json!({"from": id}))),
+            _ => None,
+        };
+        // (a home, a day, a tag: no tool reads one, its name is searched for)
+        let known = call.is_some()
+            || matches!(
+                (id.chars().next(), number),
+                (Some('c' | 'd' | 'h'), Some(_))
+            )
+            || ["tag:", "flow:", "day:"].iter().any(|p| id.starts_with(p));
+        if known {
+            rest = after.get(id.len() + 2..).unwrap_or_default();
+            calls.extend(call.filter(|c| !calls.contains(c)));
+        } else {
+            said.push('[');
+            rest = &after[1..];
+        }
+    }
+    said.push_str(rest);
+    calls.truncate(3);
+    (calls, said)
+}
+
 /// How many actions a larger model is given at once (it finds the others itself).
 const OFFERED: usize = 40;
 /// The places the search by meaning put first (at most three), as citations: `[#3 @ 00:00:42], [x12 p.3]`.
@@ -354,6 +391,9 @@ fn system_prompt(run: &Run<'_>, specs: &[Value], asked_first: bool) -> String {
             "\nFiles the person attached to this conversation (read them with read_file or run_command; they stay readable however long the conversation gets): {}.\n",
             run.attachments.join(", ")
         ));
+    }
+    if !tagged(&o.question).0.is_empty() {
+        p.push_str("\nWhat the person tagged in the question is its name in quotes with its id after it: [#2] is recording 2 (read_recording), [x12] a file (read_document), [v5] a person and [e7] a name in the graph (graph_walk). Read those themselves first, rather than searching for their names; they mean exactly that one.\n");
     }
     p.push_str(&format!(
         "\nCite every fact: a recording as [#<file id> @ hh:mm:ss] (or [#<file id>] for a whole one), a web result or page as [W<n>], a file as [F<n>], an earlier conversation as [C<n>], with the numbers the tools give. When sources disagree, say so. If they don't hold the answer, say that plainly; don't invent. You have at most {} tool calls and {} minutes.\n",
@@ -921,14 +961,13 @@ impl Run<'_> {
             return;
         }
         let has = |name: &str| specs.iter().any(|t| t["function"]["name"] == name);
-        let mut calls = Vec::new();
+        // what was tagged is read itself, before anything is searched for
+        let (mut calls, question) = tagged(&self.options.question);
+        calls.retain(|(name, _)| has(name));
         if has("search_meaning") {
-            calls.push((
-                "search_meaning",
-                json!({"query": self.options.question, "limit": 5}),
-            ));
+            calls.push(("search_meaning", json!({"query": question, "limit": 5})));
         }
-        let words = main_words(&self.options.question);
+        let words = main_words(&question);
         if has("search_words") && !words.is_empty() {
             calls.push((
                 "search_words",
@@ -1722,6 +1761,27 @@ mod tests {
             Some("Pickle.txt [x4], A talk [#7]")
         );
         assert_eq!(closest_places(&["### search_words {}\n".to_string()]), None);
+    }
+
+    #[test]
+    fn what_was_tagged_is_read_first() {
+        let (calls, said) = tagged(
+            "What did “Anna Lee” [v5] say in “Tea” [#2] about “Lease” [x12]? See “odd” [note] on “Rent” [tag:rent]",
+        );
+        assert_eq!(
+            calls,
+            [
+                ("graph_walk", json!({"from": "v5"})),
+                ("read_recording", json!({"file_id": 2})),
+                ("read_document", json!({"file": "x12"}))
+            ]
+        );
+        assert_eq!(
+            said,
+            "What did “Anna Lee”  say in “Tea”  about “Lease” ? See “odd” [note] on “Rent” "
+        );
+        assert_eq!(tagged("Nothing tagged").1, "Nothing tagged");
+        assert!(tagged("cut “off” [").0.is_empty());
     }
 
     #[test]

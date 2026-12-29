@@ -5,35 +5,58 @@
 //! `textDidChange:`.
 
 use std::cell::{Cell, OnceCell, RefCell};
+use std::collections::HashMap;
 use std::ptr::NonNull;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::SystemTime;
 
+use fusion_dictionary::writing::{Shown, Writing};
 use fusion_dictionary::{Entry, Index};
 use fusion_phone::client::Clip;
-use fusion_phone::keyboard::{Cap, Chip, Do, Key, Keyboard, Remote, Row, Shift, kind_of};
+use fusion_phone::dictate::End;
+use fusion_phone::keyboard::{
+    Act, Cap, Chip, Do, Field, Fix, Key, Keyboard, Order, Panel, Remote, Row, Shift, fixes, kind_of,
+};
+use fusion_phone::links::DICTATE;
 use fusion_phone::now_ms;
 use objc2::rc::{Allocated, Retained, Weak};
-use objc2::runtime::{AnyObject, ProtocolObject, Sel};
+use objc2::runtime::{AnyObject, Bool, ProtocolObject, Sel};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
-use objc2_core_foundation::{CGFloat, CGPoint, CGRect, CGSize};
+use objc2_core_foundation::CGFloat;
 use objc2_foundation::{
-    NSBundle, NSIndexPath, NSInteger, NSObjectProtocol, NSRange, NSString, NSTimer,
+    NSBundle, NSDateFormatter, NSDictionary, NSIndexPath, NSInteger, NSLocale, NSNotFound,
+    NSObjectProtocol, NSRange, NSString, NSTimer, NSURL,
 };
 use objc2_ui_kit::{
     NSDirectionalEdgeInsets, NSIndexPathUIKitAdditions, NSLayoutConstraint, NSLineBreakMode,
-    NSObjectUIAccessibility, UIAccessibilityTraitKeyboardKey, UIButton, UIButtonConfiguration,
-    UIColor, UIControlEvents, UIEvent, UIFont, UIImage, UIInputViewController, UIKeyInput,
-    UIKeyboardAppearance, UILabel, UIReturnKeyType, UIScrollViewDelegate, UITableView,
-    UITableViewCell, UITableViewDataSource, UITableViewDelegate, UITextAutocapitalizationType,
-    UITextChecker, UITextDocumentProxy, UITextInputDelegate, UITraitEnvironment,
-    UIUserInterfaceIdiom, UIUserInterfaceSizeClass, UIUserInterfaceStyle, UIView,
+    NSObjectUIAccessibility, NSTextAlignment, UIAccessibilityTraitKeyboardKey, UIApplication,
+    UIButton, UIButtonConfiguration, UIColor, UIControlEvents, UIControlState, UIEvent, UIFont,
+    UIGestureRecognizerState, UIInputViewController, UIKeyInput, UIKeyboardAppearance, UILabel,
+    UILongPressGestureRecognizer, UIResponder, UIReturnKeyType, UIScrollView, UIScrollViewDelegate,
+    UITableView, UITableViewCell, UITableViewDataSource, UITableViewDelegate,
+    UITextAutocapitalizationType, UITextChecker, UITextDocumentProxy, UITextInputDelegate,
+    UITraitCollection, UITraitEnvironment, UIUserInterfaceIdiom, UIUserInterfaceSizeClass,
+    UIUserInterfaceStyle, UIView,
 };
 
+use crate::face::{Ground, KeyFace, Pane, Pop, mark, rect, symbol};
 use crate::list::{Answered, Item, cell_for, fill};
 use crate::platform::{NO_FOLDER, background, folder, new_id, ns, sync, text_trait};
-use crate::screens::{clip_text, look};
+use crate::screens::{clip_text, keep_prompt, look, reword};
+use crate::theme;
 
-const BAR: CGFloat = 44.0;
+const BAR: CGFloat = 46.0;
+/// The Fusion button and the pencil, at the ends of the bar.
+const END: CGFloat = 48.0;
+/// The microphone, beside the pencil.
+const MICROPHONE: CGFloat = 42.0;
+/// An emoji on the bar.
+const EMOJI: CGFloat = 40.0;
+/// How long the pencil is held for its menu, in seconds.
+const HELD: f64 = 0.35;
+/// The most words whose spelling is remembered.
+const SPELLED: usize = 2000;
 /// How long the typing rests before the archive is asked.
 const REST_MS: u64 = 300;
 /// Held Delete: how often it repeats, and how many turns it waits first.
@@ -41,6 +64,8 @@ const REPEAT: f64 = 0.09;
 const WAIT: u32 = 4;
 /// Sync again when the last one is older than this, as the keyboard opens.
 const STALE_MS: i64 = 60_000;
+/// How often, in seconds, what the app hears is read while it listens.
+const LISTEN: f64 = 0.3;
 
 const FULL_ACCESS: &str =
     "Turn on Allow Full Access for Fusion in Settings › General › Keyboard › Keyboards";
@@ -51,6 +76,12 @@ struct Drawn {
     label: Retained<UILabel>,
     table: Retained<UITableView>,
     height: Retained<NSLayoutConstraint>,
+    fusion: Retained<UIButton>,
+    /// How many words before the cursor look misspelled.
+    count: Retained<UILabel>,
+    microphone: Retained<UIButton>,
+    pencil: Retained<UIButton>,
+    pop: Pop,
 }
 
 #[derive(Default)]
@@ -61,7 +92,7 @@ pub struct State {
     stamp: Cell<Option<SystemTime>>,
     drawn: OnceCell<Drawn>,
     caps: RefCell<Vec<Vec<Cap>>>,
-    keys: RefCell<Vec<Retained<UIButton>>>,
+    keys: RefCell<Vec<KeyFace>>,
     chips: RefCell<Vec<Chip>>,
     chip_buttons: RefCell<Vec<Retained<UIButton>>>,
     rows: RefCell<Vec<Row>>,
@@ -71,7 +102,25 @@ pub struct State {
     /// Counts what was looked for: an older answer is dropped.
     turn: Cell<u64>,
     repeat: RefCell<Option<Retained<NSTimer>>>,
+    /// The key that shows it's pressed.
+    down: Cell<Option<Key>>,
     checker: OnceCell<Retained<UITextChecker>>,
+    /// The language iOS checks spelling in, and what it said of the words so far (None: right).
+    language: OnceCell<String>,
+    spelled: RefCell<HashMap<String, Option<Vec<String>>>>,
+    fixes: RefCell<Vec<Fix>>,
+    /// 5/4 is 5 April here.
+    day_first: OnceCell<bool>,
+    /// The pencil's templates and tones; None until they're read.
+    templates: RefCell<Option<Shown>>,
+    /// What's drawn in place of the keys.
+    panel: RefCell<Option<Panel>>,
+    pane: RefCell<Option<Pane>>,
+    /// The order waited for: the thread that asks for it stops when it's another.
+    wanted: Arc<AtomicU64>,
+    /// The app listens for this wish, and when to look what it heard.
+    hearing: Cell<i64>,
+    ears: RefCell<Option<Retained<NSTimer>>>,
 }
 
 define_class!(
@@ -110,6 +159,8 @@ define_class!(
         #[unsafe(method(viewWillDisappear:))]
         fn view_will_disappear(&self, animated: bool) {
             self.stop_repeat();
+            // (the app goes on listening; the words go in when the keyboard is back)
+            self.stop_ears();
             // SAFETY: the superclass's own method, with its argument
             let () = unsafe { msg_send![super(self), viewWillDisappear: animated] };
         }
@@ -121,12 +172,21 @@ define_class!(
             self.arrange();
         }
 
+        // light turned dark, or back, while the keyboard is up: the keys are painted for one of them
+        #[unsafe(method(traitCollectionDidChange:))]
+        fn traits_changed(&self, old: Option<&UITraitCollection>) {
+            // SAFETY: the superclass's own method, with its argument
+            let () = unsafe { msg_send![super(self), traitCollectionDidChange: old] };
+            self.draw();
+        }
+
         #[unsafe(method(keyDown:))]
         fn key_down(&self, b: &UIButton) {
             let Some(key) = self.key_of(b) else { return };
             if matches!(key, Key::Return | Key::Search | Key::Globe) {
                 return;
             }
+            self.pressed(b, key);
             self.press(key);
             if key == Key::Delete {
                 self.start_repeat();
@@ -136,6 +196,7 @@ define_class!(
         #[unsafe(method(keyUp:))]
         fn key_up(&self, b: &UIButton) {
             self.stop_repeat();
+            self.let_go();
             if let Some(key @ (Key::Return | Key::Search)) = self.key_of(b) {
                 self.press(key);
             }
@@ -144,6 +205,47 @@ define_class!(
         #[unsafe(method(keyLeft:))]
         fn key_left(&self, _b: &UIButton) {
             self.stop_repeat();
+            self.let_go();
+        }
+
+        #[unsafe(method(fusionPressed:))]
+        fn fusion_pressed(&self, _b: &UIButton) {
+            self.ivars().notice.borrow_mut().clear();
+            self.ivars().keyboard.borrow_mut().help();
+            self.refresh();
+        }
+
+        #[unsafe(method(microphonePressed:))]
+        fn microphone_pressed(&self, _b: &UIButton) {
+            self.ivars().notice.borrow_mut().clear();
+            let does = self.ivars().keyboard.borrow_mut().listen();
+            self.act(does);
+            self.refresh();
+        }
+
+        #[unsafe(method(pencilPressed:))]
+        fn pencil_pressed(&self, _b: &UIButton) {
+            self.pencil(false);
+        }
+
+        #[unsafe(method(pencilHeld:))]
+        fn pencil_held(&self, g: &UILongPressGestureRecognizer) {
+            if g.state() == UIGestureRecognizerState::Began {
+                self.pencil(true);
+            }
+        }
+
+        #[unsafe(method(tilePressed:))]
+        fn tile_pressed(&self, b: &UIButton) {
+            let act = usize::try_from(b.tag()).ok().and_then(|n| {
+                let p = self.ivars().panel.borrow();
+                let p = p.as_ref()?;
+                let all = p.groups.iter().flat_map(|g| &g.1).chain(&p.buttons);
+                all.map(|t| t.act.clone()).nth(n)
+            });
+            if let Some(a) = act {
+                self.pick(&a);
+            }
         }
 
         // a tap switches keyboards, a hold lists them: iOS does both
@@ -222,7 +324,16 @@ define_class!(
         }
     }
 
-    unsafe impl UIScrollViewDelegate for FusionKeyboard {}
+    unsafe impl UIScrollViewDelegate for FusionKeyboard {
+        #[unsafe(method(scrollViewDidScroll:))]
+        fn scrolled(&self, _view: &UIScrollView) {
+            if let Ok(p) = self.ivars().pane.try_borrow()
+                && let Some(p) = p.as_ref()
+            {
+                p.hint();
+            }
+        }
+    }
 
     unsafe impl UITableViewDelegate for FusionKeyboard {
         #[unsafe(method(tableView:didSelectRowAtIndexPath:))]
@@ -245,10 +356,6 @@ fn spoken(k: Key) -> &'static str {
         Key::Search => "Search Fusion",
         _ => "",
     }
-}
-
-fn rect(x: CGFloat, y: CGFloat, w: CGFloat, h: CGFloat) -> CGRect {
-    CGRect::new(CGPoint::new(x, y), CGSize::new(w.max(0.0), h.max(0.0)))
 }
 
 fn edges(across: CGFloat, down: CGFloat) -> NSDirectionalEdgeInsets {
@@ -288,6 +395,252 @@ impl FusionKeyboard {
             .unwrap_or_default()
     }
 
+    fn chosen(&self) -> String {
+        self.textDocumentProxy()
+            .selectedText()
+            .map(|s| s.to_string())
+            .unwrap_or_default()
+    }
+
+    /// The pencil's templates: those Fusion told of, or the ones that come with it.
+    fn templates(&self) -> Shown {
+        self.ivars()
+            .templates
+            .borrow_mut()
+            .get_or_insert_with(|| {
+                folder().map_or_else(|| Writing::default().shown(), |f| f.templates())
+            })
+            .clone()
+    }
+
+    fn pencil(&self, held: bool) {
+        let s = self.ivars();
+        s.notice.borrow_mut().clear();
+        let (before, selected, all) = (self.before(), self.chosen(), self.templates());
+        let field = Field {
+            before: &before,
+            selected: &selected,
+        };
+        let does = s.keyboard.borrow_mut().pencil(held, field, &all);
+        self.act(does);
+        self.refresh();
+    }
+
+    /// Something in the panel was tapped.
+    fn pick(&self, act: &Act) {
+        let s = self.ivars();
+        s.notice.borrow_mut().clear();
+        let (before, selected, all) = (self.before(), self.chosen(), self.templates());
+        let field = Field {
+            before: &before,
+            selected: &selected,
+        };
+        let does = s.keyboard.borrow_mut().pick(act, field, &all);
+        self.act(does);
+        self.refresh();
+    }
+
+    /// Have Fusion write it; the answer comes to the panel, unless something else is wanted by then.
+    fn write(&self, order: Order) {
+        let s = self.ivars();
+        let turn = order.turn;
+        s.wanted.store(turn, Ordering::Relaxed);
+        if !self.hasFullAccess() {
+            let why = format!("{FULL_ACCESS} to write with AI.");
+            s.keyboard.borrow_mut().written(turn, Err(why));
+            return;
+        }
+        let wanted = s.wanted.clone();
+        let to: Weak<Self> = Weak::new(self);
+        background(
+            self.mtm(),
+            move || reword(&order, &|| wanted.load(Ordering::Relaxed) != turn),
+            move |r, _| {
+                let Some(k) = to.load() else { return };
+                let r = r.map_err(|p| p.to_string());
+                let shown = k.ivars().keyboard.borrow_mut().written(turn, r);
+                if shown {
+                    k.draw();
+                }
+            },
+        );
+    }
+
+    /// Have the app listen: iOS gives a keyboard no microphone. The app opens, and hears only because of the wish left
+    /// in the shared folder just now.
+    fn listen(&self) {
+        let asked = if self.hasFullAccess() {
+            folder()
+                .ok_or(NO_FOLDER.to_string())
+                .and_then(|f| f.ask_to_listen(now_ms()))
+        } else {
+            Err(format!("{FULL_ACCESS} to dictate."))
+        };
+        let mut k = self.ivars().keyboard.borrow_mut();
+        match asked {
+            Ok(id) => k.listening(id),
+            Err(why) => return k.unheard(&why),
+        }
+        drop(k);
+        self.open_app();
+    }
+
+    /// Open Fusion's own app. A keyboard has no call for it, so the app it's in is asked, up the chain of responders.
+    /// Where that no longer works, the panel says to open Fusion by hand.
+    fn open_app(&self) {
+        let Some(url) = NSURL::URLWithString(&ns(DICTATE)) else {
+            return;
+        };
+        let name = sel!(openURL:options:completionHandler:);
+        let mut at: Option<Retained<UIResponder>> = self.nextResponder();
+        while let Some(r) = at {
+            if r.respondsToSelector(name) {
+                let none: Option<&block2::Block<dyn Fn(Bool)>> = None;
+                // (UIApplication takes a dictionary there, and a scene, which comes first on iOS 26, an object of its own
+                // or none: given a dictionary, it stops the keyboard)
+                let options = r
+                    .downcast_ref::<UIApplication>()
+                    .map(|_| NSDictionary::<AnyObject, AnyObject>::new());
+                let options = options.as_deref();
+                // SAFETY: it answers to the method of UIApplication or of UIScene, called with its arguments and no block
+                let () = unsafe {
+                    msg_send![&*r, openURL: &*url, options: options, completionHandler: none]
+                };
+                return;
+            }
+            at = r.nextResponder();
+        }
+    }
+
+    fn stop_ears(&self) {
+        if let Some(t) = self.ivars().ears.take() {
+            t.invalidate();
+        }
+    }
+
+    /// Look now and then what the app heard, for as long as words are waited for. Closed before they came: tell it.
+    fn follow_ears(&self) {
+        let s = self.ivars();
+        let now = s.keyboard.borrow().hearing();
+        let was = s.hearing.replace(now);
+        if was != 0
+            && was != now
+            && let Some(f) = folder()
+        {
+            // (words that went in are taken off the device by the same call)
+            let _ = f.stop_listening(was, End::Drop);
+        }
+        if now == 0 {
+            return self.stop_ears();
+        }
+        if s.ears.borrow().is_some() {
+            return;
+        }
+        let to: Weak<Self> = Weak::new(self);
+        let block = block2::RcBlock::new(move |timer: NonNull<NSTimer>| match to.load() {
+            Some(k) => k.hear(),
+            // SAFETY: the timer passes itself, for the length of this call
+            None => unsafe { timer.as_ref() }.invalidate(),
+        });
+        // SAFETY: scheduled on the main run loop, where the block runs and `self` lives
+        let timer =
+            unsafe { NSTimer::scheduledTimerWithTimeInterval_repeats_block(LISTEN, true, &block) };
+        s.ears.replace(Some(timer));
+    }
+
+    fn hear(&self) {
+        let said = folder().and_then(|f| f.said());
+        let before = self.before();
+        let does = self
+            .ivars()
+            .keyboard
+            .borrow_mut()
+            .heard(said.as_ref(), &before, now_ms());
+        if does.is_empty() {
+            return self.draw();
+        }
+        self.act(does);
+        self.refresh();
+    }
+
+    fn keep(&self, name: String, ask: String) {
+        let to: Weak<Self> = Weak::new(self);
+        background(
+            self.mtm(),
+            move || keep_prompt(&name, &ask),
+            move |r, _| {
+                let Some(k) = to.load() else { return };
+                match r {
+                    Ok(all) => drop(k.ivars().templates.replace(Some(all))),
+                    Err(p) => k.ivars().keyboard.borrow_mut().not_kept(&p.to_string()),
+                }
+                k.draw();
+            },
+        );
+    }
+
+    /// The language to check spelling in: the first of the person's that iOS has a dictionary for.
+    fn language(&self) -> &str {
+        self.ivars().language.get_or_init(|| {
+            let has: Vec<String> = UITextChecker::availableLanguages(self.mtm())
+                .iter()
+                .map(|l| l.to_string())
+                .collect();
+            NSLocale::preferredLanguages()
+                .iter()
+                .map(|l| l.to_string().replace('-', "_"))
+                .find_map(|l| {
+                    let base = l.split('_').next().unwrap_or_default().to_string();
+                    has.iter().find(|h| **h == l || **h == base).cloned()
+                })
+                .unwrap_or_else(|| "en_US".into())
+        })
+    }
+
+    fn checker(&self) -> Retained<UITextChecker> {
+        let mtm = self.mtm();
+        self.ivars()
+            .checker
+            .get_or_init(|| UITextChecker::new(mtm))
+            .clone()
+    }
+
+    /// iOS's guesses for a word it doesn't know; None: it does.
+    fn spell(&self, word: &str) -> Option<Vec<String>> {
+        let known = &self.ivars().spelled;
+        if let Some(k) = known.borrow().get(word) {
+            return k.clone();
+        }
+        let (c, text, language) = (self.checker(), ns(word), ns(self.language()));
+        let whole = NSRange::new(0, word.encode_utf16().count());
+        let wrong = c.rangeOfMisspelledWordInString_range_startingAt_wrap_language(
+            &text, whole, 0, false, &language,
+        );
+        let out = (wrong.location != NSNotFound as usize).then(|| {
+            c.guessesForWordRange_inString_language(whole, &text, &language)
+                .map(|l| l.iter().take(8).map(|s| s.to_string()).collect())
+                .unwrap_or_default()
+        });
+        let mut known = known.borrow_mut();
+        if known.len() >= SPELLED {
+            known.clear();
+        }
+        known.insert(word.into(), out.clone());
+        out
+    }
+
+    fn day_first(&self) -> bool {
+        *self.ivars().day_first.get_or_init(|| {
+            NSDateFormatter::dateFormatFromTemplate_options_locale(
+                &ns("Md"),
+                0,
+                Some(&NSLocale::currentLocale()),
+            )
+            .map(|f| f.to_string())
+            .is_none_or(|f| f.find('d') < f.find('M'))
+        })
+    }
+
     /// What the text field asks of a keyboard.
     fn asked(&self, name: Sel) -> NSInteger {
         let text = self.textDocumentProxy();
@@ -318,6 +671,9 @@ impl FusionKeyboard {
     fn build(&self) {
         let mtm = self.mtm();
         let Some(view) = self.view() else { return };
+        // (iOS gives a keyboard no touch where nothing is drawn: without this, one between two keys, beside the cross or
+        // between the panel's buttons is lost)
+        view.setBackgroundColor(Some(&UIColor::colorWithWhite_alpha(0.5, 0.01)));
         let bar = UIView::new(mtm);
         let label = UILabel::new(mtm);
         // SAFETY: a label may have a font and a color
@@ -329,6 +685,62 @@ impl FusionKeyboard {
         label.setAdjustsFontSizeToFitWidth(true);
         label.setMinimumScaleFactor(0.6);
         bar.addSubview(&label);
+        let end = |says: &str, action: Sel| {
+            let b = UIButton::new(mtm);
+            b.setAccessibilityLabel(Some(&ns(says)), mtm);
+            // SAFETY: FusionKeyboard has both methods, which take the button
+            unsafe {
+                b.addTarget_action_forControlEvents(
+                    Some(self),
+                    action,
+                    UIControlEvents::TouchUpInside,
+                );
+            }
+            bar.addSubview(&b);
+            b
+        };
+        let fusion = end("Fusion", sel!(fusionPressed:));
+        fusion.setImage_forState(Some(&mark(30.0, &theme::accent())), UIControlState::Normal);
+        let count = UILabel::new(mtm);
+        // SAFETY: a label may have a font and a color
+        unsafe {
+            count.setFont(Some(&UIFont::systemFontOfSize_weight(
+                11.0,
+                theme::SEMIBOLD,
+            )));
+            count.setTextColor(Some(&UIColor::whiteColor()));
+        }
+        count.setTextAlignment(NSTextAlignment::Center);
+        count.setBackgroundColor(Some(&UIColor::systemRedColor()));
+        count.layer().setCornerRadius(8.0);
+        count.setClipsToBounds(true);
+        count.setHidden(true);
+        fusion.addSubview(&count);
+        let microphone = end("Dictate", sel!(microphonePressed:));
+        // SAFETY: a button may have any color
+        unsafe { microphone.setTintColor(Some(&theme::accent())) };
+        microphone.setImage_forState(symbol("mic", 20.0).as_deref(), UIControlState::Normal);
+        microphone.setAccessibilityHint(
+            Some(&ns("Opens Fusion, which listens. Then come back here.")),
+            mtm,
+        );
+        let pencil = end("Write with AI", sel!(pencilPressed:));
+        // SAFETY: a button may have any color
+        unsafe { pencil.setTintColor(Some(&theme::accent())) };
+        pencil.setAccessibilityHint(
+            Some(&ns("Double-tap and hold for tones and your own prompts.")),
+            mtm,
+        );
+        // SAFETY: FusionKeyboard has pencilHeld:, which takes the recognizer
+        let hold = unsafe {
+            UILongPressGestureRecognizer::initWithTarget_action(
+                UILongPressGestureRecognizer::alloc(mtm),
+                Some(self),
+                Some(sel!(pencilHeld:)),
+            )
+        };
+        hold.setMinimumPressDuration(HELD);
+        pencil.addGestureRecognizer(&hold);
         let table = UITableView::new(mtm);
         table.setBackgroundColor(Some(&UIColor::clearColor()));
         // SAFETY: FusionKeyboard has the methods of both, and outlives its view
@@ -351,12 +763,30 @@ impl FusionKeyboard {
             label,
             table,
             height,
+            fusion,
+            count,
+            microphone,
+            pencil,
+            pop: Pop::new(mtm),
         });
     }
 
     /// The keyboard came up.
     fn opened(&self) {
         self.reread();
+        self.ivars().templates.take();
+        let (before, selected) = (self.before(), self.chosen());
+        self.ivars().keyboard.borrow_mut().reopened(Field {
+            before: &before,
+            selected: &selected,
+        });
+        // what was dictated for it, also when iOS made the keyboard afresh meanwhile
+        let id = folder().and_then(|f| f.dictating(now_ms()));
+        if let Some(id) = id
+            && self.ivars().keyboard.borrow().hearing() != id
+        {
+            self.ivars().keyboard.borrow_mut().listening(id);
+        }
         self.refresh();
         if !self.hasFullAccess() {
             return;
@@ -377,6 +807,7 @@ impl FusionKeyboard {
                 if let Some(k) = to.load() {
                     if let Some(f) = folder() {
                         k.ivars().clips.replace(f.clips());
+                        k.ivars().templates.replace(Some(f.templates()));
                     }
                     k.reread();
                     k.refresh();
@@ -402,11 +833,15 @@ impl FusionKeyboard {
     fn press(&self, key: Key) {
         let s = self.ivars();
         s.notice.borrow_mut().clear();
-        let before = self.before();
+        let (before, selected, all) = (self.before(), self.chosen(), self.templates());
+        let field = Field {
+            before: &before,
+            selected: &selected,
+        };
         let does = s
             .keyboard
             .borrow_mut()
-            .press(key, &before, &s.index.borrow(), now_ms());
+            .press(key, field, &s.index.borrow(), &all, now_ms());
         self.act(does);
         if matches!(key, Key::Shift | Key::Page(_)) {
             // the text didn't move: only the keys change
@@ -435,6 +870,15 @@ impl FusionKeyboard {
                 }
                 Do::Clip(id) => self.whole_clip(id),
                 Do::Add(word) => self.add(&word),
+                Do::Write(order) => self.write(order),
+                Do::Listen => self.listen(),
+                Do::Enough(id) => {
+                    if let Some(f) = folder() {
+                        // (not written: it stops by itself, and Cancel is there)
+                        let _ = f.stop_listening(id, End::Enough);
+                    }
+                }
+                Do::Keep { name, ask } => self.keep(name, ask),
             }
         }
     }
@@ -562,6 +1006,11 @@ impl FusionKeyboard {
         let caps =
             self.asked(sel!(autocapitalizationType)) == UITextAutocapitalizationType::Sentences.0;
         self.ivars().keyboard.borrow_mut().moved(&before, caps);
+        let wrong = {
+            let index = self.ivars().index.borrow();
+            fixes(&before, &index, &mut |w| self.spell(w))
+        };
+        self.ivars().fixes.replace(wrong);
         self.draw();
     }
 
@@ -574,22 +1023,21 @@ impl FusionKeyboard {
         if word.chars().count() < 2 {
             return Vec::new();
         }
-        let mtm = self.mtm();
-        let checker = self
-            .ivars()
-            .checker
-            .get_or_init(|| UITextChecker::new(mtm))
-            .clone();
+        let checker = self.checker();
         let whole = NSRange::new(0, word.encode_utf16().count());
         checker
-            .completionsForPartialWordRange_inString_language(whole, &ns(word), &ns("en_US"))
+            .completionsForPartialWordRange_inString_language(
+                whole,
+                &ns(word),
+                &ns(self.language()),
+            )
             .map(|l| l.iter().take(3).map(|s| s.to_string()).collect())
             .unwrap_or_default()
     }
 
     fn chips(&self) -> Vec<Chip> {
         let s = self.ivars();
-        if s.keyboard.borrow().searching().is_some() {
+        if s.keyboard.borrow().searching().is_some() || s.keyboard.borrow().writing() {
             return Vec::new();
         }
         let selected = self.textDocumentProxy().selectedText();
@@ -601,7 +1049,9 @@ impl FusionKeyboard {
         }
         let before = self.before();
         let system = self.completions(&before);
-        s.keyboard.borrow().bar(&before, &s.index.borrow(), &system)
+        s.keyboard
+            .borrow()
+            .bar(&before, &s.index.borrow(), &system, self.day_first())
     }
 
     fn done_label(&self) -> &'static str {
@@ -623,7 +1073,20 @@ impl FusionKeyboard {
             .keyboard
             .borrow()
             .rows(self.needsInputModeSwitchKey(), self.done_label());
+        if let Some(v) = self.view() {
+            // (a field may ask for a dark keyboard on a light device)
+            let asked = self.asked(sel!(keyboardAppearance)) == UIKeyboardAppearance::Dark.0;
+            v.setOverrideUserInterfaceStyle(if asked {
+                UIUserInterfaceStyle::Dark
+            } else {
+                UIUserInterfaceStyle::Unspecified
+            });
+        }
+        s.wanted
+            .store(s.keyboard.borrow().waits_for(), Ordering::Relaxed);
+        self.follow_ears();
         self.draw_keys(caps);
+        self.draw_panel();
         self.draw_bar(d);
         let searching = s.keyboard.borrow().searching().is_some();
         if searching {
@@ -651,6 +1114,37 @@ impl FusionKeyboard {
         }
     }
 
+    fn draw_panel(&self) {
+        let s = self.ivars();
+        let (before, selected, all) = (self.before(), self.chosen(), self.templates());
+        let field = Field {
+            before: &before,
+            selected: &selected,
+        };
+        let now = s.keyboard.borrow().panel(
+            field,
+            &all,
+            &s.fixes.borrow(),
+            &s.index.borrow(),
+            &s.clips.borrow(),
+        );
+        for k in s.keys.borrow().iter() {
+            k.button.setHidden(now.is_some());
+        }
+        if *s.panel.borrow() == now {
+            return;
+        }
+        if let Some(old) = s.pane.take() {
+            old.remove();
+        }
+        if let (Some(p), Some(v)) = (&now, self.view()) {
+            let pane = Pane::new(p, &v, self, sel!(tilePressed:));
+            pane.tell(ProtocolObject::from_ref(self));
+            s.pane.replace(Some(pane));
+        }
+        s.panel.replace(now);
+    }
+
     /// Keep the buttons there are when only their labels changed: a held key must not lose its button.
     fn draw_keys(&self, caps: Vec<Vec<Cap>>) {
         let s = self.ivars();
@@ -658,8 +1152,9 @@ impl FusionKeyboard {
         let same = shape(&s.caps.borrow()) == shape(&caps);
         if !same {
             self.stop_repeat();
-            for b in s.keys.take() {
-                b.removeFromSuperview();
+            self.let_go();
+            for k in s.keys.take() {
+                k.button.removeFromSuperview();
             }
             let made: Vec<_> = (0..caps.iter().map(Vec::len).sum())
                 .map(|n| self.new_key(n))
@@ -667,13 +1162,12 @@ impl FusionKeyboard {
             s.keys.replace(made);
         }
         s.caps.replace(caps.clone());
-        let keys = s.keys.borrow().clone();
-        for (b, c) in keys.iter().zip(caps.iter().flatten()) {
-            self.dress(b, c);
+        for (k, c) in s.keys.borrow().iter().zip(caps.iter().flatten()) {
+            self.dress(k, c);
         }
     }
 
-    fn new_key(&self, n: usize) -> Retained<UIButton> {
+    fn new_key(&self, n: usize) -> KeyFace {
         let b = UIButton::new(self.mtm());
         b.setTag(n as NSInteger);
         // every finger types, not only the first
@@ -699,36 +1193,75 @@ impl FusionKeyboard {
         if let Some(v) = self.view() {
             v.addSubview(&b);
         }
-        b
+        KeyFace::new(b)
     }
 
-    fn dress(&self, b: &UIButton, cap: &Cap) {
+    fn ground(&self, key: Key) -> Ground {
+        let shift = self.ivars().keyboard.borrow().shift();
+        match key {
+            Key::Char(_) | Key::Space => Ground::Letter,
+            Key::Shift if shift != Shift::Off => Ground::Letter,
+            Key::Return if self.goes() => Ground::Go,
+            _ => Ground::Side,
+        }
+    }
+
+    /// Return does more than end a line.
+    fn goes(&self) -> bool {
+        let k = self.ivars().keyboard.borrow();
+        k.searching().is_some()
+            || k.saying().is_some()
+            || !matches!(self.done_label(), "return" | "next")
+    }
+
+    /// A finger is on the key: its letter pops up (a tablet's keys are seen around the finger), or it changes color.
+    fn pressed(&self, b: &UIButton, key: Key) {
+        let s = self.ivars();
+        let (Some(d), Some(view)) = (s.drawn.get(), self.view()) else {
+            return;
+        };
+        let keys = s.keys.borrow();
+        let Some(k) = usize::try_from(b.tag()).ok().and_then(|n| keys.get(n)) else {
+            return;
+        };
+        // SAFETY: reading a trait has no requirements
+        let pad =
+            unsafe { self.traitCollection().userInterfaceIdiom() } == UIUserInterfaceIdiom::Pad;
+        match key {
+            Key::Char(c) if !pad => {
+                d.pop.show(&c.to_string(), k.seen(), self.dark(), &view);
+            }
+            // (Shift shows how it stands by itself)
+            Key::Shift | Key::Page(_) => {}
+            _ => {
+                s.down.set(Some(key));
+                k.paint(self.ground(key).pressed(), self.dark());
+            }
+        }
+    }
+
+    fn let_go(&self) {
+        let s = self.ivars();
+        if let Some(d) = s.drawn.get() {
+            d.pop.hide();
+        }
+        if s.down.take().is_some() {
+            let caps = s.caps.borrow();
+            for (k, c) in s.keys.borrow().iter().zip(caps.iter().flatten()) {
+                k.paint(self.ground(c.key), self.dark());
+            }
+        }
+    }
+
+    fn dress(&self, k: &KeyFace, cap: &Cap) {
         let mtm = self.mtm();
         let shift = self.ivars().keyboard.borrow().shift();
-        let letter = matches!(cap.key, Key::Char(_) | Key::Space);
-        let lit = letter || (cap.key == Key::Shift && shift != Shift::Off);
-        let back = match (self.dark(), lit) {
-            (true, true) => UIColor::colorWithWhite_alpha(1.0, 0.30),
-            (true, false) => UIColor::colorWithWhite_alpha(1.0, 0.12),
-            (false, true) => UIColor::whiteColor(),
-            (false, false) => UIColor::colorWithWhite_alpha(0.0, 0.16),
-        };
-        let c = UIButtonConfiguration::plainButtonConfiguration(mtm);
-        let ink = if self.dark() {
-            UIColor::whiteColor()
-        } else {
-            UIColor::blackColor()
-        };
-        c.setBaseForegroundColor(Some(&ink));
-        c.setContentInsets(edges(2.0, 2.0));
-        c.setTitleLineBreakMode(NSLineBreakMode::ByClipping);
-        let background = c.background();
-        background.setBackgroundColor(Some(&back));
-        background.setCornerRadius(6.0);
-        // the gaps between the keys belong to the keys: a touch there still types
-        background.setBackgroundInsets(edges(3.0, 5.0));
-        c.setBackground(&background);
-        let symbol = match cap.key {
+        let mut ground = self.ground(cap.key);
+        if self.ivars().down.get() == Some(cap.key) {
+            ground = ground.pressed();
+        }
+        k.paint(ground, self.dark());
+        let icon = match cap.key {
             Key::Shift if shift == Shift::Lock => "capslock.fill",
             Key::Shift if shift == Shift::Once => "shift.fill",
             Key::Shift => "shift",
@@ -737,12 +1270,13 @@ impl FusionKeyboard {
             Key::Search => "magnifyingglass",
             _ => "",
         };
-        if symbol.is_empty() {
-            c.setTitle(Some(&ns(&cap.label)));
-        } else {
-            c.setImage(UIImage::systemImageNamed(&ns(symbol)).as_deref());
-        }
-        b.setConfiguration(Some(&c));
+        let size = match cap.key {
+            Key::Char(_) => 24.0,
+            _ if icon.is_empty() => 16.0,
+            _ => 19.0,
+        };
+        k.show(if icon.is_empty() { &cap.label } else { "" }, icon, size);
+        let b = &k.button;
         let name = spoken(cap.key);
         let name = if name.is_empty() { &cap.label } else { name };
         b.setAccessibilityLabel(Some(&ns(name)), mtm);
@@ -764,6 +1298,14 @@ impl FusionKeyboard {
         };
         let said = if !notice.is_empty() {
             notice
+        } else if let Some(p) = s.panel.borrow().as_ref() {
+            p.title.clone()
+        } else if let Some(w) = s.keyboard.borrow().saying() {
+            if w.is_empty() {
+                "Say what you want, such as: say no, kindly".into()
+            } else {
+                w.to_string()
+            }
         } else if let Some(q) = s.keyboard.borrow().searching() {
             match (q, s.keyboard.borrow().remote()) {
                 ("", _) => "Type to search your dictionary and archive".into(),
@@ -778,6 +1320,29 @@ impl FusionKeyboard {
         };
         d.label.setText(Some(&ns(&said)));
         d.label.setHidden(said.is_empty());
+        let (open, helping) = {
+            let k = s.keyboard.borrow();
+            (k.writing(), k.helping())
+        };
+        let (icon, says) = if open {
+            ("xmark", "Back to the keys")
+        } else {
+            ("pencil.and.outline", "Write with AI")
+        };
+        d.microphone.setHidden(open);
+        d.pencil
+            .setImage_forState(symbol(icon, 21.0).as_deref(), UIControlState::Normal);
+        d.pencil.setAccessibilityLabel(Some(&ns(says)), self.mtm());
+        let wrong = s.fixes.borrow().len();
+        d.count.setText(Some(&ns(&wrong.to_string())));
+        d.count.setHidden(wrong == 0 || helping);
+        let value = match wrong {
+            0 => String::new(),
+            1 => "1 word to fix".into(),
+            n => format!("{n} words to fix"),
+        };
+        d.fusion
+            .setAccessibilityValue(Some(&ns(&value)), self.mtm());
         if *s.chips.borrow() == chips {
             return;
         }
@@ -806,6 +1371,7 @@ impl FusionKeyboard {
                 (line.clone(), line)
             }
             Chip::Add(w) => (format!("＋ {w}"), format!("Add {w} to your dictionary")),
+            Chip::Smart { show, .. } => (show.clone(), show.clone()),
         };
         let b = UIButton::new(mtm);
         let c = UIButtonConfiguration::plainButtonConfiguration(mtm);
@@ -814,6 +1380,14 @@ impl FusionKeyboard {
         c.setBaseForegroundColor(Some(&UIColor::labelColor()));
         c.setContentInsets(edges(6.0, 2.0));
         b.setConfiguration(Some(&c));
+        if n > 0 {
+            // a thin line between two suggestions
+            let line = UIView::new(mtm);
+            line.setUserInteractionEnabled(false);
+            line.setBackgroundColor(Some(&UIColor::separatorColor()));
+            line.setFrame(rect(0.0, BAR / 2.0 - 10.0, 1.0, 20.0));
+            b.addSubview(&line);
+        }
         b.setTag(n as NSInteger);
         b.setAccessibilityLabel(Some(&ns(&says)), mtm);
         // SAFETY: FusionKeyboard has chipPressed:, which takes the button
@@ -841,25 +1415,74 @@ impl FusionKeyboard {
         let key = ((size.height - BAR - list) / 4.0).clamp(key, key * 1.2);
         let top = (size.height - BAR - list - 4.0 * key).max(0.0);
         d.bar.setFrame(rect(0.0, top, size.width, BAR));
-        d.label.setFrame(rect(12.0, 0.0, size.width - 24.0, BAR));
+        d.fusion.setFrame(rect(0.0, 0.0, END, BAR));
+        d.count.setFrame(rect(END - 19.0, 5.0, 16.0, 16.0));
+        d.pencil.setFrame(rect(size.width - END, 0.0, END, BAR));
+        let microphone = if d.microphone.isHidden() {
+            0.0
+        } else {
+            MICROPHONE
+        };
+        d.microphone
+            .setFrame(rect(size.width - END - MICROPHONE, 0.0, MICROPHONE, BAR));
+        let room = size.width - 2.0 * END - microphone;
+        d.label.setFrame(rect(END + 4.0, 0.0, room - 8.0, BAR));
         d.table.setFrame(rect(0.0, top + BAR, size.width, list));
-        let buttons = s.chip_buttons.borrow().clone();
-        let each = size.width / buttons.len().max(1) as CGFloat;
-        for (n, b) in buttons.iter().enumerate() {
-            b.setFrame(rect(n as CGFloat * each, 0.0, each, BAR));
+        let small: Vec<bool> = s.chips.borrow().iter().map(Chip::small).collect();
+        let narrow = small.iter().filter(|s| **s).count();
+        let words = small.len() - narrow;
+        // an emoji takes what it needs, unless there's nothing else
+        let emoji = if words == 0 {
+            room / narrow.max(1) as CGFloat
+        } else {
+            EMOJI
+        };
+        let each = (room - emoji * narrow as CGFloat) / words.max(1) as CGFloat;
+        let mut x = END;
+        for (b, small) in s.chip_buttons.borrow().iter().zip(small) {
+            let w = if small { emoji } else { each };
+            b.setFrame(rect(x, 0.0, w, BAR));
+            x += w;
         }
-        let caps = s.caps.borrow().clone();
-        let keys = s.keys.borrow().clone();
+        if let Some(p) = s.pane.borrow().as_ref() {
+            p.place(rect(0.0, top + BAR + list, size.width, 4.0 * key));
+        }
+        // SAFETY: reading a trait has no requirements
+        let pad =
+            unsafe { self.traitCollection().userInterfaceIdiom() } == UIUserInterfaceIdiom::Pad;
+        // (lying down, a phone's rows are low)
+        let gap = match (pad, key < 45.0) {
+            (true, _) => (5.0, 5.0),
+            (_, true) => (3.0, 3.0),
+            _ => (3.0, 5.5),
+        };
+        let caps = s.caps.borrow();
+        let keys = s.keys.borrow();
         let mut keys = keys.iter();
+        let unit = size.width / 10.0;
         for (r, row) in caps.iter().enumerate() {
             let wide: f64 = row.iter().map(|c| c.width).sum();
-            // the letters' rows are ten wide, the shorter one in the middle; the rows with Shift and Space fill theirs
-            let unit = size.width / if r < 2 { 10.0 } else { wide };
             let mut x = (size.width - unit * wide) / 2.0;
             let y = top + BAR + list + r as CGFloat * key;
-            for (c, b) in row.iter().zip(keys.by_ref()) {
-                b.setFrame(rect(x, y, unit * c.width, key));
-                x += unit * c.width;
+            for (n, (c, k)) in row.iter().zip(keys.by_ref()).enumerate() {
+                // the keys beside the last row of letters stand a little apart from it
+                let apart = if r == 2 { unit * 0.2 } else { 0.0 };
+                let lean = match n {
+                    0 => (0.0, apart),
+                    n if n + 1 == row.len() => (apart, 0.0),
+                    _ => (0.0, 0.0),
+                };
+                // (a finger beside a short row means its first or last key)
+                let side = (size.width - unit * wide) / 2.0;
+                let left = if n == 0 { side } else { 0.0 };
+                let right = if n + 1 == row.len() { side } else { 0.0 };
+                let w = unit * c.width;
+                k.place(
+                    rect(x - left, y, left + w + right, key),
+                    gap,
+                    (lean.0 + left, lean.1 + right),
+                );
+                x += w;
             }
         }
     }

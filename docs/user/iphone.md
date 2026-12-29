@@ -5,7 +5,8 @@ Fusion on your iPhone and iPad, in two parts:
 - **The app**: search or ask your archive, look through your library and people, record, add photos and files, and
   answer what waits for you.
 - **The keyboard**: in any app it suggests the names and spellings in your dictionary, turns a shortcut into a whole
-  text, and searches your archive so you can insert what you find.
+  text, works out sums and dates as you type them, rewrites your text with AI, and searches your archive so you can
+  insert what you find.
 
 !!! warning "New, and not tried on a real device yet"
     The app and its keyboard work in Apple's iPhone and iPad simulator, but nobody has used them on a real iPhone or
@@ -179,9 +180,9 @@ In the app, **More › Set up** has these steps too:
 3. In any app, hold the globe key and pick **Fusion**.
 
 iOS warns that Full Access lets a keyboard send what you type. Fusion's keyboard doesn't: it needs Full Access to
-read your pairing and reach your own computer, and it sends only the words you search for, to your Fusion alone.
-Without Full Access it still types and suggests from the dictionary on the device, but can't search your archive or
-add words. For passwords, iOS always shows its own keyboard.
+read your pairing and reach your own computer. It sends the words you search for, and the text before the cursor (or
+the text you selected) when you tap the pencil. Both go to your Fusion alone, never as you type. Without Full Access it
+still types, checks spelling and suggests, but can't search your archive, rewrite or add words. For passwords, iOS always shows its own keyboard.
 
 ## Use the keyboard
 
@@ -189,10 +190,60 @@ add words. For passwords, iOS always shows its own keyboard.
 |---|---|
 | Use one of your words | Type its start and tap it on the bar above the keys |
 | Expand a snippet | Type its shortcut (like `;addr`), then a space. Delete right after puts back what you typed |
-| Search your archive | Tap the magnifier and type. Tap a result to insert it |
-| Insert something you copied on your computer | Tap the magnifier: the newest clips are listed. Type to search the rest |
+| Search your archive | Tap the Fusion button on the left, then **Search your archive**, and type. Tap a result to insert it |
+| Insert something you copied on your computer | Tap the Fusion button: the newest clips are under **Copied**. Search to find older ones |
+| Fix spelling | Tap the Fusion button. The number on it says how many words look wrong. Tap one, or **Fix all** |
+| Rewrite your text with AI | Tap the pencil on the right. Read what it wrote, then tap **Use it** |
+| Choose a tone or a template | Touch and hold the pencil and pick one, or say what you want in your own words |
+| Say it instead of typing | Tap the microphone beside the pencil. Fusion opens and listens; go back to your app, keep talking, and tap **Done** on the keyboard |
 | Add a word | Type it and tap **＋** beside it, or select any text and tap **＋** |
 | Add a snippet, or a shortcut | In the app, **More › Dictionary**, then **+** |
+
+### What the bar suggests as you type
+
+Beside your own words, the keyboard works some things out by itself, on the device and without a connection. It offers
+them on the bar, and nothing changes until you tap one.
+
+| Type | It offers |
+|---|---|
+| `12*4.5` | `54`, or `=54` after it |
+| `2500` | `two thousand five hundred`, `2.5K`, `2,500` |
+| `0412345678` | `0412 345 678` |
+| `name@` | `gmail.com`, `outlook.com`, `icloud.com` |
+| `10 km`, `40C`, `30mph` | `6.21 miles`, `104°F`, `48.28 km/h` |
+| `4/5` | `4 May`, or `April 5` where the month comes first |
+| `happy` | 😊 😁 🥳 |
+
+### The pencil: tones and templates
+
+A tap on the pencil corrects your text, unless you pick another template for it. The AI on your own computer writes it, so the
+computer has to be awake. Nothing in your text changes until you tap **Use it**.
+
+Touch and hold the pencil for the whole menu: correct, shorten, make it formal or friendly, turn it into an email, and
+your own templates. Pick **Say what you want…** to write your own instruction, then **Keep prompt** if you want it in the
+menu next time.
+
+To choose what a tap does, which ones the menu lists, and to write your own:
+
+- on the device, **More › AI writing**;
+- on the computer, **Capture › Dictionary › AI writing**, where you can also try each one on a text.
+
+The keyboard sees only the text near the cursor, because iOS gives it no more. For a long text, select the part you mean.
+
+### Dictation
+
+iOS gives no keyboard the microphone, so Fusion's app listens for it:
+
+1. Tap the microphone. Fusion opens and starts listening. The first time, iOS asks if it may use the microphone.
+2. Swipe right along the bottom edge of the screen to go back to your app, and keep talking. The keyboard shows your words
+   as you say them.
+3. Tap **Done** on the keyboard. The words go in at the cursor. Delete, pressed next, takes them out again. **Cancel**
+   throws them away.
+
+iOS shows its orange dot for as long as Fusion listens. It stops by itself after a minute without a new word, and after
+15 minutes in all. Fusion never starts listening from a link or another app: only just after you tapped the microphone on
+its keyboard. What you say is heard by the device or your own computer, as when you [talk with Fusion](#use-the-app), and
+the sound isn't kept. The words stay on the device until the keyboard has put them in.
 
 What you add on the device goes to your Fusion, and the other way, each time the app or the keyboard opens. When the
 same entry changed in both places, the newer change wins.
@@ -215,6 +266,7 @@ dictionary stays on the device, behind its passcode, until the app is deleted.
 | "Your computer has another space open" | A device belongs to the [space](namespaces.md) it was paired in. Open that space on the computer |
 | "This device can't open your library", or it can look but not change | Turn on **Library** or **Add and change** for it in Capture › Phone |
 | **Share** doesn't show Fusion | At the end of the row of apps, tap **More** and turn on **Fusion** |
+| The keyboard stays on "Opening Fusion…" | Open the Fusion app yourself within a minute: it starts listening. Then go back |
 | A file stays under **Waiting to be sent** | Open the app while your computer is awake. **Remove** takes it back |
 | The app doesn't open | A free Apple account's 7 days are over: run `make iphone` again |
 

@@ -75,6 +75,11 @@ impl Index {
         out
     }
 
+    /// The first `limit` of them: used most, then edited last.
+    pub fn most_used(&self, limit: usize) -> Vec<&Entry> {
+        self.items.iter().take(limit).map(|i| &i.entry).collect()
+    }
+
     /// A shortcut or a text starts so (`typed` in lower case).
     pub(crate) fn starts(&self, typed: &str) -> bool {
         self.items

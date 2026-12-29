@@ -86,6 +86,7 @@ impl Teacher for Fake {
 
 #[test]
 fn a_taught_model_stops_carries_on_and_is_judged() {
+    let _alone = super::loops_alone();
     let h = fixture("teacher").unwrap();
     let st = h.api.store().unwrap();
     let home = h.home();

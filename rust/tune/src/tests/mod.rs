@@ -16,10 +16,16 @@ mod topicdata;
 mod trial_local;
 
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Once};
+use std::sync::{Arc, Mutex, MutexGuard, Once, PoisonError};
 
 use fusion_config::{PyError, Result};
 use fusion_reads::api::{Api, Reply, Request};
+
+/// Held by a test that gives Ask's loop a teacher, or runs every loop: the teacher is one for the whole process.
+pub fn loops_alone() -> MutexGuard<'static, ()> {
+    static ALONE: Mutex<()> = Mutex::new(());
+    ALONE.lock().unwrap_or_else(PoisonError::into_inner)
+}
 
 pub fn os(e: std::io::Error) -> PyError {
     PyError::new("OSError", e.to_string())

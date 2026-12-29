@@ -782,6 +782,18 @@ pub const MODELS: &[Model] = &[
         licence_url: "https://huggingface.co/litert-community/MediaPipe-MaskTracker-EdgeTAM",
     },
     Model {
+        id: "mp-tracker-quick",
+        what: "a cut-out followed in a live camera (Capture › Live)",
+        file: "edgetam_S256_m2_fp16.task",
+        source: Source::Download {
+            url: "https://huggingface.co/litert-community/MediaPipe-MaskTracker-EdgeTAM/resolve/c9daf43c6af40a0670c414c0173218f5c67d0ab5/edgetam_S256_m2_fp16.task",
+            size: 34_475_303,
+            sha256: "96d3b494082c7a36940cab7bbd49f0a65b02969489bdf65b35bd0efcd0a8ed6a",
+        },
+        licence: "Apache-2.0 (Meta's EdgeTAM, converted by Google)",
+        licence_url: "https://huggingface.co/litert-community/MediaPipe-MaskTracker-EdgeTAM",
+    },
+    Model {
         id: "mp-rfdetr",
         what: "everyday objects with their boxes, better on small and crowded things (image.detect)",
         file: "rfdetr_nano_gpu_384_q100_fp16.tflite",

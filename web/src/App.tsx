@@ -367,8 +367,8 @@ function Routes({pathname}: {pathname: string}): ReactNode {
   if ((m = match('/kinds/:id', pathname)) && /^\d+$/.test(m.id)) {
     return <KindsPage key={m.id} id={Number(m.id)} />;
   }
-  if (pathname === '/dictionary' || pathname === '/dictionary/ideas') {
-    return <DictionaryPage view={pathname.endsWith('/ideas') ? 'ideas' : undefined} />;
+  if (pathname === '/dictionary' || pathname === '/dictionary/ideas' || pathname === '/dictionary/writing') {
+    return <DictionaryPage view={pathname.split('/')[2] as 'ideas' | 'writing' | undefined} />;
   }
   if (pathname === '/clipboard') {
     return <ClipboardPage />;

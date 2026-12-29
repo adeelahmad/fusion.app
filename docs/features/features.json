@@ -288,6 +288,30 @@
     },
     {
      "status": "d",
+     "feature": "Rewrite what you type with AI on the iPhone and iPad keyboard: a tap on the pencil corrects it or does what you chose, touch and hold lists tones and templates, or say what you want; your own templates; shown first, put in only when you tap; written by the model on your own computer",
+     "where": "The pencil on Fusion's keyboard; Capture › Dictionary › AI writing; More › AI writing on the device (ADR-174)",
+     "gap": "Checked against a real Fusion with a stand-in model, not yet used on a real device. The keyboard sees only the text near the cursor.",
+     "journey": "Type a sentence with a mistake › tap the pencil › Use it › hold the pencil › Friendly",
+     "verified": false
+    },
+    {
+     "status": "d",
+     "feature": "Dictate with the iPhone and iPad keyboard: its microphone opens Fusion, which listens while you go back to your app; the words show on the keyboard and go in when you tap Done; heard on the device or by your own computer, in any language Fusion hears",
+     "where": "The microphone on Fusion's keyboard, beside the pencil (ADR-175)",
+     "gap": "Tested as code, not yet used on a real device. iOS gives keyboards no microphone, so the app opens first.",
+     "journey": "Tap the microphone on the keyboard › swipe back to your app › talk › Done",
+     "verified": false
+    },
+    {
+     "status": "d",
+     "feature": "Smart suggestions on the iPhone and iPad keyboard, worked out on the device: sums, numbers in words, phone numbers spaced, email endings, units, dates and emoji; spelling fixes behind the Fusion button",
+     "where": "The bar above the keys (ADR-174)",
+     "gap": "Tested as code, not yet used on a real device. English words only.",
+     "journey": "Type 12*4.5 › tap 54 › type a word wrong › Fusion button › Fix all",
+     "verified": false
+    },
+    {
+     "status": "d",
      "feature": "On iPhone and iPad, words your archive suggests for the dictionary, what you copied on the computer to look through, and shortcuts for an iPad's own keyboard",
      "where": "More › For typing; hold ⌘ on an iPad's keyboard (ADR-142, amended)",
      "gap": "Checked against a real Fusion with invented files, not yet used on a real device.",
@@ -353,6 +377,14 @@
     },
     {
      "status": "d",
+     "feature": "Collections of anything: recordings, videos, pictures, documents, web pages, emails, people, topics, datasets, workflows and other collections in one, each with its kind's icon; list, gallery, table and board; your own order by dragging; sort, group, filter; columns of your own; saved views; rules that pick files too; /api/collections/{id}/things",
+     "where": "Library › Collections › open one (ADR-175)",
+     "gap": "Tested end to end in the cloud with invented data, in a real browser at desktop and phone sizes. Not used on the Mac or an iPhone yet. Summaries, Ask and the index still read a collection's recordings only.",
+     "journey": "Library › Collections › New collection › Add › pick a picture, a document and a person › drag them into your order › Columns › New column › Table › fill it in › Save view",
+      "verified": false
+     },
+     {
+      "status": "d",
      "feature": "Everything there is to do, collected for the open namespace and shown on Home and To-dos: your to-dos, the checkboxes in your notes, what you said you'd do in calls and what email asks of you; found ones are suggestions to add or put away; ticked in one place, ticked in both; by rules on your computer, free; /api/todos/all",
      "where": "Home, Library › To-dos (ADR-180)",
      "gap": "Tested end to end in the cloud with invented data. The iPhone, Watch and Siri show only the to-dos you added. Rules miss things said in unusual ways.",
@@ -772,10 +804,10 @@
     },
     {
      "status": "d",
-     "feature": "Live: hands, faces, bodies, objects, cut-outs and 521 sounds found as the camera and microphone see and hear them, with the background blurred or cleared; nothing kept unless you save a picture",
+     "feature": "Live: hands, faces, bodies, objects, cut-outs and 521 sounds found as the camera and microphone see and hear them, with the background blurred or cleared; what you press on followed as it moves, up to five things; and what is said written down as it is said; nothing kept unless you save it",
      "where": "ADR-179",
      "gap": "Tried in the cloud with a made-up camera and microphone, not yet with a real one.",
-     "journey": "Capture › Live › pick what to look for › Turn on the camera › watch it drawn over the picture › Save this picture",
+     "journey": "Capture › Live › pick what to look for › Turn on the camera › watch it drawn over the picture › Save this picture; or What I press on › press on a thing; or Words › Turn on the microphone › Save the words",
      "verified": false
     },
     {
@@ -806,10 +838,10 @@
     },
     {
      "status": "d",
-     "feature": "Proofread and Summarise with no AI set up (Google's 200M models, English), and MobileBERT for the tone of a text",
+     "feature": "Proofread and Summarise with no AI set up (Google's 200M models, English), word by word on the Make page or as steps in a workflow, other languages through your own AI model; and MobileBERT for the tone of a text",
      "where": "PR 235 (ADR-137)",
      "gap": "English only, and says so. Ran on the Mac 28 Dec with invented files (a note of five sentences: the summary was right; it fixed one of two mistakes).",
-     "journey": "On the canvas add Proofread or Summarise after any step with text › Run › the corrected text with each change, or the summary on the file's page",
+     "journey": "Make › Proofread or shorten › paste a text › Proofread › the text appears as it is written, with its changes marked; or on the canvas add Proofread or Summarise after any step with text › Run › the corrected text with each change, or the summary on the file's page",
      "verified": false,
      "ran": "2026-12-28"
     },
@@ -2027,12 +2059,20 @@
     },
     {
      "status": "d",
-     "feature": "Connected notes: @ links people and graph names, # links recordings and collections; each page lists the pages that link to it",
-     "where": "/notes/<thing>",
-     "gap": "Ran on the Mac 28 Dec with invented files: links to people and to recordings kept, and each linked thing lists the page.",
-     "journey": "Type @Foo › pick Foo › the link opens their page › their page lists this one under pages that link here",
+     "feature": "Connected notes: @ tags anything Fusion knows (people, places, topics, files, collections, homes, tags, workflows, datasets, days), in notes, in comments and in the Ask box, which reads what you tagged; each thing lists the notes and comments that mention it",
+     "where": "/notes/<thing>, comments on a recording, Ask",
+     "gap": "People and recordings in notes ran on the Mac 28 Dec with invented files. The rest was tried in a browser on Linux.",
+     "journey": "Type @Foo › pick Foo › the link opens their page › their page lists this one under Mentioned in",
      "verified": false,
      "ran": "2026-12-28"
+    },
+    {
+     "status": "d",
+     "feature": "Files inside notes: put any file in a page and it's shown there. Recordings and videos play, pictures are seen, PDFs open to be read, emails and web pages show how they start, collections and people show their files",
+     "where": "/notes/<thing> › type / › From Fusion",
+     "gap": "Tried in a browser on Linux with invented files, not on the Mac yet.",
+     "journey": "Type / in a page › From Fusion › type a few letters › pick the recording › press play in the page",
+     "verified": false
     },
     {
      "status": "d",

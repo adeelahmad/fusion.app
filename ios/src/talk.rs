@@ -10,6 +10,9 @@ use std::time::{Duration, Instant};
 use block2::RcBlock;
 use dispatch2::MainThreadBound;
 use fusion_phone::client::{Client, Problem};
+use fusion_phone::dictate::{Dictation, Next};
+use fusion_phone::now_ms;
+use fusion_phone::store::Folder;
 use fusion_phone::talk::{Fusion, RATE, Stage, Talk, Who};
 use fusion_voice::{Voice, apple, pick, wav};
 use objc2::rc::{Retained, Weak};
@@ -150,16 +153,22 @@ fn conversation() -> (Arc<Talk>, Arc<Aloud>) {
     if let Some(t) = TALK.with_borrow(Clone::clone) {
         return t;
     }
-    let system = NSLocale::preferredLanguages()
-        .firstObject()
-        .map(|l| l.to_string())
-        .unwrap_or_default();
+    let system = system();
     let aloud = Arc::new(Aloud::default());
     let talk = Talk::new(Arc::new(Computer), aloud.clone(), &system);
     TALK.replace(Some((talk.clone(), aloud.clone())));
-    let (t, a) = (talk.clone(), aloud.clone());
+    learn(&talk, system);
+    let a = aloud.clone();
     std::thread::spawn(move || {
         *a.voices.lock().unwrap_or_else(PoisonError::into_inner) = voices();
+    });
+    (talk, aloud)
+}
+
+/// Which languages this device hears by itself.
+fn learn(talk: &Arc<Talk>, system: String) {
+    let t = talk.clone();
+    std::thread::spawn(move || {
         let l = apple::languages();
         t.hears(l.clone());
         // Apple's model for the device's own language, when it isn't here yet. The computer hears until it is
@@ -168,7 +177,14 @@ fn conversation() -> (Arc<Talk>, Arc<Aloud>) {
             t.hears(apple::languages());
         }
     });
-    (talk, aloud)
+}
+
+/// The languages of this device, the first of them.
+fn system() -> String {
+    NSLocale::preferredLanguages()
+        .firstObject()
+        .map(|l| l.to_string())
+        .unwrap_or_default()
 }
 
 struct Views {
@@ -191,6 +207,8 @@ pub struct State {
     /// When the microphone last came back by itself.
     again: Cell<Option<Instant>>,
     told: Cell<bool>,
+    /// The keyboard waits for what's said (ADR-175).
+    dictation: Option<Arc<Mutex<Dictation>>>,
 }
 
 define_class!(
@@ -246,9 +264,84 @@ pub fn open(on: &UIViewController) {
             Vec::new(),
         );
     }
+    let (talk, aloud) = conversation();
+    show(on, talk, aloud, None);
+}
+
+/// Close the conversation, if it's open.
+pub fn leave() {
+    page(|p| p.dismissViewControllerAnimated_completion(false, None));
+}
+
+/// The keyboard's microphone was tapped: listen, also once the person is back in the app they were typing in.
+pub fn dictate(on: &UIViewController, folder: Folder, id: i64) {
+    let (aloud, system) = (Arc::new(Aloud::default()), system());
+    let talk = Talk::dictation(Arc::new(Computer), aloud.clone(), &system);
+    learn(&talk, system);
+    let d = Dictation::begin(folder, talk.clone(), id, now_ms());
+    let d = Arc::new(Mutex::new(d));
+    show(on, talk, aloud, Some(d.clone()));
+    std::thread::spawn(move || {
+        let mut quiet = false;
+        loop {
+            let next = d
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .beat(now_ms());
+            match next {
+                Next::Listen => {}
+                Next::Quiet if quiet => {}
+                Next::Quiet => {
+                    quiet = true;
+                    // (with the microphone off iOS would stop the app before the last words are worked out)
+                    let of = d.clone();
+                    to_main(move |mtm| {
+                        crate::later::hold("Working out your words", mtm);
+                        page_of(&of, TalkPage::hush);
+                    });
+                }
+                Next::Over => break,
+            }
+            std::thread::sleep(Duration::from_millis(200));
+        }
+        let failed = d.lock().unwrap_or_else(PoisonError::into_inner).failed();
+        to_main(move |_| {
+            page_of(&d, |p| {
+                p.hush();
+                // (what was wrong stays there to read)
+                if !failed {
+                    p.dismissViewControllerAnimated_completion(true, None);
+                }
+            });
+            crate::later::let_go();
+        });
+    });
+}
+
+/// The screen of this dictation, if that's still the one that's open.
+fn page_of(of: &Arc<Mutex<Dictation>>, f: impl FnOnce(&TalkPage)) {
+    page(|p| {
+        if let Some(d) = &p.ivars().dictation
+            && Arc::ptr_eq(d, of)
+        {
+            f(p);
+        }
+    });
+}
+
+fn show(
+    on: &UIViewController,
+    talk: Arc<Talk>,
+    aloud: Arc<Aloud>,
+    dictation: Option<Arc<Mutex<Dictation>>>,
+) {
     crate::player::stop();
     let mtm = on.mtm();
-    let (talk, aloud) = conversation();
+    let title = if dictation.is_some() {
+        "Dictate"
+    } else {
+        "Talk with Fusion"
+    };
     let this = TalkPage::alloc(mtm).set_ivars(State {
         talk,
         aloud,
@@ -258,10 +351,11 @@ pub fn open(on: &UIViewController) {
         timer: RefCell::default(),
         again: Cell::new(None),
         told: Cell::new(false),
+        dictation,
     });
     // SAFETY: UIViewController's plain initializer
     let this: Retained<TalkPage> = unsafe { msg_send![super(this), init] };
-    this.setTitle(Some(&ns("Talk with Fusion")));
+    this.setTitle(Some(&ns(title)));
     PAGE.replace(Weak::new(&*this));
     let nav = UINavigationController::initWithRootViewController(
         UINavigationController::alloc(mtm),
@@ -349,13 +443,19 @@ impl TalkPage {
 
         let to = Weak::new(self);
         let microphone = button(
-            "Turn the microphone on",
+            if self.dictates() {
+                "Done"
+            } else {
+                "Turn the microphone on"
+            },
             Some(&theme::main()),
             &theme::white(),
             mtm,
             move || {
                 if let Some(p) = to.load() {
-                    if p.ivars().talk.shown().microphone {
+                    if p.dictates() {
+                        p.enough();
+                    } else if p.ivars().talk.shown().microphone {
                         p.turn_off();
                     } else {
                         p.turn_on();
@@ -367,7 +467,13 @@ impl TalkPage {
         foot.addArrangedSubview(&says);
         foot.addArrangedSubview(&now);
         foot.addArrangedSubview(&microphone);
-        foot.addArrangedSubview(&write);
+        if self.dictates() {
+            let how = "Go back to your app: swipe right along the bottom edge. Keep talking, and tap Done on the keyboard when you've said it all.";
+            let how = label(how, &theme::font(17.0, theme::REGULAR), &theme::ink(), mtm);
+            lines.addArrangedSubview(&how);
+        } else {
+            foot.addArrangedSubview(&write);
+        }
         view.addSubview(&foot);
 
         let room = view.safeAreaLayoutGuide();
@@ -429,7 +535,9 @@ impl TalkPage {
         };
         new.setAccessibilityLabel(Some(&ns("New conversation")), mtm);
         nav.setLeftBarButtonItem(Some(&close));
-        nav.setRightBarButtonItem(Some(&new));
+        if !self.dictates() {
+            nav.setRightBarButtonItem(Some(&new));
+        }
         let _ = self.ivars().views.set(Views {
             scroll,
             lines,
@@ -492,7 +600,7 @@ impl TalkPage {
         set(&v.state, &says);
         set(&v.now, &shown.now);
         v.now.setHidden(shown.now.is_empty());
-        if let Some(c) = v.microphone.configuration() {
+        if let Some(c) = v.microphone.configuration().filter(|_| !self.dictates()) {
             let name = if on {
                 "Turn the microphone off"
             } else {
@@ -524,6 +632,38 @@ impl TalkPage {
             v.scroll
                 .setContentOffset_animated(CGPoint::new(0.0, end), true);
         }
+    }
+
+    fn dictates(&self) -> bool {
+        self.ivars().dictation.is_some()
+    }
+
+    /// Everything was said, or nothing more can be heard (`why`): the keyboard gets the words there are.
+    fn end(&self, why: &str) {
+        if let Some(d) = &self.ivars().dictation {
+            let mut d = d.lock().unwrap_or_else(PoisonError::into_inner);
+            if why.is_empty() {
+                d.enough();
+            } else {
+                d.trouble(why);
+            }
+        }
+    }
+
+    fn enough(&self) {
+        self.end("");
+    }
+
+    /// The microphone goes off, and what was said last is still worked out.
+    fn hush(&self) {
+        self.deaf();
+        self.ivars().talk.no_more();
+    }
+
+    /// The microphone can't be had, or was lost.
+    fn lost(&self, why: &str) {
+        self.ivars().talk.trouble(why);
+        self.end(why);
     }
 
     fn send(&self) {
@@ -571,16 +711,18 @@ impl TalkPage {
                     return;
                 };
                 if !yes {
-                    return p.ivars().talk.trouble(
-                        "Fusion can't hear you. In Settings › Apps › Fusion, turn on Microphone. You can type below.",
-                    );
+                    return p.lost(if p.dictates() {
+                        "Fusion can't hear you. In Settings › Apps › Fusion, turn on Microphone."
+                    } else {
+                        "Fusion can't hear you. In Settings › Apps › Fusion, turn on Microphone. You can type below."
+                    });
                 }
                 // (closed while they were asked)
                 if p.ivars().timer.borrow().is_some()
                     && let Err(why) = p.listen()
                 {
                     p.deaf();
-                    p.ivars().talk.trouble(&format!(
+                    p.lost(&format!(
                         "The microphone didn't start: {why} Another app may be using it."
                     ));
                 }
@@ -602,7 +744,11 @@ impl TalkPage {
             let s = AVAudioSession::sharedInstance();
             s.setCategory_mode_options_error(
                 &ns("AVAudioSessionCategoryPlayAndRecord"),
-                &ns("AVAudioSessionModeVoiceChat"),
+                &ns(if self.dictates() {
+                    "AVAudioSessionModeDefault"
+                } else {
+                    "AVAudioSessionModeVoiceChat"
+                }),
                 AVAudioSessionCategoryOptions::DefaultToSpeaker
                     | AVAudioSessionCategoryOptions::AllowBluetoothHFP,
             )
@@ -611,7 +757,8 @@ impl TalkPage {
             let engine = AVAudioEngine::new();
             let input = engine.inputNode();
             // (without it the answer would be heard as talk; with it, only turned down: it's told apart by loudness)
-            if input.setVoiceProcessingEnabled_error(true).is_ok() {
+            // (nothing is read while dictating, and the other app's sound is left alone)
+            if !self.dictates() && input.setVoiceProcessingEnabled_error(true).is_ok() {
                 // the answer is read as loud as it would be
                 input.setVoiceProcessingOtherAudioDuckingConfiguration(
                     AVAudioVoiceProcessingOtherAudioDuckingConfiguration {
@@ -658,6 +805,10 @@ impl TalkPage {
             engine
         };
         me.engine.replace(Some(engine));
+        if self.dictates() {
+            // (it came back after a call: what was said before it is kept)
+            me.talk.no_more();
+        }
         me.talk.microphone(true);
         let talk = me.talk.clone();
         // (ends when the tap, which holds the other end, is gone)
@@ -693,9 +844,10 @@ impl TalkPage {
         let Some(e) = me.engine.borrow().clone() else {
             return;
         };
-        // it never listens unseen
-        if UIApplication::sharedApplication(self.mtm()).applicationState()
-            == UIApplicationState::Background
+        // it never listens unseen, but for the keyboard, which shows that it does
+        if !self.dictates()
+            && UIApplication::sharedApplication(self.mtm()).applicationState()
+                == UIApplicationState::Background
         {
             return self.turn_off();
         }
@@ -709,6 +861,10 @@ impl TalkPage {
             .replace(Some(Instant::now()))
             .is_some_and(|t| t.elapsed() < Duration::from_secs(3));
         if lately || self.listen().is_err() {
+            if self.dictates() {
+                self.hush();
+                return self.lost("The microphone stopped: another app or a call took it.");
+            }
             self.turn_off();
             me.talk
                 .trouble("The microphone stopped. Turn it on again when you're ready.");
@@ -721,8 +877,14 @@ impl TalkPage {
         if let Some(t) = me.timer.take() {
             t.invalidate();
         }
-        self.turn_off();
-        me.talk.quiet();
+        if self.dictates() {
+            // (closed by hand: that was all)
+            self.enough();
+            self.hush();
+        } else {
+            self.turn_off();
+            me.talk.quiet();
+        }
         // SAFETY: the app's own session, given back to how the player finds it
         unsafe {
             let s = AVAudioSession::sharedInstance();

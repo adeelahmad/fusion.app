@@ -6,6 +6,7 @@ import type {ReactNode} from 'react';
 import {MenuTrigger, Menu, MenuItem} from '@react-spectrum/s2/Menu';
 import {Text} from '@react-spectrum/s2/Text';
 import {style} from '@react-spectrum/s2/style' with {type: 'macro'};
+import {unlinked} from '../../mention/Said';
 import {FileDoc, Segment} from '../../api';
 import {clock, title as cap} from '../../format';
 import {usePalette} from '../../theme';
@@ -110,7 +111,7 @@ export function Reading(p: Props) {
     let m = new Map<number, {id: number; text: string}[]>();
     for (let n of doc.notes || []) {
       if (n.idx != null && n.highlight_id == null) {
-        m.set(n.idx, [...(m.get(n.idx) || []), {id: n.id, text: n.text}]);
+        m.set(n.idx, [...(m.get(n.idx) || []), {id: n.id, text: unlinked(n.text)}]);
       }
     }
     return m;

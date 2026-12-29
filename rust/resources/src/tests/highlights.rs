@@ -163,6 +163,17 @@ fn comments_are_found_by_search_and_go_with_their_highlight() -> Result<()> {
         return Err(super::fail("no comments"));
     };
     assert_eq!(said.len(), 2);
+    // someone tagged with @ is found by name, and the comment is listed on what mentions them
+    let tagged = sent(r#"{"text": "ask [@Anna Lee](/graph/node/v5) about narwhals"}"#);
+    H::comment_edit(&st, id(&said[0]), &tagged)?;
+    assert_eq!(found("graph")?, 0);
+    let at = fusion_reads::pages::mentions(&st, "v5")?;
+    assert_eq!(at.len(), 1);
+    assert_eq!(of(&at[0], "page_title"), s("ask @Anna Lee about narwhals"));
+    assert_eq!(
+        of(&at[0], "href"),
+        s(&format!("/resource/x1?highlight={}", id(&one)))
+    );
     H::comment_edit(
         &st,
         id(&said[0]),

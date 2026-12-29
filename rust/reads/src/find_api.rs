@@ -115,6 +115,13 @@ fn find(st: &Store, req: &Request) -> Result<Reply> {
 }
 
 fn refs(st: &Store, req: &Request) -> Result<Reply> {
+    // what mentions this one: pages of notes and comments
+    if let Some(to) = req.q_given("to") {
+        return Ok(Reply::ok(dict([(
+            "refs",
+            Py::List(crate::pages::mentions(st, to)?),
+        )])));
+    }
     if let Some(ids) = req.q_given("ids") {
         let want: Vec<String> = ids
             .split(',')

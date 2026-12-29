@@ -182,6 +182,35 @@ def main():
         st, _ = live("image.faces", "portrait.jpg")
         check(st == 400, f"no step that knows a person answers live ({st})")
 
+        # a dog followed from one frame to the next, then let go
+        both = "data:image/jpeg;base64," + base64.b64encode((pictures / "cats_and_dogs.jpg").read_bytes()).decode()
+        def followed(**more):
+            st, r = app.api("POST", "/api/live", {"step": "objects.follow", "session": "e2e", "params": {"size": "quick"}, "picture": both, **more})
+            return st, [i["id"] for i in (r or {}).get("items") or []], (r or {}).get("lost")
+        first = followed(show=[{"id": 1, "label": "Dog", "places": [[0.3, 0.45, True]]}])
+        check(first[:2] == (200, [1]), f"a thing shown is cut out ({first})")
+        check(followed()[:2] == (200, [1]), "and in the next frame")
+        added = followed(show=[{"id": 1, "places": [[0.6, 0.5, True]]}])
+        check(added[:2] == (200, [1]), f"a part is added to it ({added})")
+        check(followed(drop=[1])[:2] == (200, []), "and gone once let go")
+        st, _ = app.api("POST", "/api/live", {"step": "objects.follow", "session": "e2e", "end": True})
+        check(st == 200, f"the session ends ({st})")
+
+        # words from live sound, a second at a time
+        said, final = (pictures / "speech_16000_hz_mono.wav").read_bytes()[44:], []
+        for at in range(0, len(said), 32000):
+            st, r = app.api("POST", "/api/live", {"step": "asr.parakeet", "session": "words", "sound": base64.b64encode(said[at:at + 32000]).decode(),
+                                                  "end": at + 32000 >= len(said)})
+            final += (r or {}).get("final") or []
+        text = " ".join(f["text"] for f in final).lower()
+        check(st == 200 and "text to mike" in text and "home late" in text, f"what is said is written down live ({st} {text})")
+
+        # a text put right, and what the small model doesn't read
+        st, r = app.api("POST", "/api/write", {"job": "proofread", "text": "Their is several typo in this sentense."})
+        check(st == 200 and "sentence" in (r or {}).get("text", "") and any(x["kind"] == "in" for x in r["pieces"]), f"a text is put right ({st} {r})")
+        st, r = app.api("POST", "/api/write", {"job": "poem", "text": "x"})
+        check(st == 400, f"a job there isn't is refused ({st})")
+
         # what a question learnt is used again without its examples
         asked = {"type": "choice", "criteria": {"money": "", "parcel": ""},
                  "examples": {"money": ["I was billed twice", "my card was charged again"],

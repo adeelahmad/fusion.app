@@ -28,15 +28,34 @@ Every step here takes a picture, or a video's keyframes, and writes its results 
 
 **Capture › Live** shows what these models find as it happens: hands and gestures, faces, the face mesh, bodies in 3D, whole
 bodies, objects, what kind of thing it is, and people or hair cut out, with the background blurred or cleared if you like.
-It also names what the microphone hears, of 521 kinds of sound. Play a video file through it instead of the camera if
+It also names what the microphone hears, of 521 kinds of sound, and writes down what is said. Play a video file through it instead of the camera if
 you have none.
 
 Each frame goes to Fusion on this computer, is read and is forgotten. Nothing is kept unless you press **Save this
 picture**. How many frames a second it manages depends on the look and the computer: when it falls behind, it skips to
 the newest frame.
 
+**Follow what you press on.** Pick *What I press on*, then press on a thing in the picture or draw a box round it. It is cut
+out and followed as it moves, up to five things at once. When it goes out of sight the list says so, and it is picked up
+again when it is back. Press again to add a part or take one away, and *Let go* when you are done. *Fine* gives cleaner
+edges and takes longer. *Follow what’s in the middle* does it without a mouse.
+
+**Words, as they are said.** Under *What it hears*, pick *Words*. The line being said changes as more is heard, and is
+finished when the speaker rests. *Parakeet* is quick and knows 25 European languages (a 672 MB download, once). *Your
+speech model* is the one that transcribes your recordings: it knows Punjabi, Urdu and many more, and is slower.
+*Save the words* keeps them as a text file. The sound is never kept.
+
 Programs have the same at `POST /api/live`: `{"step": "image.hands", "params": {}, "picture": "<data URL>"}`, or
-`{"step": "sound.classify", "sound": "<base64, 16 kHz, 16-bit>"}`.
+`{"step": "sound.classify", "sound": "<base64, 16 kHz, 16-bit>"}`. Following
+and words need a `session` (a name you make up, the same for each call), and `"end": true` when done; one left alone
+ends after a minute:
+
+- `{"step": "objects.follow", "session": "s1", "params": {"size": "quick"}, "picture": "...", "show": [{"id": 1, "label":
+  "Dog", "places": [[0.4, 0.5, true]]}], "drop": []}`. A place is across, down (from 0 to 1) and whether it is on the
+  thing; `box` is `[x, y, width, height]`. The answer has the cut-outs in `items` and what is out of sight in `lost`.
+- `{"step": "asr.parakeet", "session": "s2", "sound": "..."}`, each time with only the new sound. The answer has the
+  finished lines in `final` and the one being said in `now`. `asr.whisper` is your own speech model, and takes a
+  `language` in `params`.
 
 ## Cut-outs
 
@@ -62,6 +81,13 @@ Enter to mark.
 
 Proofread and Summarise need no AI provider. Their models read English only: a text in another language comes out as it
 was, and *Note* says so. For other languages, or your own instructions, use *Prompt* with a model from Settings › AI.
+
+**Without a file:** in **Make**, open *Proofread or shorten* and paste a text. The answer shows word by word as it is
+written, and what was changed is marked. A text in another language goes to the AI model you picked in Settings › AI. If
+that model isn’t on this computer, the page says where the text goes. Programs have it at `POST /api/write`:
+`{"job": "proofread", "text": "..."}` (or `short`, `points`), as events when they accept `text/event-stream`, and with
+`"by": "ai"` always with your own model.
+
 They are small models (200 million weights), so check names and numbers in a summary against the text.
 
 ## Decisions

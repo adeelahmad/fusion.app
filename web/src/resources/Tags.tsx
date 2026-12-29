@@ -2,6 +2,7 @@
 // node or by a plugin; a tag new to a resource is announced (tag.added), so a flow can start on it.
 import {useState} from 'react';
 import {ToastQueue} from '@react-spectrum/s2/Toast';
+import {MentionedIn} from '../mention/Said';
 import {post, qs, useApi} from '../api';
 import {plural} from '../format';
 import {navigate} from '../router';
@@ -96,6 +97,7 @@ export function TagsPage({tag}: {tag?: string}) {
             ))}
           </ul>
         )}
+        <MentionedIn of={`tag:${tag}`} />
       </Page>
     );
   }

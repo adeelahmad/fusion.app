@@ -1,6 +1,6 @@
 // The shell's line icons, 24px with 1.8px strokes: the places in the rail and the tabs, and what the search box and the
 // lists draw. Decorative: the control they're in carries the words.
-import {ReactNode} from 'react';
+import {isValidElement, ReactNode} from 'react';
 
 const PATHS = {
   home: <path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z" />,
@@ -27,6 +27,7 @@ const PATHS = {
   video: <><rect x="3" y="6" width="12" height="12" rx="2" /><path d="M15 10.5l6-3.5v10l-6-3.5" /></>,
   picture: <><rect x="3" y="5" width="18" height="14" rx="2" /><circle cx="8.5" cy="10" r="1.6" /><path d="M4 17l5-4 3 2.5 4-4 4 4" /></>,
   web: <><circle cx="12" cy="12" r="8.5" /><path d="M3.5 12h17M12 3.5c5 5 5 12 0 17M12 3.500c-5 5-5 12 0 17" /></>,
+  calendar: <><rect x="4" y="5" width="16" height="15" rx="2" /><path d="M4 10h16M8.5 3v4M15.5 3v4" /></>,
   clock: <><circle cx="12" cy="12" r="8.5" /><path d="M12 7.5V12l3 2" /></>,
   tag: <><path d="M4 4h8l8 8-8 8-8-8z" /><circle cx="8.5" cy="8.5" r="1.2" /></>,
   folder: <path d="M3 6h6l2 2h10v11H3z" />,
@@ -46,6 +47,21 @@ const PATHS = {
 } satisfies Record<string, ReactNode>;
 
 export type LineIcon = keyof typeof PATHS;
+
+/** The same icon as markup, for the parts of a page React doesn't draw (the notes editor's menus). */
+export function lineSvg(name: LineIcon, size = 20): string {
+  let draw = (n: ReactNode): string => {
+    if (Array.isArray(n)) {
+      return n.map(draw).join('');
+    }
+    if (!isValidElement<Record<string, unknown>>(n)) {
+      return '';
+    }
+    let {children, ...at} = n.props;
+    return typeof n.type === 'string' ? `<${n.type} ${Object.entries(at).map(([k, v]) => `${k}="${v}"`).join(' ')}/>` : draw(children as ReactNode);
+  };
+  return `<svg aria-hidden="true" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${draw(PATHS[name])}</svg>`;
+}
 
 export function Line({name, size = 24, width = 1.8}: {name: LineIcon; size?: number; width?: number}) {
   return (

@@ -1,4 +1,4 @@
-// Collections: hand-picked recordings, rules that pick them, or both.
+// Collections: anything you put together by hand, rules that pick it, or both.
 import {useEffect, useState} from 'react';
 import {TableView, TableHeader, Column, TableBody, Row, Cell, type SortDescriptor} from '@react-spectrum/s2/TableView';
 import {Button} from '@react-spectrum/s2/Button';
@@ -23,9 +23,17 @@ import {Empty, ErrorNote, Page, PageHeader, Section} from '../components/Page';
 import {RuleBuilder} from '../components/RuleBuilder';
 import {channel} from '../channel';
 import {useIntent} from '../spotlight/intent';
+import {TYPE} from '../search/model';
+import {KINDS, countWords, Things} from '../collections/model';
+import '../collections/collections.css';
+import {Line} from '../shell/icons';
+
+type Counts = Things['counts'];
 
 export default function CollectionsPage() {
   let res = useApi<(Collection & {first?: number; last?: number})[]>('/api/collections');
+  let kinds = useApi<{collections: Record<string, {count: number; counts: Counts}>}>('/api/collections/kinds');
+  let holds = (id: number) => kinds.data?.collections[id] || {count: 0, counts: {}};
   let [sort, setSort] = useState<SortDescriptor>({column: 'name', direction: 'ascending'});
   // a phone: the name and how many (the rest of the columns would need sideways scrolling)
   let [narrow, setNarrow] = useState(() => window.matchMedia?.('(max-width: 640px)').matches ?? false);
@@ -40,21 +48,21 @@ export default function CollectionsPage() {
   }, []);
   let rows = [...(res.data || [])].sort((a: any, b: any) => {
     let k = String(sort.column);
-    let x = a[k] ?? '';
-    let y = b[k] ?? '';
+    let x = k === 'members' && kinds.data ? holds(a.id).count : a[k] ?? '';
+    let y = k === 'members' && kinds.data ? holds(b.id).count : b[k] ?? '';
     let c = typeof x === 'string' ? x.localeCompare(y) : x - y;
     return sort.direction === 'descending' ? -c : c;
   });
   return (
     <Page>
-      <PageHeader title="Collections" description="Recordings that belong together: picked by hand, picked by rules, or both. Rules keep a collection up to date by themselves."
+      <PageHeader title="Collections" description="Anything that belongs together: recordings, videos, pictures, documents, web pages, emails, people. Pick them by hand, let rules pick them, or both, then sort and arrange them your way."
         actions={<NewCollection />} />
       <ErrorNote error={res.error} onRetry={res.reload} />
       <Section attn="high" flush label="Your collections">
-      <TableView isQuiet aria-label="Collections" sortDescriptor={sort} onSortChange={setSort} onAction={k => navigate(`/collections/${k}`)} styles={rows.length ? style({width: 'full'}) : style({width: 'full', height: 320})} loadingState={res.loading ? 'loading' : 'idle'}>
+      <TableView isQuiet overflowMode="wrap" aria-label="Collections" sortDescriptor={sort} onSortChange={setSort} onAction={k => navigate(`/collections/${k}`)} styles={rows.length ? style({width: 'full'}) : style({width: 'full', height: 320})} loadingState={res.loading ? 'loading' : 'idle'}>
         <TableHeader>
           <Column id="name" isRowHeader allowsSorting minWidth={200}>Collection</Column>
-          <Column id="members" allowsSorting>Recordings</Column>
+          <Column id="members" allowsSorting minWidth={narrow ? 80 : 280}>What’s in it</Column>
           {!narrow && <Column id="seconds" allowsSorting>Length</Column>}
           {!narrow && <Column id="last" allowsSorting>Newest</Column>}
           {!narrow && <Column id="text">Rules</Column>}
@@ -74,8 +82,8 @@ export default function CollectionsPage() {
                   {c.description && <span className={style({font: 'body-xs', color: 'neutral-subdued'})}>{c.description}</span>}
                 </div>
               </Cell>
-              <Cell>{c.members.toLocaleString()}</Cell>
-              {!narrow && <Cell>{hours(c.seconds)}</Cell>}
+              <Cell textValue={countWords(holds(c.id).counts)}>{!kinds.data ? c.members.toLocaleString() : narrow ? holds(c.id).count.toLocaleString() : <Holds counts={holds(c.id).counts} />}</Cell>
+              {!narrow && <Cell>{c.seconds ? hours(c.seconds) : ''}</Cell>}
               {!narrow && <Cell>{date(c.last)}</Cell>}
               {!narrow && <Cell>{c.error ? <Badge variant="negative" size="S">rules need fixing</Badge> : <code className={style({font: 'code-xs'})}>{c.text || 'picked by hand'}</code>}</Cell>}
               {!narrow && <Cell>{ago(c.updated)}</Cell>}
@@ -86,6 +94,16 @@ export default function CollectionsPage() {
       </Section>
     </Page>
   );
+}
+
+/** How many of each kind, each with its icon. */
+function Holds({counts}: {counts: Counts}) {
+  let has = KINDS.filter(([k]) => counts[k]);
+  return has.length ? (
+    <span className="fu-holds" role="img" aria-label={countWords(counts)} title={countWords(counts)}>
+      {has.map(([k]) => <span key={k}><Line name={TYPE[k].icon} size={17} />{counts[k]!.toLocaleString()}</span>)}
+    </span>
+  ) : <span className={style({color: 'neutral-subdued'})}>Nothing yet</span>;
 }
 
 /** The New collection button and its dialog. */
@@ -100,7 +118,7 @@ export function NewCollection() {
   );
 }
 
-/** Making a collection: a name, what it's for, and rules (or none: recordings picked by hand). */
+/** Making a collection: a name, what it's for, and rules (or none: things picked by hand). */
 export function NewCollectionDialog() {
   let [name, setName] = useState('');
   let [description, setDescription] = useState('');
@@ -117,7 +135,7 @@ export function NewCollectionDialog() {
               <TextArea label="What it's for (optional)" value={description} onChange={setDescription} />
             </Form>
             <div className={style({marginTop: 16})}>
-              <span className={style({font: 'heading-sm'})}>Rules (optional: leave empty to pick recordings by hand)</span>
+              <span className={style({font: 'heading-sm'})}>Rules (optional: leave empty to pick things by hand)</span>
               <RuleBuilder text="" onChange={t => setRules(t)} />
             </div>
           </Content>
@@ -126,6 +144,9 @@ export function NewCollectionDialog() {
             <Button variant="accent" isDisabled={!name.trim()} onPress={async () => {
               try {
                 let c = await post('/api/collections', {name: name.trim(), description, text: rules || undefined});
+                if (rules) {
+                  await post(`/api/collections/${c.id}/things`, {action: 'rules', files: true});
+                }
                 collectionsChanged();
                 close();
                 navigate(`/collections/${c.id}`);

@@ -2,6 +2,7 @@
 // Selecting it opens the PDF there.
 import {useApi} from '../api';
 import {useEvents} from '../events';
+import {Said} from '../mention/Said';
 import {navigate} from '../router';
 import {HL_SOLID} from '../pages/file/Highlights';
 import {hrefOf, nameOf} from './model';
@@ -27,7 +28,7 @@ export function HighlightCard({id, onOpen}: {id: number; onOpen?: (h: PdfHighlig
     <figure className="fu-hlcard" style={{borderInlineStartColor: HL_SOLID[h.color]}}>
       {h.image && <img src={h.image} alt={`Part of page ${h.page} of ${h.title || h.ref}`} loading="lazy" />}
       {h.quote && <blockquote>{h.quote}</blockquote>}
-      {h.comments.map(c => <p key={c.id} className="fu-hlcard-said">{c.text}</p>)}
+      {h.comments.map(c => <p key={c.id} className="fu-hlcard-said"><Said text={c.text} /></p>)}
       <figcaption>
         <a href={href} aria-label={`Open ${h.title || h.ref} at: ${nameOf(h).slice(0, 80)}`} onClick={e => {
           if (e.button === 0 && !e.metaKey && !e.ctrlKey) {

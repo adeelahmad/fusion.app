@@ -527,8 +527,9 @@ apply. In a word cloud, pick a word and **Leave it out of clouds**.
 
 Every recording, collection, person and name in the graph has a **Page**: AFFiNE's editor (BlockSuite) on a tab
 of its own, as a page or as an endless **Canvas** (shapes, notes, connectors, a pen, frames). Type `/` for
-blocks (headings, lists, to-dos, quotes, code, tables, dividers), `@` for people and names in the graph and `#`
-for recordings and collections: picking one writes a link to its page, and that page lists **Linked from**.
+blocks (headings, lists, to-dos, quotes, code, tables, dividers), `@` to link to anything Fusion
+knows or to show a file in the page, and `#` for files and collections. What you link to lists the page under
+**Mentioned in**. More: [notes](notes.md).
 Drop files or pictures in to attach them (kept in the catalogue, up to 64 MB each). A page is kept as you type;
 **Open full size** (or `/notes/m12`, `c3`, `v5`, `e7`) gives it the whole window, and Cmd-K finds pages by what
 they say. A checkbox (`[]` and a space) is also in your [to-dos](todos.md) and on Home; ticking it in one ticks it in the other.

@@ -8,8 +8,9 @@
   **Stop and save** and Fusion writes it down. The browser asks once for the microphone.
 - **Cameras and screens** records several cameras, microphones, screens and windows at once, each on its own track. See
   [cameras-and-screens.md](cameras-and-screens.md).
-- **Live** shows what Fusion sees and hears as it happens: hands, faces, bodies, objects and sounds. It keeps nothing unless
-  you save a picture. See [google-models.md](../nodes/google-models.md#live-from-a-camera-or-a-microphone).
+- **Live** shows what Fusion sees and hears as it happens: hands, faces, bodies, objects and sounds. Press on a
+  thing and it is followed as it moves. **Words** writes down what is said, as it is said. It keeps nothing unless you save
+  it. See [google-models.md](../nodes/google-models.md#live-from-a-camera-or-a-microphone).
 - **Screen** records what you do. See [screen-capture.md](screen-capture.md).
 - **Add files**, or drop them anywhere on the page. They are copied into Fusion's folder; the ones on your disk stay as
   they are.

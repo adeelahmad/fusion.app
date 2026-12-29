@@ -306,7 +306,12 @@ fn a_thing_under_a_stroke() {
 
 /// Follows one of the dogs while the camera pans along the row of animals and closes in; gives how much of the
 /// expected cut-out each frame's shares.
-fn follow(dir: &std::path::Path, file: &str, by_mask: bool) -> (track::Followed, Vec<f32>) {
+fn follow(
+    dir: &std::path::Path,
+    file: &str,
+    by_mask: bool,
+    size: track::Size,
+) -> (track::Followed, Vec<f32>) {
     let img = picture(dir, "cats_and_dogs.jpg");
     let truth = DynamicImage::ImageLuma8(picture(dir, file).to_luma8());
     let mut thing = None;
@@ -326,35 +331,109 @@ fn follow(dir: &std::path::Path, file: &str, by_mask: bool) -> (track::Followed,
                 } else {
                     track::Shown::Box(bx * fw, by * fh, bw * fw, bh * fh)
                 };
-                let (t, m) =
-                    track::Followed::start(&track::Frame::see(&frame).unwrap(), &shown, "dog")
-                        .unwrap()
-                        .unwrap();
+                let (t, m) = track::Followed::start(
+                    &track::Frame::sized(&frame, size).unwrap(),
+                    &shown,
+                    "dog",
+                )
+                .unwrap()
+                .unwrap();
                 thing = Some(t);
                 m
             }
             Some(t) => t
-                .next(&track::Frame::see(&frame).unwrap())
+                .next(&track::Frame::sized(&frame, size).unwrap())
                 .unwrap()
                 .expect("the dog was lost"),
         };
         near.push(shared(&got.decode(), &cut.decode()));
     }
-    println!("{file} by mask {by_mask}: {near:?}");
+    println!("{file} by mask {by_mask} {size:?}: {near:?}");
     (thing.unwrap(), near)
 }
 
 #[test]
 fn a_dog_followed_through_a_moving_picture() {
     let Some(dir) = dir() else { return };
-    let (mut t, near) = follow(&dir, "cats_and_dogs_mask_dog1.png", true);
+    let (mut t, near) = follow(&dir, "cats_and_dogs_mask_dog1.png", true, track::Size::Fine);
     assert!(near.iter().all(|v| *v > 0.95));
     let gone = t
         .next(&track::Frame::see(&picture(&dir, "burger.jpg")).unwrap())
         .unwrap();
     assert!(gone.is_none(), "a burger taken for the dog");
-    let (_, near) = follow(&dir, "cats_and_dogs_mask_dog2.png", false);
+    let (_, near) = follow(
+        &dir,
+        "cats_and_dogs_mask_dog2.png",
+        false,
+        track::Size::Fine,
+    );
     assert!(near.iter().all(|v| *v > 0.95));
+    // the quick size, for a live camera
+    let (_, near) = follow(
+        &dir,
+        "cats_and_dogs_mask_dog1.png",
+        false,
+        track::Size::Quick,
+    );
+    assert!(near.iter().all(|v| *v > 0.85));
+}
+
+/// A place on a second animal adds it to what is followed, and a place on it as not part of it takes it away again.
+#[test]
+fn a_followed_thing_is_put_right_by_places() {
+    let Some(dir) = dir() else { return };
+    let img = picture(&dir, "cats_and_dogs.jpg");
+    let (w, h) = (img.width() as f32, img.height() as f32);
+    let cut = |file: &str| {
+        let rows: Vec<bool> = picture(&dir, file)
+            .to_luma8()
+            .pixels()
+            .map(|p| p.0[0] > 0)
+            .collect();
+        Mask::of(
+            "dog",
+            1.0,
+            &rows,
+            (img.width() as usize, img.height() as usize),
+        )
+        .unwrap()
+    };
+    let (one, two) = (
+        cut("cats_and_dogs_mask_dog1.png"),
+        cut("cats_and_dogs_mask_dog2.png"),
+    );
+    let middle = |m: &Mask| {
+        (
+            (m.bbox[0] + m.bbox[2] / 2.0) * w,
+            (m.bbox[1] + m.bbox[3] / 2.0) * h,
+        )
+    };
+    for size in [track::Size::Quick, track::Size::Fine] {
+        let t = std::time::Instant::now();
+        let frame = track::Frame::sized(&img, size).unwrap();
+        println!("{size:?} frame {:?}", t.elapsed());
+        let (mut thing, first) =
+            track::Followed::start(&frame, &track::Shown::Mask(one.clone()), "dogs")
+                .unwrap()
+                .unwrap();
+        let t = std::time::Instant::now();
+        let (x, y) = middle(&two);
+        let both = thing.better(&frame, &[(x, y, true)]).unwrap().unwrap();
+        println!(
+            "{size:?} better {:?}: {} then {} (dog 2 is {})",
+            t.elapsed(),
+            first.area,
+            both.area,
+            two.area
+        );
+        let less = thing.better(&frame, &[(x, y, false)]).unwrap().unwrap();
+        println!("less {}", less.area);
+        let t = std::time::Instant::now();
+        let next = thing.next(&frame).unwrap().unwrap();
+        println!("next {} {:?}", next.area, t.elapsed());
+        // (one place on a dog may be only a part of it)
+        assert!(both.area > first.area * 1.1 && less.area < both.area * 0.95);
+    }
 }
 
 /// The objects each model finds beside YOLOX's: RF-DETR and EfficientDet name the four animals and box each where the

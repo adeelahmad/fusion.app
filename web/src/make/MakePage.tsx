@@ -15,6 +15,7 @@ import {ago, dateTime, duration, language, size} from '../format';
 import {Act, CardHead, Facts, List, PlacePage, Row, usePicked} from '../place/parts';
 import type {LineIcon} from '../shell/icons';
 import {StudioForm, keptLines, linesAsk, linesFrom, type Line} from './StudioForm';
+import {Rewrite} from './Rewrite';
 import {NO_FILM, VideoForm, filmAsk, type Film} from './VideoForm';
 import './make.css';
 
@@ -27,9 +28,9 @@ interface Feed {on: boolean; title: string; path: string | null}
 interface Pick {ref: string; name: string}
 interface Going {run: string; what: string; error?: string}
 
-type What = 'text' | 'episode' | 'speech' | 'studio' | 'translation' | 'picture' | 'clip';
+type What = 'text' | 'episode' | 'speech' | 'studio' | 'translation' | 'picture' | 'clip' | 'rewrite';
 const WHATS: [What, string, LineIcon][] = [
-  ['text', 'Write', 'doc'], ['episode', 'Podcast episode', 'mic'], ['speech', 'Read aloud', 'play'], ['studio', 'Voice studio', 'mic'], ['clip', 'Video', 'play'], ['translation', 'Translate', 'web'], ['picture', 'Picture', 'picture']
+  ['text', 'Write', 'doc'], ['rewrite', 'Proofread or shorten', 'doc'], ['episode', 'Podcast episode', 'mic'], ['speech', 'Read aloud', 'play'], ['studio', 'Voice studio', 'mic'], ['clip', 'Video', 'play'], ['translation', 'Translate', 'web'], ['picture', 'Picture', 'picture']
 ];
 const FROM: [string, string][] = [['0', 'Only what I pick'], ['1', 'The last day'], ['7', 'The last week'], ['31', 'The last month']];
 const ENDED = ['done', 'failed', 'cancelled', 'canceled', 'partial', 'error'];
@@ -113,6 +114,8 @@ function Form({all, started, again}: {all: All; started: (g: Going) => void; aga
         return {...named, ...filmAsk(film, voice)};
       case 'picture':
         return {...named, prompt: text, avoid};
+      case 'rewrite':
+        return {};
     }
   };
   let go = async () => {
@@ -142,7 +145,7 @@ function Form({all, started, again}: {all: All; started: (g: Going) => void; aga
           }}>{label}</button>
         ))}
       </div>
-      <form className="fu-makeform" onSubmit={e => {
+      {what === 'rewrite' ? <Rewrite /> : <form className="fu-makeform" onSubmit={e => {
         e.preventDefault();
         if (ready && !busy) {
           go();
@@ -195,7 +198,7 @@ function Form({all, started, again}: {all: All; started: (g: Going) => void; aga
         <TextField label="Title" description="Empty: Fusion names it" value={title} onChange={setTitle} />
         <ErrorNote error={error} />
         <div><Button type="submit" variant="accent" isDisabled={!ready} isPending={busy}>Make it</Button></div>
-      </form>
+      </form>}
     </section>
   );
 }

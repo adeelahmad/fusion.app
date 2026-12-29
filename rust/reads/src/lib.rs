@@ -86,6 +86,7 @@ pub mod repair;
 pub mod rest;
 pub mod rules;
 pub mod select;
+pub mod shelf;
 pub mod sidecars;
 pub mod sources;
 pub mod stopwords;

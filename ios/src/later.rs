@@ -123,3 +123,28 @@ pub fn leaving(mtm: MainThreadMarker) {
     )));
     background(mtm, send_waiting, move |_, _| end());
 }
+
+thread_local! {
+    // (the main thread's only)
+    static HELD: Cell<Option<UIBackgroundTaskIdentifier>> = const { Cell::new(None) };
+}
+
+/// Let the app work on for a moment after it's left, until [`let_go`]; iOS ends it by itself after about half a minute.
+pub fn hold(name: &str, mtm: MainThreadMarker) {
+    let_go();
+    // (iOS calls it on the main thread)
+    let stop = RcBlock::new(let_go);
+    let app = UIApplication::sharedApplication(mtm);
+    HELD.set(Some(app.beginBackgroundTaskWithName_expirationHandler(
+        Some(&ns(name)),
+        Some(&stop),
+    )));
+}
+
+pub fn let_go() {
+    if let Some(mtm) = MainThreadMarker::new()
+        && let Some(id) = HELD.take()
+    {
+        UIApplication::sharedApplication(mtm).endBackgroundTask(id);
+    }
+}

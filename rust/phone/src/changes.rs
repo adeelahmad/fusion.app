@@ -77,6 +77,12 @@ pub fn tell(folder: &Folder, c: &Client<'_>, t: &Tell) -> Result<Told, Problem> 
         }
     }
     if left.is_empty() {
+        // (the keyboard's menu as it is now, not at the next sync)
+        if matches!(t, Tell::Call { path, .. } if path.starts_with("template"))
+            && let Ok(all) = c.templates()
+        {
+            folder.set_templates(&all).map_err(Problem::Said)?;
+        }
         return Ok(Told::Done);
     }
     folder

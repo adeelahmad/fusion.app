@@ -13,6 +13,7 @@ import {TextField} from '@react-spectrum/s2/TextField';
 import {ToastQueue} from '@react-spectrum/s2/Toast';
 import {style} from '@react-spectrum/s2/style' with {type: 'macro'};
 import Add from '@react-spectrum/s2/icons/Add';
+import {MentionedIn} from '../mention/Said';
 import {del, get, patch, post, put, qs, useApi} from '../api';
 import {ago, date, plural} from '../format';
 import {navigate} from '../router';
@@ -453,6 +454,7 @@ function HomeView({id, homes, onChanged}: {id: number; homes: Home[]; onChanged:
           </div>
         </section>
       )}
+      <MentionedIn of={`h${id}`} />
     </div>
   );
 }

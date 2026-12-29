@@ -21,7 +21,7 @@ Studio) or a remote provider you pick.
 
 <!-- models:start (rust/tools/models_doc.py writes this part) -->
 
-72 models in the registry. Downloaded ones add up to about 9.7 GB if every step is used; most people only ever fetch a few of them.
+73 models in the registry. Downloaded ones add up to about 9.7 GB if every step is used; most people only ever fetch a few of them.
 
 ### 🎙️ Speech, voices and sound
 
@@ -95,7 +95,8 @@ Studio) or a remote provider you pick.
 | [`mp-hair`](https://huggingface.co/litert-community/MediaPipe-ImageSegmenter-Hair/resolve/636ae705ff62db7fcdb8af27b19abb8ffc168f34/hair_segmenter.tflite) | hair cut out (image.cutout) | 782 KB | First `image.cutout` of hair | [Apache-2.0 (Google's MediaPipe)](https://huggingface.co/litert-community/MediaPipe-ImageSegmenter-Hair) |
 | [`mp-things`](https://huggingface.co/litert-community/MediaPipe-ImageSegmenter-DeepLab-V3/resolve/739202fd92e4a822ba439afe91bdf69254227d94/deeplab_v3.tflite) | twenty everyday things cut out (image.cutout) | 2.8 MB | First `image.cutout` of everyday things | [Apache-2.0 (Google's DeepLab-V3)](https://huggingface.co/litert-community/MediaPipe-ImageSegmenter-DeepLab-V3) |
 | [`mp-touch`](https://huggingface.co/litert-community/MediaPipe-InteractiveSegmenter-MagicTouch/resolve/61de3ef0dcf18e1ad21636bb206439dff5cf516d/interactive_segmentation.task) | the thing under a stroke cut out (image.touch) | 31 MB | First `image.touch`, or Cut out on a picture's page | [Apache-2.0 (Google's MagicTouch)](https://huggingface.co/litert-community/MediaPipe-InteractiveSegmenter-MagicTouch) |
-| [`mp-tracker`](https://huggingface.co/litert-community/MediaPipe-MaskTracker-EdgeTAM/resolve/c9daf43c6af40a0670c414c0173218f5c67d0ab5/edgetam_S512_m2_fp16.task) | a cut-out followed through a video (objects.follow) | 37 MB | First `objects.follow` | [Apache-2.0 (Meta's EdgeTAM, converted by Google)](https://huggingface.co/litert-community/MediaPipe-MaskTracker-EdgeTAM) |
+| [`mp-tracker`](https://huggingface.co/litert-community/MediaPipe-MaskTracker-EdgeTAM/resolve/c9daf43c6af40a0670c414c0173218f5c67d0ab5/edgetam_S512_m2_fp16.task) | a cut-out followed through a video (objects.follow) | 37 MB | First `objects.follow`, or Follow things on Capture › Live at its finer size | [Apache-2.0 (Meta's EdgeTAM, converted by Google)](https://huggingface.co/litert-community/MediaPipe-MaskTracker-EdgeTAM) |
+| [`mp-tracker-quick`](https://huggingface.co/litert-community/MediaPipe-MaskTracker-EdgeTAM/resolve/c9daf43c6af40a0670c414c0173218f5c67d0ab5/edgetam_S256_m2_fp16.task) | a cut-out followed in a live camera (Capture › Live) | 34 MB | First Follow things on Capture › Live | [Apache-2.0 (Meta's EdgeTAM, converted by Google)](https://huggingface.co/litert-community/MediaPipe-MaskTracker-EdgeTAM) |
 | [`mp-rfdetr`](https://huggingface.co/litert-community/MediaPipe-ObjectDetector-RFDETR-Nano/resolve/c907722a2abbfa148c98cbef3844caeeefca7785/rfdetr_nano_gpu_384_q100_fp16.tflite) | everyday objects with their boxes, better on small and crowded things (image.detect) | 56 MB | First `image.detect` with RF-DETR | [Apache-2.0 (Roboflow's RF-DETR Nano, converted by Google)](https://huggingface.co/litert-community/MediaPipe-ObjectDetector-RFDETR-Nano) |
 | [`mp-efficientdet`](https://huggingface.co/litert-community/MediaPipe-ObjectDetector-EfficientDet-Lite0/resolve/2c3b3e2fc45b9fddf8ef8ad03a63ca874458add6/efficientdet_lite0_float32.tflite) | everyday objects with their boxes, small and quick (image.detect) | 14 MB | First `image.detect` with EfficientDet | [Apache-2.0 (Google's EfficientDet-Lite)](https://huggingface.co/litert-community/MediaPipe-ObjectDetector-EfficientDet-Lite0) |
 

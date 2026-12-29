@@ -16,6 +16,7 @@ import {style} from '@react-spectrum/s2/style' with {type: 'macro'};
 import Add from '@react-spectrum/s2/icons/Add';
 import ChevronLeft from '@react-spectrum/s2/icons/ChevronLeft';
 import History from '@react-spectrum/s2/icons/History';
+import {Asked, AT, completions, question} from '../mention/ask';
 import {get, useApi, ChatSummary, ChatMessage} from '../api';
 import {ago, plural} from '../format';
 import {describe, JobEvent, useJob, toolLabel} from '../jobs';
@@ -283,7 +284,7 @@ export function ChatPanel({listUrl, send, suggestions = [], placeholder = 'Ask a
                     case 'user':
                       return (
                         <ThreadItem id={m.id} textValue={m.text} styles={style({display: 'flex', justifyContent: 'end'})}>
-                          <UserMessage>{m.text}</UserMessage>
+                          <UserMessage><Asked text={m.text} /></UserMessage>
                         </ThreadItem>
                       );
                     case 'status':
@@ -353,11 +354,11 @@ export function ChatPanel({listUrl, send, suggestions = [], placeholder = 'Ask a
                   if (disabled) {
                     return;
                   }
-                  let q = v.toString().trim();
+                  let q = question(v);
                   setValue(new PromptFieldValue([]));
                   ask(q);
                 }}>
-                <PromptTokenField placeholder={disabled || placeholder} pixelLoader={canGoDeep ? mag : comment} />
+                <PromptTokenField completionTrigger={AT} renderCompletions={completions} menuWidth={320} placeholder={disabled || placeholder} pixelLoader={canGoDeep ? mag : comment} />
                 <PromptFieldToolbar>
                   <div style={{marginInlineStart: 'auto'}}>
                     <PromptFieldSubmitButton />

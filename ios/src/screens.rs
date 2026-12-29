@@ -2,8 +2,10 @@
 
 use std::cell::RefCell;
 
+use fusion_dictionary::writing::Shown;
 use fusion_dictionary::{Entry, Kind};
 use fusion_phone::client::{self, Client, Clip, Found, Problem};
+use fusion_phone::keyboard::Order;
 use fusion_phone::store::Secrets;
 use fusion_phone::{link, links, now_ms};
 use objc2::MainThreadOnly;
@@ -249,6 +251,30 @@ pub fn clip_text(id: &str) -> Result<String, Problem> {
     Client::new(&net, &a, &token).clip_text(id)
 }
 
+/// Have the owner's Fusion write this (ADR-174). Blocking, a minute or more with a small model, unless `stop`.
+pub fn reword(order: &Order, stop: &dyn Fn() -> bool) -> Result<(String, String), Problem> {
+    let folder = folder().ok_or_else(|| Problem::Said(NO_FOLDER.into()))?;
+    let (Some(a), Some(token)) = (folder.account(), Keychain.token()) else {
+        return Err(Problem::Unpaired);
+    };
+    let net = Net::new();
+    Client::new(&net, &a, &token).reword(order, stop)
+}
+
+/// Keep a prompt as a template of the owner's own; the menu as it is then. Blocking.
+pub fn keep_prompt(name: &str, ask: &str) -> Result<Shown, Problem> {
+    let folder = folder().ok_or_else(|| Problem::Said(NO_FOLDER.into()))?;
+    let (Some(a), Some(token)) = (folder.account(), Keychain.token()) else {
+        return Err(Problem::Unpaired);
+    };
+    let net = Net::new();
+    let c = Client::new(&net, &a, &token);
+    c.keep_template(name, ask)?;
+    let all = c.templates()?;
+    folder.set_templates(&all).map_err(Problem::Said)?;
+    Ok(all)
+}
+
 fn whole_clip(id: String, list: &List) {
     let to: Weak<List> = Weak::new(list);
     background(
@@ -481,7 +507,7 @@ impl SetUp {
         out.push((
             Section {
                 header: "Turn on the keyboard".into(),
-                footer: "Full Access lets the keyboard reach your Fusion and add to your dictionary. What you type goes nowhere: only the words you search for are sent, and only to your own Fusion.".into(),
+                footer: "Full Access lets the keyboard reach your Fusion and add to your dictionary. It sends only the words you search for, and the text you tap the pencil for, and only to your own Fusion.".into(),
                 items: vec![
                     item("1. Open Settings, then tap Keyboards", "", "gearshape", true),
                     item("2. Turn on Fusion", "", "keyboard", false),

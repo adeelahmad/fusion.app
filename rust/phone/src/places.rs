@@ -97,10 +97,12 @@ pub const PLACES: &[Place] = &[
             ("/clipboard", "Clipboard", "What you copied"),
             ("/capture/record", "Cameras and screens", "Several cameras, microphones and screens of your computer at once"),
             ("/capture/screen", "Screen", "Record what you do"),
+            ("/capture/live", "Live", "What your computer sees and hears right now, without keeping any of it"),
         ]),
         ("For typing", &[
             ("/dictionary", "Dictionary", "Your words, names and snippets"),
             ("/dictionary/ideas", "Suggested words", ""),
+            ("/dictionary/writing", "AI writing", "Tones and prompts for the pencil on the keyboard"),
         ]),
     ] },
     Place { id: "teach", title: "Teach", icon: "graduationcap", about: "Judge, datasets, training, your own models", groups: &[
@@ -212,6 +214,7 @@ pub(crate) fn own(at: &str) -> Option<Go> {
         "/family" => Go::Family,
         "/dictionary" => Go::Dictionary,
         "/dictionary/ideas" => Go::Ideas,
+        "/dictionary/writing" => Go::Writing,
         "/clipboard" => Go::clips(""),
         "/approvals" => part("approvals"),
         _ => return None,

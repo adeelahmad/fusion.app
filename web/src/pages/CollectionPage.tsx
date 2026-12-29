@@ -1,4 +1,5 @@
-// One collection: its recordings (sortable, batch actions, take out or leave out), its rules (built or
+// One collection: everything in it, of any kind, arranged as you like (Things); its recordings (sortable, batch
+// actions, take out or leave out), its rules (built or
 // written, previewed live), summaries and notes by AI with their history, questions about it, words, IIIF.
 import {useEffect, useMemo, useRef, useState} from 'react';
 import {Tabs, TabList, Tab, TabPanel} from '@react-spectrum/s2/Tabs';
@@ -44,13 +45,16 @@ import {AINotes} from './file/AINotes';
 import {VoiceRules} from '../components/VoiceRules';
 import {download} from '../download';
 import {NotifyMenu} from '../notify/NotifyMenu';
+import {RulesPickFiles, Things} from '../collections/Things';
+import {countWords, Things as Held} from '../collections/model';
 
 export default function CollectionPage({id}: {id: string}) {
   let [fromIndex, setFromIndex] = useState(false);
   let res = useApi<Collection & {items: any[]; first?: number; last?: number}>(`/api/collections/${id}`);
   let {params} = useLocation();
   let {info} = useInfo();
-  let [tab, setTab] = useState(params.get('tab') || 'recordings');
+  let holds = useApi<Held>(`/api/collections/${id}/things?per=1`);
+  let [tab, setTab] = useState(params.get('tab') || 'things');
   let graphBatch = useBatch();
   let c = res.data;
   let sort = params.get('sort') || 'newest';
@@ -86,6 +90,7 @@ export default function CollectionPage({id}: {id: string}) {
   let reload = () => {
     res.reload();
     list.reload();
+    holds.reload();
   };
 
   return (
@@ -95,7 +100,7 @@ export default function CollectionPage({id}: {id: string}) {
         title={c.name}
         description={<>
           {c.description && <div>{c.description}</div>}
-          <div>{plural(c.members, 'recording')}, {hours(c.seconds)}{c.first ? `, ${date(c.first)} to ${date(c.last)}` : ''}{c.added ? `; ${c.added} added by hand` : ''}{c.excluded ? `, ${c.excluded} left out` : ''}</div>
+          <div>{(holds.data && countWords(holds.data.counts)) || (holds.data ? 'Nothing in it yet' : plural(c.members, 'recording'))}{c.seconds ? `, ${hours(c.seconds)}` : ''}{c.first ? `, ${date(c.first)} to ${date(c.last)}` : ''}{c.excluded ? `; ${c.excluded} left out` : ''}</div>
         </>}
         actions={<>
           <NotifyMenu scope="collections" id={String(c.id)} kind="collection_new" what={c.name} />
@@ -114,12 +119,13 @@ export default function CollectionPage({id}: {id: string}) {
               await del(`/api/collections/${c!.id}`);
               collectionsChanged();
               navigate('/collections');
-            }}>The recordings stay in the catalogue; only the collection, its rules and its AI notes go.</AlertDialog>
+            }}>What’s in it stays in Fusion; only the collection goes, with its order, columns, views, rules and AI notes.</AlertDialog>
           </DialogTrigger>
         </>} />
       {c.error && <ErrorNote error={`The rules don't work any more: ${c.error}`} />}
       <Tabs aria-label="The collection" selectedKey={tab} onSelectionChange={k => setTab(String(k))}>
         <TabList>
+          <Tab id="things">Everything</Tab>
           <Tab id="recordings">Recordings</Tab>
           <Tab id="rules">Rules and details</Tab>
           <Tab id="summary">Summaries</Tab>
@@ -131,6 +137,9 @@ export default function CollectionPage({id}: {id: string}) {
           <Tab id="fields">Fields</Tab>
           <Tab id="page">Page</Tab>
         </TabList>
+        <TabPanel id="things">
+          <Things key={c.id} id={c.id} name={c.name} since={since.current} onChanged={reload} />
+        </TabPanel>
         <TabPanel id="recordings">
           <section className="fu-section" data-attn="high" data-flush aria-label="Recordings" style={{marginTop: 16}}>
             <RecordingsTable
@@ -142,7 +151,7 @@ export default function CollectionPage({id}: {id: string}) {
               onSort={s => setParams({sort: s, page: null})}
               everything={everything}
               onChanged={reload}
-              emptyTitle="Nothing in it yet"
+              emptyTitle="No recordings in it yet"
               emptyText="Add recordings from search (select them, then Add to collection), or give it rules."
               tools={(list.data?.new || 0) > 0 ? (
                 <>
@@ -180,8 +189,9 @@ export default function CollectionPage({id}: {id: string}) {
         </TabPanel>
         <TabPanel id="rules">
           <div className={style({paddingTop: 16, display: 'grid', gridTemplateColumns: {default: ['1fr'], lg: ['2fr', '1fr']}, gap: 32})}>
-            <Section title="Rules" description="Recordings that match join by themselves (and leave when they stop matching); ones you add by hand stay, ones you leave out stay out.">
+            <Section title="Rules" description="What matches joins by itself (and leaves when it stops matching); what you add by hand stays, what you leave out stays out.">
               <RuleBuilder text={c.text || ''} onChange={(text) => setEdit({name: edit?.name ?? c!.name, description: edit?.description ?? (c!.description || ''), text})} />
+              {!!c.text && <RulesPickFiles id={c.id} onChanged={reload} />}
             </Section>
             <Section title="Details">
               <Form onSubmit={e => e.preventDefault()}>

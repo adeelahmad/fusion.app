@@ -25,6 +25,7 @@ mod restore;
 mod roles;
 mod screen_data;
 mod search;
+mod shelf;
 mod shots;
 mod suggest;
 mod units;

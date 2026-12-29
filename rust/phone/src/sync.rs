@@ -116,6 +116,12 @@ fn run(
             Ok(())
         })
         .map_err(said)?;
+    if now.library {
+        // (an older Fusion has none: the ones that come with this app stay)
+        if let Ok(t) = client.templates() {
+            folder.set_templates(&t).map_err(said)?;
+        }
+    }
     if now.clips {
         // a dictionary in step isn't undone by a clip list that didn't come
         if let Ok(c) = client.clips("", KEPT_CLIPS) {

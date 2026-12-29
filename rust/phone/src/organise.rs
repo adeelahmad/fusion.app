@@ -645,6 +645,8 @@ pub(crate) fn collections(c: &Client<'_>, here: &Here<'_>) -> Result<Vec<Block>,
             ),
         )]));
     }
+    // (a computer that isn't up to date yet can't say: its recordings are counted then)
+    let holds = c.json("GET", "holds", None).unwrap_or_default();
     let all: Vec<&Value> = v.as_array().into_iter().flatten().collect();
     if all.is_empty() {
         b.push(Block::Note(
@@ -657,7 +659,10 @@ pub(crate) fn collections(c: &Client<'_>, here: &Here<'_>) -> Result<Vec<Block>,
             "square.stack",
             name,
             join([
-                count(n(x, "members") + n(x, "docs"), "file"),
+                match kinds_of(&holds["collections"][n(x, "id").to_string()]["counts"]) {
+                    k if k.is_empty() => count(n(x, "members"), "recording"),
+                    k => k,
+                },
                 match x["seconds"].as_f64() {
                     Some(t) if t > 0.0 => talk(t),
                     _ => String::new(),
@@ -680,11 +685,86 @@ pub(crate) fn collections(c: &Client<'_>, here: &Here<'_>) -> Result<Vec<Block>,
     Ok(b)
 }
 
+/// "12 recordings, 3 documents", from how many of each kind there are.
+fn kinds_of(counts: &Value) -> String {
+    const KINDS: [(&str, &str); 12] = [
+        ("recording", "recording"),
+        ("video", "video"),
+        ("picture", "picture"),
+        ("document", "document"),
+        ("page", "web page"),
+        ("email", "email"),
+        ("collection", "collection"),
+        ("person", "person"),
+        ("topic", "topic"),
+        ("group", "group"),
+        ("dataset", "dataset"),
+        ("workflow", "workflow"),
+    ];
+    KINDS
+        .iter()
+        .filter_map(|(k, word)| match n(counts, k) {
+            0 => None,
+            x if x > 1 && *k == "person" => Some(format!("{x} people")),
+            x => Some(count(x, word)),
+        })
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+/// What's in a collection, of any kind, in the order it was put in; its own columns' values under each.
+fn things(c: &Client<'_>, clock: &Clock, id: &str, page: usize) -> Result<Vec<Block>, Problem> {
+    let v = c.json("GET", &format!("things?id={id}&page={page}&per=30"), None)?;
+    let columns = list(&v, "columns");
+    let mut b = Vec::new();
+    if page == 1 {
+        b.push(head("In it", &kinds_of(&v["counts"])));
+    }
+    b.extend(list(&v, "items").iter().map(|x| {
+        let (kind, name) = (s(x, "type"), s(x, "title"));
+        let said = columns
+            .iter()
+            .filter_map(|k| match &x["values"][s(k, "name")] {
+                Value::String(t) if !t.is_empty() && s(k, "type") != "link" => Some(t.clone()),
+                Value::Number(t) => Some(format!("{}: {t}", s(k, "label"))),
+                Value::Bool(true) => Some(s(k, "label").to_string()),
+                _ => None,
+            })
+            .take(3)
+            .collect::<Vec<_>>();
+        let mut row = if s(x, "ref").starts_with(['m', 'x']) {
+            crate::screens::file_row(x, clock, true)
+        } else {
+            let mut r = plain(
+                crate::screens::icon(kind),
+                name,
+                crate::screens::kind_name(kind).to_string(),
+                follow(s(x, "href"), name),
+            );
+            if !s(x, "description").is_empty() {
+                r.text = vec![Span::plain(s(x, "description"))];
+            }
+            r
+        };
+        row.tags.extend(said);
+        Block::Row(row)
+    }));
+    if v["more"] == true {
+        b.push(Block::More(Go::Files {
+            with: format!("{THINGS}{id}"),
+            page: page + 1,
+        }));
+    }
+    Ok(b)
+}
+
+/// How [`Go::Files`] says "everything in this collection" rather than one of the search's filters.
+const THINGS: &str = "things=";
+
 pub(crate) fn collection(c: &Client<'_>, here: &Here<'_>, id: i64) -> Result<Vec<Block>, Problem> {
     let v = c.json("GET", &format!("collection?id={id}"), None)?;
     let name = s(&v, "name");
     let mut b = vec![Block::Note(join([
-        count(n(&v, "members"), "recording"),
         match v["seconds"].as_f64() {
             Some(t) if t > 0.0 => talk(t),
             _ => String::new(),
@@ -753,7 +833,7 @@ pub(crate) fn collection(c: &Client<'_>, here: &Here<'_>, id: i64) -> Result<Vec
     }
     b.push(Block::Later {
         go: Go::Files {
-            with: format!("collection={}", encode(name)),
+            with: format!("{THINGS}{id}&collection={}", encode(name)),
             page: 1,
         },
         meanwhile: "Looking for its files".into(),
@@ -1525,6 +1605,15 @@ pub(crate) fn files(
     with: &str,
     page: usize,
 ) -> Result<Vec<Block>, Problem> {
+    let mut with = with;
+    if let Some(of) = with.strip_prefix(THINGS) {
+        let (id, name) = of.split_once('&').unwrap_or((of, ""));
+        match things(c, clock, id, page) {
+            // (a computer that isn't up to date yet: its files, by the search)
+            Err(_) if !name.is_empty() => with = name,
+            r => return r,
+        }
+    }
     let v = c.json(
         "GET",
         &format!("search?q=&{with}&sort=newest&page={page}&per=30"),

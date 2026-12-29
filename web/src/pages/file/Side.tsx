@@ -6,10 +6,11 @@ import type {ReactNode} from 'react';
 import {ActionButton} from '@react-spectrum/s2/ActionButton';
 import {Button} from '@react-spectrum/s2/Button';
 import {Link} from '@react-spectrum/s2/Link';
+import {MentionArea} from '../../mention/MentionArea';
+import {Said} from '../../mention/Said';
 import {download} from '../../download';
 import {Meter} from '@react-spectrum/s2/Meter';
 import {Text} from '@react-spectrum/s2/Text';
-import {TextArea} from '@react-spectrum/s2/TextArea';
 import {TextField} from '@react-spectrum/s2/TextField';
 import {ToastQueue} from '@react-spectrum/s2/Toast';
 import {Disclosure, DisclosureTitle, DisclosurePanel} from '@react-spectrum/s2/Disclosure';
@@ -296,7 +297,7 @@ export function NotesPanel({doc, onSeek, onChanged, onNote, onOpenHighlight}: {d
   return (
     <div className={style({display: 'flex', flexDirection: 'column', gap: 16})}>
       <div className={style({display: 'flex', flexDirection: 'column', gap: 8})}>
-        <TextArea label="Notes on the recording" value={text} onChange={setText} styles={style({width: 'full'})} />
+        <MentionArea label="Notes on the recording" value={text} onChange={setText} />
         <div>
           <Button size="S" variant="secondary" isDisabled={!dirty} onPress={async () => {
             try {
@@ -320,8 +321,8 @@ export function NotesPanel({doc, onSeek, onChanged, onNote, onOpenHighlight}: {d
             <div className={style({display: 'flex', gap: 8, alignItems: 'start'})}>
               {n.t != null && <TimeButton t={n.t} onSeek={onSeek} />}
               {editing === n.id ? (
-                <TextField aria-label="Note" value={edit} onChange={setEdit} size="S" styles={style({flexGrow: 1})} autoFocus />
-              ) : <span className={style({font: 'body-sm', flexGrow: 1})}>{n.text}</span>}
+                <MentionArea aria-label="Note" value={edit} onChange={setEdit} size="S" autoFocus />
+              ) : <span className={style({font: 'body-sm', flexGrow: 1})}><Said text={n.text} /></span>}
               {editing === n.id ? (
                 <Button size="S" variant="secondary" onPress={async () => {
                   try {

@@ -14,6 +14,7 @@ mod camera;
 mod capture;
 mod cast;
 mod draw;
+mod face;
 mod film;
 mod form;
 mod keys;

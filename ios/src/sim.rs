@@ -47,6 +47,7 @@ fn tab_of(go: &Go) -> (usize, bool) {
         | Go::ReviewOf { .. }
         | Go::Place { .. }
         | Go::Ideas
+        | Go::Writing
         | Go::Fields { .. }
         | Go::Clips { .. }
         | Go::Alerts

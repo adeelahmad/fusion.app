@@ -8,12 +8,14 @@
 //! - `changes.json`: changes made on this device while the computer couldn't be reached ([`crate::changes`]).
 //! - `links.json`: the apps that may get answers by a link ([`crate::links`]).
 //! - `sent-choices.json`: the people, tags and collections to give what's sent ([`crate::sent`]).
+//! - `writing.json`: the pencil's templates and tones, as Fusion has them.
 //! - `clips.json`: the newest clips, only while Fusion lets this phone have them.
 
 use std::fs::{self, File};
 use std::path::{Path, PathBuf};
 
 use fusion_dictionary::Store;
+use fusion_dictionary::writing::{self, Shown, Writing};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
@@ -75,7 +77,7 @@ impl Folder {
         serde_json::from_slice(&fs::read(self.dir.join(name)).ok()?).ok()
     }
 
-    fn write<T: Serialize>(&self, name: &str, v: &T) -> Result<(), String> {
+    pub(crate) fn write<T: Serialize>(&self, name: &str, v: &T) -> Result<(), String> {
         let fail = |e: &dyn std::fmt::Display| format!("{name} wasn't saved: {e}");
         let part = self.dir.join(format!("{name}.part"));
         fs::write(&part, serde_json::to_vec(v).map_err(|e| fail(&e))?).map_err(|e| fail(&e))?;
@@ -94,7 +96,7 @@ impl Folder {
         self.write(name, &v)
     }
 
-    fn remove(&self, name: &str) -> Result<(), String> {
+    pub(crate) fn remove(&self, name: &str) -> Result<(), String> {
         match fs::remove_file(self.dir.join(name)) {
             Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
                 Err(format!("{name} wasn't removed: {e}"))
@@ -135,12 +137,24 @@ impl Folder {
             ACCOUNT,
             SYNC,
             CLIPS,
+            writing::FILE,
             crate::links::KEPT_IN,
             crate::sent::CHOICES,
         ] {
             self.remove(f)?;
         }
         Ok(())
+    }
+
+    /// The pencil's templates and tones; before Fusion told of them, the ones that come with it.
+    pub fn templates(&self) -> Shown {
+        self.read(writing::FILE)
+            .unwrap_or_else(|| Writing::default().shown())
+    }
+
+    pub fn set_templates(&self, t: &Shown) -> Result<(), String> {
+        let _held = self.hold()?;
+        self.write(writing::FILE, t)
     }
 
     /// Where what's added on this device waits to be sent.

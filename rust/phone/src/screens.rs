@@ -66,6 +66,7 @@ impl Go {
                 | Go::Collection { .. }
                 | Go::Tags
                 | Go::Kinds
+                | Go::Writing
                 | Go::CatchUp
                 | Go::Papers { .. }
                 | Go::Family
@@ -134,17 +135,29 @@ pub(crate) fn kind_name(t: &str) -> &'static str {
         "picture" | "image" | "sequence" => "Picture",
         "page" | "webpage" => "Web page",
         "email" | "mailbox" => "Email",
+        "collection" => "Collection",
+        "person" => "Person",
+        "topic" => "Topic",
+        "group" => "Group of people",
+        "dataset" => "Dataset",
+        "workflow" => "Workflow",
         _ => "Document",
     }
 }
 
-fn icon(t: &str) -> &'static str {
+pub(crate) fn icon(t: &str) -> &'static str {
     match t {
         "recording" | "audio" => "waveform",
         "video" => "film",
         "picture" | "image" | "sequence" => "photo",
         "page" | "webpage" => "globe",
         "email" | "mailbox" => "envelope",
+        "collection" => "square.stack",
+        "person" => "person",
+        "topic" => "tag",
+        "group" => "person.2",
+        "dataset" => "tablecells",
+        "workflow" => "arrow.triangle.branch",
         _ => "doc.text",
     }
 }
@@ -414,6 +427,7 @@ pub fn title(go: &Go) -> &str {
         Go::Alerts => "Alerts",
         Go::Dictionary => "Dictionary",
         Go::Ideas => "Suggested words",
+        Go::Writing => "AI writing",
         Go::Clips { .. } => "Clipboard",
         Go::SetUp => "Set up",
         Go::Copy => "Find text to copy",
@@ -464,6 +478,7 @@ pub fn load(go: &Go, c: &Client<'_>, here: &Here<'_>) -> Result<Page, Problem> {
         Go::Thing { id, name } => organise::thing(c, here, id, name)?,
         Go::Fields { target } => fields::shown(c, here, target)?,
         Go::Ideas => typing::ideas(c, here)?,
+        Go::Writing => typing::writing(c, here)?,
         Go::Clips { words } => typing::clips(c, here, words)?,
         Go::Papers { person, section } => papers::page(c, here, person, section)?,
         Go::Paper { id } => papers::part(c, here, id)?,
@@ -1742,6 +1757,12 @@ fn more(here: &Here<'_>) -> Page {
     if here.account.is_some() {
         b.extend([
             head("For typing", ""),
+            entry(
+                "pencil.and.outline",
+                "AI writing",
+                "What the pencil on the Fusion keyboard does, and your own prompts",
+                Act::Open(Go::Writing),
+            ),
             entry(
                 "sparkles",
                 "Suggested words",

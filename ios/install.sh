@@ -1,5 +1,6 @@
 #!/bin/sh
 # Builds Fusion for iPhone and iPad and puts it on a device (make iphone) or in the simulator (make iphone-simulator).
+# "cable" (make iphone-cable) is for a device Xcode can't connect to: cable.c installs it over the cable instead.
 # Needs Xcode with your Apple account in it; a free one is enough. See README.md.
 set -eu
 cd "$(dirname "$0")"
@@ -58,6 +59,40 @@ elif [ ! -f Local.xcconfig ]; then
     *) stop "Xcode knows several teams. Run this again with one of them, such as: make iphone TEAM=$(printf '%s\n' "$teams" | head -1)
 $teams" ;;
   esac
+fi
+
+# over the cable alone, without the connection that Xcode and devicectl make ("The tunnel connection failed")
+if [ "$where" = cable ]; then
+  if [ -z "${DEVICE:-}" ]; then
+    # (a newer device's id has a dash that its USB serial number leaves out)
+    found=$(ioreg -p IOUSB -l -w0 | awk '/\+-o /{phone = /iPhone|iPad/} phone && /"USB Serial Number"/' |
+      sed -n 's/.*= "\([0-9A-Fa-f]*\)".*/\1/p' | sed 's/^\(0000[0-9A-F]\{4\}\)\([0-9A-F]\{16\}\)$/\1-\2/' | sort -u)
+    case $(printf '%s\n' "$found" | grep -c .) in
+      0) stop "No iPhone or iPad is on a cable. Plug it in, unlock it, tap Trust, then run this again." ;;
+      1) DEVICE=$found ;;
+      *) stop "Several devices are on cables. Run this again with one of them, such as: make iphone-cable DEVICE=$(printf '%s\n' "$found" | head -1)
+$found" ;;
+    esac
+  fi
+  mkdir -p build/old-profiles
+  allows() { security cms -D -i "$1" 2>/dev/null | grep -q "<string>$DEVICE</string>"; }
+  # Xcode keeps using a Fusion profile made before this device was registered: moved aside, it makes a new one
+  for p in "$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles"/*.mobileprovision; do
+    [ -f "$p" ] && security cms -D -i "$p" 2>/dev/null | grep -q '\.local\.fusion\.phone\.' || continue
+    allows "$p" || mv "$p" build/old-profiles/
+  done
+  say "Building Fusion"
+  build -scheme Fusion -configuration Release -destination generic/platform=iOS -derivedDataPath build -allowProvisioningUpdates build
+  app=build/Build/Products/Release-iphoneos/Fusion.app
+  codesign --verify --deep --strict "$app"
+  for part in "$app" "$app"/PlugIns/*.appex; do
+    allows "$part/embedded.mobileprovision" || stop "Apple hasn't registered this device for your account yet, so it would refuse Fusion. Open ios/Fusion.xcodeproj in Xcode with the device plugged in and unlocked, choose it at the top and press Run once (it may fail), then run this again."
+  done
+  clang -Wall -framework CoreFoundation -o build/cable cable.c
+  build/cable "$DEVICE" "$app" "$(plutil -extract CFBundleIdentifier raw -o - "$app/Info.plist")" || stop "Fusion isn't on the device."
+  say "Fusion is on your device. The first time, allow it there: Settings › General › VPN & Device Management."
+  say "With a free Apple account it stops opening after 7 days: run this again to renew it. Nothing on the device is lost."
+  exit 0
 fi
 
 # the device: DEVICE=…, else the only one connected

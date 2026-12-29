@@ -20,7 +20,14 @@ pub const SCOPES: [(&str, &str); 5] = [
     ("link", "Links"),
 ];
 
+/// A column of one collection (ADR-175): its sub-type is the collection (`c3`), its targets whatever the collection
+/// holds. Not among [`SCOPES`]: it's shown and changed on the collection's page, not among the kinds of fields.
+pub const ITEM: &str = "item";
+
 fn scope_label(scope: &str) -> &'static str {
+    if scope == ITEM {
+        return "This collection's columns";
+    }
     SCOPES
         .iter()
         .find(|(k, _)| *k == scope)
@@ -52,7 +59,7 @@ pub fn parse(t: &str) -> Result<(&'static str, i64)> {
 }
 
 fn check_scope(scope: &str) -> Result<()> {
-    if SCOPES.iter().any(|(k, _)| *k == scope) {
+    if scope == ITEM || SCOPES.iter().any(|(k, _)| *k == scope) {
         Ok(())
     } else {
         Err(db::value_error(format!(
@@ -79,16 +86,20 @@ pub fn stem(name: &Py) -> String {
     }
 }
 
-/// {ref: {ref, kind, name, href}} for recordings, collections, people, names and links (unknown
-/// ones left out).
+/// {ref: {ref, kind, name, href}} for recordings, collections, people, names, links and files that aren't recordings
+/// (`x12`), in that order (unknown ones left out).
 pub fn resolve(st: &Store, refs: &[String]) -> Result<indexmap::IndexMap<String, Py>> {
     let mut by: Vec<(char, Vec<i64>)> = Vec::new();
     let mut seen: Vec<&String> = Vec::new();
+    let mut files: Vec<i64> = Vec::new();
     for r in refs {
         if seen.contains(&r) {
             continue;
         }
         seen.push(r);
+        if let Some(n) = r.strip_prefix('x').and_then(|n| n.parse().ok()) {
+            files.push(n);
+        }
         if let Some((p, n)) = target(r) {
             match by.iter_mut().find(|(k, _)| *k == p) {
                 Some((_, v)) => v.push(n),
@@ -197,6 +208,30 @@ pub fn resolve(st: &Store, refs: &[String]) -> Result<indexmap::IndexMap<String,
                         )),
                     ),
                     ("href", Py::None),
+                ]),
+            );
+        }
+    }
+    if !files.is_empty()
+        && db::one(
+            st,
+            "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'resources'",
+            &[],
+        )?
+        .is_some()
+    {
+        for r in rows(
+            "SELECT id, COALESCE(NULLIF(title, ''), name) AS name FROM resources WHERE id",
+            &files,
+        )? {
+            let id = at(&r, "id").to_str();
+            out.insert(
+                format!("x{id}"),
+                dict([
+                    ("ref", s(format!("x{id}"))),
+                    ("kind", s("file")),
+                    ("name", s(stem(at(&r, "name")))),
+                    ("href", s(format!("/resource/x{id}"))),
                 ]),
             );
         }

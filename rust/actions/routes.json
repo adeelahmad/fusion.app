@@ -798,6 +798,12 @@
    ]
   },
   {
+   "method": "GET",
+   "path": "/api/collections/kinds",
+   "query": [],
+   "body": []
+  },
+  {
    "method": "POST",
    "path": "/api/collections/{cid}/items",
    "query": [],
@@ -849,9 +855,43 @@
   },
   {
    "method": "GET",
+   "path": "/api/collections/{id}/columns",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "POST",
+   "path": "/api/collections/{id}/columns",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "DELETE",
+   "path": "/api/collections/{id}/columns/{name}",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "PATCH",
+   "path": "/api/collections/{id}/columns/{name}",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "GET",
    "path": "/api/collections/{id}/iiif",
    "query": [],
    "body": []
+  },
+  {
+   "method": "PUT",
+   "path": "/api/collections/{id}/order",
+   "query": [],
+   "body": [
+    "dir",
+    "refs",
+    "sort"
+   ]
   },
   {
    "method": "GET",
@@ -881,6 +921,65 @@
    "path": "/api/collections/{id}/seen",
    "query": [],
    "body": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/collections/{id}/things",
+   "query": [
+    "per"
+   ],
+   "body": []
+  },
+  {
+   "method": "POST",
+   "path": "/api/collections/{id}/things",
+   "query": [],
+   "body": [
+    "action",
+    "files",
+    "refs"
+   ]
+  },
+  {
+   "method": "PUT",
+   "path": "/api/collections/{id}/values",
+   "query": [],
+   "body": [
+    "refs",
+    "values"
+   ]
+  },
+  {
+   "method": "GET",
+   "path": "/api/collections/{id}/views",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "POST",
+   "path": "/api/collections/{id}/views",
+   "query": [],
+   "body": [
+    "kind",
+    "name",
+    "settings"
+   ]
+  },
+  {
+   "method": "DELETE",
+   "path": "/api/collections/{id}/views/{id}",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "PATCH",
+   "path": "/api/collections/{id}/views/{id}",
+   "query": [],
+   "body": [
+    "kind",
+    "name",
+    "settings"
+   ]
   },
   {
    "method": "GET",
@@ -3496,7 +3595,9 @@
    "query": [],
    "body": [
     "body",
+    "end",
     "method",
+    "session",
     "signal"
    ]
   },
@@ -4367,6 +4468,12 @@
    "body": []
   },
   {
+   "method": "POST",
+   "path": "/api/page-pictures",
+   "query": [],
+   "body": []
+  },
+  {
    "method": "GET",
    "path": "/api/pages/m1",
    "query": [],
@@ -5125,7 +5232,8 @@
    "method": "GET",
    "path": "/api/refs",
    "query": [
-    "ids"
+    "ids",
+    "to"
    ],
    "body": []
   },
@@ -5637,7 +5745,9 @@
   {
    "method": "GET",
    "path": "/api/search/all",
-   "query": [],
+   "query": [
+    "refs"
+   ],
    "body": []
   },
   {
@@ -5992,8 +6102,12 @@
    "method": "GET",
    "path": "/api/spotlight",
    "query": [
+    "by",
+    "for",
+    "part",
     "q",
-    "today"
+    "today",
+    "who"
    ],
    "body": []
   },
@@ -7200,6 +7314,55 @@
     "limit",
     "schedule"
    ]
+  },
+  {
+   "method": "POST",
+   "path": "/api/write",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/writing",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "POST",
+   "path": "/api/writing",
+   "query": [],
+   "body": [
+    "ask",
+    "id",
+    "name"
+   ]
+  },
+  {
+   "method": "POST",
+   "path": "/api/writing/run",
+   "query": [],
+   "body": [
+    "id",
+    "text"
+   ]
+  },
+  {
+   "method": "GET",
+   "path": "/api/writing/run/{run}",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "DELETE",
+   "path": "/api/writing/{id}",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "PATCH",
+   "path": "/api/writing/{id}",
+   "query": [],
+   "body": []
   }
  ]
 }

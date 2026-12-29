@@ -649,6 +649,7 @@ pub fn delete(st: &Store, cid: i64) -> Result<()> {
         &[int(cid)],
     )?;
     crate::fieldsets::forget(st, &format!("c{cid}"))?;
+    crate::shelf::forget(st, cid)?;
     db::exec(
         st,
         "DELETE FROM field_values WHERE field_id IN (SELECT id FROM fields WHERE collection_id = ?)",

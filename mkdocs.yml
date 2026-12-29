@@ -207,6 +207,7 @@ nav:
       - Organising:
           - Namespaces: user/namespaces.md
           - Homes: user/homes.md
+          - Collections: user/collections.md
           - To-dos: user/todos.md
           - Kinds: user/kinds.md
           - Topics: user/topics.md

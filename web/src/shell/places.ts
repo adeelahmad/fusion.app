@@ -35,7 +35,7 @@ export const PLACES: Place[] = [
       {href: '/find', label: 'Search', about: 'Every file, by words and by meaning', can: ['Search everything at once', 'AI answers with their sources', 'Results from the web', 'Search by voice']},
       {href: '/find/advanced', label: 'Advanced search', about: 'A form for exact searches'},
       {href: '/ask', label: 'Ask', about: 'A conversation about your files', was: 'Find › Ask', can: ['Quick or deep research', 'Write a report', 'Build a collection', 'Talk by voice', 'Attach files', 'Export a chat']},
-      {href: '/make', label: 'Make', about: 'Texts, podcast episodes, videos, translations and pictures from your files', can: ['Write a summary, letter or article', 'Turn files into a podcast episode', 'Read a text aloud', 'Voice studio: a script with a voice for each line', 'Make a video from your pictures', 'Translate a file', 'Draw a picture with ComfyUI', 'Email it to yourself', 'Follow your episodes in a podcast app']},
+      {href: '/make', label: 'Make', about: 'Texts, podcast episodes, videos, translations and pictures from your files', can: ['Write a summary, letter or article', 'Proofread or shorten a text you paste', 'Turn files into a podcast episode', 'Read a text aloud', 'Voice studio: a script with a voice for each line', 'Make a video from your pictures', 'Translate a file', 'Draw a picture with ComfyUI', 'Email it to yourself', 'Follow your episodes in a podcast app']},
       {href: '/scenes', label: 'Scenes', about: 'Moments in videos, by what is in them', was: 'Find › Scene search'},
       {href: '/dashboard', label: 'Dashboard', about: 'What is in the archive and how it is used', was: 'The front page', can: ['What was transcribed, viewed and edited, day by day', 'How fast recordings are written down', 'Past runs', 'The activity log']},
       {href: '/try', label: 'Try everything', about: 'What Fusion does, step by step, on an invented family', can: ['Watch your computer read calls, email, photos and papers', 'Check the parts that need your hands', 'Mark what works and copy a report']}
@@ -55,7 +55,7 @@ export const PLACES: Place[] = [
     {label: 'Organised by you', sections: [
       {href: '/homes', label: 'Homes', about: 'Projects and areas of your life', was: 'Library › Homes', under: ['/homes/']},
       {href: '/todos', label: 'To-dos', about: 'What there is to do, in your projects and areas', can: ['Checkboxes from your notes, promises from calls and asks from email, in one list', 'Add one by Siri, phone or Apple Watch', 'Tick off, with a due day']},
-      {href: '/collections', label: 'Collections', was: 'Library › Collections, and the bar down the side', can: ['Rules that keep a collection up to date', 'Voice rules', 'Star and sort'], under: ['/collections/']},
+      {href: '/collections', label: 'Collections', was: 'Library › Collections, and the bar down the side', can: ['Anything in one collection: recordings, videos, pictures, documents, emails, people', 'List, gallery, table and board', 'Your own order, columns and saved views', 'Rules that keep a collection up to date', 'Voice rules', 'Star and sort'], under: ['/collections/']},
       {href: '/tags', label: 'Tags', was: 'Find › Tags', under: ['/tags/']},
       {href: '/share', label: 'Share', about: 'Who may have a file, and packages of only that', can: ['Label files private, for people you choose, or for anyone', 'A zip that opens in any browser', 'Cover phone numbers, addresses and names', 'Take out where pictures were taken']}
     ]},
@@ -116,7 +116,8 @@ export const PLACES: Place[] = [
     ]},
     {label: 'For typing', sections: [
       {href: '/dictionary', label: 'Dictionary', about: 'Your words, names and snippets', was: 'Library › Dictionary'},
-      {href: '/dictionary/ideas', label: 'Suggested words', was: 'Library › Dictionary › Ideas'}
+      {href: '/dictionary/ideas', label: 'Suggested words', was: 'Library › Dictionary › Ideas'},
+      {href: '/dictionary/writing', label: 'AI writing', about: 'Tones and prompts for the pencil on the keyboard'}
     ]}
   ]},
   {id: 'teach', href: '/teach', label: 'Teach', icon: 'teach', about: 'Judge, datasets, training', groups: [

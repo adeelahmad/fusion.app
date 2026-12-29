@@ -19,6 +19,8 @@ use crate::text::{decode, encode};
 
 /// The scheme of links to Fusion, on a phone as on a computer.
 pub const SCHEME: &str = "fusion";
+/// What the keyboard opens the app with when its microphone is tapped.
+pub const DICTATE: &str = "fusion://dictate";
 const CALL: &str = "://x-callback-url/";
 /// The longest link read.
 const LONGEST: usize = 200_000;
@@ -70,6 +72,8 @@ pub struct Back {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Link {
     Pair(Pair),
+    /// The keyboard's own: listen, if it just asked for that ([`crate::dictate`]). By itself it does nothing.
+    Dictate,
     /// Open a screen; then, when it's asked for, go back to the app.
     Open(Go),
     /// Add this once the owner says yes.
@@ -205,6 +209,9 @@ pub fn parse(url: &str) -> Result<Link, String> {
     let scheme = scheme_of(url).unwrap_or_default();
     if scheme == link::SCHEME {
         return link::parse(url).map(Link::Pair);
+    }
+    if url == DICTATE {
+        return Ok(Link::Dictate);
     }
     let rest = (scheme == SCHEME && url.len() <= LONGEST)
         .then_some(&url[scheme.len()..])

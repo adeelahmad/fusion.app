@@ -68,9 +68,11 @@ Good to know:
 
 ## On your phone
 
-The iPhone and iPad keyboard uses the same dictionary.
+The iPhone and iPad keyboard uses the same dictionary. Its pencil rewrites what you typed with AI:
+choose the tones and templates, write your own and try them under **AI writing** on this page.
+[More about the keyboard](iphone.md#use-the-keyboard).
 
 ## Where it's kept
 
-In `dictionary.json` in Fusion's home folder, on this computer, and in the settings backup. Each
+In `dictionary.json` in Fusion's home folder, on this computer, and in the settings backup. Your templates are beside it, in `writing.json`. Each
 [namespace](namespaces.md) has its own.

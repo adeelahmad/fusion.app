@@ -43,6 +43,7 @@ import {Line} from '../shell/icons';
 import {personSlots} from '../theme';
 import {Card, hrefAt, mediaId, metaOf, TYPE} from './model';
 import {RunOnFiles} from './RunOnFiles';
+import {AddTo} from '../collections/AddTo';
 import {navigate} from '../router';
 
 const Fold = (p: {id: string; title: string; note?: ReactNode; children: () => ReactNode}) => <PlainFold {...p} first={['summary', 'speakers', 'people', 'email', 'picture']} />;
@@ -202,6 +203,7 @@ function OtherDetails({c}: {c: Card}) {
   let reads = c.type === 'document' || c.type === 'email' || c.type === 'page';
   let reader = useApi<ReaderBit>(reads ? `/api/resources/${c.ref}/reader?limit=3` : null);
   let [running, setRunning] = useState(false);
+  let [collecting, setCollecting] = useState(false);
   let file = `/api/resources/${c.ref}/file`;
   if (res.error) {
     return <ErrorNote error={res.error} onRetry={res.reload} />;
@@ -213,6 +215,7 @@ function OtherDetails({c}: {c: Card}) {
       <Head c={c}>
         <Act icon="go" href={hrefAt(c)} main>Open</Act>
         {reads && <Act icon="data" onPress={() => buildQa([c.ref])}>Add to dataset</Act>}
+        <Act icon="folder" onPress={() => setCollecting(true)}>Collections</Act>
         <Act icon="automate" onPress={() => setRunning(true)}>Run a workflow</Act>
         {r?.path && <Act icon="share" onPress={() => download(file, r!.name || c.name)}>Download</Act>}
       </Head>
@@ -249,6 +252,9 @@ function OtherDetails({c}: {c: Card}) {
       )}
       <DialogContainer onDismiss={() => setRunning(false)}>
         {running && <RunOnFiles refs={async () => [c.ref]} title={c.title} />}
+      </DialogContainer>
+      <DialogContainer onDismiss={() => setCollecting(false)}>
+        {collecting && <AddTo refs={async () => [c.ref]} title={c.title} onDone={res.reload} />}
       </DialogContainer>
     </>
   );

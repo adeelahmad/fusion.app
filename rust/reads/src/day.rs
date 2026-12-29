@@ -270,7 +270,11 @@ pub fn day(st: &Store, from: f64, to: f64) -> Result<Py> {
                 format!("/file/{mid}"),
                 at(&r, "t").clone(),
             );
-            db::set(&mut d, "text", at(&r, "text").clone());
+            db::set(
+                &mut d,
+                "text",
+                s(crate::pages::plain(&at(&r, "text").to_str())),
+            );
             db::set(&mut d, "at", at(&r, "at_s").clone());
             notes.push(d);
         }

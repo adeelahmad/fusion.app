@@ -330,6 +330,16 @@ impl Day {
         )
     }
 
+    /// The day after.
+    pub fn next(self) -> Day {
+        Day(self.0 + 1)
+    }
+
+    /// The day as it's said, and how far it is from `today`.
+    pub fn words(self, today: Day) -> (String, String) {
+        (self.said(), self.away(today))
+    }
+
     /// How far from `today`, in words.
     fn away(self, today: Day) -> String {
         let n = self.0 - today.0;
@@ -357,7 +367,7 @@ fn month(name: &str) -> Option<i64> {
 }
 
 /// A day as people write it: today, friday, 25 dec, dec 25 2027, 2027-08-14. One without a year is the next one.
-fn day(t: &str, today: Day) -> Option<Day> {
+pub fn day(t: &str, today: Day) -> Option<Day> {
     let t = t.trim();
     match t {
         "today" | "now" => return Some(today),

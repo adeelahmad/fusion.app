@@ -94,6 +94,13 @@ export const PARTS: TryPart[] = [
       href: '/ask?q=' + encodeURIComponent('What is Leo allergic to?'), open: 'Ask it'
     },
     {
+      id: 'inside', title: 'Put the recording in your note', minutes: 2,
+      why: 'What you wrote, beside what it’s about.',
+      todo: ['In Ruth’s page, click in the notes and type /, pick From Fusion, type gran and pick a recording. Press play.', 'Type @leo and pick Leo.', 'Open Leo’s page.'],
+      see: 'The recording plays inside the note. Leo’s page lists your note under Mentioned in.',
+      href: '/people/Ruth', open: 'Open Ruth’s page'
+    },
+    {
       id: 'teach', title: 'Teach a model of your own', minutes: 20,
       why: 'A model that knows what your family told you, made here, from your files.',
       todo: ['Open Your models, type “Gran’s stories” and press Find files.', 'Tick Gran’s stories only, and press Write the questions.', 'Leave out what’s wrong, then press Teach it. Go on with the other steps: Jobs says when it’s done.', 'Come back and compare the answers before and after.'],
@@ -178,6 +185,13 @@ export const PARTS: TryPart[] = [
     }
   ]},
   {id: 'yours', title: 'Make it work your way', about: 'What you know about a file, and what happens to the next one, without writing JSON.', steps: [
+    {
+      id: 'collect', title: 'Put anything in one collection', minutes: 3,
+      why: 'A trip or a move is never one kind of file.',
+      todo: ['Make a collection called The party, and press Add.', 'Pick a photo, a document, a recording and Grace Park.', 'Show it as a gallery, and drag things into your own order.', 'Add a column Status with choices, then show it as a board.'],
+      see: 'Each thing says what it is with its icon. Your order stays when you come back, and a view you save has its own tab.',
+      href: '/collections', open: 'Open Collections'
+    },
     {
       id: 'property', title: 'Say something Fusion can’t see', minutes: 2,
       why: 'The day by which you must act isn’t written in the file.',

@@ -103,7 +103,10 @@ fn annotation(m: &Mark, page: ObjectId, bounds: [f64; 4], look: ObjectId) -> Dic
         d.set("QuadPoints", nums(&quads));
     }
     if !m.comments.is_empty() {
-        d.set("Contents", lopdf::text_string(&m.comments.join("\n\n")));
+        d.set(
+            "Contents",
+            lopdf::text_string(&fusion_reads::pages::plain(&m.comments.join("\n\n"))),
+        );
     }
     d
 }

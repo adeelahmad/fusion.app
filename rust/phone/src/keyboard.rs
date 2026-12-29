@@ -7,9 +7,15 @@
 //! clipboard history (both on the owner's computer).
 
 use fusion_dictionary::typing::Pick;
+use fusion_dictionary::writing::Shown;
 use fusion_dictionary::{Index, Kind};
+use unicode_segmentation::UnicodeSegmentation;
 
 use crate::client::{Clip, Found};
+use crate::smart;
+
+mod pen;
+pub use pen::{Act, Field, Fix, Order, Panel, Tile, fixes};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Page {
@@ -66,6 +72,17 @@ pub enum Do {
     Clip(String),
     /// Keep this word in the dictionary.
     Add(String),
+    /// Have Fusion write this, then call [`Keyboard::written`].
+    Write(Order),
+    /// Have the app listen, then call [`Keyboard::listening`] with the wish's id, or [`Keyboard::unheard`].
+    Listen,
+    /// That was all: tell the app.
+    Enough(i64),
+    /// Keep a prompt as a template of the person's own.
+    Keep {
+        name: String,
+        ask: String,
+    },
 }
 
 /// Something on the bar.
@@ -75,6 +92,19 @@ pub enum Chip {
     Pick { pick: Pick, replaces: usize },
     /// Add the word to the dictionary.
     Add(String),
+    /// Worked out from what was typed: a sum's answer, a date in words, an emoji.
+    Smart {
+        show: String,
+        delete: usize,
+        put: String,
+    },
+}
+
+impl Chip {
+    /// An emoji needs little room.
+    pub fn small(&self) -> bool {
+        matches!(self, Chip::Smart { delete: 0, show, .. } if show.graphemes(true).count() == 1)
+    }
 }
 
 /// A row of the search's list.
@@ -124,6 +154,9 @@ pub struct Keyboard {
     expanded: Option<Expanded>,
     /// The last press, and when (ms): a second Shift locks, a second space is a full stop.
     last: Option<(Key, i64)>,
+    /// What stands in place of the keys, and how many orders were sent.
+    stage: Option<pen::Stage>,
+    turn: u64,
 }
 
 const DOUBLE_MS: i64 = 400;
@@ -138,9 +171,9 @@ fn is_mark(c: char) -> bool {
     matches!(c as u32, 0x0300..=0x036f | 0x0610..=0x061a | 0x064b..=0x065f | 0x0670 | 0x200c | 0x200d | 0xfe0f)
 }
 
-/// How many Deletes take `s` away.
+/// How many Deletes take `s` away: one takes a letter with its marks, or a whole emoji.
 fn deletes(s: &str) -> usize {
-    s.chars().filter(|c| !is_mark(*c)).count()
+    s.graphemes(true).count()
 }
 
 /// What's typed since the last space.
@@ -210,7 +243,7 @@ impl Keyboard {
 
     /// The text before the cursor changed (or the field did). `caps`: the field starts sentences with a capital.
     pub fn moved(&mut self, before: &str, caps: bool) {
-        if self.shift != Shift::Lock && self.search.is_none() {
+        if self.shift != Shift::Lock && self.search.is_none() && self.stage.is_none() {
             self.shift = if caps && sentence_starts(before) {
                 Shift::Once
             } else {
@@ -226,12 +259,13 @@ impl Keyboard {
             label: label.into(),
             width,
         };
-        let chars = |s: &str| -> Vec<Cap> {
+        // (every row is ten wide, so the letters stand in line)
+        let chars = |s: &str, wide: f64| -> Vec<Cap> {
             s.chars()
                 .map(|c| {
                     let up = self.page == Page::Letters && self.shift != Shift::Off;
                     let c = if up { c.to_ascii_uppercase() } else { c };
-                    cap(Key::Char(c), &c.to_string(), 1.0)
+                    cap(Key::Char(c), &c.to_string(), wide)
                 })
                 .collect()
         };
@@ -241,17 +275,17 @@ impl Keyboard {
             Page::Symbols => ("[]{}#%^*+=", "_\\|~<>€£¥•", ".,?!'"),
         };
         let side = match self.page {
-            Page::Letters => cap(Key::Shift, "", 1.4),
-            Page::Numbers => cap(Key::Page(Page::Symbols), "#+=", 1.4),
-            Page::Symbols => cap(Key::Page(Page::Numbers), "123", 1.4),
+            Page::Letters => cap(Key::Shift, "", 1.5),
+            Page::Numbers => cap(Key::Page(Page::Symbols), "#+=", 1.5),
+            Page::Symbols => cap(Key::Page(Page::Numbers), "123", 1.5),
         };
         let mut third = vec![side];
-        third.extend(chars(c));
-        third.push(cap(Key::Delete, "", 1.4));
+        third.extend(chars(c, if self.page == Page::Letters { 1.0 } else { 1.4 }));
+        third.push(cap(Key::Delete, "", 1.5));
         let mut fourth = vec![if self.page == Page::Letters {
-            cap(Key::Page(Page::Numbers), "123", 1.4)
+            cap(Key::Page(Page::Numbers), "123", 1.5)
         } else {
-            cap(Key::Page(Page::Letters), "ABC", 1.4)
+            cap(Key::Page(Page::Letters), "ABC", 1.5)
         }];
         if globe {
             fourth.push(cap(Key::Globe, "", 1.1));
@@ -260,14 +294,25 @@ impl Keyboard {
         fourth.push(cap(Key::Space, "space", if globe { 4.2 } else { 5.3 }));
         let done = if self.search.is_some() {
             "insert"
+        } else if self.saying().is_some() {
+            "write"
         } else {
             done
         };
-        fourth.push(cap(Key::Return, done, 2.0));
-        vec![chars(a), chars(b), third, fourth]
+        fourth.push(cap(Key::Return, done, 2.1));
+        vec![chars(a, 1.0), chars(b, 1.0), third, fourth]
     }
 
-    pub fn press(&mut self, key: Key, before: &str, index: &Index, now: i64) -> Vec<Do> {
+    /// `all`: the pencil's templates, for when the keys say what it should do.
+    pub fn press(
+        &mut self,
+        key: Key,
+        field: Field<'_>,
+        index: &Index,
+        all: &Shown,
+        now: i64,
+    ) -> Vec<Do> {
+        let before = field.before;
         let twice = self
             .last
             .is_some_and(|(k, at)| k == key && (0..DOUBLE_MS).contains(&(now - at)));
@@ -290,6 +335,7 @@ impl Keyboard {
                 self.page = Page::Letters;
                 self.shift = Shift::Off;
                 self.expanded = None;
+                self.stage = None;
                 self.search = match self.search {
                     Some(_) => None,
                     None => Some(Search::default()),
@@ -300,6 +346,9 @@ impl Keyboard {
         }
         if self.search.is_some() {
             return self.search_key(key, index);
+        }
+        if self.stage.is_some() {
+            return self.say_key(key, field, all);
         }
         let undo = self.expanded.take();
         let mut out = Vec::new();
@@ -370,11 +419,46 @@ impl Keyboard {
         ])
     }
 
-    /// The bar above the keys while typing. `system`: completions the platform's own dictionary offers.
-    pub fn bar(&self, before: &str, index: &Index, system: &[String]) -> Vec<Chip> {
-        if self.search.is_some() {
+    /// The bar above the keys while typing. `system`: completions the platform's own dictionary offers. `day_first`:
+    /// how dates are written where the person is.
+    pub fn bar(
+        &self,
+        before: &str,
+        index: &Index,
+        system: &[String],
+        day_first: bool,
+    ) -> Vec<Chip> {
+        if self.search.is_some() || self.stage.is_some() {
             return Vec::new();
         }
+        let smart: Vec<Chip> = smart::offers(before, day_first)
+            .into_iter()
+            .take(CHIPS)
+            .map(|o| Chip::Smart {
+                delete: deletes(&o.over),
+                put: format!("{} ", o.text),
+                show: o.text.trim_start().into(),
+            })
+            .collect();
+        if !smart.is_empty() {
+            return smart;
+        }
+        let space = if before.ends_with(' ') { "" } else { " " };
+        let emoji = smart::emoji(before).iter().map(|e| Chip::Smart {
+            show: (*e).into(),
+            delete: 0,
+            put: format!("{space}{e} "),
+        });
+        let mut out = self.words(before, index, system);
+        if smart::emoji(before).len() > 1 {
+            // (room for them: a word fewer)
+            out.truncate(CHIPS - 1);
+        }
+        out.extend(emoji);
+        out
+    }
+
+    fn words(&self, before: &str, index: &Index, system: &[String]) -> Vec<Chip> {
         let mut out: Vec<Chip> = Vec::new();
         let mut put = |pick: Pick, typed: &str| {
             let there = out
@@ -434,6 +518,14 @@ impl Keyboard {
         self.last = None;
         match chip {
             Chip::Add(w) => vec![Do::Add(w.clone())],
+            Chip::Smart { delete, put, .. } => {
+                let mut out = Vec::new();
+                if *delete > 0 {
+                    out.push(Do::Delete(*delete));
+                }
+                out.push(Do::Insert(put.clone()));
+                out
+            }
             Chip::Pick { pick, replaces } => {
                 let mut out = Vec::new();
                 if *replaces > 0 {
@@ -594,21 +686,20 @@ mod tests {
 
     /// A text field with the keyboard on it.
     #[derive(Default)]
-    struct Field {
+    struct Typed {
         k: Keyboard,
         text: String,
         now: i64,
         other: Vec<Do>,
     }
 
-    impl Field {
+    impl Typed {
         fn run(&mut self, done: Vec<Do>) {
             for d in done {
                 match d {
                     Do::Delete(n) => {
-                        for _ in 0..n {
-                            while self.text.pop().is_some_and(is_mark) {}
-                        }
+                        let keep = self.text.graphemes(true).count() - n;
+                        self.text = self.text.graphemes(true).take(keep).collect();
                     }
                     Do::Insert(s) => self.text.push_str(&s),
                     d => self.other.push(d),
@@ -618,7 +709,13 @@ mod tests {
         }
         fn key(&mut self, k: Key) {
             self.now += 1000;
-            let d = self.k.press(k, &self.text, &index(), self.now);
+            let field = Field {
+                before: &self.text,
+                selected: "",
+            };
+            let d = self
+                .k
+                .press(k, field, &index(), &Shown::default(), self.now);
             self.run(d);
         }
         fn quick(&mut self, k: Key) {
@@ -635,13 +732,13 @@ mod tests {
             }
         }
         fn chips(&self) -> Vec<Chip> {
-            self.k.bar(&self.text, &index(), &[])
+            self.k.bar(&self.text, &index(), &[], true)
         }
     }
 
     #[test]
     fn a_shortcut_expands_and_delete_takes_it_back() {
-        let mut f = Field::default();
+        let mut f = Typed::default();
         f.write("to ;addr ");
         assert_eq!(f.text, "to 12 Example Street ");
         assert_eq!(f.other, [Do::Used("a".into())]);
@@ -649,10 +746,10 @@ mod tests {
         assert_eq!(f.text, "to ;addr");
         f.key(Key::Delete);
         assert_eq!(f.text, "to ;add");
-        let mut f = Field::default();
+        let mut f = Typed::default();
         f.write("(;ADDR, ok");
         assert_eq!(f.text, "(12 Example Street, ok");
-        let mut f = Field::default();
+        let mut f = Typed::default();
         f.write(";addr\n");
         assert_eq!(
             f.text, "12 Example Street",
@@ -664,7 +761,7 @@ mod tests {
 
     #[test]
     fn the_bar_offers_entries_and_new_words() {
-        let mut f = Field::default();
+        let mut f = Typed::default();
         f.write("I met sana m");
         let c = f.chips();
         assert!(
@@ -682,13 +779,39 @@ mod tests {
             matches!(&f.chips()[..], [Chip::Pick { pick, .. }] if pick.text == "Postgres"),
             "its spelling, and not to be added again"
         );
-        let c = f.k.bar("hel", &index(), &["hello".into(), "help".into()]);
+        let c =
+            f.k.bar("hel", &index(), &["hello".into(), "help".into()], true);
         assert_eq!(c.len(), 3);
     }
 
     #[test]
+    fn the_bar_works_things_out() {
+        let mut f = Typed::default();
+        f.write("so 12+30");
+        let c = f.chips();
+        let d = f.k.tap(&c[0]);
+        f.run(d);
+        assert_eq!(f.text, "so 42 ");
+        f.write("on 4/5");
+        let c = f.chips();
+        assert!(
+            matches!(&c[0], Chip::Smart { show, .. } if show == "4 May"),
+            "{c:?}"
+        );
+        let d = f.k.tap(&c[0]);
+        f.run(d);
+        assert_eq!(f.text, "so 42 on 4 May ");
+        f.write("happy");
+        let c = f.chips();
+        assert_eq!(c.iter().filter(|c| c.small()).count(), 3);
+        let d = f.k.tap(c.last().unwrap());
+        f.run(d);
+        assert_eq!(f.text, "so 42 on 4 May happy 🥳 ");
+    }
+
+    #[test]
     fn shift_and_spaces_as_on_any_iphone_keyboard() {
-        let mut f = Field::default();
+        let mut f = Typed::default();
         f.k.moved("", true);
         assert_eq!(f.k.shift(), Shift::Once);
         assert_eq!(f.k.rows(true, "return")[0][0].label, "Q");
@@ -718,7 +841,7 @@ mod tests {
 
     #[test]
     fn the_search_lists_near_then_far_and_drops_late_answers() {
-        let mut f = Field::default();
+        let mut f = Typed::default();
         f.write("See ");
         f.key(Key::Search);
         f.write("pos");
@@ -757,7 +880,7 @@ mod tests {
 
     #[test]
     fn the_search_works_offline() {
-        let mut f = Field::default();
+        let mut f = Typed::default();
         f.key(Key::Search);
         f.write("sana");
         f.k.found("sana", Err("Your Fusion can't be reached.".into()));

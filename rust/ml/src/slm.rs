@@ -122,9 +122,30 @@ pub fn length(job: Job, text: &str) -> Result<usize> {
 /// The model's answer for a text (up to `most` pieces of it); `stop` is asked between pieces and ends it early with
 /// what is written so far.
 pub fn run(job: Job, text: &str, most: usize, stop: &dyn Fn() -> bool) -> Result<String> {
+    write(job, text, most, stop, &mut |_| {})
+}
+
+/// The same, with each new piece of the answer given to `say` as it is written.
+pub fn write(
+    job: Job,
+    text: &str,
+    most: usize,
+    stop: &dyn Fn() -> bool,
+    say: &mut dyn FnMut(&str),
+) -> Result<String> {
     let shared = load(job.model())?;
     let mut lm = shared.lock().unwrap_or_else(PoisonError::into_inner);
-    lm.answer(&job.ask(text), most, stop)
+    lm.answer(&job.ask(text), most, stop, say)
+}
+
+/// How much of `said` can be shown: not a letter half written, nor what may be the start of [`DONE`].
+fn ready(said: &str) -> &str {
+    let said = said.split(DONE).next().unwrap_or_default();
+    let said = said.trim_end_matches(char::REPLACEMENT_CHARACTER);
+    match said.rfind('<') {
+        Some(at) if DONE.starts_with(&said[at..]) => &said[..at],
+        _ => said,
+    }
 }
 
 /// The memory between pieces, by input name: what went in comes out changed and goes in again.
@@ -203,7 +224,13 @@ fn step(
 }
 
 impl Loaded {
-    fn answer(&mut self, asked: &str, most: usize, stop: &dyn Fn() -> bool) -> Result<String> {
+    fn answer(
+        &mut self,
+        asked: &str,
+        most: usize,
+        stop: &dyn Fn() -> bool,
+        say: &mut dyn FnMut(&str),
+    ) -> Result<String> {
         let mut tokens = vec![START];
         tokens.extend(self.pieces.encode(asked));
         let read = tokens.len();
@@ -223,6 +250,7 @@ impl Loaded {
         }
         let mut said: Vec<u32> = Vec::new();
         let mut token = *last;
+        let mut shown = String::new();
         for at in read - 1..room {
             if stop() {
                 break;
@@ -238,6 +266,13 @@ impl Loaded {
                 break;
             }
             token = next;
+            let now = self.pieces.decode(&said);
+            // (without the space the answer starts with, and its last space waits for the word after it)
+            let now = ready(&now).trim();
+            if let Some(new) = now.strip_prefix(shown.as_str()).filter(|n| !n.is_empty()) {
+                say(new);
+                shown.push_str(new);
+            }
         }
         let out = self.pieces.decode(&said);
         let out = out.split(DONE).next().unwrap_or_default();
@@ -248,6 +283,14 @@ impl Loaded {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_whole_pieces_are_shown() {
+        assert_eq!(ready("It is 3 < 5"), "It is 3 < 5");
+        assert_eq!(ready("Done.<end_of"), "Done.");
+        assert_eq!(ready("Done.<end_of_turn>\n"), "Done.");
+        assert_eq!(ready("caf\u{fffd}"), "caf");
+    }
 
     /// With `FUSION_MEDIAPIPE_DIR` holding the two models: the guides' own examples.
     #[test]
@@ -278,7 +321,10 @@ mod tests {
                     mayor said the library would also offer free computer classes for older people.";
         for job in [Job::Short, Job::Points] {
             let t = std::time::Instant::now();
-            let got = run(job, text, 200, &never).unwrap();
+            let mut pieces = Vec::new();
+            let got = write(job, text, 200, &never, &mut |p| pieces.push(p.to_string())).unwrap();
+            assert!(pieces.len() > 5, "{pieces:?}");
+            assert_eq!(pieces.concat(), got);
             println!("{job:?}: {got} {:?}", t.elapsed());
             assert!(got.contains("library") && got.len() < text.len());
         }

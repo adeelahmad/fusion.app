@@ -1,0 +1,34 @@
+/* A file or a set of files inside a page of notes. */
+.fu-embedblock { margin: 12px 0; border-radius: 14px; }
+.fu-embedblock[data-fixed="true"] { margin: 0; height: 100%; }
+.fu-embedblock[data-fixed="true"] .fu-embedbox { height: 100%; }
+.fu-embed {
+  display: flex; flex-direction: column; gap: 10px; box-sizing: border-box; padding: 14px 16px; border-radius: 14px; border: 1px solid var(--fu-line);
+  background: var(--fu-surface); color: var(--fu-ink); font: 1rem/1.45 var(--fu-font); text-align: start; white-space: normal; user-select: text;
+}
+.fu-embed[data-fixed="true"] { height: 100%; overflow: auto; }
+.fu-embed header { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.fu-embedicon, .fu-embedthumb { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 10px; background: var(--fu-fill-2); color: var(--fu-ink-2); }
+.fu-embedplay { flex: none; width: 44px; height: 44px; border: 0; border-radius: 50%; display: grid; place-items: center; background: var(--fu-accent); color: var(--fu-accent-ink); cursor: pointer; }
+.fu-embedplay:hover { background: var(--fu-accent-hover); }
+.fu-embed :is(button, a, input):focus-visible { outline: 2px solid var(--fu-accent); outline-offset: 2px; }
+.fu-embedname { min-width: 0; display: flex; flex-direction: column; }
+.fu-embedname a { color: var(--fu-ink); font-weight: 700; text-decoration: none; overflow-wrap: anywhere; }
+.fu-embedname a:hover { text-decoration: underline; }
+.fu-embedname span, .fu-embedtime span, .fu-embedset li > span:last-child { color: var(--fu-ink-2); font-size: .875rem; }
+.fu-embedtime { display: flex; align-items: center; gap: 12px; }
+.fu-embedtime input { flex: 1; min-width: 0; height: 24px; accent-color: var(--fu-accent); }
+.fu-embedtime span { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.fu-embed > img, .fu-embed > video { display: block; max-width: 100%; max-height: 480px; object-fit: contain; border-radius: 10px; background: var(--fu-fill-2); align-self: center; }
+.fu-embed > audio, .fu-embed > iframe { width: 100%; border: 0; }
+.fu-embed > iframe { height: 560px; border-radius: 10px; }
+.fu-embedpage { display: block; max-height: 260px; overflow: hidden; border-radius: 10px; border: 1px solid var(--fu-line); }
+.fu-embedpage img { display: block; width: 100%; }
+.fu-embedtext { margin: 0; color: var(--fu-ink-2); white-space: pre-line; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 5; -webkit-box-orient: vertical; overflow: hidden; }
+.fu-embednote { margin: 0; color: var(--fu-ink-2); }
+.fu-embedmore { align-self: flex-start; min-height: 32px; border: 0; padding: 0; background: none; color: var(--fu-link); font: 700 .9375rem/1 var(--fu-font); cursor: pointer; }
+.fu-embedset { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 8px 16px; }
+.fu-embedset li { display: grid; grid-template-columns: 40px 1fr; column-gap: 10px; align-items: center; min-width: 0; }
+.fu-embedset li > :first-child { grid-row: 1 / span 2; width: 40px; height: 40px; border-radius: 10px; object-fit: cover; }
+.fu-embedset a { color: var(--fu-ink); text-decoration: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fu-embedset a:hover { text-decoration: underline; }

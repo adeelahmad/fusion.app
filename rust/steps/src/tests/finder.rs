@@ -63,7 +63,7 @@ fn count(v: &Value, tab: &str) -> i64 {
 
 /// A report (x9001), a picture (x9002), a web page (x9003), an email (x9004) and the text read in a recording's video
 /// (x9005 is recording 2).
-fn with_files(api: &Arc<Api>) -> Result<()> {
+pub fn with_files(api: &Arc<Api>) -> Result<()> {
     let st = api.store()?;
     fusion_resources::schema::ensure(&st)?;
     let row = |sql: &str, args: Vec<Py>| db::exec(&st, sql, &args).map(|_| ());
@@ -651,5 +651,82 @@ fn what_an_answer_is_written_from() -> Result<()> {
         .iter()
         .find(|g| g["ref"].as_str().is_some_and(|r| r.starts_with('m')));
     assert!(rec.is_none_or(|r| r["t0"].is_number() && r["text"].as_str().is_some_and(|t| !t.is_empty())));
+    Ok(())
+}
+
+/// Files put in a page of notes: their cards by ref, in the order asked, and who mentions them (`/api/refs?to=`).
+#[test]
+fn files_in_a_page_and_what_mentions_them() -> Result<()> {
+    let d = dir("finder-embedded")?;
+    let (_, api) = fixture(&d)?;
+    with_files(&api)?;
+    let (_, v) = call(
+        &api,
+        "GET /api/search/all",
+        &[("refs", "x9002,m2,x9001,x424242,zz,x9002")],
+    );
+    let got: Vec<_> = v["results"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|r| (r["ref"].clone(), r["type"].clone()))
+        .collect();
+    assert_eq!(
+        got,
+        [
+            (json!("x9002"), json!("picture")),
+            (json!("m2"), json!("recording")),
+            (json!("x9001"), json!("document"))
+        ],
+        "{v}"
+    );
+    let st = api.store()?;
+    let links = pycompat::json_loads(r#"["x9001", "h4", "day:2027-01-01", "c1", "junk", "m2"]"#)
+        .map_err(|e| fail(format!("{e:?}")))?;
+    fusion_reads::pages::put(
+        &st,
+        "m2",
+        &fusion_reads::pages::Changes {
+            state: None,
+            text: Some(Py::Str("see the report".into())),
+            title: Some(Py::Str("Plan".into())),
+            mode: None,
+            links: Some(links),
+        },
+    )?;
+    fusion_reads::metadata::add_note(
+        &st,
+        2,
+        "as in [@Annual budget report](/resource/x9001)",
+        None,
+        Some(4.5),
+        None,
+    )?;
+    let to = |r: &str| -> Result<Value> {
+        let req = Request {
+            method: "GET".into(),
+            query: vec![("to".into(), r.into())],
+            ..Request::default()
+        };
+        let r = fusion_reads::api::handle(&api, "GET /api/refs", &req)?;
+        Ok(serde_json::from_slice(&r.bytes()).unwrap_or_default())
+    };
+    let v = to("x9001")?;
+    assert_eq!(v["refs"][0]["href"], json!("/notes/m2"), "{v}");
+    assert_eq!(v["refs"][0]["page_title"], json!("Plan"));
+    assert_eq!(v["refs"][1]["href"], json!("/file/2?t=4"), "{v}");
+    assert_eq!(
+        v["refs"][1]["page_title"],
+        json!("as in @Annual budget report")
+    );
+    for r in ["h4", "day:2027-01-01", "c1"] {
+        assert_eq!(to(r)?["refs"].as_array().map(Vec::len), Some(1), "{r}");
+    }
+    for r in ["junk", "m2", "x9002"] {
+        assert_eq!(to(r)?["refs"], json!([]), "{r}");
+    }
+    // a file's own page of notes is named by the file
+    let named = fusion_reads::fieldsets::resolve(&st, &["x9001".into(), "x7".into()])?;
+    assert_eq!(named.len(), 1);
     Ok(())
 }

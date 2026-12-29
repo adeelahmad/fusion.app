@@ -640,6 +640,12 @@
     "x"
    ],
    [
+    "🗂️",
+    "Collections of anything",
+    "Recordings, pictures, documents, emails and people in one collection, as a list, gallery, table or board, in your order.",
+    "u"
+   ],
+   [
     "🏡",
     "Homes",
     "Organise just enough: projects, areas and resources, with a Needs a home list and a regular review.",
@@ -711,10 +717,16 @@
    [
     "🔗",
     "Connected notes",
-    "Type @ for people and names, # for recordings and collections. Each page lists the pages that link to it, so notes, people and sources stay connected.",
+    "Type @ to tag anything Fusion knows, in notes, comments and Ask. Each person, file or topic lists what mentions it, so notes, people and sources stay connected.",
     "r"
    ],
    [
+    "📎",
+    "Files inside notes",
+    "Put a recording, video, picture, document, email or whole collection in a page. It plays or opens right where you wrote about it.",
+     "u"
+    ],
+    [
     "🖍️",
     "Highlight and comment on PDFs",
     "Mark words in five colours or a part of a page, write comments, and link each one from your notes. Export or print with them or without. The PDF itself never changes.",
@@ -1563,7 +1575,7 @@
    [
     "📱",
     "iPhone and iPad app and keyboard",
-    "Search, listen and add to your library from your phone. Its keyboard brings your words, snippets and a search of your archive to any app. The archive stays on your computer.",
+    "Search, listen and add to your library from your phone. Its keyboard brings your words, snippets and a search of your archive to any app, rewrites what you type with the AI on your own computer, and types what you say. The archive stays on your computer.",
     "x"
    ],
    [

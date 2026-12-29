@@ -6482,6 +6482,32 @@ and the web app through the tunnel are as they were: whoever runs the tunnel can
 **Consequences:** a Fusion from before this can't read a newer pairing's calls: going back to one needs the phone paired
 again. A video played this way can't be sent to a TV with AirPlay from the player.
 
+## ADR-175: A collection holds anything, in the person's own order
+
+2026-12-28. The owner: "we should use single collections allowing user to org anythign within it and use icons or maybe
+something to indicate which resource is which even allow sorting image notion".
+
+- **One kind of collection.** Collections already had recordings (`collection_members`) and files
+  (`collection_resources`), but the page showed recordings only. The same collection now also holds people, topics,
+  groups, datasets, workflows and other collections, named by the strings homes use (ADR-097). No second kind, no
+  database page beside it.
+- **Only added to.** Catalogue extension `fusion_shelf` v1, made at the first write: `collection_things` (what isn't a
+  file), `collection_order` (each thing's place, a number between its neighbours), `collection_views` (a name, `list`,
+  `gallery`, `table` or `board`, and its settings) and `collection_options` (`rule_files`). Nothing existing is moved or
+  rewritten, an older Fusion opens the catalogue as before, and deleting a collection deletes its rows.
+- **Columns are fields.** A collection's own columns are field definitions of the new scope `item` with subtype
+  `c<id>`. The fields it already gave its recordings, and what a notes import wrote on a file (`resource_facts`,
+  `fields` and `note`), show as columns too. A typed value covers an imported one and never changes it.
+- **Rules pick files only when asked.** `collection_resources.how` gains `rule`. It's on for new collections with rules
+  and off for every collection made before, so nobody's collection changes by itself.
+- **Homes stay.** A home is where a thing belongs, one each; a collection is what you put side by side, as many as you
+  like.
+- **One set of routes** under `/api/collections/{id}` (`things`, `order`, `values`, `columns`, `views`).
+  `GET /api/collections/{id}` answers as it did.
+- **Not done:** summaries, Ask, the index and voice rules still read a collection's recordings.
+
+**One-way doors:** the four tables, the field scope `item`, `how = 'rule'`, and the four names of a view's kind.
+
 ## ADR-179: Gemma 4 and GLiNER2.5-Decide join the models on this computer, and a page looks as it happens
 
 **Date:** 2026-12-28. **Status:** accepted (the owner: "We need all of these features", and again on 28 Dec). Builds on
@@ -6511,6 +6537,14 @@ other subjects.
 
 **One-way doors:** the step `media.ask`, the kinds `answer` and `speech_words`, the option names `gliner`, `gemma4` and `average`,
 the model name `gemma-4-e2b-it`, the voices `freya`, `claire`, `lukas`, `sofia` and `lucas`, and the shape of `taught`.
+
+**Amended 2026-12-29: following, words and writing as they happen.** `POST /api/live` also keeps a *session* in memory: what
+is followed (`objects.follow`, up to five things, EdgeTAM at 256 or 512), or the sound of the line being said
+(`asr.parakeet`, `asr.whisper`, at most a minute of it). At most six sessions, each forgotten a minute after its last call. Words
+are heard again from the start of the line at each call, because neither model hears a stream; Silero decides where a
+line ends. A press that adds or takes a part cuts that part on its own and joins the two cut-outs: EdgeTAM given a cut-out and
+points together ignored the points. `POST /api/write` streams what the small proofread and summary models write; they
+read English only, so other languages go to the person's own AI model and the page names it. Nothing here is kept.
 
 ## ADR-177: Highlights and comments on a PDF stay beside it, and go out as the PDF's own annotations
 
@@ -6597,3 +6631,54 @@ between Fusion and another person's voice. Whoever controls the computer control
 
 **Consequences:** a voice recorded only in English reads Punjabi and Urdu badly (the original model does too), so the page
 asks for the language Fusion will read. The model needs about 2 GB of memory while it speaks.
+
+## ADR-174: The phone keyboard rewrites a text on the owner's computer, and shows it before it goes in
+
+**Date:** 2026-12-29. **Status:** accepted (the owner: "forced click on edit should ask which tone/template (settable in
+app) else default template would be used"). Builds on ADR-138, ADR-139 and ADR-170.
+
+**Context.** The owner wanted what Grammarly's iPhone keyboard has, in Fusion's own look: suggestions, a button for help
+with the text, and an AI pencil with tones.
+
+**Decision.**
+1. **A tap does, a hold asks.** A tap on the pencil runs one template at once; touch and hold opens the menu in place of
+   the keys. Nothing goes into the text until the person taps **Use it**.
+2. **Templates** are 16 built in and the person's own, in `writing.json` in each space's home: what a tap uses, which are
+   off the menu, and the own ones. A phone keeps a copy to draw the menu without a connection.
+3. **The owner's Ask model writes it**, local unless they chose another. It has no tools, gets the text, the instruction
+   and the dictionary's spellings that are in the text, and nothing of the library. The text is marked as what to work on,
+   never an instruction.
+4. **A phone needs Library on** to use it, and **Add and change** to alter the templates. The text goes only when the pencil
+   is used, inside the locked call.
+5. **Slow models are waited for:** an answer not ready in 12 seconds is asked for again by its number, because a phone's
+   call ends after 20. A run nobody came for is dropped after 5 minutes. No text is saved or logged.
+6. **What needs no AI is done on the phone:** sums, numbers, units, dates, emoji, and spelling with iOS's own dictionary.
+
+**One-way doors:** `writing.json` and the built-in templates' ids; the calls `writing`, `reword`, `reworded`, `template`.
+
+**Consequences:** the keyboard sees only the text iOS gives it near the cursor. Without the computer the pencil says so;
+everything else on the bar goes on working.
+
+## ADR-175: The app listens for its keyboard, and only when the keyboard just asked
+
+**Date:** 2026-12-29. **Status:** accepted (told to the owner before it was built). Builds on ADR-139, ADR-155 and ADR-174.
+
+**Context.** iOS gives no keyboard extension the microphone. Other keyboards that dictate open their own app, which records
+and goes on recording while the person is back where they were typing.
+
+**Decision.**
+1. **The keyboard leaves a wish** (`dictate-asked.json`) in the folder it shares with the app, then opens `fusion://dictate`.
+   The app listens only for a wish less than a minute old that it hasn't taken yet. The link alone, which any app or web
+   page can open, turns nothing on.
+2. **The app writes what it hears** (`dictate.json`) and the keyboard shows it. All of it goes in at the cursor once the
+   person taps Done there. Both files go when the words are in, or thrown away. The sound is never written.
+3. **It hears as the conversation does** (ADR-155): the device's own model for the languages it has, else the owner's
+   computer. Nothing is asked of the AI.
+4. **It ends by itself** after a minute without a new word, after 15 minutes, or when another app takes the microphone. iOS
+   shows its orange dot throughout.
+5. **Opening the app** isn't something iOS offers keyboards: the keyboard asks up its chain of responders. If Apple closes
+   that, the panel says to open Fusion by hand, which works the same.
+
+**One-way doors:** none: both files are private to one version of the app.
+
+**Consequences:** the person goes back by a swipe; iOS has no call for it.

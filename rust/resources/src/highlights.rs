@@ -316,7 +316,8 @@ fn comment_in(tx: &mut Db, highlight: i64, rid: i64, page: i64, text: &str) -> R
             t0: None,
             page: Some(page),
             lang: None,
-            text: text.into(),
+            // (found by the words as they read: `@Anna`, not the link a mention is kept as)
+            text: fusion_reads::pages::plain(text),
         },
     )?;
     tx.execute(
@@ -400,7 +401,7 @@ pub fn comment_edit(st: &Store, id: i64, d: &Dict) -> Result<Py> {
         )?;
         tx.execute(
             "UPDATE resource_text SET text = ? WHERE id = ?",
-            &[s(text), piece],
+            &[s(fusion_reads::pages::plain(&text)), piece],
         )?;
         Ok(())
     })?;

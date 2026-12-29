@@ -227,7 +227,7 @@ fn kept(home: &Path, route: &str, req: &Request, q: &str) -> Result<Reply, Probl
     })
 }
 
-fn new_id() -> String {
+pub fn new_id() -> String {
     // sortable by when it was made, and different on every device
     let mut b = [0u8; 8];
     let salt = match getrandom::fill(&mut b) {

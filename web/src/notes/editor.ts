@@ -1,23 +1,45 @@
 // A BlockSuite page (the editor AFFiNE is made of) for one of Fusion's things, kept through the API: its Yjs state,
 // words, title, view and links are sent a moment after each change; attachments go by key to /api/page-blobs. @ and #
-// open a menu of people, names in the graph, recordings and collections; picking one writes a link to it (its page
-// on this site, with the thing's id after #ref=, so the page knows what it links to).
-import {ConfigExtension} from '@blocksuite/block-std';
-import {AffineSchemas, EdgelessEditorBlockSpecs, PageEditorBlockSpecs} from '@blocksuite/blocks';
+// find anything Fusion knows (mention/find.ts); picking one writes a link to its page (with the thing's id after #ref=, so
+// the page knows what it links to), or puts the thing itself in the page (embedBlock.ts).
+import type {AffineInlineEditor} from '@blocksuite/affine-components/rich-text';
+import {focusTextModel, getInlineEditorByModel, insertContent} from '@blocksuite/affine-components/rich-text';
+import {ConfigExtension, type EditorHost} from '@blocksuite/block-std';
+import {FetchUtils} from '@blocksuite/affine-shared/adapters';
+import {AffineSchemas, AffineSlashMenuWidget, EdgelessEditorBlockSpecs, EmbedGithubBlockService, EmbedLoomBlockService, EmbedYoutubeBlockService, PageEditorBlockSpecs, type AffineLinkedDocWidget} from '@blocksuite/blocks';
 import {effects as blocksEffects} from '@blocksuite/blocks/effects';
 import {AffineEditorContainer} from '@blocksuite/presets';
 import {effects as presetsEffects} from '@blocksuite/presets/effects';
 import {DocCollection, Schema, Text} from '@blocksuite/store';
 import type {BlobSource} from '@blocksuite/sync';
+import {Signal} from '@preact/signals-core';
 import {html} from 'lit';
+import {unsafeHTML} from 'lit/directives/unsafe-html.js';
 import * as Y from 'yjs';
 import '@toeverything/theme/style.css';
+import {byName, Found, FoundGroup, inFiles, inGroups} from '../mention/find';
+import {embeds, pathOf, refOf} from '../mention/refs';
+import {lineSvg, type LineIcon} from '../shell/icons';
+import type {Item} from '../spotlight/model';
+import {embed, embedView, registerEmbeds} from './embedBlock';
+import {fetchPicture} from './pictures';
+
+type SlashMenuItem = (typeof AffineSlashMenuWidget.DEFAULT_CONFIG)['items'][number];
 
 let ready = false;
 function register() {
   if (!ready) {
     blocksEffects();
     presetsEffects();
+    registerEmbeds();
+    // BlockSuite sends the address of every pasted picture, and of a video's link made a card, to a server of AFFiNE's:
+    // here Fusion fetches the picture itself, and the card says what the video's own site says
+    FetchUtils.fetchImage = fetchPicture;
+    for (let s of [EmbedGithubBlockService, EmbedLoomBlockService, EmbedYoutubeBlockService]) {
+      (s as unknown as {linkPreviewer: {query: () => Promise<object>}}).linkPreviewer.query = async () => ({});
+    }
+    let {items} = AffineSlashMenuWidget.DEFAULT_CONFIG;
+    items.splice(items.findIndex(i => 'groupName' in i && i.groupName === 'Content & Media') + 1, 0, slashItem());
     ready = true;
   }
 }
@@ -33,8 +55,6 @@ export interface PageState {
   /** Notes added from outside the editor (sent along with a file): written in as paragraphs when it opens. */
   added?: string[];
 }
-
-export interface Ref {ref: string; kind: string; name: string; type?: string; href: string | null}
 
 const blobs: BlobSource = {
   name: 'pytts',
@@ -80,25 +100,6 @@ const b64 = {
   }
 };
 
-/** The thing a link points at, from its href: #ref=v5, or the page it opens (/file/12, /collections/3, /graph/node/e7). */
-export function refOf(href: string): string | null {
-  try {
-    let u = new URL(href, window.location.origin);
-    if (u.origin !== window.location.origin) {
-      return null;
-    }
-    let m = /ref=([mcve][1-9][0-9]*)/.exec(u.hash);
-    if (m) {
-      return m[1];
-    }
-    let p = u.pathname;
-    return (m = /^\/file\/(\d+)/.exec(p)) ? `m${m[1]}` : (m = /^\/collections\/(\d+)/.exec(p)) ? `c${m[1]}`
-      : (m = /^\/graph\/node\/([ve]\d+)/.exec(p)) ? m[1] : null;
-  } catch {
-    return null;
-  }
-}
-
 /** The page's words, title and links, read from its blocks (for search and "linked from"). */
 function readDoc(space: Y.Doc) {
   let blocks = space.getMap('blocks') as Y.Map<Y.Map<unknown>>;
@@ -107,6 +108,14 @@ function readDoc(space: Y.Doc) {
   let title = '';
   blocks.forEach(b => {
     let flavour = b.get('sys:flavour');
+    // something put in the page is mentioned by it: its name and caption are found by search too
+    if (flavour === 'affine:bookmark') {
+      let r = refOf(String(b.get('prop:url') || ''));
+      if (r) {
+        links.add(r);
+      }
+      words.push(...['prop:title', 'prop:caption'].map(k => b.get(k)).filter((s): s is string => typeof s === 'string' && !!s));
+    }
     for (let key of ['prop:title', 'prop:text']) {
       let t = b.get(key);
       if (t instanceof Y.Text) {
@@ -128,52 +137,105 @@ function readDoc(space: Y.Doc) {
   return {title, text: words.join('\n'), links: [...links]};
 }
 
-const KIND_GROUP: Record<string, string> = {person: 'People', entity: 'In the graph', recording: 'Recordings', collection: 'Collections'};
-const ICON: Record<string, string> = {person: '◯', entity: '◇', recording: '▭', collection: '▤'};
+const icon = (name: LineIcon) => html`<span style="display:inline-flex;width:20px;color:var(--affine-icon-color)">${unsafeHTML(lineSvg(name))}</span>`;
+/** A result as one line: what it's called, and what it is when the name alone doesn't say. */
+const line = (f: Found) => (f.detail && f.kind !== 'file' ? html`${f.name} <span style="opacity:.65">${f.detail}</span>` : f.name);
 
-async function findRefs(q: string, trigger: string): Promise<Ref[]> {
-  let kinds = trigger === '#' ? 'recording,collection,entity' : 'person,entity,recording,collection';
-  let r = await fetch(`/api/refs?q=${encodeURIComponent(q)}&kinds=${kinds}&limit=6`, {credentials: 'same-origin', headers: H});
-  return r.ok ? (await r.json()).refs : [];
-}
+/** Where the slash menu asked for something to put in the page: what's picked after that @ is put in, not linked to. */
+let putting: {inline: AffineInlineEditor; at: number} | null = null;
 
-function linkMenus(onPick?: (ref: Ref) => void) {
-  return {
-    triggerKeys: ['@', '#'] as [string, ...string[]],
-    convertTriggerKey: false,
-    // the menu after @ (people first) or # (recordings and collections first): picking one writes a link to it
-    getMenus: async (query: string, abort: () => void, _host: unknown, inline: any) => {
-      let range = inline.getInlineRange();
-      let text: string = inline.yTextString;
-      let end: number = range ? range.index : text.length;
-      let start = Math.max(0, end - query.length - 1);
-      let trigger = text[start] === '#' ? '#' : '@';
-      let refs = await findRefs(query, trigger);
-      let groups = new Map<string, Ref[]>();
-      for (let r of refs) {
-        groups.set(r.kind, [...(groups.get(r.kind) || []), r]);
+/** The menus after @ and #: @ finds everything Fusion knows, # files and collections first. Picking one writes a link to
+ * it; a file, or a set of files, can be put in the page instead. */
+function linkMenus() {
+  let never = new Promise<never>(() => {});  // (the answer to a question that's been typed over)
+  let getMenus = async (query: string, abort: () => void, host: EditorHost, inline: AffineInlineEditor, signal: AbortSignal) => {
+    let text = inline.yTextString;
+    let end = inline.getInlineRange()?.index ?? text.length;
+    let start = Math.max(0, end - query.length - 1);
+    let trigger = text[start] === '#' ? '#' : '@';
+    let put = putting?.inline === inline && putting.at === start;
+    if (!put) {
+      putting = null;
+    }
+    // abort() closes the menu and takes away what was typed after @ or #; what's picked goes where that was
+    let write = (label: string, href?: string) => {
+      abort();
+      let at = inline.getInlineRange()?.index ?? start;
+      inline.insertText({index: at, length: 0}, label, href ? {link: href} : undefined);
+      inline.insertText({index: at + label.length, length: 0}, ' ');
+      inline.setInlineRange({index: at + label.length + 1, length: 0});
+    };
+    let address = (f: Found) => window.location.origin + f.href + (f.href.includes('#') ? '' : /^[a-z]\d/.test(f.ref) ? `#ref=${f.ref}` : '');
+    let link = (f: Found) => ({key: `${f.kind}:${f.ref}`, name: line(f), icon: icon(f.icon), action: () => write(`${trigger}${f.name}`, address(f))});
+    let show = (f: Found) => ({
+      key: `put:${f.ref}`, name: line(f), icon: icon(f.icon),
+      action: () => {
+        abort();
+        putting = null;
+        let id = inline.rootElement?.closest('[data-block-id]')?.getAttribute('data-block-id');
+        let at = id ? host.doc.getBlock(id)?.model : null;
+        let next = at && embed(host.doc, at, address(f), f.name);
+        if (next) {
+          // the writing goes on under it
+          void host.updateComplete.then(() => requestAnimationFrame(() => focusTextModel(host.std, next)));
+        } else {
+          write(`${trigger}${f.name}`, address(f));  // (a table's cell has room for a link only)
+        }
       }
-      let order = trigger === '#' ? ['recording', 'collection', 'entity', 'person'] : ['person', 'entity', 'recording', 'collection'];
-      return order.filter(k => groups.has(k)).map(k => ({
-        name: KIND_GROUP[k],
-        items: groups.get(k)!.map(r => ({
-          key: r.ref,
-          name: r.name,
-          icon: html`<span style="font-size:14px;line-height:1">${ICON[r.kind] || '•'}</span>`,
-          suffix: r.type || '',
-          action: () => {
-            // abort() closes the menu and takes away what was typed after @ or #; the link goes where that was
-            abort();
-            let at = inline.getInlineRange()?.index ?? start;
-            let label = `${trigger}${r.name}`;
-            let href = `${window.location.origin}${r.href || ''}${(r.href || '').includes('#') ? '' : `#ref=${r.ref}`}`;
-            inline.insertText({index: at, length: 0}, label, {link: href});
-            inline.insertText({index: at + label.length, length: 0}, ' ');
-            inline.setInlineRange({index: at + label.length + 1, length: 0});
-            onPick?.(r);
-          }
-        }))
-      }));
+    });
+    let groups = (files?: Item[]) => {
+      let all = inGroups([names, files], 5);
+      if (trigger === '#') {
+        let first = (g: FoundGroup) => (g.items.some(f => ['file', 'collection'].includes(f.kind)) ? 0 : 1);
+        all.sort((a, b) => first(a) - first(b));
+      }
+      let can = all.flatMap(g => g.items).filter(f => embeds(f.ref) && f.kind !== 'note');
+      return put ? [{name: 'Put in the page', items: can.map(show)}]
+        : [...all.map(g => ({name: g.name, items: g.items.map(link)})), {name: 'Show it in the page', items: can.filter(f => ['file', 'collection'].includes(f.kind)).slice(0, 4).map(show)}];
+    };
+    let names: Item[] = [];
+    try {
+      names = await byName(query, signal);
+    } catch {
+      if (signal.aborted) {
+        return never;
+      }
+    }
+    let now = groups();
+    // what has the words inside comes a moment later, under what has the name
+    let later = LATER.map(name => ({name, items: new Signal<ReturnType<typeof link>[]>([])}));
+    inFiles(query, signal).then(files => {
+      let had = new Set(now.flatMap(g => g.items.map(i => i.key)));
+      let more = groups(files).map(g => ({name: g.name, items: g.items.filter(i => !had.has(i.key))}));
+      later[0].items.value = more.filter(g => !['Show it in the page', 'Put in the page'].includes(g.name)).flatMap(g => g.items).slice(0, 6);
+      later[1].items.value = more.filter(g => ['Show it in the page', 'Put in the page'].includes(g.name)).flatMap(g => g.items).slice(0, 4);
+    }, () => {});
+    return [...now, ...later, ...(query ? [{name: 'Or', items: [{
+      key: 'plain', name: `Keep “${trigger}${query}” as it is`, icon: icon('close'), action: () => write(trigger + query)
+    }]}] : [])];
+  };
+  return {triggerKeys: ['@', '#'] as [string, ...string[]], convertTriggerKey: false, getMenus};
+}
+const LATER = ['With those words inside', 'Show it in the page (words inside)'];
+
+/** "/": a file, a person's files, a collection or anything else of Fusion's, put in the page. */
+function slashItem(): SlashMenuItem {
+  return {
+    name: 'From Fusion',
+    description: 'Show a recording, a picture, a document or a collection here.',
+    icon: icon('library'),
+    alias: ['embed', 'file', 'recording', 'video', 'picture', 'document', 'collection', 'resource'],
+    showWhen: ({model}) => model.doc.schema.flavourSchemaMap.has('affine:bookmark'),
+    action: ({rootComponent, model}) => {
+      let widget = rootComponent.std.view.getWidget('affine-linked-doc-widget', rootComponent.model.id) as AffineLinkedDocWidget | null;
+      let inline = getInlineEditorByModel(rootComponent.host, model);
+      if (!widget || !inline) {
+        return;
+      }
+      let at = inline.getInlineRange()?.index ?? inline.yTextLength;
+      putting = {inline, at};
+      insertContent(rootComponent.host, model, '@');
+      inline.slots.inlineRangeSync.once(() => widget.show());
     }
   };
 }
@@ -208,8 +270,8 @@ export function mount(host: HTMLElement, page: PageState, defaultTitle: string,
   }
   let config = ConfigExtension('affine:page', {linkedWidget: linkMenus()});
   let editor = new AffineEditorContainer();
-  editor.pageSpecs = [...PageEditorBlockSpecs, config];
-  editor.edgelessSpecs = [...EdgelessEditorBlockSpecs, config];
+  editor.pageSpecs = [...PageEditorBlockSpecs, config, embedView];
+  editor.edgelessSpecs = [...EdgelessEditorBlockSpecs, config, embedView];
   editor.doc = doc;
   editor.mode = page.mode === 'edgeless' ? 'edgeless' : 'page';
   host.appendChild(editor);
@@ -221,14 +283,34 @@ export function mount(host: HTMLElement, page: PageState, defaultTitle: string,
     if (!a || !href || e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) {
       return;
     }
-    let u = new URL(href, window.location.origin);
-    if (u.origin === window.location.origin) {
+    let path = pathOf(href);
+    if (path && !path.startsWith('/api/')) {
       e.preventDefault();
       e.stopPropagation();
-      onOpen(u.pathname + u.search);
+      onOpen(path);
     }
   };
   host.addEventListener('click', onClick, true);
+
+  // an address of Fusion's pasted on an empty line (Copy link on a PDF's highlight, say) shows the thing there
+  let onPaste = (e: ClipboardEvent) => {
+    let said = e.clipboardData?.getData('text/plain').trim() || '';
+    let from = e.composedPath()[0];
+    let id = (from instanceof Element ? from : (from as Node | null)?.parentElement)?.closest?.('[data-block-id]')?.getAttribute('data-block-id')
+      || window.getSelection()?.anchorNode?.parentElement?.closest('[data-block-id]')?.getAttribute('data-block-id');
+    let at = id ? doc.getBlock(id)?.model : null;
+    if (!/^https?:\/\/\S+$/.test(said) || !embeds(refOf(said)) || at?.flavour !== 'affine:paragraph' || at.text?.length) {
+      return;
+    }
+    let next = embed(doc, at, said, '');
+    if (next) {
+      e.preventDefault();
+      e.stopPropagation();
+      let h = editor.host;
+      void h?.updateComplete.then(() => requestAnimationFrame(() => focusTextModel(h.std, next)));
+    }
+  };
+  host.addEventListener('paste', onPaste, true);
 
   let mode = editor.mode as 'page' | 'edgeless';
   let timer: ReturnType<typeof setTimeout> | null = null;
@@ -293,6 +375,7 @@ export function mount(host: HTMLElement, page: PageState, defaultTitle: string,
     destroy() {
       doc.spaceDoc.off('update', later);
       host.removeEventListener('click', onClick, true);
+      host.removeEventListener('paste', onPaste, true);
       if (timer) {
         clearTimeout(timer);
         void save();

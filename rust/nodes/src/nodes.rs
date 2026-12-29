@@ -225,6 +225,7 @@ pub fn add_peer(
     } else {
         Py::Dict(Dict::new())
     };
+    let _turn = r::turn(st);
     db::exec(
         st,
         "INSERT INTO peers(id, name, pubkey, addresses, options, added, status) VALUES (?, ?, ?, ?, ?, ?, 'new') \
@@ -265,6 +266,7 @@ pub fn update_peer(st: &Store, pid: &str, changes: &Dict) -> Result<()> {
     }
     if !sets.is_empty() {
         args.push(s(pid));
+        let _turn = r::turn(st);
         db::exec(
             st,
             &format!("UPDATE peers SET {} WHERE id = ?", sets.join(", ")),
@@ -276,6 +278,7 @@ pub fn update_peer(st: &Store, pid: &str, changes: &Dict) -> Result<()> {
 }
 
 pub fn remove_peer(st: &Store, pid: &str) -> Result<()> {
+    let _turn = r::turn(st);
     db::exec(st, "DELETE FROM peers WHERE id = ?", &[s(pid)])?;
     // (its feeds from before it was replaced too, see `turn`)
     db::exec(
@@ -990,13 +993,18 @@ impl NodeService {
             error.to_string(),
         );
         let written = blocking(move || {
-            db::exec(
+            let _turn = r::turn(&st);
+            let done = db::exec(
                 &st,
                 "UPDATE peers SET status = ?, error = ?, last_seen = CASE WHEN ? = 'offline' THEN last_seen ELSE ? END, \
                  last_sync = CASE WHEN ? THEN ? ELSE last_sync END, info = COALESCE(?, info) WHERE id = ?",
                 &[s(&status2), s(&error2), s(&status2), Py::Float(now), int(i64::from(synced)), Py::Float(now), info, s(&pid2)],
-            )?;
-            db::commit(&st)
+            )
+            .and_then(|_| db::commit(&st));
+            if done.is_err() {
+                let _ = st.with(|db| db.rollback());
+            }
+            done
         })
         .await;
         if let Err(e) = written {
@@ -1004,8 +1012,6 @@ impl NodeService {
             if !is_busy(&e.message) {
                 return Err(e);
             }
-            let st = self.store.clone();
-            let _ = blocking(move || st.with(|db| db.rollback())).await;
         }
         (self.on_event)(d(vec![
             ("type", s("node.status")),

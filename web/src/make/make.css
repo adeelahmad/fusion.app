@@ -26,3 +26,5 @@
 .fu-makeshots img, .fu-makeshots .fu-nopic { display: block; width: 96px; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 8px; background: var(--fu-line); }
 .fu-makelines li { display: grid; gap: 10px; padding: 14px; border: 1px solid var(--fu-line); border-radius: 14px; }
 .fu-makelines li[data-now] { border-color: var(--fu-link); }
+.fu-rewrite { display: grid; gap: 12px; padding-block-start: 18px; border-block-start: 1px solid var(--fu-line); }
+.fu-rewrite ins { text-decoration: underline; text-underline-offset: 3px; background: color-mix(in srgb, var(--fu-positive) 16%, transparent); } .fu-rewrite del { color: var(--fu-negative); }

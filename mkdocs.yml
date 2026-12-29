@@ -161,8 +161,11 @@ nav:
           - To review: user/to-review.md
           - Bring things in: user/capture.md
           - Cameras and screens: user/cameras-and-screens.md
+          - Photos: user/photos.md
+          - Photos out of Google Photos: user/photos-from-google.md
           - Photos out of iCloud: user/photos-from-apple.md
           - Notes from other apps: user/notes-from-other-apps.md
+          - Your data as tables: user/data.md
           - 'Websites, podcasts, chats and archives': user/websites.md
           - Sign in to email: user/email-sign-in.md
           - Make something from your files: user/make.md
@@ -177,6 +180,7 @@ nav:
           - The day page: user/day.md
           - Dictionary, snippets and the Mac keyboard: user/dictionary.md
           - Clipboard history: user/clipboard.md
+          - Where Fusion keeps everything: user/home-folder.md
           - Backups: user/backups.md
           - The copy before an update: user/before-updates.md
           - Lock what Fusion keeps: user/encryption.md
@@ -184,6 +188,7 @@ nav:
           - What you use: user/what-you-use.md
           - Long actions in the background: user/background-jobs.md
           - 'Monitor: processor, memory and graphics': user/monitor.md
+          - 'When this computer is busy': user/busy-computer.md
       - Recordings:
           - A recording's page: user/recording-page.md
           - Make a copy: user/copies.md
@@ -206,11 +211,15 @@ nav:
           - Topic and person pages: user/topic-and-person-pages.md
           - The graph: user/graph.md
           - Notes and whiteboards: user/notes.md
+          - Link anything with @: user/links.md
       - Organising:
           - Namespaces: user/namespaces.md
           - Homes: user/homes.md
+          - Files: user/files.md
           - Collections: user/collections.md
           - To-dos: user/todos.md
+          - Calendar: user/calendar.md
+          - Morning and evening briefings: user/briefing.md
           - Kinds: user/kinds.md
           - Topics: user/topics.md
           - Metadata in your archive: user/archive-metadata.md
@@ -230,7 +239,7 @@ nav:
           - Costs: user/costs.md
           - The cheap model: user/cheap-model.md
       - Sources:
-          - Email and the Inbox: user/email.md
+          - Email: user/email.md
           - Screen capture: user/screen-capture.md
       - Machines and access:
           - Nodes (other computers): user/nodes.md

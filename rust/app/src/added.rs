@@ -124,6 +124,8 @@ pub(crate) fn keep(
     written: Option<SystemTime>,
     settle: Duration,
 ) -> std::io::Result<(PathBuf, bool)> {
+    let named = named_by_inside(part, name);
+    let name = named.as_deref().unwrap_or(name);
     let (stem, ext) = match name.rsplit_once('.') {
         Some((s, e)) => (s, format!(".{e}")),
         None => (name, String::new()),
@@ -138,6 +140,13 @@ pub(crate) fn keep(
         n += 1;
         to = folder.join(format!("{stem} ({n}){ext}"));
     }
+    date(part, written, settle);
+    std::fs::rename(part, &to)?;
+    Ok((to, false))
+}
+
+/// Dated when it was written, never later than `settle` ago.
+fn date(part: &Path, written: Option<SystemTime>, settle: Duration) {
     let settled = SystemTime::now()
         .checked_sub(settle + Duration::from_secs(2))
         .unwrap_or(UNIX_EPOCH);
@@ -146,8 +155,6 @@ pub(crate) fn keep(
         // (a file system without dates keeps the file all the same: it waits its turn)
         let _ = f.set_times(std::fs::FileTimes::new().set_modified(when));
     }
-    std::fs::rename(part, &to)?;
-    Ok((to, false))
 }
 
 pub(crate) fn settle(api: &Api) -> Duration {
@@ -235,7 +242,15 @@ pub fn bring(api: &Arc<Api>, files: &[PathBuf]) -> Result<Vec<String>, String> {
     Ok(out)
 }
 
+/// Room for `need` more bytes within the limits set under Storage (ADR-188), or why not.
+pub(crate) fn room(need: u64) -> Result<(), String> {
+    fusion_reads::budget::check_api(&api(), need).map_err(|e| e.message)
+}
+
+/// The folder what's added is kept in. An error when Fusion has reached its limit: nothing new is taken in.
 pub(crate) fn folder_of(api: &Api) -> std::io::Result<PathBuf> {
+    fusion_reads::budget::check_api(api, 0)
+        .map_err(|e| std::io::Error::new(std::io::ErrorKind::QuotaExceeded, e.message))?;
     let folder = fusion_reads::api::home(api).join(FOLDER);
     std::fs::create_dir_all(&folder)?;
     Ok(folder)
@@ -288,6 +303,32 @@ pub(crate) fn add_file(
     Ok(path)
 }
 
+/// The name with the ending its first bytes say it should have, for a file whose name says nothing (`Scan 12`): without
+/// one, no workflow would read it. None: the name says what it is, or the bytes don't.
+fn named_by_inside(file: &Path, name: &str) -> Option<String> {
+    use std::io::Read;
+    let ending = fusion_reads::sources::ext_of(name);
+    // (an ending nobody knows is left alone when it looks like one: `backup.sqlite3` is what it says)
+    let says = !ending.is_empty()
+        && ending.len() <= 9
+        && !ending.contains(' ')
+        && !ending
+            .trim_start_matches('.')
+            .chars()
+            .all(|c| c.is_ascii_digit());
+    if says || name.starts_with('.') {
+        return None;
+    }
+    let mut head = Vec::new();
+    std::fs::File::open(file)
+        .ok()?
+        .take(fusion_resources::model::HEAD as u64)
+        .read_to_end(&mut head)
+        .ok()?;
+    let ending = fusion_resources::model::ending_inside(&head)?;
+    Some(safe_name(&format!("{name}.{ending}")))
+}
+
 /// A name no other upload is writing to, hidden from the watcher until it's whole.
 pub(crate) fn part_in(folder: &Path) -> PathBuf {
     use std::sync::atomic::{AtomicU64, Ordering};
@@ -298,6 +339,9 @@ pub(crate) fn part_in(folder: &Path) -> PathBuf {
     folder.join(format!(".{at}-{}.part", N.fetch_add(1, Ordering::Relaxed)))
 }
 
+/// Puts a finished file in place of the one there, which is kept as an earlier version (ADR-194).
+type Replace<'a> = dyn Fn(&Path, &Path) -> Result<(), String> + 'a;
+
 /// The files of a multipart body, each written as it comes.
 fn save(
     folder: &Path,
@@ -305,6 +349,7 @@ fn save(
     body: &mut dyn std::io::Read,
     written: Option<SystemTime>,
     settle: Duration,
+    replace: Option<&Replace<'_>>,
 ) -> Result<Vec<Value>, String> {
     let mut parts =
         fusion_stores::multipart::PartReader::new(content_type, body).map_err(|e| e.message)?;
@@ -333,6 +378,17 @@ fn save(
             }
             f.sync_all().map_err(|e| e.to_string())?;
             drop(f);
+            let there = folder.join(&name);
+            if let Some(replace) = replace
+                && there.is_file()
+                && !same(&there, &part)
+            {
+                date(&part, written, settle);
+                replace(&there, &part)?;
+                return Ok(
+                    json!({"name": name, "path": there, "size": size, "already": false, "replaced": true}),
+                );
+            }
             let (path, already) =
                 keep(folder, &part, &name, written, settle).map_err(|e| e.to_string())?;
             Ok(
@@ -358,7 +414,9 @@ fn save(
 type Pairs = Query<Vec<(String, String)>>;
 
 /// `POST /api/added?modified=<ms>`: a multipart body's files, streamed to the folder. `{added: [{name, path, size,
-/// already}]}`.
+/// already}]}`. `folder=<path>`: into that folder of the person's own (ADR-194) rather than "My files"; `below=Trip/Day 1`:
+/// in these folders in it, made when they aren't there; `same=replace`: a file with that name there is replaced, and
+/// kept as an earlier version.
 async fn files(
     State(s): State<AskState>,
     m: Method,
@@ -373,18 +431,46 @@ async fn files(
         .get(header::CONTENT_TYPE)
         .map(|v| String::from_utf8_lossy(v.as_bytes()).into_owned())
         .unwrap_or_default();
-    let written = query
-        .iter()
-        .find(|(k, _)| k == "modified")
-        .and_then(|(_, v)| v.parse::<u64>().ok())
+    let said = move |k: &str| {
+        query
+            .iter()
+            .find(|(n, v)| n == k && !v.is_empty())
+            .map(|(_, v)| v.clone())
+    };
+    let written = said("modified")
+        .and_then(|v| v.parse::<u64>().ok())
         .and_then(|ms| UNIX_EPOCH.checked_add(Duration::from_millis(ms)));
     let mut body = crate::units::fusion_reads::Chunks::of(req.into_body());
     done(
         tokio::task::spawn_blocking(move || {
             let api = api();
-            let folder = folder_of(&api).map_err(|e| format!("Fusion's folder: {e}"))?;
-            let added = save(&folder, &ctype, &mut body, written, settle(&api))?;
-            take_in(&api, &folder, &json!({"kinds": KINDS}))?;
+            let mine = folder_of(&api).map_err(|e| format!("Fusion's folder: {e}"))?;
+            let (into, below) = (said("folder"), said("below").unwrap_or_default());
+            if into.is_none() && below.is_empty() && said("same").is_none() {
+                let added = save(&mine, &ctype, &mut body, written, settle(&api), None)?;
+                take_in(&api, &mine, &json!({"kinds": KINDS}))?;
+                return Ok(json!({"added": added}));
+            }
+            let st = api.store().map_err(|e| e.message)?;
+            let roots = fusion_files::roots::roots(&api, &st).map_err(|e| e.message)?;
+            let into = into.unwrap_or_else(|| mine.to_string_lossy().into_owned());
+            let folder =
+                fusion_files::change::folders_for(&roots, &into, &below).map_err(|e| e.message)?;
+            let replace = |there: &Path, new: &Path| {
+                fusion_files::versions::replace(&st, &roots, &there.to_string_lossy(), new)
+                    .map_err(|e| e.message)
+            };
+            let added = save(
+                &folder,
+                &ctype,
+                &mut body,
+                written,
+                settle(&api),
+                (said("same").as_deref() == Some("replace")).then_some(&replace as &Replace<'_>),
+            )?;
+            // (every folder Fusion looks in is looked at now; "My files" is made one the first time)
+            take_in(&api, &mine, &json!({"kinds": KINDS}))?;
+            fusion_files::api::tell(&api);
             Ok(json!({"added": added}))
         })
         .await,
@@ -706,6 +792,7 @@ mod tests {
                 &mut body(name, text).as_bytes(),
                 written,
                 settle,
+                None,
             )
         };
         let old = UNIX_EPOCH + Duration::from_secs(1_700_000_000);
@@ -728,7 +815,8 @@ mod tests {
                 "multipart/form-data; boundary=b",
                 &mut &b"--b--\r\n"[..],
                 None,
-                settle
+                settle,
+                None
             )
             .is_err()
         );
@@ -737,6 +825,16 @@ mod tests {
             .map(|e| e.unwrap().file_name())
             .collect();
         assert_eq!(left.len(), 2, "no part files: {left:?}");
+        // a name that says nothing gets its ending from what's inside; one that says something is kept
+        for (name, text, kept) in [
+            ("Scan 12", "%PDF-1.7\nx", "Scan 12.pdf"),
+            ("Minutes 3.12", "The boats are in.", "Minutes 3.12.txt"),
+            ("LICENCE", "\u{1}\u{2}", "LICENCE"),
+            ("keys.sqlite3", "The boats are out.", "keys.sqlite3"),
+            ("photo.txt", "%PDF-1.7\ny", "photo.txt"),
+        ] {
+            assert_eq!(put(name, text, None).unwrap()[0]["name"], kept);
+        }
         std::fs::remove_dir_all(&d).unwrap();
     }
 

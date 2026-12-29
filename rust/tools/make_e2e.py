@@ -7,7 +7,8 @@ home, a stand-in for Settings › AI, one for ComfyUI (127.0.0.1:8188) and one f
   and not at all once off; a text is never in it;
 - removing one takes its file; nothing that Fusion didn't make can go that way; emailing without an account says so.
 
-Speech isn't tried here: its voices download on first use.
+- spoken summaries and episodes, with FUSION_VOICES (a folder the voices are kept in; they download the first time): one to four hosts, each with
+  a voice of their own, from a collection and from a search; the words with their times; the feed holds them.
 
 Run after `cargo build --release` in rust/app:
     TMPDIR=$HOME/scratch/tmp python3 -I rust/tools/make_e2e.py
@@ -70,7 +71,10 @@ class Stand(hs.BaseHTTPRequestHandler):
         if self.path.endswith("/api/show"):
             return self.reply(json.dumps({"parameters": "num_ctx 8192"}))
         Stand.seen.append(raw)
-        said = "Bonjour tout le monde." if "French" in raw else "# The budget\n\nThe budget was agreed. (written by the stand-in)"
+        hosts = [n for n in ("Hina", "Sam", "Alex", "Maya", "Leo") if f"{n}:" in raw]
+        said = "Bonjour tout le monde." if "French" in raw else (
+            "\n".join(f"{n}: {s}" for n, s in zip(hosts, ("The budget was agreed on Monday. Everyone was glad about it.",
+                      "Who has to sign it?", "Two of them, and they did it on the spot.", "That was quick, then."))) if hosts else "# The budget\n\nThe budget was agreed. (written by the stand-in)")
         body = json.loads(raw)
         if not body.get("stream"):
             return self.reply(json.dumps({"model": "fake-1", "choices": [{"index": 0, "finish_reason": "stop",
@@ -117,6 +121,11 @@ def main():
         (home / "models").mkdir(exist_ok=True)
         for f in Path(models).glob("music-*"):
             (home / "models" / f.name).symlink_to(f)
+    voices = os.environ.get("FUSION_VOICES")
+    if voices:
+        Path(voices).mkdir(parents=True, exist_ok=True)
+        env["PYTTS_CACHE"] = voices
+        env["FUSION_MODEL_DOWNLOAD"] = "1"
     llm = serve()
     serve(8188)
     with open(home / "config.yml", "a") as f:
@@ -193,10 +202,31 @@ def main():
             db, _ = loud(v["file"])
             check(-45 < db < -10 and v["how"]["music"]["prompt"] == "calm piano", f"a video of a picture with music under it ({db} dB)")
 
+        # episodes and spoken summaries, in the real voices
+        if voices:
+            st, c = app.api("POST", "/api/collections", {"name": "Money"})
+            st2, _ = app.api("POST", f"/api/collections/{c.get('id')}/things", {"refs": refs, "action": "add"})
+            check(st == 200 and st2 == 200, f"a collection to make from ({st} {str(c)[:200]}, {st2} {str(_)[:200]})")
+            for asked, from_ in ((["Hina", "Sam", "Maya", "Leo"], {"files": [f"c{c.get('id')}"]}), (["Hina", "Leo"], {"find": True})):
+                make(app, "make-episode", {"style": "conversation", "episode": True, "about": "the budget", "minutes": 1,
+                                           "hosts": [{"name": n} for n in asked], **from_}, 600)
+                v = next((x for x in made() if x["kind"] == "audio"), {})
+                how = v.get("how") or {}
+                check(v.get("words") is True and how.get("sources"), f"an episode with words and sources ({str(v)[:300]})")
+                st, s = app.api("GET", f"/api/made/{v.get('id')}/script")
+                lines = s.get("script") or []
+                check(st == 200 and {x["who"] for x in lines} == set(asked), f"{len(asked)} hosts speak ({ {x['who'] for x in lines} })")
+                check(all(a["t0"] < a["t1"] <= b["t0"] + 0.01 for a, b in zip(lines, lines[1:])), "each sentence has its time, in order")
+                used = how.get("voices") or []
+                check(len(set(used)) == len(asked), f"a voice for each ({used})")
+            make(app, "make-episode", {"style": "spoken", "episode": True, "files": refs, "minutes": 1}, 600)
+            v = next((x for x in made() if x["kind"] == "audio"), {})
+            check((v.get("how") or {}).get("style") == "spoken" and v.get("words"), f"a spoken summary ({str(v)[:300]})")
+
         check(app.api("GET", "/api/made/podcast")[1]["on"] is False, "the podcast is off until asked for")
         a = app.api("POST", "/api/made/podcast", {"on": True, "title": "Our week"})[1]["path"]
         st, b = feed(a)
-        check(st == 200 and b"<title>Our week</title>" in b and b"<item>" not in b, f"the feed, with no text in it ({st})")
+        check(st == 200 and b"<title>Our week</title>" in b and b"The budget was agreed" not in b, f"the feed, with no text in it ({st})")
         check(feed("/public/podcast/" + "0" * 64 + "/feed.xml")[0] == 404, "another key finds nothing")
         b2 = app.api("POST", "/api/made/podcast", {"renew": True})[1]["path"]
         check(b2 != a and feed(a)[0] == 404 and feed(b2)[0] == 200, "a new address ends the old one")

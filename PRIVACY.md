@@ -19,7 +19,7 @@ Everything is in Fusion's home folder on your computer (`~/.config/fusion` on a 
   chose recorded;
 - documents you filed under people, with their numbers hidden until you ask to see one, and how people are related.
 
-You can **lock** the databases, the files Fusion makes from yours, the default store and a vault for private files, with a key
+You can **lock** the databases, the files Fusion makes or archives (email, datasets and models too), the default store and a vault for private files, with a key
 that only this computer and you have ([how](docs/user/encryption.md)). It's off until you turn it on, and some files stay
 readable, so we also recommend your system's disk encryption (FileVault, BitLocker, LUKS). Backups are always encrypted
 (restic's format, opened by your recovery key or passphrase). A paired phone's calls are locked end to end.

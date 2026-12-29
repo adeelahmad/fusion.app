@@ -219,7 +219,7 @@ function useAnswers(only?: Part) {
         return [yes('Yes', () => file(item, a.guess)), no('Choose', () => setAsking({item, what: 'kind'}))];
       case 'email':
         return [yes('Keep', () => act(item, () => post(`/api/mail/inbox/${a.id}/import`), 'Kept: it\'s in your library')),
-          no('Leave out', () => act(item, () => post(`/api/mail/inbox/${a.id}/leave`), 'Left out: it stays under Capture › Email, held back',
+          no('Leave out', () => act(item, () => post(`/api/mail/inbox/${a.id}/leave`), 'Left out of your library: it stays in Email',
             () => post(`/api/mail/inbox/${a.id}/leave`, {undo: true})))];
       case 'approval':
         return [yes('Approve', () => act(item, () => post(`/api/approvals/${a.id}/answer`, {approve: true}), 'Approved: it goes on')),

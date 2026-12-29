@@ -10,13 +10,17 @@ use block2::RcBlock;
 use objc2::rc::{Allocated, Retained};
 use objc2::runtime::{AnyObject, Bool};
 use objc2::{MainThreadMarker, class, msg_send};
-use objc2_foundation::{NSBundle, NSString};
+use objc2_foundation::{NSBundle, NSDate, NSString};
 use objc2_ui_kit::{UIApplication, UIBackgroundTaskIdentifier};
 
+use fusion_phone::roll::Roll;
 use fusion_phone::{changes, outbox};
 
-use crate::capture::{self, send_waiting};
+use crate::capture::send_waiting;
 use crate::platform::{background, folder, ns};
+
+/// The soonest iOS may look for what's new, in seconds.
+const LOOK_AFTER: f64 = 30.0 * 60.0;
 
 /// The background work's name, as in the app's Info.plist (`BGTaskSchedulerPermittedIdentifiers`).
 fn name() -> Option<Retained<NSString>> {
@@ -24,18 +28,63 @@ fn name() -> Option<Retained<NSString>> {
     Some(ns(&format!("{id}.send")))
 }
 
-fn some_wait() -> bool {
-    folder().is_some_and(|f| capture::some_wait(&f))
+/// Something waits to be sent, or a screen recording goes on, which may be over before the app is opened again.
+fn some_will() -> bool {
+    folder().is_some_and(|f| {
+        changes::waiting(&f) > 0 || !outbox::waiting(&f).is_empty() || Roll::of(&f).on
+    })
 }
 
-/// The same, or a screen recording goes on, which may be over before the app is opened again.
-fn some_will() -> bool {
-    folder().is_some_and(|f| changes::waiting(&f) > 0 || !outbox::waiting(&f).is_empty())
+/// The short look at what's new, as in the app's Info.plist.
+fn look_name() -> Option<Retained<NSString>> {
+    let id = NSBundle::mainBundle().bundleIdentifier()?;
+    Some(ns(&format!("{id}.look")))
+}
+
+/// Ask for a short time in the background to see what's new ([`crate::outside`]): iOS picks when, from how often the
+/// app is used.
+fn plan_look() {
+    let Some(name) = look_name().filter(|_| folder().is_some_and(|f| f.account().is_some())) else {
+        return;
+    };
+    // SAFETY: as in `plan`
+    unsafe {
+        let made: Allocated<AnyObject> = msg_send![class!(BGAppRefreshTaskRequest), alloc];
+        let ask: Retained<AnyObject> = msg_send![made, initWithIdentifier: &*name];
+        let when = NSDate::dateWithTimeIntervalSinceNow(LOOK_AFTER);
+        let () = msg_send![&*ask, setEarliestBeginDate: &*when];
+        submit(&ask);
+    }
 }
 
 /// Say what the background work is. iOS takes this only while the app starts.
 pub fn register() {
-    let Some(name) = name() else { return };
+    if let Some(name) = look_name() {
+        work(&name, plan_look, || {
+            // (iOS gives one time for each ask)
+            plan_look();
+            crate::outside::look().is_ok()
+        });
+    }
+    if let Some(name) = name() {
+        work(&name, plan, || {
+            // (a screen recording may have been ended without a word)
+            if let Some(f) = folder() {
+                fusion_phone::tape::recover(&f);
+            }
+            // (this queue is the work's own)
+            let sent = send_waiting().is_ok() && crate::roll::turn().is_ok();
+            // (new photos come every day)
+            if !sent || folder().is_some_and(|f| Roll::of(&f).on) {
+                plan();
+            }
+            sent
+        });
+    }
+}
+
+/// `does` in the background under this name; `again` asks for the next time when iOS ends it early.
+fn work(name: &NSString, again: fn(), does: fn() -> bool) {
     let work = RcBlock::new(|task: *mut AnyObject| {
         // SAFETY: iOS passes the work it starts, a BGTask, and it lives until it's said to be over
         let Some(task) = (unsafe { Retained::retain(task) }) else {
@@ -56,29 +105,20 @@ pub fn register() {
         let stop = end.clone();
         // (its time is up: what's left goes the next time)
         let expired = RcBlock::new(move || {
-            plan();
+            again();
             stop(false);
         });
         // SAFETY: BGTask's own property, which copies the block
         unsafe {
             let () = msg_send![&*task, setExpirationHandler: &*expired];
         }
-        // (a screen recording may have been ended without a word)
-        if let Some(f) = folder() {
-            fusion_phone::tape::recover(&f);
-        }
-        // (this queue is the work's own)
-        let sent = send_waiting().is_ok();
-        if !sent {
-            plan();
-        }
-        end(sent);
+        end(does());
     });
     // SAFETY: BackgroundTasks is linked into the app; no queue: iOS runs the block on one of its own in the background,
     // and it holds nothing of the main thread's
     unsafe {
         let all: Retained<AnyObject> = msg_send![class!(BGTaskScheduler), sharedScheduler];
-        let _: bool = msg_send![&*all, registerForTaskWithIdentifier: &*name,
+        let _: bool = msg_send![&*all, registerForTaskWithIdentifier: name,
             usingQueue: None::<&AnyObject>, launchHandler: &*work];
     }
 }
@@ -93,16 +133,26 @@ fn plan() {
         let made: Allocated<AnyObject> = msg_send![class!(BGProcessingTaskRequest), alloc];
         let ask: Retained<AnyObject> = msg_send![made, initWithIdentifier: &*name];
         let () = msg_send![&*ask, setRequiresNetworkConnectivity: true];
+        submit(&ask);
+    }
+}
+
+/// # Safety
+/// `ask` is a BGTaskRequest.
+unsafe fn submit(ask: &AnyObject) {
+    // SAFETY: the scheduler's own methods; a refusal is one more time that's left for later
+    unsafe {
         let all: Retained<AnyObject> = msg_send![class!(BGTaskScheduler), sharedScheduler];
-        let _: bool = msg_send![&*all, submitTaskRequest: &*ask,
+        let _: bool = msg_send![&*all, submitTaskRequest: ask,
             error: std::ptr::null_mut::<*mut AnyObject>()];
     }
 }
 
-/// The app is left: go on sending for as long as iOS lets it.
+/// The app is left: go on sending for as long as iOS lets it, and see what's new for the widgets and the notices.
 pub fn leaving(mtm: MainThreadMarker) {
     plan();
-    if !some_wait() {
+    plan_look();
+    if folder().is_none_or(|f| f.account().is_none()) {
         return;
     }
     let app = UIApplication::sharedApplication(mtm);
@@ -121,7 +171,16 @@ pub fn leaving(mtm: MainThreadMarker) {
         Some(&ns("Sending to your Fusion")),
         Some(&stop),
     )));
-    background(mtm, send_waiting, move |_, _| end());
+    background(
+        mtm,
+        || {
+            let _ = send_waiting();
+            let _ = crate::roll::turn();
+            // (what was changed in the app shows in its widgets)
+            let _ = crate::outside::look();
+        },
+        move |(), _| end(),
+    );
 }
 
 thread_local! {

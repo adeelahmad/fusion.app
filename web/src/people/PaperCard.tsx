@@ -9,6 +9,8 @@ import {ToastQueue} from '@react-spectrum/s2/Toast';
 import {style} from '@react-spectrum/s2/style' with {type: 'macro'};
 import {post, put, useApi} from '../api';
 import {ErrorNote, Loading} from '../components/Page';
+import {MentionArea} from '../mention/MentionArea';
+import {Said} from '../mention/Said';
 import {Act, CardHead, Facts} from '../place/parts';
 import {useEvents} from '../events';
 import {go} from '../shell/Shell';
@@ -61,20 +63,25 @@ let made = 0;
  * nothing on it says whose. */
 export function PaperForm({target, people, section, onDone}: {target: string; people?: string[]; section?: string; onDone?: () => void}) {
   let res = useApi<OnePaper>(`/api/papers/${target}`);
+  if (res.data) {
+    return <Form key={res.data.ref} d={res.data} people={people} section={section} onDone={onDone} />;
+  }
   return (
     <Dialog size="L">
-      {({close}) => (res.data ? <Form key={res.data.ref} d={res.data} people={people} section={section} close={close} onDone={onDone} /> : (
+      {({close}) => (
         <>
           <Heading slot="title">Document</Heading>
           <Content>{res.error ? <ErrorNote error={res.error} onRetry={res.reload} /> : <Loading label="Reading it" />}</Content>
           <ButtonGroup><Button variant="secondary" onPress={close}>Cancel</Button></ButtonGroup>
         </>
-      ))}
+      )}
     </Dialog>
   );
 }
 
-function Form({d, people, section: start, close, onDone}: {d: OnePaper; people?: string[]; section?: string; close: () => void; onDone?: () => void}) {
+// (what's typed is kept here, above the Dialog: S2 draws a dialog's children once for each of its parts, so a component
+// with state inside it would have one for the fields and another for the buttons)
+function Form({d, people, section: start, onDone}: {d: OnePaper; people?: string[]; section?: string; onDone?: () => void}) {
   let [who, setWho] = useState(() => [...new Set([...(people || []), ...whose(d)])]);
   let [type, setType] = useState(d.type || '');
   let [section, setSection] = useState(d.section || start || 'other');
@@ -98,14 +105,14 @@ function Form({d, people, section: start, close, onDone}: {d: OnePaper; people?:
       oops(e);
     }
   };
-  let save = async () => {
+  let save = async (close: () => void) => {
     setBusy(true);
     try {
       let saved = await put<Paper>(`/api/papers/${d.ref}`, {
         people: who, type, section: own != null && own.trim() ? own.trim() : section, title, note, old: old === 'auto' ? null : old === 'yes',
         fields: fields.filter(f => f.kept || (f.value.trim() && f.label.trim())).map(({key, label, kind, value, hidden, kept}) => ({key, label, kind, hidden, ...(kept ? {} : {value})}))
       });
-      told(d.state === 'filed' ? 'Saved.' : filedAs(d, saved.people), d.state === 'filed' ? undefined : () => post(`/api/papers/${d.ref}/state`, {state: 'waiting'}));
+      told(d.state === 'filed' ? 'Saved.' : filedAs(saved, saved.people), d.state === 'filed' ? undefined : () => post(`/api/papers/${d.ref}/state`, {state: 'waiting'}));
       onDone?.();
       close();
     } catch (e) {
@@ -115,78 +122,82 @@ function Form({d, people, section: start, close, onDone}: {d: OnePaper; people?:
   };
   let sections = d.sections.some(s => s.id === section) ? d.sections : [...d.sections, {id: section, name: section}];
   return (
-    <>
-      <Heading slot="title">{d.state === 'filed' ? 'Change document' : 'File document'}</Heading>
-      <Content>
-        <form className="fu-paperform" id="paper-form" onSubmit={e => {
-          e.preventDefault();
-          if (who.length) {
-            void save();
-          }
-        }}>
-          <PickPeople names={who} onChange={setWho} />
-          <div className="fu-paperpair">
-            <label>What it is
-              <select value={type} onChange={e => {
-                let t = e.target.value;
-                setType(t);
-                let k = d.types.find(x => x.id === t);
-                if (k) {
-                  setSection(k.section);
-                  setOwn(null);
-                }
-                // what was typed stays; the empty lines are the new type's
-                setFields(fs => {
-                  let have = fs.filter(f => f.kept || f.value);
-                  return [...have, ...blanks(t, have)];
-                });
-              }}>
-                <option value="">Something else</option>
-                {d.types.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
-              </select>
-            </label>
-            <label>Section
-              <select value={own != null ? '+' : section} onChange={e => (e.target.value === '+' ? setOwn('') : (setOwn(null), setSection(e.target.value)))}>
-                {sections.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
-                <option value="+">New section…</option>
-              </select>
-            </label>
-          </div>
-          {own != null && <label>Name of the new section<input value={own} maxLength={60} autoFocus onChange={e => setOwn(e.target.value)} /></label>}
-          <label>Name<input value={title} maxLength={200} placeholder={d.title || d.name || ''} onChange={e => setTitle(e.target.value)} /></label>
-          <fieldset>
-            <legend>What it says</legend>
-            {fields.map(f => (
-              <div className="fu-paperfield" key={f.id}>
-                {f.key != null ? <label htmlFor={f.id}>{f.label}</label>
-                  : <input aria-label="Name of the field" placeholder="Name of the field" value={f.label} maxLength={60} onChange={e => change(f.id, {label: e.target.value})} />}
-                {f.kept ? <button type="button" className="fu-papershow" id={f.id} aria-label={`Show ${f.label}`} onClick={reveal}>•••••• <span>Show</span></button>
-                  : <input id={f.id} aria-label={f.key == null ? f.label || 'Value' : undefined} type={f.kind === 'date' ? 'date' : 'text'} autoComplete="off" value={f.value} onChange={e => change(f.id, {value: e.target.value})} />}
-                <button type="button" className="fu-iconbtn" aria-pressed={f.hidden} disabled={f.kept} aria-label={`Keep ${f.label || 'this'} hidden`} title={f.hidden ? 'Hidden until you show it' : 'Shown'}
-                  onClick={() => change(f.id, {hidden: !f.hidden})}><Line name="lock" size={18} /></button>
-                <button type="button" className="fu-iconbtn" aria-label={`Remove ${f.label || 'this field'}`} onClick={() => setFields(fs => fs.filter(x => x.id !== f.id))}><Line name="close" size={18} /></button>
-              </div>
-            ))}
-            <button type="button" className="fu-link" onClick={() => setFields(fs => [...fs, {key: null, label: '', kind: 'text', value: '', hidden: false, kept: false, id: `f${++made}`}])}>Add a field</button>
-          </fieldset>
-          <label>Note<textarea rows={2} maxLength={2000} value={note} onChange={e => setNote(e.target.value)} /></label>
-          {d.state === 'filed' && (
-            <label>Is it the current one?
-              <select value={old} onChange={e => setOld(e.target.value)}>
-                <option value="auto">Work it out from the dates</option>
-                <option value="no">Yes, it’s current</option>
-                <option value="yes">No, it’s an old one</option>
-              </select>
-            </label>
-          )}
-          <p className="fu-muted">A field with the lock on stays hidden until you show it. AI models elsewhere, connected apps, datasets and logs never get it.</p>
-        </form>
-      </Content>
-      <ButtonGroup>
-        <Button variant="secondary" onPress={close}>Cancel</Button>
-        <Button variant="accent" isPending={busy} isDisabled={!who.length} onPress={save}>{d.state === 'filed' ? 'Save' : 'File it'}</Button>
-      </ButtonGroup>
-    </>
+    <Dialog size="L">{({close}) => (
+      <>
+        <Heading slot="title">{d.state === 'filed' ? 'Change document' : 'File document'}</Heading>
+        <Content>
+          <form className="fu-paperform" id="paper-form" onSubmit={e => {
+            e.preventDefault();
+            void save(close);
+          }}>
+            <PickPeople names={who} onChange={setWho} label="Whose it is, if it’s someone’s" />
+            <div className="fu-paperpair">
+              <label>What it is
+                <select value={type} onChange={e => {
+                  let t = e.target.value;
+                  setType(t);
+                  let k = d.types.find(x => x.id === t);
+                  if (k) {
+                    setSection(k.section);
+                    setOwn(null);
+                  }
+                  // what was typed stays; the empty lines are the new type's
+                  setFields(fs => {
+                    let have = fs.filter(f => f.kept || f.value);
+                    return [...have, ...blanks(t, have)];
+                  });
+                }}>
+                  <option value="">Something else</option>
+                  {d.types.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
+                </select>
+              </label>
+              <label>Section
+                <select value={own != null ? '+' : section} onChange={e => (e.target.value === '+' ? setOwn('') : (setOwn(null), setSection(e.target.value)))}>
+                  {sections.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
+                  <option value="+">New section…</option>
+                </select>
+              </label>
+            </div>
+            <p><a href="/papers/setup" onClick={e => {
+              close();
+              go(e, '/papers/setup');
+            }}>Change the sections and kinds</a></p>
+            {own != null && <label>Name of the new section<input value={own} maxLength={60} autoFocus onChange={e => setOwn(e.target.value)} /></label>}
+            <label>Name<input value={title} maxLength={200} placeholder={d.title || d.name || ''} onChange={e => setTitle(e.target.value)} /></label>
+            <fieldset>
+              <legend>What it says</legend>
+              {fields.map(f => (
+                <div className="fu-paperfield" key={f.id}>
+                  {f.key != null ? <label htmlFor={f.id}>{f.label}</label>
+                    : <input aria-label="Name of the field" placeholder="Name of the field" value={f.label} maxLength={60} onChange={e => change(f.id, {label: e.target.value})} />}
+                  {f.kept ? <button type="button" className="fu-papershow" id={f.id} aria-label={`Show ${f.label}`} onClick={reveal}>•••••• <span>Show</span></button>
+                    : <input id={f.id} aria-label={f.key == null ? f.label || 'Value' : undefined} type={f.kind === 'date' ? 'date' : 'text'} autoComplete="off" value={f.value} onChange={e => change(f.id, {value: e.target.value})} />}
+                  <button type="button" className="fu-iconbtn" aria-pressed={f.hidden} disabled={f.kept} aria-label={`Keep ${f.label || 'this'} hidden`} title={f.hidden ? 'Hidden until you show it' : 'Shown'}
+                    onClick={() => change(f.id, {hidden: !f.hidden})}><Line name="lock" size={18} /></button>
+                  <button type="button" className="fu-iconbtn" aria-label={`Remove ${f.label || 'this field'}`} onClick={() => setFields(fs => fs.filter(x => x.id !== f.id))}><Line name="close" size={18} /></button>
+                </div>
+              ))}
+              <button type="button" className="fu-link" onClick={() => setFields(fs => [...fs, {key: null, label: '', kind: 'text', value: '', hidden: false, kept: false, id: `f${++made}`}])}>Add a field</button>
+            </fieldset>
+            <MentionArea label="Note" value={note} onChange={setNote} />
+            {d.state === 'filed' && (
+              <label>Is it the current one?
+                <select value={old} onChange={e => setOld(e.target.value)}>
+                  <option value="auto">Work it out from the dates</option>
+                  <option value="no">Yes, it’s current</option>
+                  <option value="yes">No, it’s an old one</option>
+                </select>
+              </label>
+            )}
+            <p className="fu-muted">A field with the lock on stays hidden until you show it. AI models elsewhere, connected apps, datasets and logs never get it.</p>
+          </form>
+        </Content>
+        <ButtonGroup>
+          <Button variant="secondary" onPress={close}>Cancel</Button>
+          <Button variant="accent" isPending={busy} onPress={() => save(close)}>{d.state === 'filed' ? 'Save' : 'File it'}</Button>
+        </ButtonGroup>
+      </>
+    )}</Dialog>
   );
 }
 
@@ -245,9 +256,9 @@ export function PaperCard({target, onChange, onGone}: {target: string; onChange?
         <Act icon="tune" onPress={() => setEditing(true)}>Change</Act>
         {p.due && <Act icon="check" onPress={() => gotIt(p!).then(done, oops)}>Got it</Act>}
       </CardHead>
-      <Facts rows={[['Whose', <span className="fu-paperval">{p.people.map(n => <a key={n} href={`/people/${encodeURIComponent(n)}`} onClick={e => go(e, `/people/${encodeURIComponent(n)}`)}>{n}</a>)}</span>], ['Section', p.section_name]]} />
+      <Facts rows={[['Whose', <span className="fu-paperval">{!p.people.length && 'Nobody’s in particular'}{p.people.map(n => <a key={n} href={`/people/${encodeURIComponent(n)}`} onClick={e => go(e, `/people/${encodeURIComponent(n)}`)}>{n}</a>)}</span>], ['Section', p.section_name]]} />
       <PaperFields p={p} />
-      {p.note && <p className="fu-papernote">{p.note}</p>}
+      {p.note && <p className="fu-papernote"><Said text={p.note} /></p>}
       <p><button type="button" className="fu-link" onClick={out}>Take out of documents</button></p>
       <DialogContainer onDismiss={() => setEditing(false)}>{editing && <PaperForm target={p.ref} onDone={done} />}</DialogContainer>
     </div>
@@ -360,7 +371,7 @@ export function PaperOf({target}: {target: string}) {
           told(filedAs(p!, whose(p!)), () => post(`/api/papers/${p!.ref}/state`, {state: 'waiting'}));
           res.reload();
         }, oops)}>File it</Act>}
-        <Act icon="folder" onPress={() => setEditing(true)}>{p.type ? 'Change' : 'File under a person'}</Act>
+        <Act icon="folder" onPress={() => setEditing(true)}>{p.type ? 'Change' : 'Add to Documents'}</Act>
       </div>
       <DialogContainer onDismiss={() => setEditing(false)}>{editing && <PaperForm target={target} onDone={res.reload} />}</DialogContainer>
     </div>

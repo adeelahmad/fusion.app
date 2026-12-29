@@ -677,7 +677,7 @@ fn split_review_version_export() -> Result<()> {
     let file = home
         .join("datasets/work-tech-qa/v1")
         .join(e.values["file"]["files"][0]["name"].as_str().unwrap_or(""));
-    let line = std::fs::read_to_string(&file).map_err(os)?;
+    let line = fusion_crypt::door::read_to_string(&file).map_err(os)?;
     assert!(line.contains(&ex[0].digest) && !line.contains("Khan"));
     let e2 = rt
         .block_on(run_step(
@@ -906,7 +906,7 @@ fn the_first_dataset_end_to_end() -> Result<()> {
     for f in std::fs::read_dir(&dir).map_err(os)? {
         let p = f.map_err(os)?.path();
         if p.extension().is_some_and(|x| x == "jsonl") {
-            for line in std::fs::read_to_string(&p).map_err(os)?.lines() {
+            for line in fusion_crypt::door::read_to_string(&p).map_err(os)?.lines() {
                 let v: Value = serde_json::from_str(line).map_err(|e| fail(e.to_string()))?;
                 let row = fusion_datasets::rows::Row::from_value(&v).map_err(fail)?;
                 assert_eq!(json!(row.digest()), v["id"]);

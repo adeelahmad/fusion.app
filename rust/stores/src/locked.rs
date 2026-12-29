@@ -10,7 +10,7 @@
 //! `<file>.readable` until the person deletes them ([`forget_readable`]). A plain and a locked database work side by
 //! side, so a stop halfway leaves an archive that opens, and the next start goes on.
 //!
-//! The files Fusion makes (`<home>/derived`) go through `fusion_crypt::door` with a key of their own. New ones are locked
+//! The files Fusion makes ([`follows`]) go through `fusion_crypt::door` with a key of their own. New ones are locked
 //! as soon as the databases are; the ones from before when the person deletes the readable copies, and all are made
 //! readable again after the databases are ([`settle_files`]), while Fusion runs.
 
@@ -36,7 +36,7 @@ const READABLE: &str = ".readable";
 /// What the databases' key is made for (`Keys::of`). Never change it.
 const PURPOSE: &str = "databases";
 /// What the key of the files Fusion makes is made for. Never change it.
-const FILES: &str = "files";
+pub(crate) const FILES: &str = "files";
 /// How long the readable ones are kept before Fusion suggests deleting them.
 pub const DAYS: u32 = 14;
 /// A check of a backup older than this doesn't count.
@@ -529,6 +529,92 @@ pub fn forget_readable(h: &Here) -> Result<usize> {
     Ok(all.len())
 }
 
+/// Where the files Fusion makes are, below the home (what people had it make, and what it read, have settings of their
+/// own for where they go).
+const OURS: [&str; 6] = ["mail", "shared", "datasets", "evals", "tune", "calendars"];
+/// Below those: other people's programs and models, and their data. They're worked on by programs that know nothing of
+/// Fusion's lock, and hold nothing of the person's, but Label Studio's own.
+const NOT_OURS: [&str; 6] = [
+    "tune/speech/venv",
+    "tune/speech/cache",
+    "tune/speech/base",
+    "tune/speech/trial",
+    "tune/speech/check",
+    "tune/label-studio",
+];
+
+/// Whether a file below [`OURS`] stays as it is: someone else's, or keys, which the vault keeps and reads itself.
+fn left(rel: &Path) -> bool {
+    NOT_OURS.iter().any(|d| rel.starts_with(d))
+        || fusion_config::vault::FILES
+            .iter()
+            .any(|f| rel == Path::new(f))
+}
+
+fn stores(h: &Here) -> [fusion_resources::DerivedStore; 2] {
+    use fusion_resources::DerivedStore as D;
+    [D::for_home(&h.home, &h.env), D::made(&h.home, &h.env)]
+}
+
+/// Whether a file is one that Fusion makes, and so locked when the databases are.
+pub(crate) fn follows(h: &Here, p: &Path) -> bool {
+    stores(h).iter().any(|s| p.starts_with(&s.root))
+        || p.strip_prefix(&h.home).is_ok_and(|rel| {
+            OURS.iter().any(|d| rel.starts_with(d)) && !left(rel)
+            // (of an account's folder, the messages: where its watcher is, it reads and writes itself)
+            && (!rel.starts_with("mail") || p.extension().is_some_and(|e| e == "eml"))
+        })
+}
+
+/// The files Fusion made, but for what it read (its own store): few enough to look through at each start.
+fn made(h: &Here) -> Vec<PathBuf> {
+    let [_, made] = stores(h);
+    let mut out = door::below(&made.root);
+    out.extend(
+        crate::mail_archive::messages(&h.home)
+            .into_iter()
+            .map(|m| m.1),
+    );
+    let kept = OURS.iter().filter(|d| **d != "mail");
+    let mut dirs: Vec<PathBuf> = kept.map(|d| h.home.join(d)).collect();
+    // (posters, copies of videos made for the browser, tracks taken out of recordings, and small copies of photos)
+    dirs.extend(["web", "tracks", "gallery"].map(|d| h.cache.join(d)));
+    for d in dirs {
+        out.extend(
+            door::below(&d)
+                .into_iter()
+                .filter(|p| p.strip_prefix(&h.home).map_or(true, |rel| !left(rel))),
+        );
+    }
+    out
+}
+
+/// Whether a file is whole: one half written is for whoever writes it.
+fn finished(p: &Path) -> bool {
+    let n = p.file_name().unwrap_or_default().to_string_lossy();
+    !n.ends_with(".tmp") && !n.ends_with(".part") && !n.contains(".part.")
+}
+
+/// Whether a file was put or changed there after `then` (a restore gives it the time it had, so that alone won't do).
+fn since(p: &Path, then: f64) -> bool {
+    let Ok(m) = std::fs::metadata(p) else {
+        return false;
+    };
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt as _;
+        m.ctime() as f64 >= then - 2.0
+    }
+    #[cfg(not(unix))]
+    {
+        [m.created(), m.modified()]
+            .into_iter()
+            .flatten()
+            .filter_map(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+            .any(|t| t.as_secs_f64() >= then - 2.0)
+    }
+}
+
 /// How far [`settle_files`] is: files looked at, and how many there are (0: it isn't running).
 static LOOKED: AtomicUsize = AtomicUsize::new(0);
 static OF: AtomicUsize = AtomicUsize::new(0);
@@ -538,22 +624,45 @@ static OF: AtomicUsize = AtomicUsize::new(0);
 /// on later. How many were changed.
 pub fn settle_files(h: &Here) -> Result<usize> {
     let asked = read(h, ASKED).unwrap_or(Value::Null);
+    let whole = asked["all"] == true;
     let (lock, all) = match asked["files"].as_str() {
         Some("lock") => (true, true),
         Some("open") => (false, true),
-        // (locked by a Fusion that left the clipboard history's files as they were)
-        Some("locked") if asked["clips"] != true => (true, false),
+        // (locked by a Fusion that left out some of them; or only what came since: put back from a backup, or left
+        // readable by a Fusion that was stopped)
+        Some("locked") => (true, false),
+        // (a locked archive put back on a computer that had none)
+        None if asked.is_null()
+            && door::locking()
+            && read(h, MARKER).is_some_and(|m| m["off"] != true) =>
+        {
+            (true, true)
+        }
         _ => return Ok(0),
     };
+    let began = clock::time();
     if !door::has_key() || lock != door::locking() {
         return Err(err("the key for Fusion's files isn't on this computer"));
     }
     let mut all = match all {
-        true => fusion_resources::DerivedStore::for_home(&h.home, &h.env).files(),
+        true => door::below(&stores(h)[0].root),
         false => vec![],
     };
     // (the clipboard history's pictures and long texts)
     all.extend(fusion_clips::files(&h.home));
+    all.extend(made(h));
+    all.retain(|p| finished(p));
+    if !lock {
+        all.extend(door::below(&logs(h)));
+    }
+    if lock && whole {
+        let then = asked["swept"].as_f64().unwrap_or(0.0);
+        all.retain(|p| since(p, then));
+    }
+    if lock {
+        // (what rclone kept of recordings that were played from a cloud drive: nothing is kept there any more)
+        let _ = std::fs::remove_dir_all(fusion_reads::storage::vfs_dir(&h.home));
+    }
     LOOKED.store(0, Ordering::Relaxed);
     OF.store(all.len(), Ordering::Relaxed);
     let (mut changed, mut failed) = (0, None);
@@ -577,9 +686,12 @@ pub fn settle_files(h: &Here) -> Result<usize> {
     let mut asked = read(h, ASKED).unwrap_or_else(|| json!({}));
     asked["files_error"] = json!(failed);
     let now = asked["files"].as_str().unwrap_or_default();
-    if failed.is_none() && (lock && matches!(now, "lock" | "locked") || !lock && now == "open") {
+    if failed.is_none() && (lock && matches!(now, "" | "lock" | "locked") || !lock && now == "open")
+    {
         asked["files"] = json!(if lock { "locked" } else { "opened" });
         asked["clips"] = json!(lock);
+        asked["all"] = json!(lock);
+        asked["swept"] = json!(began);
     }
     write(h, ASKED, &asked)?;
     failed.map_or(Ok(changed), |e| Err(err(e)))
@@ -631,7 +743,27 @@ pub fn started(
     if let Err(e) = went {
         log(&format!("the vault: {}", e.message));
     }
+    lock_logs(&h, false);
     settle_files_in_background(h, log);
+}
+
+fn logs(h: &Here) -> PathBuf {
+    let dir = fusion_reads::py::str_or_empty(h.cfg.get("log_dir"));
+    fusion_reads::logs::folder_for(&dir, &h.home.to_string_lossy(), &h.env)
+}
+
+/// The logs nothing writes on any more, locked; `all`: Fusion is closing, so that's every one.
+pub fn lock_logs(h: &Here, all: bool) {
+    fusion_reads::logs::lock_up(&logs(h), all);
+}
+
+/// Fusion is closing, and what it started has ended.
+pub fn closing(env: &Env, config: Option<String>, db: Option<String>) {
+    if door::locking()
+        && let Some(h) = here(env, config, db)
+    {
+        lock_logs(&h, true);
+    }
 }
 
 /// The passphrase changed: the copy of the key beside the databases changes with it.
@@ -825,6 +957,7 @@ pub(crate) mod tests {
         assert!(!h.home.join(MARKER).exists());
         // locked
         change_over(&h, true, PLENTY, &quiet)?;
+        write(&h, ASKED, &json!({"files": "new"}))?;
         for p in &all[..5] {
             assert_eq!(fusion_db::kind(p).map_err(sql(p))?, Kind::Locked);
             assert_eq!(rows(p)?, 1);
@@ -878,14 +1011,36 @@ pub(crate) mod tests {
             .join(format!("{}.txt", "ab".repeat(32)));
         std::fs::create_dir_all(clip.parent().unwrap_or(&root)).map_err(|e| os(&e, &clip))?;
         std::fs::write(&clip, WORDS).map_err(|e| os(&e, &clip))?;
-        assert_eq!(settle_files(&h)?, 0, "it looked already");
+        // (as if it had been there before the last look)
         let mut asked = read(&h, ASKED).unwrap_or_default();
-        asked["clips"] = Value::Null;
+        asked["swept"] = json!(clock::time() + 100.0);
+        write(&h, ASKED, &asked)?;
+        assert_eq!(settle_files(&h)?, 0, "it looked already");
+        asked["all"] = Value::Null;
         write(&h, ASKED, &asked)?;
         assert_eq!(settle_files(&h)?, 1);
+        // whatever comes later (out of a backup, with the time it had) is locked at the next start
+        let late = h.home.join("datasets/a/v1/train.jsonl");
+        std::fs::create_dir_all(late.parent().unwrap_or(&root)).map_err(|e| os(&e, &late))?;
+        std::fs::write(&late, WORDS).map_err(|e| os(&e, &late))?;
+        let long_ago = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_000_000_000);
+        std::fs::File::options()
+            .write(true)
+            .open(&late)
+            .and_then(|f| f.set_modified(long_ago))
+            .map_err(|e| os(&e, &late))?;
+        // (but not what other people's programs work on)
+        let base = h.home.join("tune/speech/base/m.bin");
+        std::fs::create_dir_all(base.parent().unwrap_or(&root)).map_err(|e| os(&e, &base))?;
+        std::fs::write(&base, WORDS).map_err(|e| os(&e, &base))?;
+        // (nor keys, where the computer has no store for them)
+        let keys = h.home.join("tune/hub.json");
+        std::fs::write(&keys, "{}").map_err(|e| os(&e, &keys))?;
+        assert_eq!(settle_files(&h)?, 1);
+        assert!(door::is_ours(&late) && !door::is_ours(&base) && !door::is_ours(&keys));
         assert!(door::is_ours(&clip));
         assert_eq!(status(&h)?["files"]["state"], "locked");
-        assert_eq!(telling(&h.home), Vec::<String>::new());
+        assert_eq!(telling(&h.home), ["m.bin"]);
         // one from this archive on a computer with another key, and on one with none
         for (name, passphrase) in [("second", "a third passphrase"), ("third", "")] {
             let other = a_home(&root, name);
@@ -913,8 +1068,8 @@ pub(crate) mod tests {
         door::forget_key();
         take_key(&env, None, None);
         assert_eq!(door::read(&page.path).ok(), Some(WORDS.into()));
-        assert_eq!(settle_files(&h)?, 3);
-        for p in [&page.path, &sound.path, &clip] {
+        assert_eq!(settle_files(&h)?, 4);
+        for p in [&page.path, &sound.path, &clip, &late] {
             assert_eq!(std::fs::read(p).ok(), Some(WORDS.into()));
         }
         for p in &all[..5] {

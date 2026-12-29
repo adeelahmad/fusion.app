@@ -30,14 +30,20 @@ const LOAD: Record<string, () => Promise<Counts>[]> = {
     from('/api/collections', d => ({'/collections': (Array.isArray(d) ? d : d.collections || []).length})),
     from('/api/kinds', d => ({'/kinds': (d.classes || []).filter((c: any) => c.things > 0).length}))
   ],
+  notes: () => [
+    from('/api/my-notes', d => ({'/notes': d.count})),
+    from('/api/my-notes/trash', d => ({'/notes/trash': d.notes.length}))
+  ],
   people: () => [
     from<{voices: {auto: number}[]}>('/api/voices', d => ({'/people': d.voices.filter(v => !v.auto).length, '/people?show=unnamed': d.voices.filter(v => v.auto).length})),
     from('/api/papers?state=waiting', d => ({'/papers': d.filed}))
   ],
+  email: () => [
+    from('/api/mail/boxes', d => ({'/inbox': d.unread.primary, '/inbox?view=drafts': d.drafts}))
+  ],
   capture: () => [
     from('/api/watch', d => ({'/watch': d.folders.length})),
     from('/api/mail', d => ({'/capture/email': d.accounts.length})),
-    from('/api/mail/inbox?show=waiting&limit=1', d => ({'/inbox': d.total})),
     from('/api/phones', d => ({'/capture/phone': d.phones.length})),
     from('/api/clips/settings', d => ({'/clipboard': d.paused ? 'Paused' : d.settings.on ? 'On' : 'Off'})),
     from('/api/capture', d => ({'/capture/screen': d.settings.on ? 'On' : 'Off'})),

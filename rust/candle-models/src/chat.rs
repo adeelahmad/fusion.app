@@ -38,6 +38,78 @@ pub const TOKENIZER: HubFile = HubFile {
     sha256: "c0382117ea329cdf097041132f6d735924b697924d6f6fc3945713e96ce87539",
 };
 
+/// The larger model, for tool calls (ADR-183): Qwen3-4B-Instruct-2507, quantized to q4_k_m.
+pub const MODEL_4B: &str = "qwen3-4b-instruct";
+const WEIGHTS_4B: HubFile = HubFile {
+    repo: "unsloth/Qwen3-4B-Instruct-2507-GGUF",
+    revision: "a06e946bb6b655725eafa393f4a9745d460374c9",
+    path: "Qwen3-4B-Instruct-2507-Q4_K_M.gguf",
+    size: 2_497_281_120,
+    sha256: "3605803b982cb64aead44f6c1b2ae36e3acdb41d8e46c8a94c6533bc4c67e597",
+};
+const TOKENIZER_4B: HubFile = HubFile {
+    repo: "Qwen/Qwen3-4B-Instruct-2507",
+    revision: "cdbee75f17c01a7cc42f958dc650907174af0554",
+    path: "tokenizer.json",
+    size: 11_422_654,
+    sha256: "aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4",
+};
+
+/// A chat model Fusion runs itself: its name, and the two files it's made of.
+#[derive(Debug, Clone, Copy)]
+pub struct Own {
+    pub name: &'static str,
+    /// What a taught model says it was taught on (its adapter's `base_model_name_or_path`).
+    pub base: &'static str,
+    pub weights: HubFile,
+    pub tokenizer: HubFile,
+}
+
+/// The models there are, the one used unless another is picked first.
+pub const OWN: [Own; 2] = [
+    Own {
+        name: MODEL,
+        base: crate::qwen::BASE_REPO,
+        weights: WEIGHTS,
+        tokenizer: TOKENIZER,
+    },
+    Own {
+        name: MODEL_4B,
+        base: crate::qwen::BASE_REPO_4B,
+        weights: WEIGHTS_4B,
+        tokenizer: TOKENIZER_4B,
+    },
+];
+
+impl Own {
+    /// The model of this name (one that isn't there: the first).
+    pub fn named(name: &str) -> &'static Own {
+        OWN.iter().find(|o| o.name == name).unwrap_or(&OWN[0])
+    }
+
+    /// The model taught models of this base are taught on.
+    pub fn of_base(base: &str) -> &'static Own {
+        OWN.iter().find(|o| o.base == base).unwrap_or(&OWN[0])
+    }
+
+    /// The weights and tokenizer under `cache`, downloaded first if they aren't there yet.
+    pub fn fetch(&self, cache: &Path, log: &dyn Fn(&str)) -> Result<(PathBuf, PathBuf)> {
+        Ok((
+            hub_file(cache, &self.weights, log)?,
+            hub_file(cache, &self.tokenizer, log)?,
+        ))
+    }
+
+    /// Whether both files are already in `cache` (at their full size), so a first answer won't wait for a download.
+    pub fn is_downloaded(&self, cache: &Path) -> bool {
+        [self.weights, self.tokenizer].iter().all(|f| {
+            f.local_path(cache)
+                .metadata()
+                .is_ok_and(|m| m.is_file() && m.len() == f.size)
+        })
+    }
+}
+
 /// The most tokens a prompt and its reply may take together here (the model reads 32k; a CPU is slow past this).
 pub const CONTEXT: usize = 8192;
 /// What the model is told when the conversation brings no instructions of its own.
@@ -45,21 +117,14 @@ const DEFAULT_SYSTEM: &str = "You are a helpful assistant.";
 pub(crate) const IM_END: &str = "<|im_end|>";
 const END_OF_TEXT: &str = "<|endoftext|>";
 
-/// The weights and tokenizer under `cache`, downloaded first if they aren't there yet.
+/// The first model's files under `cache`, downloaded first if they aren't there yet.
 pub fn fetch(cache: &Path, log: &dyn Fn(&str)) -> Result<(PathBuf, PathBuf)> {
-    Ok((
-        hub_file(cache, &WEIGHTS, log)?,
-        hub_file(cache, &TOKENIZER, log)?,
-    ))
+    OWN[0].fetch(cache, log)
 }
 
-/// Whether both files are already in `cache` (at their full size), so a first answer won't wait for a download.
+/// Whether the first model's files are already in `cache`.
 pub fn is_downloaded(cache: &Path) -> bool {
-    [WEIGHTS, TOKENIZER].iter().all(|f| {
-        f.local_path(cache)
-            .metadata()
-            .is_ok_and(|m| m.is_file() && m.len() == f.size)
-    })
+    OWN[0].is_downloaded(cache)
 }
 
 /// A message's words: a string, or the text parts of a list of parts (pictures are left out: this model reads none).

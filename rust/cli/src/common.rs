@@ -153,6 +153,7 @@ fn crash_log(ctx: &Ctx, dir: &std::path::Path) {
         std::process::id()
     );
     use std::io::Write as _;
+    fusion_reads::logs::to_write_on(&path);
     if let Ok(mut f) = std::fs::OpenOptions::new()
         .create(true)
         .append(true)
@@ -162,7 +163,12 @@ fn crash_log(ctx: &Ctx, dir: &std::path::Path) {
         let to = path.clone();
         let before = std::panic::take_hook();
         std::panic::set_hook(Box::new(move |info| {
-            if let Ok(mut f) = std::fs::OpenOptions::new().append(true).open(&to) {
+            fusion_reads::logs::to_write_on(&to);
+            if let Ok(mut f) = std::fs::OpenOptions::new()
+                .create(true)
+                .append(true)
+                .open(&to)
+            {
                 let _ = writeln!(f, "{info}");
             }
             before(info);

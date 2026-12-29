@@ -526,6 +526,9 @@ fn start(api: &Arc<Api>, runner: &Runner, req: &Request) -> Result<Reply> {
             Err(ps) => Ok(problems("the dry run couldn't be made", &ps)),
         };
     }
+    if b.get("backfill").and_then(Value::as_bool) != Some(true) {
+        fusion_reads::rest::asked();
+    }
     let opts = RunOptions {
         priority: match b.get("priority") {
             None | Some(Value::Null) => None,

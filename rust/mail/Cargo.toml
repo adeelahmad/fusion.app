@@ -8,6 +8,7 @@ publish = false
 description = "Fusion's email (plan P14): watched IMAP accounts (IDLE or polling, progress kept per UIDVALIDITY, passwords in the system's own store), each new message catalogued as an email resource; the nodes email.parse (headers as facts, attachments as child resources), email.text (subject and body indexed) and email.people (senders and recipients linked to people); the built-in flow `email`; /api/mail"
 
 [dependencies]
+fusion-crypt = { path = "../crypt" }
 pycompat = { path = "../pycompat" }
 fusion-config = { path = "../config" }
 fusion-catalogue = { path = "../catalogue", features = ["bundled"] }
@@ -37,6 +38,10 @@ rustls = { version = "0.23", default-features = false, features = ["ring", "std"
 rustls-native-certs = "0.8"
 # sending to yourself (MIT), over the same rustls and ring
 lettre = { version = "0.11", default-features = false, features = ["builder", "smtp-transport", "rustls", "ring", "rustls-native-certs"] }
+# an email's HTML read as a browser reads it, to leave out what runs, loads or posts (MIT/Apache-2.0; already in the
+# binary for web pages)
+html5ever = "0.40"
+base64 = "0.22"
 # TCP keepalive on the IMAP socket (MIT/Apache-2.0; already in the binary through tokio and others)
 socket2 = "0.6"
 

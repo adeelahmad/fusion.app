@@ -161,7 +161,8 @@ mod build_bundled {
         }
         println!("cargo:include={}", include_dir.display());
         println!("cargo:rerun-if-changed={}", source.display());
-        println!("cargo:rerun-if-changed=sqlite3/wasm32-wasi-vfs.c");
+        // (the wasm part upstream names here isn't in this folder, and a file that isn't there makes cargo build
+        // this, and everything that uses it, again every time)
         let mut cfg = cc::Build::new();
         cfg.file(&source)
             .flag("-DSQLITE_CORE")

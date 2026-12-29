@@ -2,7 +2,6 @@ use super::sender::SenderPolicy;
 use super::state::WatchState;
 use anyhow::{Context, Result};
 use std::{
-    io::Write,
     path::{Path, PathBuf},
     time::Duration,
 };
@@ -455,12 +454,13 @@ impl std::fmt::Display for LocalError {
 
 impl std::error::Error for LocalError {}
 
-fn write_atomic(path: &Path, bytes: &[u8]) -> Result<()> {
+pub fn write_atomic(path: &Path, bytes: &[u8]) -> Result<()> {
     let write = || -> Result<()> {
         let dir = path.parent().unwrap_or(Path::new("."));
         std::fs::create_dir_all(dir).with_context(|| format!("create {}", dir.display()))?;
-        let mut tmp = tempfile::NamedTempFile::new_in(dir)?;
-        tmp.write_all(bytes)?;
+        let tmp = tempfile::NamedTempFile::new_in(dir)?;
+        // (locked in a locked archive, as everything of Fusion's is)
+        fusion_crypt::door::write(tmp.path(), bytes)?;
         tmp.persist(path)
             .with_context(|| format!("write {}", path.display()))?;
         Ok(())
@@ -560,7 +560,7 @@ mod tests {
             if self.fail.contains(&message.uid) {
                 bail!("no importer for message/rfc822");
             }
-            let bytes = std::fs::read(&message.path)?;
+            let bytes = fusion_crypt::door::read(&message.path)?;
             self.delivered.push((message.uid, bytes));
             Ok(Delivery::default())
         }

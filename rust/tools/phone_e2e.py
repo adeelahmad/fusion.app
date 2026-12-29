@@ -14,6 +14,7 @@ Work folder: PHONE_WORK, else PARITY_FIXTURES/phone-e2e; removed at the end unle
 import datetime
 import json
 import os
+import re
 import shutil
 import socket
 import sqlite3
@@ -353,6 +354,10 @@ def offline(app, home, go):
           f"the computer is off: the same page, and it says so ({p.get('away') or p})")
     p = screen(app, {"Results": {"words": "never looked for", "tab": "all", "page": 1}})
     check("error" in p, f"what was never opened can't be shown ({p.get('error')})")
+    # (what was opened is searched on the device: ADR-187)
+    word = max(re.findall(r"[a-z]{4,}", " ".join(x["text"] for r in of(before, "Row") if r["said_at"] is not None for x in r["text"]).lower()), key=len)
+    a = quick(app, "search", words=word)
+    check(a["ok"] and a["things"] and "kept on this device" in a["say"], f"a search finds what was opened before, for {word} ({a['say'][:120]})")
     a = change(typed(chips(before)["Rename"]["Write"], "First name"))
     a = change(typed(chips(before)["Rename"]["Write"], "Second name"))
     a = change(note("Written on the train"))
@@ -389,6 +394,72 @@ def offline(app, home, go):
     app.start()
     a = phone(app, "changes")
     check(a["waiting"] == 0 and notes().count("For the new computer") == 1, f"the one in charge does ({a})")
+
+
+def folders(app):
+    """Files: a folder made, a file starred, renamed, moved, thrown away and put back from the phone (ADR-194)."""
+    mine = Path(app.api("GET", "/api/files/places")[1]["places"][0]["path"])
+    mine.mkdir(parents=True, exist_ok=True)
+    (mine / "tide table.txt").write_text("High water at six.\n")
+
+    def row(p, title):
+        return next((r for r in of(p, "Row") if r["title"] == title), {})
+    top = screen(app, "Folders")
+    check(row(top, "My files").get("act"), f"the folders ({rows(top)}, {top.get('error')})")
+    go = row(top, "My files")["act"]["Open"]
+    tell(app, typed(chips(screen(app, go))["New folder"]["Write"], "Sailing"))
+    check((mine / "Sailing").is_dir(), "a new folder")
+    menu = row(screen(app, go), "tide table.txt")["menu"]
+    keep = chosen(menu, "Keep on this device")["Keep"]
+    phone(app, "keep-file", json.dumps(keep))
+    p = screen(app, "Offline")
+    check(rows(p) == ["tide table.txt"], f"kept on the device ({rows(p)})")
+    check(phone(app, "kept-file", row(p, "tide table.txt")["act"]["Kept"]).get("text") == "High water at six.\n",
+          "whole, and opened without asking the computer")
+    menu = row(screen(app, go), "tide table.txt")["menu"]
+    phone(app, "let-go", chosen(menu, "Remove from this device")["LetGo"])
+    check(not rows(screen(app, "Offline")), "and taken off it again")
+    tell(app, chosen(menu, "Star")["Do"]["tell"])
+    check(rows(screen(app, "Starred")) == ["tide table.txt"], "starred")
+    tell(app, typed(chosen(menu, "Rename")["Write"], "Tides"))
+    menu = row(screen(app, go), "Tides.txt")["menu"]
+    pick = chosen(menu, "Move")["Pick"]
+    to = next(c for c in phone(app, "choices", json.dumps(pick["among"]))["choices"] if c["label"] == "Sailing")
+    tell(app, picked(pick, to["value"], False))
+    check((mine / "Sailing/Tides.txt").is_file(), f"renamed and moved ({to})")
+    inside = screen(app, row(screen(app, go), "Sailing")["act"]["Open"])
+    bin_it = chosen(row(inside, "Tides.txt")["menu"], "Move to the trash")["Do"]
+    tell(app, bin_it["tell"])
+    check(not (mine / "Sailing/Tides.txt").exists() and rows(screen(app, "Trash")) == ["Tides.txt"], "in the trash")
+    tell(app, bin_it["undo"])
+    check((mine / "Sailing/Tides.txt").is_file() and not rows(screen(app, "Trash")), "and Undo puts it back")
+    # added on a folder's own screen: it lands there, whatever kind of file, and never over another
+    sailing = row(screen(app, go), "Sailing")["act"]["Open"]
+    labels = [c["label"] for c in chips(screen(app, sailing))["Add here"]["Menu"]["choices"]]
+    check(labels == ["Photos and videos", "Files from this device", "Take a photo", "Scan paper"], f"what can be added in a folder ({labels})")
+    phones = base.WORK / "on the phone"
+    phones.mkdir(exist_ok=True)
+    (phones / "Tides.txt").write_text("Low water at noon.\n")
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "sine=frequency=330:duration=2", "-ar", "16000",
+                    str(phones / "Harbour.wav")], check=True)
+    for f in ("Tides.txt", "Harbour.wav"):
+        phone(app, "keep-in", json.dumps({"file": str(phones / f), "screen": sailing}))
+    sent = phone(app, "send")
+    there = sorted(p.name for p in (mine / "Sailing").iterdir() if not p.name.startswith("."))
+    check(there == ["Harbour.wav", "Tides (2).txt", "Tides.txt"], f"added from the phone into the folder ({there}, {sent})")
+    check((mine / "Sailing/Tides.txt").read_text() == "High water at six.\n", "the one there stays as it was")
+    base.until("the new file is in the library", lambda: row(screen(app, sailing), "Tides (2).txt").get("act"),
+          lambda a: "Open" in (a or {}), 60)
+    check(set(rows(screen(app, sailing))) == set(there), "and the phone shows them there")
+    # the folder is gone by the time it's sent: the file isn't
+    phone(app, "keep-in", json.dumps({"file": str(phones / "Tides.txt"), "screen": sailing}))
+    (mine / "Sailing").rename(mine / "Boats")
+    phone(app, "send")
+    left = [p for p in (app.home / "from-devices").rglob("Tides*.txt")]
+    check("From your devices" in rows(screen(app, "Folders")), "and that folder is among the others")
+    check(len(left) == 1, f"a folder that's gone: the file waits in From your devices ({left})")
+    for p in left:
+        p.unlink()
 
 
 def organised(app, go):
@@ -541,7 +612,9 @@ def spoken(app, home, word):
     a = quick(app, "ask", words=word)
     check(a["ok"] and a["say"], f"ask: an answer, or what was found when no model is set up ({a['say'][:90]})")
     a = quick(app, "search", words="zzqqxx")
-    check(a["ok"] and not a["things"] and "Nothing found" in a["say"], "nothing found is said")
+    # (where the model of search by meaning is here, it always has a closest file: said as that, never as found)
+    said = "Nothing in your Fusion has those words" if a["things"] else "Nothing found"
+    check(a["ok"] and said in a["say"], f"that nothing has the words is said ({a['say'][:200]})")
     a = quick(app, "note", text="Buy cardamom for the chai")
     check(a["ok"] and not a["kept"], f"a note is added at once ({a['say']})")
     got = [f for f in (home / "from-devices").rglob("Buy cardamom*.txt") if ".parts" not in f.parts]
@@ -731,6 +804,7 @@ def screens(app, home, word, big):
     check(len(lines) > 0, f"a recording's lines, each played from where it's said ({len(lines)})")
     recording(app, go)
     organised(app, go)
+    folders(app)
     pencil(app, may)
     offline(app, home, go)
     may(change=False)
@@ -773,6 +847,12 @@ def screens(app, home, word, big):
         check(small.get("starts", [])[:2] == [255, 216] and small["size"] < whole / 4, f"its small picture is small ({small} of {whole})")
         p = screen(app, pic["act"]["Open"])
         check("Pictures" in kinds(p) and "Name" in rows(p), f"its page: {kinds(p)}")
+        p = base.until("the photos by day", lambda: screen(app, {"Photos": {"with": "", "from": 0, "day": ""}}), lambda p: of(p, "Pictures"), 30)
+        by_day = (of(p, "Pictures") or [[None]])[0][0]
+        check(bool(by_day) and by_day["act"] == pic["act"] and len(of(p, "Head")) >= 1, f"Photos has it under its day ({kinds(p)})")
+        if by_day:
+            small = phone(app, "bytes", by_day["path"])
+            check(small.get("starts", [])[:2] == [255, 216] and small["size"] < whole / 4, f"with a small copy of its own ({small})")
     p = base.until("the document", lambda: screen(app, library("documents")), rows, 60)
     lease = next((r for r in of(p, "Row") if r["title"].startswith("lease")), None)
     check(bool(lease), f"the document is in the library ({rows(p)})")
@@ -793,6 +873,21 @@ def screens(app, home, word, big):
     if asked:
         a = quick(app, "waiting")
         check(a["things"] and a["things"][0]["title"] == "Send the lease?" and a["things"][0]["decide"], f"Siri says it waits: {a['say']}")
+        st, t = app.api("POST", "/api/todos", {"text": "Pay for the hall"})
+        soon = (datetime.date.today() + datetime.timedelta(days=3)).isoformat()
+        app.api("PATCH", f"/api/todos/{t['uid']}", {"due": soon})
+        o = phone(app, "outside")
+        app.api("DELETE", f"/api/todos/{t['uid']}")
+        check(o["notice"] and o["notice"][0] == "Send the lease?" and str(o["notice"][2]) == a["things"][0]["id"],
+              f"the device can show a notice with Approve on it ({o['notice']})")
+        check(phone(app, "outside")["notice"] is None, "and tells of it once")
+        check([w["title"] for w in o["glance"]["waiting"]] == ["Send the lease?"] and "Pay for the hall" in [t["title"] for t in o["glance"]["todos"]],
+              "the widgets have what waits and what there is to do")
+        check(["Pay for the hall", soon] in o["due"], f"a to-do is told of on its day ({o['due']})")
+        links = [e[0] for e in o["search"]]
+        check(len(links) > 5 and len(set(links)) == len(links) and any(e[2] == "Person" for e in o["search"]),
+              f"the device's search gets {len(links)} files and people")
+        check("open" in phone(app, "link", links[0]) and "open" in phone(app, "link", links[-1]), "each opens by its link")
         a = quick(app, "decide", id=int(a["things"][0]["id"]), yes=True)
         check(a["say"] == "Approved.", f"approved from the Watch ({a['say']})")
         st, a = app.api("GET", "/api/approvals?state=approved")
@@ -813,6 +908,36 @@ def passport(path, name, number, days):
     ends = (datetime.date.today() + datetime.timedelta(days=days)).strftime("%d %b %Y")
     path.write_text(f"PASSPORT\nRepublic of Examples\nPassport No: {number}\nFull name: {name}\nNationality: Example\n"
                     f"Date of birth: 04 Mar 2015\nPlace of birth: Northtown\nDate of issue: 01 Feb 2020\nDate of expiry: {ends}\n")
+
+
+def birthdays_and_sections(app):
+    """Birthdays, and the sections and kinds of document, changed from the phone (ADR-193)."""
+    typed = lambda act, what: told(act["Write"]["tell"], act["Write"]["into"], what)  # noqa: E731
+    p = screen(app, {"Papers": {"person": "", "section": ""}})
+    ways = [t["title"] for b in of(p, "Tiles") for t in b]
+    check(ways == ["Scan", "Files", "Photos", "Camera"], f"a document is added any way the phone has ({ways})")
+    p = screen(app, "Birthdays")
+    add = next((x["act"] for x in of(p, "Link") if x["label"] == "Add a birthday"), None)
+    check(bool(add), f"a birthday can be added ({p.get('error')})")
+    if add:
+        tell(app, typed(add, "Omar Rivers, 3 April 2015"))
+        p = screen(app, "Birthdays")
+        r = next((r for r in of(p, "Row") if r["title"] == "Omar Rivers"), None)
+        check(bool(r) and r["detail"].startswith("3 April 2015, turns "), f"in one line, whose and when ({r and r['detail']})")
+        check("Birthday" in rows(screen(app, {"Person": {"name": "Omar Rivers"}})), "and it's on Omar's page")
+    p = screen(app, "PaperSetup")
+    new = chips(p).get("Add a section")
+    check(bool(new), f"sections can be changed ({p.get('error')})")
+    if new:
+        tell(app, typed(new, "Pets"))
+        p = screen(app, "PaperSetup")
+        r = next((r for r in of(p, "Row") if r["title"] == "Pets"), None)
+        check(bool(r), "a section is added")
+        away = next(b["act"]["Menu"]["choices"] for b in r["menu"] if b["label"] == "Take away")
+        tell(app, next(c["act"]["Tell"] for c in away if c["label"] == "Other"))
+        p = screen(app, "PaperSetup")
+        r = next((r for r in of(p, "Row") if r["title"] == "Pets"), None)
+        check(not r or r["buttons"], "and taken away again")
 
 
 def papers_and_family(app, big):
@@ -848,6 +973,7 @@ def papers_and_family(app, big):
         tell(app, picked(menu, "Sara"))
         p = screen(app, {"Paper": {"id": at}})
         check(sorted(n for n, _ in of(p, "Faces")[0]) == ["Omar Rivers", "Sara"], f"it's Sara's too ({of(p, 'Faces')})")
+    birthdays_and_sections(app)
     who = {"Person": {"name": "Omar Rivers"}}
     p = screen(app, who)
     check("Documents" in rows(p), f"Omar has a page, with their documents ({rows(p)})")

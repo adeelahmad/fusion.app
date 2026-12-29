@@ -20,7 +20,7 @@ use fusion_config::{PyError, Result};
 use pycompat::Py;
 use serde_json::{Value, json};
 
-use super::{Loop, Run, Settings, TurnOptions, at, int_of};
+use super::{Loop, Run, Settings, TurnOptions, at, int_of, made};
 use crate::eval;
 use crate::same;
 use crate::store::{self as tune_store, value_error};
@@ -101,17 +101,37 @@ pub fn set_ask(f: Option<AskFn>) {
     *ASK.write().unwrap_or_else(PoisonError::into_inner) = f;
 }
 
-type Embedder = (String, Box<dyn Fn(&[String]) -> Result<Vec<Vec<f32>>>>);
+type EmbedBox = Box<dyn Fn(&[String]) -> Result<Vec<Vec<f32>>>>;
+
+/// Search by meaning's base model, the adapter left out.
+struct Embedder {
+    id: String,
+    /// Passages to vectors.
+    texts: EmbedBox,
+    /// What is looked for to vectors (some models are told it's a question).
+    queries: EmbedBox,
+}
 
 fn embedder(api: Option<&std::sync::Arc<fusion_reads::api::Api>>) -> Result<Embedder> {
     if let Some((id, f)) = *EMBED.read().unwrap_or_else(PoisonError::into_inner) {
-        return Ok((id.to_string(), Box::new(f)));
+        return Ok(Embedder {
+            id: id.to_string(),
+            texts: Box::new(f),
+            queries: Box::new(f),
+        });
     }
     let api = api
         .ok_or_else(|| value_error("search by meaning's model is the app's: run this in Fusion"))?;
-    let e = fusion_reads::rag::Embedder::base(&*api.cfg()?, &fusion_reads::api::home(api))?;
-    let id = e.id.clone();
-    Ok((id, Box::new(move |t: &[String]| e.embed(t))))
+    let e = std::rc::Rc::new(fusion_reads::rag::Embedder::base(
+        &*api.cfg()?,
+        &fusion_reads::api::home(api),
+    )?);
+    let q = std::rc::Rc::clone(&e);
+    Ok(Embedder {
+        id: e.id.clone(),
+        texts: Box::new(move |t: &[String]| e.embed(t)),
+        queries: Box::new(move |t: &[String]| q.embed_query(t)),
+    })
 }
 
 fn needs_app(what: &str) -> PyError {
@@ -180,7 +200,7 @@ pub fn switch(
     match lp {
         Loop::Same(k) => same::view::switch(st, home, k, name).map(|_| ()),
         Loop::Meaning | Loop::Rerank => {
-            let (base, _) = embedder(api)?;
+            let base = embedder(api)?.id;
             crate::adapter::switch(st, home, &base, name).map(|_| ())
         }
         Loop::Speech => {
@@ -215,7 +235,7 @@ pub fn train(
         Loop::Same(_) => Err(value_error("the Same or not? loops turn in learn::turn")),
         Loop::Meaning => meaning(st, home, opts, current, api),
         Loop::Rerank => rerank(st, home, opts, current, api),
-        Loop::Speech => speech(st, home, s, api),
+        Loop::Speech => speech(st, home, s, opts.by_night, api),
         Loop::Cheap => cheap(st, home, s),
         Loop::Ask => Err(value_error("Ask's model is taught by its own teacher")),
     }
@@ -260,13 +280,32 @@ fn meaning(
     current: Option<&str>,
     api: Option<&std::sync::Arc<fusion_reads::api::Api>>,
 ) -> Result<Outcome> {
-    let (base, embed) = embedder(api)?;
+    let Embedder {
+        id: base,
+        texts: embed,
+        queries,
+    } = embedder(api)?;
     // every passage answer in `similar-passages` (ADR-117), its draft frozen: the version the adapter learnt from
     crate::sets::to_dataset(st)?;
     let version = super::freeze(st, crate::sets::DATASET)?;
     let weights = current_weights(home, &base, current);
     let name = tune_store::next_name(st)?;
     let embed_ref = |t: &[String]| embed(t);
+    // at night, the questions Fusion wrote about the files teach too, for less than an answer of the person's
+    let made = if opts.by_night {
+        made::made(&made::questions(st)?, &queries, &embed)?
+    } else {
+        made::Made::default()
+    };
+    let extra: Vec<Example> = made
+        .train
+        .iter()
+        .cloned()
+        .map(|e| Example {
+            weight: crate::fit::GRAPH_WEIGHT,
+            ..e
+        })
+        .collect();
     let fitted = match crate::fit::fit_against(
         st,
         home,
@@ -274,14 +313,37 @@ fn meaning(
         &embed_ref,
         &name,
         &opts.train,
+        &extra,
         weights.as_deref(),
     ) {
         Ok(f) => f,
+        Err(e) if e.message.starts_with("not enough answers") && made.enough() => {
+            return by_questions(
+                st,
+                home,
+                &base,
+                &name,
+                &made,
+                opts,
+                weights.as_deref(),
+                &embed,
+            );
+        }
         Err(e) if e.message.starts_with("not enough answers") => {
             return Ok(Outcome::Needs("needs_corrections", e.message));
         }
         Err(e) => return Err(value_error(format!("training: {}", e.message))),
     };
+    let harms = harms(
+        st,
+        home,
+        &base,
+        weights.as_deref(),
+        &fitted.name,
+        &made,
+        Loop::Meaning,
+        &embed,
+    )?;
     let before = auc_of(&fitted.report.before);
     let current_score = fitted.current.as_ref().map_or(before, auc_of);
     Ok(Outcome::Judged(Judged {
@@ -292,9 +354,182 @@ fn meaning(
         current: Some(current_score),
         cand: Some(auc_of(&fitted.report.after)),
         report: json!({"report": fitted.report, "current": fitted.current, "answers": fitted.answers, "sure": fitted.sure,
-                       "steps": fitted.steps, "best_step": fitted.best_step, "base_model": base}),
+                       "steps": fitted.steps, "best_step": fitted.best_step, "base_model": base,
+                       "harms": harms}),
         note: None,
     }))
+}
+
+/// Search by meaning taught and judged by the questions Fusion wrote alone, when the person hasn't answered enough:
+/// how well a question it never saw finds the passage it was written about.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "a training, its data and what it is judged against"
+)]
+fn by_questions(
+    st: &Store,
+    home: &Path,
+    base: &str,
+    name: &str,
+    made: &made::Made,
+    opts: &TurnOptions,
+    current: Option<&[f32]>,
+    embed: &EmbedBox,
+) -> Result<Outcome> {
+    let dim = made.train.first().map_or(0, |e| e.a.len());
+    let mut tr = made.train.clone();
+    let mut answers = 0usize;
+    for a in tune_store::answered(st)? {
+        if a.owner && a.model == base && a.a_vec.len() == dim && a.b_vec.len() == dim {
+            answers += 1;
+            tr.push(Example {
+                a: a.a_vec,
+                b: a.b_vec,
+                similar: a.similar,
+                weight: 1.0,
+                a_key: a.a_ref,
+                b_key: a.b_ref,
+            });
+        }
+    }
+    let (n, d) = (tr.len() as u64, dim as u64);
+    let need = (4 * n * d + 4 * n * n + 8 * d * d) * 4 + 64 * fusion_memory::MIB;
+    let _room = fusion_memory::admit(
+        "training the embedding adapter",
+        need,
+        std::time::Duration::from_secs(5 * 60),
+    )
+    .map_err(|e| value_error(e.to_string()))?;
+    let trained = train::train(dim, &tr, &made.val, &opts.train).map_err(value_error)?;
+    let current = current.filter(|w| w.len() == dim * dim);
+    let as_is = made.found(None, dim);
+    let using = current.map_or_else(|| as_is.clone(), |w| made.found(Some(w), dim));
+    let new = made.found(Some(&trained.weight), dim);
+    let (before, now_score, after) = (mean(&as_is), mean(&using), mean(&new));
+    let counts = json!({"questions": made.train.iter().filter(|e| e.similar).count(),
+                        "validation": made.val.len(), "held_out": made.held.len(), "pairs": answers});
+    let report = json!({"metric": "own passage found", "before": before, "current": now_score, "after": after,
+                        "held_out": made.held.len()});
+    let about = json!({"answers": counts, "report": report, "from": "questions",
+                       "training": {"steps": trained.steps, "best_step": trained.best_step}});
+    let path = crate::adapter::save(home, name, base, dim, &trained.weight, &about)?;
+    tune_store::put_adapter(
+        st,
+        name,
+        base,
+        dim,
+        &path.to_string_lossy(),
+        &counts,
+        &report,
+    )?;
+    let harms = harms(
+        st,
+        home,
+        base,
+        current,
+        name,
+        &made::Made::default(),
+        Loop::Meaning,
+        embed,
+    )?;
+    Ok(Outcome::Judged(Judged {
+        dataset: None,
+        version: None,
+        candidate: name.to_string(),
+        base: Some(before),
+        current: Some(now_score),
+        cand: Some(after),
+        report: json!({"report": report, "answers": counts, "sure": eval::sure(&using, &new),
+                       "steps": trained.steps, "best_step": trained.best_step, "base_model": base,
+                       "from": "questions", "harms": harms}),
+        note: None,
+    }))
+}
+
+/// How much worse another score may get before a better adapter isn't used by itself.
+const HARM: f64 = 0.01;
+
+/// Search by meaning and reranking share one adapter: what the new one makes worse than the one in use, on the other
+/// held-out examples there are, in words (None: nothing).
+#[expect(
+    clippy::too_many_arguments,
+    reason = "two adapters and all they are judged by"
+)]
+fn harms(
+    st: &Store,
+    home: &Path,
+    base: &str,
+    current: Option<&[f32]>,
+    name: &str,
+    made: &made::Made,
+    lp: Loop,
+    embed: &EmbedBox,
+) -> Result<Option<String>> {
+    let new = crate::adapter::load(home, name)?.weight;
+    let dim = new.len().isqrt();
+    let current = current.filter(|w| w.len() == dim * dim);
+    let mut worse = Vec::new();
+    let mut look = |what: &str, old: f64, new: f64| {
+        if new < old - HARM {
+            worse.push(format!(
+                "it is worse at {what} ({:.1} of 100, now {:.1})",
+                new * 100.0,
+                old * 100.0
+            ));
+        }
+    };
+    if made.held.len() >= made::HELD {
+        look(
+            "finding the passage a question is about",
+            mean(&made.found(current, dim)),
+            mean(&made.found(Some(&new), dim)),
+        );
+    }
+    if lp != Loop::Rerank {
+        let held: Vec<Pick> = picks(st)?
+            .into_iter()
+            .filter(|p| split_pick(p) == "test")
+            .collect();
+        if held.len() >= RERANK_HELD {
+            let vecs = embed_picks(&held, embed)?;
+            if vecs.iter().all(|h| h.0.len() == dim) {
+                look(
+                    "putting the passage you picked first",
+                    mean(&firsts(current, dim, &vecs)),
+                    mean(&firsts(Some(&new), dim, &vecs)),
+                );
+            }
+        }
+    }
+    if lp != Loop::Meaning {
+        let held: Vec<Example> = tune_store::answered(st)?
+            .into_iter()
+            .filter(|a| {
+                a.owner
+                    && a.model == base
+                    && a.a_vec.len() == dim
+                    && a.b_vec.len() == dim
+                    && tune_store::split_of(&a.a_ref) == "test"
+            })
+            .map(|a| Example {
+                a: a.a_vec,
+                b: a.b_vec,
+                similar: a.similar,
+                weight: 1.0,
+                a_key: a.a_ref,
+                b_key: a.b_ref,
+            })
+            .collect();
+        let yes = held.iter().filter(|e| e.similar).count();
+        if yes >= crate::fit::MIN_HELD && held.len() - yes >= crate::fit::MIN_HELD {
+            look(
+                "telling passages about the same thing apart from others",
+                eval::pairs(current, dim, &held).auc,
+                eval::pairs(Some(&new), dim, &held).auc,
+            );
+        }
+    }
+    Ok((!worse.is_empty()).then(|| worse.join(" and ")))
 }
 
 // ------------------------------------------------------------------------------------------------ reranking
@@ -354,6 +589,34 @@ fn picks(st: &Store) -> Result<Vec<Pick>> {
 /// A held-out pick: the question's vector, the passages' vectors, the one picked.
 type Held = (Vec<f32>, Vec<Vec<f32>>, usize);
 
+fn split_pick(p: &Pick) -> &'static str {
+    tune_store::split_of(&format!("q:{}", p.query.trim().to_lowercase()))
+}
+
+/// Picks as vectors.
+fn embed_picks(all: &[Pick], embed: &EmbedBox) -> Result<Vec<Held>> {
+    // every text once
+    let mut texts: Vec<String> = Vec::new();
+    for p in all {
+        texts.push(p.query.clone());
+        texts.extend(p.passages.iter().map(|(_, t)| t.clone()));
+    }
+    let vecs = embed(&texts)?;
+    if vecs.len() != texts.len() || vecs.iter().any(Vec::is_empty) {
+        return Err(value_error(
+            "the embedding model gave no vectors for the picks",
+        ));
+    }
+    let mut vecs = vecs.into_iter();
+    Ok(all
+        .iter()
+        .map(|p| {
+            let q = vecs.next().unwrap_or_default();
+            (q, vecs.by_ref().take(p.passages.len()).collect(), p.picked)
+        })
+        .collect())
+}
+
 /// Whether the picked passage scores first among those shown (1 or 0 for each pick), through `w` (None: the model
 /// as it is).
 fn firsts(w: Option<&[f32]>, dim: usize, held: &[Held]) -> Vec<f64> {
@@ -385,9 +648,8 @@ fn rerank(
     api: Option<&std::sync::Arc<fusion_reads::api::Api>>,
 ) -> Result<Outcome> {
     let all = picks(st)?;
-    let split = |p: &Pick| tune_store::split_of(&format!("q:{}", p.query.trim().to_lowercase()));
-    let n_train = all.iter().filter(|p| split(p) == "train").count();
-    let n_held = all.iter().filter(|p| split(p) == "test").count();
+    let n_train = all.iter().filter(|p| split_pick(p) == "train").count();
+    let n_held = all.iter().filter(|p| split_pick(p) == "test").count();
     if n_train < RERANK_TRAIN || n_held < RERANK_HELD {
         return Ok(Outcome::Needs(
             "needs_corrections",
@@ -397,30 +659,19 @@ fn rerank(
             ),
         ));
     }
-    let (base, embed) = embedder(api)?;
+    let Embedder {
+        id: base,
+        texts: embed,
+        queries,
+    } = embedder(api)?;
     let version = super::freeze(st, "reranking")?;
-    // every text once
-    let mut texts: Vec<String> = Vec::new();
-    for p in &all {
-        texts.push(p.query.clone());
-        texts.extend(p.passages.iter().map(|(_, t)| t.clone()));
-    }
-    let vecs = embed(&texts)?;
-    let dim = vecs.first().map_or(0, Vec::len);
-    if dim == 0 || vecs.len() != texts.len() {
-        return Err(value_error(
-            "the embedding model gave no vectors for the picks",
-        ));
-    }
+    let vecs = embed_picks(&all, &embed)?;
+    let dim = vecs.first().map_or(0, |h| h.0.len());
     let (mut tr, mut va) = (Vec::new(), Vec::new());
     let mut held = Vec::new();
-    let mut k = 0usize;
-    for p in &all {
-        let q = vecs[k].clone();
-        let ps: Vec<Vec<f32>> = vecs[k + 1..k + 1 + p.passages.len()].to_vec();
-        k += 1 + p.passages.len();
+    for (p, (q, ps, _)) in all.iter().zip(vecs) {
         let key = format!("q:{}", p.query.trim().to_lowercase());
-        match split(p) {
+        match split_pick(p) {
             "test" => held.push((q, ps, p.picked)),
             which => {
                 let into = if which == "val" { &mut va } else { &mut tr };
@@ -485,6 +736,21 @@ fn rerank(
         &answers,
         &report,
     )?;
+    let harms = if opts.by_night {
+        let made = made::made(&made::questions(st)?, &queries, &embed)?;
+        harms(
+            st,
+            home,
+            &base,
+            weights.as_deref(),
+            &name,
+            &made,
+            Loop::Rerank,
+            &embed,
+        )?
+    } else {
+        None
+    };
     Ok(Outcome::Judged(Judged {
         dataset: Some("reranking".into()),
         version,
@@ -493,7 +759,7 @@ fn rerank(
         current: Some(now_score),
         cand: Some(after),
         report: json!({"report": report, "answers": answers, "sure": sure, "steps": trained.steps,
-                       "best_step": trained.best_step, "base_model": base}),
+                       "best_step": trained.best_step, "base_model": base, "harms": harms}),
         note: None,
     }))
 }
@@ -504,20 +770,37 @@ fn speech(
     st: &Store,
     home: &Path,
     s: &Settings,
+    by_night: bool,
     api: Option<&std::sync::Arc<fusion_reads::api::Api>>,
 ) -> Result<Outcome> {
     use crate::speech::{job, remote};
     let api = api.ok_or_else(|| needs_app("training the speech model"))?;
-    let place = if s.place.is_empty() {
-        "sandbox"
-    } else {
-        s.place.as_str()
+    // at night, with no place set, one of the person's own computers stands in for this one
+    let own = (by_night && s.place.is_empty())
+        .then(super::night::own_place)
+        .flatten();
+    let place = match &own {
+        Some(p) => p.as_str(),
+        None if s.place.is_empty() => "sandbox",
+        None => s.place.as_str(),
     };
     let mut opts = job::Options {
         place: place.to_string(),
         ..job::Options::default()
     };
     opts.check()?;
+    if by_night
+        && opts.place == "sandbox"
+        && here_place(&opts.run_on)
+        && super::night::cut_short(st)? >= 2
+    {
+        return Ok(Outcome::Needs(
+            "needs_setup",
+            "two nights weren't long enough to teach the speech model on this computer: set where to one of your \
+             own computers (node:<id>) in the loop's settings, or train it now on Datasets › Fine-tune"
+                .into(),
+        ));
+    }
     if opts.place == "sandbox"
         && let Err(e) = fusion_sandbox::exec_for(&fusion_sandbox::Place::parse(&opts.run_on))
     {
@@ -555,7 +838,8 @@ fn speech(
     }
     Ok(Outcome::Started(Judged {
         candidate: made.name.clone(),
-        report: json!({"counts": made.export, "where": opts.place, "run_on": opts.run_on}),
+        report: json!({"counts": made.export, "where": opts.place, "run_on": opts.run_on,
+                       "here": opts.place == "sandbox" && here_place(&opts.run_on)}),
         note: Some(format!(
             "training {} ({}); the loop judges it when it's done",
             made.name,
@@ -567,6 +851,10 @@ fn speech(
         )),
         ..Judged::default()
     }))
+}
+
+fn here_place(run_on: &str) -> bool {
+    fusion_sandbox::Place::parse(run_on) == fusion_sandbox::Place::Here
 }
 
 /// 1 - the word error rate a speech report gives a side (`before` or `after`).

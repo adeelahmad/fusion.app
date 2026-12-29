@@ -126,7 +126,7 @@ impl Exporter for Parquet {
                     // 2: the group and its field are there; 0: the row has no picture
                     match image_of(r) {
                         Some(name) => {
-                            let b = std::fs::read(dir.join(name))
+                            let b = fusion_crypt::door::read(dir.join(name))
                                 .map_err(|e| format!("can't read the picture {name}: {e}"))?;
                             bytes.push(ByteArray::from(b));
                             paths.push(ByteArray::from(name));
@@ -145,9 +145,9 @@ impl Exporter for Parquet {
     }
 
     fn read(&self, path: &Path) -> Result<Vec<Value>, String> {
-        let file =
-            std::fs::File::open(path).map_err(|e| format!("can't read {}: {e}", path.display()))?;
-        let reader = SerializedFileReader::new(file).map_err(told)?;
+        let file = fusion_crypt::door::read(path)
+            .map_err(|e| format!("can't read {}: {e}", path.display()))?;
+        let reader = SerializedFileReader::new(bytes::Bytes::from(file)).map_err(told)?;
         // the pictures stay in the file: `data` names them
         let columns = parse_message_type(&schema(false)).map_err(told)?;
         let mut out = Vec::new();

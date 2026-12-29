@@ -5,13 +5,16 @@
 use serde_json::{Value, json};
 
 use crate::client::{Account, Client, Problem};
+use crate::offline::{self, Stays};
 use crate::outbox::Waiting;
 use crate::page::{
     Act, Block, Button, Chip, Field, Go, Lead, Page, Picture, Row, Span, State, Tell, Tile, Who,
 };
 use crate::text::encode;
 use crate::when::{Clock, count, length, talk};
-use crate::{fields, narrow, organise, papers, places, recording, review, todos, typing};
+use crate::{
+    days, fields, files, narrow, organise, papers, photos, places, recording, review, todos, typing,
+};
 
 /// How many results, or things of the library, come at once.
 const PER: usize = 20;
@@ -21,6 +24,8 @@ pub struct Here<'a> {
     pub account: Option<&'a Account>,
     pub clock: Clock,
     pub waiting: &'a [Waiting],
+    /// The files kept on this device.
+    pub offline: &'a [Stays],
 }
 
 impl Go {
@@ -62,6 +67,11 @@ impl Go {
                 | Go::Homes
                 | Go::Todos { .. }
                 | Go::InHome { .. }
+                | Go::Folders
+                | Go::Folder { .. }
+                | Go::Starred
+                | Go::Trash
+                | Go::Offline
                 | Go::Collections
                 | Go::Collection { .. }
                 | Go::Tags
@@ -69,7 +79,9 @@ impl Go {
                 | Go::Writing
                 | Go::CatchUp
                 | Go::Papers { .. }
+                | Go::PaperSetup
                 | Go::Family
+                | Go::Birthdays
                 | Go::CatchUpWith { .. }
         )
     }
@@ -85,7 +97,13 @@ impl Go {
     pub fn asks(&self) -> bool {
         !matches!(
             self,
-            Go::Home | Go::More | Go::Place { .. } | Go::Dictionary | Go::Copy | Go::SetUp
+            Go::Home
+                | Go::More
+                | Go::Place { .. }
+                | Go::Dictionary
+                | Go::Copy
+                | Go::SetUp
+                | Go::Offline
         )
     }
 }
@@ -393,6 +411,7 @@ pub fn at_once(go: &Go, here: &Here<'_>) -> Page {
         Go::More => more(here),
         Go::Place { id } => Page::new(places::title(id), places::page(id, here)),
         Go::Capture => Page::new("Capture", capture_tiles(here)),
+        Go::Offline => Page::new(title(go), offline::page(here)),
         go => Page::new(title(go), Vec::new()),
     }
 }
@@ -401,15 +420,21 @@ pub fn at_once(go: &Go, here: &Here<'_>) -> Page {
 pub fn title(go: &Go) -> &str {
     match go {
         Go::Library { .. } => "Library",
+        Go::Photos { .. } => "Photos",
         Go::People { .. } => "People",
         Go::Person { name }
         | Go::Item { name, .. }
         | Go::Doc { name, .. }
         | Go::InHome { name, .. }
         | Go::Collection { name, .. }
+        | Go::Folder { name, .. }
         | Go::Thing { name, .. } => name,
         Go::Homes => "Homes",
         Go::Todos { .. } => "To-dos",
+        Go::Folders => "Files",
+        Go::Starred => "Starred",
+        Go::Trash => "Trash",
+        Go::Offline => "On this device",
         Go::Collections => "Collections",
         Go::Tags => "Tags",
         Go::Kinds => "Kinds",
@@ -417,7 +442,9 @@ pub fn title(go: &Go) -> &str {
         Go::Topics { .. } => "Topics and places",
         Go::CatchUp | Go::CatchUpWith { .. } => "Catch up",
         Go::Papers { .. } => "Documents",
+        Go::PaperSetup => "Sections and kinds",
         Go::Family => "Family",
+        Go::Birthdays => "Birthdays",
         Go::Find { .. } => "Find",
         Go::Written { .. } => "Written by AI",
         Go::Capture => "Capture",
@@ -450,9 +477,18 @@ pub fn load(go: &Go, c: &Client<'_>, here: &Here<'_>) -> Result<Page, Problem> {
     let blocks = match go {
         Go::Results {
             words, tab, page, ..
-        } => results(c, here, go, (words, tab, *page))?,
-        Go::Answer { words, asked } => answer(c, words, *asked)?,
+        } => match results(c, here, go, (words, tab, *page)) {
+            Err(Problem::Unreachable) if *page == 1 => {
+                apart(c, words).ok_or(Problem::Unreachable)?
+            }
+            r => r?,
+        },
+        Go::Answer { words, asked } => match answer(c, words, *asked) {
+            Err(Problem::Unreachable) => apart_answer(c, words).ok_or(Problem::Unreachable)?,
+            r => r?,
+        },
         Go::Library { tab, page, day, .. } => library(c, here, go, (tab, *page, day))?,
+        Go::Photos { with, from, day } => photos::page(c, with, *from, day)?,
         Go::Item { id, name } => item(c, here, id, name)?,
         Go::Lines {
             id,
@@ -469,6 +505,13 @@ pub fn load(go: &Go, c: &Client<'_>, here: &Here<'_>) -> Result<Page, Problem> {
         Go::Homes => organise::homes(c, here)?,
         Go::Todos { done } => todos::page(c, here, *done)?,
         Go::InHome { id, .. } => organise::home(c, here, *id)?,
+        Go::Folders => match files::places(c) {
+            Err(Problem::Unreachable) if !here.offline.is_empty() => offline::page(here),
+            r => r?,
+        },
+        Go::Folder { path, from, .. } => files::folder(c, here, path, *from)?,
+        Go::Starred => files::starred(c, here)?,
+        Go::Trash => files::trash(c, here)?,
         Go::Collections => organise::collections(c, here)?,
         Go::Collection { id, .. } => organise::collection(c, here, *id)?,
         Go::Tags => organise::tags(c)?,
@@ -482,7 +525,9 @@ pub fn load(go: &Go, c: &Client<'_>, here: &Here<'_>) -> Result<Page, Problem> {
         Go::Clips { words } => typing::clips(c, here, words)?,
         Go::Papers { person, section } => papers::page(c, here, person, section)?,
         Go::Paper { id } => papers::part(c, here, id)?,
+        Go::PaperSetup => papers::setup(c, here)?,
         Go::Family => papers::family(c, here)?,
+        Go::Birthdays => days::page(c, here)?,
         Go::CatchUp => organise::catch_up(c)?,
         Go::CatchUpWith { name } => organise::catch_up_with(c, clock, name, may_change(here))?,
         Go::Files { with, page } => organise::files(c, clock, with, *page)?,
@@ -506,9 +551,13 @@ pub fn load(go: &Go, c: &Client<'_>, here: &Here<'_>) -> Result<Page, Problem> {
         }
         Go::Alerts => alerts(c, clock, may_change(here))?,
         Go::Suggest { words } => suggest(c, words)?,
-        Go::Home | Go::More | Go::Place { .. } | Go::Dictionary | Go::Copy | Go::SetUp => {
-            at_once(go, here).blocks
-        }
+        Go::Home
+        | Go::More
+        | Go::Place { .. }
+        | Go::Dictionary
+        | Go::Copy
+        | Go::SetUp
+        | Go::Offline => at_once(go, here).blocks,
     };
     Ok(Page::new(title(go), blocks))
 }
@@ -546,6 +595,13 @@ pub(crate) fn tell_once(c: &Client<'_>, t: &Tell, id: &str, wait: bool) -> Resul
                 .find(|m| m == method)
                 .ok_or_else(|| Problem::Said("This change isn't one Fusion knows.".into()))?;
             let v = c.json(method, &once(path), (!body.is_null()).then_some(body))?;
+            // (of several things, none could be done: why, in Fusion's words)
+            if let (Some([]), Some(left)) = (
+                v["done"].as_array().map(Vec::as_slice),
+                list(&v, "left").first(),
+            ) {
+                return Err(Problem::Said(s(left, "why").into()));
+            }
             // (what takes its time, such as writing a summary, goes on in Fusion; its end is waited for here)
             return match v["job"].as_str() {
                 Some(job) if wait => finished(c, job),
@@ -679,6 +735,58 @@ fn results(
         }));
     }
     Ok(b)
+}
+
+/// The computer is away: what this device kept that has these words.
+fn apart(c: &Client<'_>, words: &str) -> Option<Vec<Block>> {
+    let found = crate::apart::find(c.kept()?, words, PER);
+    if found.is_empty() {
+        return None;
+    }
+    let mut b = vec![
+        Block::Field {
+            words: words.into(),
+            hint: "Search or ask anything".into(),
+            of: Field::Search,
+        },
+        Block::Note("Only from what you opened on this device before.".into()),
+        Block::Later {
+            go: Go::Answer {
+                words: words.into(),
+                asked: false,
+            },
+            meanwhile: String::new(),
+        },
+    ];
+    b.extend(found.into_iter().map(|p| {
+        Block::Row(Row {
+            title: p.title.clone(),
+            text: vec![Span::plain(p.text)],
+            act: Some(Act::Open(Go::Item {
+                id: p.id,
+                name: p.title,
+            })),
+            ..Row::default()
+        })
+    }));
+    Some(b)
+}
+
+/// The same, answered by the device's own AI.
+fn apart_answer(c: &Client<'_>, words: &str) -> Option<Vec<Block>> {
+    let found = crate::apart::find(c.kept()?, words, 8);
+    let text = crate::apart::answer(words, &found)?;
+    Some(vec![
+        Block::Card {
+            title: String::new(),
+            link: None,
+            text: vec![Span::plain(text)],
+            pictures: Vec::new(),
+            buttons: Vec::new(),
+            note: "Written by the AI in this device, from what you opened here before. Check what matters.".into(),
+        },
+        head("Results", ""),
+    ])
 }
 
 /// Pictures side by side, each opening its page.
@@ -975,7 +1083,7 @@ fn fact(label: &str, value: String) -> Option<Block> {
     })
 }
 
-fn size(bytes: u64) -> String {
+pub(crate) fn size(bytes: u64) -> String {
     match bytes {
         0 => String::new(),
         1..=999_999 => format!("{} KB", bytes.div_ceil(1000)),
@@ -1053,6 +1161,15 @@ fn item(c: &Client<'_>, here: &Here<'_>, id: &str, name: &str) -> Result<Vec<Blo
         } else {
             b.push(Block::Note(detail));
         }
+    }
+    // (its name with its ending says what opens it)
+    let file = match s(&v, "name") {
+        "" => name,
+        n => n,
+    };
+    if v["path"].is_string() {
+        let (label, act) = offline::switch(here, format!("file?id={}", encode(id)), file);
+        b.push(Block::Try(vec![chip(label, None, false, act)]));
     }
     b.extend(organise::filed(c, here, id, &v));
     if media.is_some() {
@@ -1422,13 +1539,14 @@ fn person(c: &Client<'_>, here: &Here<'_>, name: &str) -> Result<Vec<Block>, Pro
         format!("catchupwith?name={at}"),
         format!("papers?person={at}"),
         format!("family?person={at}"),
+        format!("dates?person={at}"),
     ]);
     let mut got = got.into_iter();
     let v = match got.next().unwrap_or(Err(Problem::Unreachable)) {
         Err(Problem::Said(_)) => Value::Null,
         v => v?,
     };
-    let [words, merges, open, papers, family] =
+    let [words, merges, open, papers, family, dates] =
         std::array::from_fn(|_| got.next().and_then(Result::ok).unwrap_or_default());
     let id = v["voice"]["id"].as_i64();
     let home = id
@@ -1464,6 +1582,7 @@ fn person(c: &Client<'_>, here: &Here<'_>, name: &str) -> Result<Vec<Block>, Pro
         },
         Act::Open(Go::CatchUpWith { name: name.into() }),
     ));
+    b.extend(days::of_person(name, &dates, change));
     b.extend(papers::of_person(name, &papers, &family, here));
     if change {
         b.extend(review::is_theirs(c, name));
@@ -1490,7 +1609,14 @@ fn person(c: &Client<'_>, here: &Here<'_>, name: &str) -> Result<Vec<Block>, Pro
         .iter()
         .partition(|r| s(r, "type") == "picture");
     if !pictures.is_empty() {
-        b.push(head("Pictures", ""));
+        b.push(Block::Head {
+            title: "Pictures".into(),
+            detail: String::new(),
+            link: Some((
+                "All by day".into(),
+                Act::Open(photos::go(&format!("person={}", encode(name)))),
+            )),
+        });
         b.push(Block::Pictures(shown(&pictures)));
     }
     b.extend(organise::says(&words));
@@ -1551,7 +1677,7 @@ fn capture_tiles(here: &Here<'_>) -> Vec<Block> {
             tile("link", "Paste a link", "A web page", false, Act::Link),
         ]));
         b.push(Block::Note(
-            "From any other app: share it and choose Fusion. In the Files app: put it in Send to Fusion, in Fusion's own folder.".into(),
+            "This device can send its new photos and videos by itself: More › Set up. From any other app: share it and choose Fusion. In the Files app: put it in Send to Fusion, in Fusion's own folder.".into(),
         ));
     }
     let (now, waits): (Vec<_>, Vec<_>) = here.waiting.iter().partition(|w| w.now);
@@ -1794,6 +1920,7 @@ mod tests {
                 offset: |_| 0,
             },
             waiting: &[],
+            offline: &[],
         }
     }
 

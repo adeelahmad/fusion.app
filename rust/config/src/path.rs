@@ -364,7 +364,10 @@ pub fn resolve(p: &str) -> Result<String> {
             ));
         }
     }
-    Ok(out)
+    // (in a home that was moved, the path stays the one the databases have)
+    Ok(crate::homeplace::back(out.into())
+        .to_string_lossy()
+        .into_owned())
 }
 
 impl std::fmt::Display for PurePath {

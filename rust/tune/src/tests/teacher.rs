@@ -98,7 +98,6 @@ fn a_taught_model_stops_carries_on_and_is_judged() {
     let turn = |again| {
         let opts = TurnOptions {
             again,
-            by_night: true,
             ..TurnOptions::default()
         };
         learn::turn(&st, &home, Loop::Ask, Why::Auto, &opts, None).unwrap()

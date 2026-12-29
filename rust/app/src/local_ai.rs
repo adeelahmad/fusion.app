@@ -21,7 +21,7 @@ use axum::extract::State;
 use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
-use fusion_candle::chat::{self, ChatModel, Finish, Sample};
+use fusion_candle::chat::{self, ChatModel, Finish, Own, Sample};
 use fusion_ml::gemma4;
 use serde_json::{Value, json};
 
@@ -39,8 +39,9 @@ enum Held {
     Failed(String),
 }
 
-/// The model, and which of your own models it answers as (`mine/…`, ADR-146; empty: as it is).
+/// The model, and which of your own models it answers as (`mine/…`, ADR-146, or `ask/…`, ADR-183; empty: as it is).
 struct Loaded {
+    own: &'static Own,
     model: ChatModel,
     taught: String,
 }
@@ -48,13 +49,9 @@ struct Loaded {
 impl Loaded {
     /// Answer as the model asked for: a taught one's weights go on top of the same base, or come off again.
     fn answer_as(&mut self, name: &str) -> Result<&mut ChatModel, String> {
-        let name = if crate::mine::weights(name).is_some() {
-            name
-        } else {
-            ""
-        };
+        let name = if learned(name).is_some() { name } else { "" };
         if self.taught != name {
-            let lora = match crate::mine::weights(name) {
+            let lora = match learned(name) {
                 Some(dir) => Some(self.model.read_lora(&dir?).map_err(|e| e.0)?),
                 None => None,
             };
@@ -66,6 +63,19 @@ impl Loaded {
 }
 
 static MODEL: Mutex<Held> = Mutex::new(Held::Idle);
+
+/// Where what a taught model learned is kept, by its name (None: it isn't one).
+fn learned(name: &str) -> Option<Result<PathBuf, String>> {
+    crate::mine::weights(name).or_else(|| crate::ask_model::weights(name))
+}
+
+/// The model a name runs on: its own, or the one it was taught on.
+fn runs_on(name: &str) -> &'static Own {
+    match crate::ask_model::taught_on(name) {
+        Some(own) => own,
+        None => Own::named(name),
+    }
+}
 
 /// Let the model go when the memory limit needs the room, or it has been idle: not while it replies (it holds the
 /// lock). The next request loads it again.
@@ -92,8 +102,19 @@ pub fn changed(name: &str) {
 
 /// The model's weights and tokenizer, downloaded first when they aren't here.
 pub fn files() -> Result<(PathBuf, PathBuf), String> {
+    files_of(Own::named(chat::MODEL))
+}
+
+/// The same for another of Fusion's own models.
+pub fn files_of(own: &Own) -> Result<(PathBuf, PathBuf), String> {
     let log = |line: &str| eprintln!("fusion: Fusion's own model: {line}");
-    chat::fetch(&cache(), &log).map_err(|e| format!("Fusion's own model couldn't be had: {}", e.0))
+    own.fetch(&cache(), &log)
+        .map_err(|e| format!("Fusion's own model couldn't be had: {}", e.0))
+}
+
+/// Whether a model's files are here already.
+pub fn is_here(own: &Own) -> bool {
+    own.is_downloaded(&cache())
 }
 
 fn cache() -> PathBuf {
@@ -221,21 +242,22 @@ async fn models(State(key): State<Arc<String>>, headers: HeaderMap) -> Response 
 }
 
 /// The model, loaded: Ok(true) when it's ready, Ok(false) while it downloads or loads (started here when it hadn't
-/// been), Err when it can't be had.
-fn ensure_loaded() -> Result<bool, String> {
+/// been), Err when it can't be had. One model at a time: another one that was asked for before makes room for it.
+fn ensure_loaded(own: &'static Own) -> Result<bool, String> {
     let mut held = match MODEL.try_lock() {
         Ok(h) => h,
-        // busy making a reply, so it's loaded: this one waits its turn off the server's threads
+        // busy making a reply, so it's loaded (or another is): this one waits its turn off the server's threads
         Err(std::sync::TryLockError::WouldBlock) => return Ok(true),
         Err(std::sync::TryLockError::Poisoned(_)) => {
             return Err("Fusion's own model broke on an earlier reply; restart Fusion".to_string());
         }
     };
     match &*held {
-        Held::Ready(_, kept) => {
+        Held::Ready(m, kept) if m.own.name == own.name => {
             kept.touch(); // (so it isn't let go between here and the reply)
             return Ok(true);
         }
+        Held::Ready(..) => *held = Held::Idle,
         Held::Loading => return Ok(false),
         Held::Failed(why) => {
             let why = why.clone();
@@ -247,9 +269,9 @@ fn ensure_loaded() -> Result<bool, String> {
     }
     *held = Held::Loading;
     drop(held);
-    std::thread::spawn(|| {
+    std::thread::spawn(move || {
         let log = |line: &str| eprintln!("fusion: Fusion's own model: {line}");
-        let got = chat::fetch(&cache(), &log).and_then(|(w, t)| {
+        let got = own.fetch(&cache(), &log).and_then(|(w, t)| {
             let lease = fusion_memory::admit(
                 "Fusion's own model",
                 fusion_memory::model_size(&w, 1000 * fusion_memory::MIB),
@@ -260,6 +282,7 @@ fn ensure_loaded() -> Result<bool, String> {
             let model = ChatModel::load(&w, &t, &device)?;
             Ok((
                 Loaded {
+                    own,
                     model,
                     taught: String::new(),
                 },
@@ -314,6 +337,30 @@ fn ensure_gemma() -> Result<bool, String> {
     Ok(false)
 }
 
+/// This model, loaded and held for a reply. Waits while it downloads and loads, or while another replies, at most
+/// `wait`.
+fn ready(
+    own: &'static Own,
+    wait: std::time::Duration,
+) -> Result<std::sync::MutexGuard<'static, Held>, String> {
+    let until = std::time::Instant::now() + wait;
+    loop {
+        if ensure_loaded(own)? {
+            let held = MODEL.lock().map_err(|_| {
+                "Fusion's own model broke on an earlier reply; restart Fusion".to_string()
+            })?;
+            // (another may have been asked for while this one waited its turn)
+            if matches!(&*held, Held::Ready(m, _) if m.own.name == own.name) {
+                return Ok(held);
+            }
+        }
+        if std::time::Instant::now() >= until {
+            return Err("Fusion's own model is still getting ready; try again later".to_string());
+        }
+        std::thread::sleep(std::time::Duration::from_millis(500));
+    }
+}
+
 /// A reply from Fusion's own model to a conversation (OpenAI-style messages), at temperature 0, for work done in
 /// the background (ADR-132: questions written in other languages). Waits while the model downloads and loads, at
 /// most `wait`.
@@ -332,16 +379,7 @@ pub fn reply_as(
     max_tokens: usize,
     wait: std::time::Duration,
 ) -> Result<String, String> {
-    let until = std::time::Instant::now() + wait;
-    while !ensure_loaded()? {
-        if std::time::Instant::now() >= until {
-            return Err("Fusion's own model is still getting ready; try again later".to_string());
-        }
-        std::thread::sleep(std::time::Duration::from_secs(2));
-    }
-    let mut held = MODEL
-        .lock()
-        .map_err(|_| "Fusion's own model broke on an earlier reply; restart Fusion".to_string())?;
+    let mut held = ready(runs_on(name), wait)?;
     let Held::Ready(model, _) = &mut *held else {
         return Err("Fusion's own model isn't loaded".to_string());
     };
@@ -446,9 +484,7 @@ fn reply_to(a: &Asked, piece: &mut dyn FnMut(&str) -> bool) -> Result<chat::Repl
         )
         .map_err(|e| e.0);
     }
-    let mut held = MODEL
-        .lock()
-        .map_err(|_| "Fusion's own model broke on an earlier reply; restart Fusion".to_string())?;
+    let mut held = ready(runs_on(&a.model), std::time::Duration::from_secs(15 * 60))?;
     let Held::Ready(model, _) = &mut *held else {
         return Err("Fusion's own model isn't loaded".to_string());
     };
@@ -516,10 +552,16 @@ async fn completions(
             "Gemma 4 is downloading (3.4 GB, once); Fusion tries again by itself",
         )
     } else {
+        let own = runs_on(&a.model);
         (
-            ensure_loaded(),
-            "Fusion's own model is getting ready (the first time it downloads, 1.1 GB, once); \
-             Fusion tries again by itself",
+            ensure_loaded(own),
+            if own.name == chat::MODEL {
+                "Fusion's own model is getting ready (the first time it downloads, 1.1 GB, once); \
+                 Fusion tries again by itself"
+            } else {
+                "Fusion's larger model is getting ready (the first time it downloads, 2.5 GB, once); \
+                 Fusion tries again by itself"
+            },
         )
     };
     match ready {

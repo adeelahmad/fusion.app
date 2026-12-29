@@ -139,12 +139,16 @@ fn state_of(st: &Store, target: &str) -> Result<Option<Vec<u8>>> {
 /// Every page with checkboxes, the latest changed first. One that can't be read is left out.
 pub fn all(st: &Store) -> Result<Vec<Page>> {
     let mut out = Vec::new();
+    let trashed = fusion_reads::pages::trashed(st)?;
     for r in db::all(
         st,
         "SELECT target, title, updated FROM pages WHERE state IS NOT NULL ORDER BY updated DESC, target",
         &[],
     )? {
         let target = at(&r, "target").to_str();
+        if trashed.contains(&target) {
+            continue;
+        }
         let updated = pycompat::to_json(at(&r, "updated"))
             .as_f64()
             .unwrap_or_default();

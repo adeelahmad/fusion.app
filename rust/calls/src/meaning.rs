@@ -105,32 +105,32 @@ fn vectors(cache: &Path) -> Option<Vec<Vec<f32>>> {
     texts.iter().map(|t| have.get(&key(t)).cloned()).collect()
 }
 
-/// How near the request is to each of [`fusion_actions::texts`] (cosine), or None when the model can't be had.
+/// How near each request is to each of [`fusion_actions::texts`] (cosine), or None when the model can't be had.
 /// `fetch`: download the model (314 MB) if it isn't here yet; else it's only used when it is.
-pub async fn near(home: &Path, asked: &str, fetch: bool) -> Option<Vec<f32>> {
-    let cache = home.join("models").join("fastembed");
-    if !fetch && !textembed::is_downloaded(textembed::GEMMA, &cache) {
+pub fn near(cache: &Path, asked: &[String], fetch: bool) -> Option<Vec<Vec<f32>>> {
+    if !fetch && !textembed::is_downloaded(textembed::GEMMA, cache) {
         return None;
     }
-    let asked = asked.to_string();
-    tokio::task::spawn_blocking(move || {
-        let q = embed(&cache, "task: search result | query: ", &[asked])?.pop()?;
-        let mut held = VECTORS
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        if held.is_none() {
-            *held = vectors(&cache);
-        }
-        let all = held.as_ref()?;
-        Some(
-            all.iter()
-                .map(|v| v.iter().zip(&q).map(|(a, b)| a * b).sum())
-                .collect(),
-        )
-    })
-    .await
-    .ok()
-    .flatten()
+    let mut out = Vec::new();
+    for some in asked.chunks(32) {
+        out.extend(embed(cache, "task: search result | query: ", some)?);
+    }
+    let mut held = VECTORS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    if held.is_none() {
+        *held = vectors(cache);
+    }
+    let all = held.as_ref()?;
+    Some(
+        out.iter()
+            .map(|q| {
+                all.iter()
+                    .map(|v| v.iter().zip(q).map(|(a, b)| a * b).sum())
+                    .collect()
+            })
+            .collect(),
+    )
 }
 
 #[cfg(test)]

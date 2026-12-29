@@ -57,7 +57,7 @@ def main():
     WORK.mkdir(parents=True)
     home = WORK / "home"
     shutil.copytree(v.ROOT / "rust/fixture/home", home, ignore=shutil.ignore_patterns("logs", "web.token"))
-    env = {k: x for k, x in os.environ.items() if not k.startswith(("PYTTS_", "FUSION_"))}
+    env = {k: x for k, x in os.environ.items() if not k.startswith(("PYTTS_", "FUSION_"))} | {"FUSION_EASE": "off"}
     env.update(PYTTS_HOME=str(home), PYTTS_MODEL=v.MODEL, PYTTS_LANGUAGE="en", TZ="UTC", LANG="C.UTF-8",
                NO_PROXY="127.0.0.1,localhost")
     if CACHE:

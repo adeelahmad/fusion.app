@@ -29,7 +29,7 @@ pub const FILE: &str = "notifications.db";
 pub const SETTINGS: &str = "notify.json";
 pub const LEVELS: [&str; 4] = ["off", "app", "popup", "both"];
 /// kind: what it is (for Settings), what more it says, and its level unless you set one.
-pub const KINDS: [(&str, &str, &str, &str); 14] = [
+pub const KINDS: [(&str, &str, &str, &str); 17] = [
     (
         "transcribed",
         "A recording is transcribed",
@@ -97,6 +97,24 @@ pub const KINDS: [(&str, &str, &str, &str); 14] = [
         "sent",
         "Something you sent is in Fusion",
         "From a right-click, a Share menu or the command line.",
+        "both",
+    ),
+    (
+        "learned",
+        "Fusion learned something overnight",
+        "A model does better and is used, waits for your OK, or couldn't be taught.",
+        "app",
+    ),
+    (
+        "birthday",
+        "A birthday or another day is coming up",
+        "A week before unless you say otherwise, and on the day.",
+        "both",
+    ),
+    (
+        "briefing",
+        "Your briefing is ready to hear",
+        "Once you've asked for a morning or evening one on the Briefing page.",
         "both",
     ),
 ];

@@ -91,6 +91,12 @@
     "r"
    ],
    [
+    "⏯️",
+    "Floating player and media keys",
+    "What's playing goes with you to any page, in a small player you can put anywhere, and your keyboard's media keys work it.",
+    "u"
+   ],
+   [
     "👥",
     "One person, one row",
     "Speakers with the same name become one person, and you can merge or unmerge people.",
@@ -105,7 +111,7 @@
    [
     "📊",
     "Loudness, channels and alignment",
-    "Two-channel calls written down with who said what, loudness as broadcasters measure it, and the sound's shape in the small player.",
+    "Two-channel calls written down with who said what, and loudness as broadcasters measure it.",
     "r"
    ]
   ]
@@ -231,7 +237,7 @@
    [
     "📱",
     "iPhone photos",
-    "HEIC and HEIF pictures open natively on the Mac.",
+    "HEIC and HEIF pictures open on any computer, with nothing to install.",
     "r"
    ],
    [
@@ -340,6 +346,18 @@
     "u"
    ],
    [
+    "📨",
+    "Your email, all of it",
+    "Read, search, answer, file and snooze your mail in one calm place, in step with your provider. Senders can't tell you opened it.",
+    "r"
+   ],
+   [
+    "📎",
+    "From an email to your documents",
+    "One press on a lease or a bill files it, with its dates and amounts read for you, under a category and a person if you like.",
+    "r"
+   ],
+   [
     "📧",
     "Your mailboxes",
     "Watch email accounts over IMAP. Mail worth keeping arrives like any file, with its people and text found.",
@@ -404,6 +422,24 @@
     "WhatsApp and Telegram chats",
     "Drop in an exported chat and search it, day by day, with who wrote what.",
     "r"
+   ],
+   [
+    "🧮",
+    "Your data as tables",
+    "Your library, spreadsheets and databases as tables to filter, count and ask in SQL, and to give away as one page.",
+    "u"
+   ],
+   [
+    "🧭",
+    "Ask your graph",
+    "Who is heard with whom, how two people are connected, who matters most: asked in Cypher, drawn as a map.",
+    "u"
+   ],
+   [
+    "🐙",
+    "GitHub repositories come in",
+    "Name a repository or a person: README, issues, pull requests and releases, searched like any note.",
+    "u"
    ]
   ]
  },
@@ -481,9 +517,15 @@
     "r"
    ],
    [
+    "📷",
+    "Your photos, day by day",
+    "Every photo and video you have, by day, person, place and album. Search by what's in them, see this day in other years, and crop or brighten one with the original kept.",
+    "r"
+   ],
+   [
     "🖼️",
-    "Take your photos out of iCloud",
-    "Originals, Live Photos, albums and favourites into folders of your own, with a check that nothing is missing.",
+    "Move out of Google Photos and iCloud",
+    "Originals, Live Photos, captions, albums and favourites into folders of your own, with a check that nothing is missing.",
     "r"
    ],
    [
@@ -553,6 +595,18 @@
     "🔎",
     "Google's operators",
     "Quotes, minus, OR, intitle:, filetype:, site: and 2019..2023 work in the search box, with person:, tag: and folder: for your own archive.",
+    "u"
+   ],
+   [
+    "📂",
+    "Search a folder where it is",
+    "Notes and code in any folder you allow, by words or by what they do, without copying a file. In a terminal it's fusion grep.",
+    "u"
+   ],
+   [
+    "🗣️",
+    "Search in plain words",
+    "\"Big videos from last month\" is understood as kinds, sizes, dates and people, on your computer and for free.",
     "u"
    ],
    [
@@ -658,6 +712,18 @@
     "x"
    ],
    [
+    "🗒️",
+    "Notes of your own",
+    "Pages inside pages, today's note, templates and older versions. Each one is a Markdown file you own.",
+    "u"
+   ],
+   [
+    "📁",
+    "Files: your folders",
+    "Your own folders, with stars, earlier versions, a trash that gives things back for 30 days, and links to share one file or folder.",
+    "u"
+   ],
+   [
     "🗂️",
     "Collections of anything",
     "Recordings, pictures, documents, emails and people in one collection, as a list, gallery, table or board, in your order.",
@@ -734,8 +800,8 @@
    ],
    [
     "🔗",
-    "Connected notes",
-    "Type @ to tag anything Fusion knows, in notes, comments and Ask. Each person, file or topic lists what mentions it, so notes, people and sources stay connected.",
+    "Link anything with @",
+    "Type @ wherever you write to link a person, a file, a birthday, a to-do or an email. Each one lists what it's linked with, both ways.",
     "r"
    ],
    [
@@ -1215,7 +1281,7 @@
    [
     "🔁",
     "Learning loop",
-    "Every model Fusion trains (faces, voices, pictures, search, reranking, speech, the cheap model) learns from your corrections by itself: a dataset version, a model trained and scored on held-out corrections against the one in use, switched only when better.",
+    "Every model Fusion trains (faces, voices, pictures, search, reranking, speech, the cheap model) learns from your corrections by itself: a dataset version, a model trained and scored on held-out corrections against the one in use, switched only when better. At night too, if you turn it on.",
     "u"
    ],
    [
@@ -1350,8 +1416,26 @@
    [
     "📻",
     "Your own podcast",
-    "Episodes made from your files, with a private feed for your podcast app.",
+    "Episodes made from your files, with one to four hosts who each have a voice, and a private feed for your podcast app.",
     "r"
+   ],
+   [
+    "🌅",
+    "Your morning, read to you",
+    "What's on, what's to do and who wrote, as a short podcast every morning. In the evening, how the day went and what's next.",
+    "u"
+   ],
+   [
+    "📅",
+    "All your calendars together",
+    "Google, Apple and Outlook calendars, invitations from your email and events of your own on one page.",
+    "u"
+   ],
+   [
+    "🎧",
+    "Listen instead of reading",
+    "Hear a summary of a file, a collection, a person or a topic, or have any text read aloud from the sentence you press.",
+    "u"
    ],
    [
     "🎵",
@@ -1609,6 +1693,12 @@
     "x"
    ],
    [
+    "🔎",
+    "Fusion on your Home Screen",
+    "Widgets for your to-dos and what waits for you, your files and people in the phone's own search, and a notice when something needs your yes. Every one is optional.",
+    "x"
+   ],
+   [
     "⌚",
     "Siri, Shortcuts and Apple Watch",
     "Ask your library something by voice, use it in your own shortcuts, or record and get answers from your wrist. Other apps get an answer only when you allow it.",
@@ -1661,6 +1751,12 @@
     "Metadata in your archive",
     "Every file Fusion copies to your archive carries its tags, people, homes and the original's checksum inside it, readable by any photo or media app. Your originals never change.",
     "r"
+   ],
+   [
+    "🍃",
+    "Makes way when you're busy",
+    "When another program needs your computer, or it runs hot or on battery, Fusion slows its background work down, waits, and goes on when it's calm. What you start yourself goes on.",
+    "u"
    ],
    [
     "📈",

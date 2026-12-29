@@ -483,6 +483,8 @@ impl Inbox {
         if pycompat::re!(r"[0-9a-f]{64}").fullmatch(&sha).is_none() {
             return Err(value_error("a SHA-256 is needed"));
         }
+        // (the limit on what Fusion takes here: the other machine keeps it and sends it later)
+        fusion_reads::budget::check_here(&self.cfg, size.max(0) as u64)?;
         let (folder, dest) = self.place(msg, peer_id)?;
         std::fs::create_dir_all(&folder).map_err(|e| os(&e, &folder))?;
         let options = match get(msg, "options") {

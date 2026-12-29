@@ -3,7 +3,7 @@
 import {get} from '../api';
 import type {LineIcon} from '../shell/icons';
 import {grouped, Item, recent, together, today} from '../spotlight/model';
-import {refOf} from './refs';
+import {pageOf, refOf} from './refs';
 
 export interface Found {
   ref: string;
@@ -18,7 +18,9 @@ export interface Found {
   path: string;
 }
 
-const KINDS = ['person', 'thing', 'file', 'collection', 'home', 'tag', 'workflow', 'dataset', 'day', 'note'];
+const KINDS = ['person', 'thing', 'file', 'collection', 'home', 'tag', 'workflow', 'dataset', 'day', 'note', 'todo', 'date', 'mail', 'folder'];
+/** A to-do or a subject can be a paragraph: a link says how it starts. */
+const LONGEST = 60;
 
 function found(i: Item): Found | null {
   if (!KINDS.includes(i.kind) || !i.title) {
@@ -29,10 +31,11 @@ function found(i: Item): Found | null {
     return null;
   }
   let of = i.kind === 'file' ? i.title.replace(/\.[A-Za-z0-9]{1,5}$/, '') : i.title;
+  // (a page of notes opens as one, whatever it's the notes of)
+  let path = i.kind === 'note' ? i.href.replace(/\?.*$/, '') : pageOf(ref) || i.href;
   return {
-    ref, kind: i.kind, group: i.group, name: of, detail: i.detail || '', icon: i.icon || 'doc',
-    href: i.kind === 'person' ? `${i.href}#ref=${ref}` : i.href.replace(/\?.*$/, ''),
-    path: i.kind === 'person' ? `/graph/node/${ref}` : i.href.replace(/\?.*$/, '')
+    ref, kind: i.kind, group: i.group, name: of.length > LONGEST ? `${of.slice(0, LONGEST).trimEnd()}…` : of, detail: i.detail || '', icon: i.icon || 'doc',
+    href: i.kind === 'person' ? `${i.href}#ref=${ref}` : path, path
   };
 }
 

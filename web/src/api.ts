@@ -18,6 +18,13 @@ export function whenSignedOut(fn: () => void) {
   onSignedOut = fn;
 }
 
+/** Why Fusion's folder can't be used now (ADR-188): its drive isn't connected, or the last of a move is being done. */
+export interface HomeAway {error: string; home: 'missing' | 'moving'; done: number; total: number}
+let onHomeAway: ((a: HomeAway) => void) | null = null;
+export function whenHomeAway(fn: ((a: HomeAway) => void) | null) {
+  onHomeAway = fn;
+}
+
 export async function api<T = any>(path: string, opts: {method?: string; body?: unknown; signal?: AbortSignal} = {}): Promise<T> {
   // (a change needs one of the two: X-Fusion, and X-Pytts for a server from before the rename)
   let headers: Record<string, string> = {'X-Fusion': '1', 'X-Pytts': '1'};
@@ -52,6 +59,9 @@ export async function api<T = any>(path: string, opts: {method?: string; body?: 
     location.assign(`${data.signin}?next=${encodeURIComponent(location.pathname + location.search)}`);
   } else if (res.status === 401 && !path.startsWith('/api/login')) {
     onSignedOut?.();
+  }
+  if (res.status === 503 && data?.home) {
+    onHomeAway?.(data);
   }
   if (!res.ok) {
     let message = (data && typeof data === 'object' && data.error) || (typeof data === 'string' && data.slice(0, 200)) || res.statusText;

@@ -23,6 +23,7 @@ use fusion_flow::MetaChange;
 use fusion_notes::bring::{DRAWN, Folder, Going, Line, List, Look, ROOM, Report};
 use fusion_notes::files::Files;
 use fusion_notes::{App, Trouble, apple, plain};
+use fusion_pages::tree::Brought;
 use fusion_reads::api::{Api, Reply, Request, fail};
 use fusion_reads::db;
 use fusion_reads::jobs::{Job, new_job};
@@ -211,6 +212,9 @@ fn upload(home: &Path, req: &Request) -> Result<Value, String> {
             f >> 20
         ));
     }
+    if have == 0 && at == 0 {
+        crate::added::room(size)?;
+    }
     if at != have || (req.body.is_empty() && have < size) {
         return Ok(told(have));
     }
@@ -397,6 +401,8 @@ fn bring(home: &Path, ask: &Ask, apps: &mut Vec<App>, tell: Tell) -> Result<Repo
         let mut to = open_folder(home, app)?;
         let known = to.list.lines.keys().cloned().collect();
         let (reader, plan) = fusion_notes::plan(&mut files, app, known)?;
+        let size = plan.items.iter().filter_map(|i| i.at);
+        crate::added::room(size.map(|a| files.all[a].size).sum()).map_err(Trouble::End)?;
         let r = to.bring(&mut files, &*reader, &plan, &free, &mut |g| {
             tell(Some(app), false, g)
         })?;
@@ -613,12 +619,17 @@ struct Filed {
     notes: HashMap<String, Told>,
     /// A notebook's or database's key: its collection.
     collections: HashMap<String, i64>,
+    /// The notes and folders given their place among the person's notes (ADR-198). Once: moved or deleted by the
+    /// person, they stay so.
+    placed: HashSet<String>,
 }
 
 struct Filer {
     app: App,
     read: Option<(u64, Option<SystemTime>)>,
     left: Vec<Line>,
+    /// Notes and folders still without a place among the person's notes.
+    unplaced: Vec<Line>,
 }
 
 fn facts_of(app: App, l: &Line) -> Value {
@@ -654,6 +665,7 @@ impl Filer {
             app,
             read: None,
             left: Vec::new(),
+            unplaced: Vec::new(),
         }
     }
 
@@ -664,8 +676,9 @@ impl Filer {
         };
         let now = Some((m.len(), m.modified().ok()));
         let done = place(home).join(format!("{}-filed.json", self.app.as_str()));
+        let app = self.app;
         let told = |l: &Line| Told {
-            of: sha2::Sha256::digest(facts_of(self.app, l).to_string().as_bytes())
+            of: sha2::Sha256::digest(facts_of(app, l).to_string().as_bytes())
                 .iter()
                 .take(8)
                 .map(|b| format!("{b:02x}"))
@@ -676,6 +689,13 @@ impl Filer {
         if self.read != now {
             let filed: Filed = read(&done);
             let l = List::open(&list).map_err(|e| e.to_string())?;
+            self.unplaced = l
+                .lines
+                .values()
+                .filter(|l| !l.file && l.from != DRAWN && !filed.placed.contains(&l.key))
+                .filter(|l| l.path.ends_with('/') || !l.sha.is_empty())
+                .cloned()
+                .collect();
             self.left = l
                 .lines
                 .into_values()
@@ -693,12 +713,15 @@ impl Filer {
             self.left.sort_by_key(|l| l.position);
             self.read = now;
         }
+        if !self.unplaced.is_empty() {
+            self.place(api, home, &done)?;
+        }
         if self.left.is_empty() {
             return Ok(());
         }
         let st = api.store().map_err(|e| e.message)?;
         let root = folder_of(home, self.app);
-        let root = root.canonicalize().unwrap_or(root);
+        let root = fusion_config::homeplace::real(&root).unwrap_or(root);
         let mut filed: Filed = read(&done);
         let mut into: HashMap<i64, Vec<Ref>> = HashMap::new();
         let mut still = Vec::new();
@@ -766,6 +789,51 @@ impl Filer {
             }
         }
         write(&done, &filed)
+    }
+}
+
+impl Filer {
+    /// Notes that are in the library now, and folders, put in the tree of the person's notes as they were in the app.
+    fn place(&mut self, api: &Arc<Api>, home: &Path, done: &Path) -> Result<(), String> {
+        let st = api.store().map_err(|e| e.message)?;
+        let root = folder_of(home, self.app);
+        let root = fusion_config::homeplace::real(&root).unwrap_or(root);
+        let mut now = Vec::new();
+        let mut still = Vec::new();
+        for l in std::mem::take(&mut self.unplaced) {
+            let folder = l.path.ends_with('/');
+            let resource = if folder || now.len() >= 2000 {
+                None
+            } else {
+                match found(&st, &root, &l.path)? {
+                    Some(Ref::Resource(r)) => Some(r),
+                    _ => None,
+                }
+            };
+            if !folder && resource.is_none() {
+                still.push(l);
+                continue;
+            }
+            now.push(Brought {
+                key: l.key,
+                parent: l.parent,
+                resource,
+                title: l.title,
+                position: l.position as f64,
+            });
+        }
+        self.unplaced = still;
+        if now.is_empty() || (self.unplaced.is_empty() && now.iter().all(|b| b.resource.is_none()))
+        {
+            return Ok(());
+        }
+        fusion_pages::tree::bring(&st, self.app.as_str(), self.app.name(), &now)
+            .map_err(|e| e.message)?;
+        let mut filed: Filed = read(done);
+        filed.placed.extend(now.into_iter().map(|b| b.key));
+        write(done, &filed)?;
+        api.publish(&py_of_json(&json!({"type": "my-notes"})));
+        Ok(())
     }
 }
 
@@ -926,7 +994,7 @@ fn note(api: &Arc<Api>, home: &Path, resource: &str) -> Result<Value, String> {
     };
     for app in APPS {
         let root = folder_of(home, app);
-        let root = root.canonicalize().unwrap_or(root);
+        let root = fusion_config::homeplace::real(&root).unwrap_or(root);
         let Ok(rel) = Path::new(&path).strip_prefix(&root) else {
             continue;
         };
@@ -1002,7 +1070,10 @@ pub fn route(api: &Arc<Api>, route: &str, req: &Request) -> Option<fusion_config
 
 fn answered(api: &Arc<Api>, home: &Path, route: &str, req: &Request) -> Result<Reply, String> {
     match route {
-        "POST /api/import/upload" => return Ok(answer(&upload(home, req)?)),
+        "POST /api/import/upload" => {
+            fusion_reads::rest::asked();
+            return Ok(answer(&upload(home, req)?));
+        }
         "GET /api/import/note" => {
             return Ok(answer(&note(
                 api,

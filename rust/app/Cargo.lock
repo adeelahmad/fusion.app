@@ -1413,6 +1413,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "calcard"
+version = "0.3.14"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c601473ec15a875626bce73db1a1f0fc81e9c949ca25f1463b714947c0a70a1f"
+dependencies = [
+ "ahash",
+ "chrono",
+ "chrono-tz",
+ "hashify",
+ "mail-builder",
+ "mail-parser",
+]
+
+[[package]]
 name = "camellia"
 version = "0.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1729,6 +1743,16 @@ dependencies = [
  "serde",
  "wasm-bindgen",
  "windows-link 0.2.1",
+]
+
+[[package]]
+name = "chrono-tz"
+version = "0.10.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a6139a8597ed92cf816dfb33f5dd6cf0bb93a6adc938f11039f371bc5bcd26c3"
+dependencies = [
+ "chrono",
+ "phf 0.12.1",
 ]
 
 [[package]]
@@ -3839,11 +3863,15 @@ dependencies = [
  "async-trait",
  "axum",
  "base64 0.22.1",
+ "chrono",
  "feed-rs",
  "flate2",
  "form_urlencoded",
  "fusion-actions",
  "fusion-ask",
+ "fusion-briefing",
+ "fusion-calendar",
+ "fusion-calls",
  "fusion-candle",
  "fusion-catalogue",
  "fusion-catchup",
@@ -3851,14 +3879,17 @@ dependencies = [
  "fusion-clips",
  "fusion-config",
  "fusion-crypt",
+ "fusion-cypher",
  "fusion-datasets",
  "fusion-db",
  "fusion-dictionary",
  "fusion-documents",
  "fusion-envelope",
  "fusion-facts",
+ "fusion-files",
  "fusion-flow",
  "fusion-functions",
+ "fusion-gallery",
  "fusion-images",
  "fusion-layout",
  "fusion-mail",
@@ -3870,6 +3901,7 @@ dependencies = [
  "fusion-nodes",
  "fusion-notes",
  "fusion-noticed",
+ "fusion-pages",
  "fusion-papers",
  "fusion-photos",
  "fusion-pipeline",
@@ -3886,6 +3918,7 @@ dependencies = [
  "fusion-steps",
  "fusion-stores",
  "fusion-sync",
+ "fusion-tables",
  "fusion-telegram",
  "fusion-todos",
  "fusion-tune",
@@ -3897,10 +3930,12 @@ dependencies = [
  "hyper",
  "hyper-util",
  "image",
+ "indexmap 2.14.2",
  "libc",
  "microsandbox",
  "nix 0.29.0",
  "pycompat",
+ "regex",
  "reqwest 0.12.28",
  "rusqlite",
  "rust-embed",
@@ -3977,12 +4012,61 @@ dependencies = [
 ]
 
 [[package]]
+name = "fusion-briefing"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "fusion-calendar",
+ "fusion-catalogue",
+ "fusion-catchup",
+ "fusion-config",
+ "fusion-datasets",
+ "fusion-noticed",
+ "fusion-papers",
+ "fusion-reads",
+ "fusion-todos",
+ "pycompat",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "fusion-calendar"
+version = "0.1.0"
+dependencies = [
+ "calcard",
+ "chrono",
+ "chrono-tz",
+ "fusion-catalogue",
+ "fusion-config",
+ "fusion-crypt",
+ "fusion-reads",
+ "iana-time-zone",
+ "pycompat",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+]
+
+[[package]]
+name = "fusion-calls"
+version = "0.1.0"
+dependencies = [
+ "fusion-actions",
+ "fusion-ask",
+ "fusion-ml",
+ "serde_json",
+ "sha2 0.10.9",
+]
+
+[[package]]
 name = "fusion-candle"
 version = "0.1.0"
 dependencies = [
  "candle-core",
  "candle-nn",
  "candle-transformers",
+ "fusion-crypt",
  "realfft",
  "serde",
  "serde_json",
@@ -4095,9 +4179,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "fusion-cypher"
+version = "0.1.0"
+dependencies = [
+ "regex",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "fusion-datasets"
 version = "0.1.0"
 dependencies = [
+ "bytes",
  "fastrand",
  "fusion-catalogue",
  "fusion-config",
@@ -4144,6 +4238,7 @@ dependencies = [
  "encoding_rs",
  "flate2",
  "fusion-config",
+ "fusion-crypt",
  "fusion-flow",
  "fusion-reads",
  "fusion-resources",
@@ -4194,6 +4289,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "fusion-files"
+version = "0.1.0"
+dependencies = [
+ "argon2",
+ "form_urlencoded",
+ "fusion-catalogue",
+ "fusion-config",
+ "fusion-reads",
+ "fusion-resources",
+ "getrandom 0.3.4",
+ "pycompat",
+ "serde_json",
+ "sha2 0.10.9",
+ "zip",
+]
+
+[[package]]
 name = "fusion-flow"
 version = "0.1.0"
 dependencies = [
@@ -4223,10 +4335,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "fusion-gallery"
+version = "0.1.0"
+dependencies = [
+ "fusion-catalogue",
+ "fusion-config",
+ "fusion-crypt",
+ "fusion-images",
+ "fusion-reads",
+ "fusion-resources",
+ "pycompat",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "fusion-images"
 version = "0.1.0"
 dependencies = [
  "flate2",
+ "heif-oxide",
  "image",
  "kamadak-exif",
  "objc2-core-foundation",
@@ -4267,14 +4395,17 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "async-trait",
+ "base64 0.22.1",
  "cfb 0.16.0",
  "fusion-catalogue",
  "fusion-config",
+ "fusion-crypt",
  "fusion-flow",
  "fusion-reads",
  "fusion-resources",
  "fusion-steps",
  "getrandom 0.3.4",
+ "html5ever",
  "imap",
  "imap-proto",
  "lettre",
@@ -4466,6 +4597,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "fusion-pages"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "fastrand",
+ "flate2",
+ "fusion-catalogue",
+ "fusion-config",
+ "fusion-files",
+ "fusion-notes",
+ "fusion-reads",
+ "fusion-resources",
+ "pycompat",
+ "serde_json",
+ "sha2 0.10.9",
+ "yrs",
+ "zip",
+]
+
+[[package]]
 name = "fusion-papers"
 version = "0.1.0"
 dependencies = [
@@ -4508,6 +4659,7 @@ dependencies = [
  "fusion-candle",
  "fusion-catalogue",
  "fusion-config",
+ "fusion-crypt",
  "fusion-memory",
  "fusion-ml",
  "fusion-prints",
@@ -4608,6 +4760,7 @@ version = "0.1.0"
 dependencies = [
  "block2",
  "dispatch2",
+ "fusion-crypt",
  "objc2",
  "objc2-av-foundation",
  "objc2-avf-audio",
@@ -4676,6 +4829,7 @@ dependencies = [
 name = "fusion-sandbox"
 version = "0.1.0"
 dependencies = [
+ "fusion-crypt",
  "fusion-memory",
  "microsandbox",
  "serde",
@@ -4710,6 +4864,7 @@ dependencies = [
  "fusion-audio",
  "fusion-catalogue",
  "fusion-config",
+ "fusion-crypt",
  "fusion-db",
  "fusion-memory",
  "fusion-ml",
@@ -4835,6 +4990,7 @@ dependencies = [
  "rusqlite",
  "rustic_backend",
  "rustic_core",
+ "rustix",
  "scrypt 0.11.0",
  "serde_json",
  "sha1 0.10.7",
@@ -4856,6 +5012,18 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2 0.10.9",
+]
+
+[[package]]
+name = "fusion-tables"
+version = "0.1.0"
+dependencies = [
+ "csv",
+ "fusion-db",
+ "getrandom 0.3.4",
+ "rusqlite",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
@@ -4893,11 +5061,13 @@ version = "0.1.0"
 dependencies = [
  "candle-core",
  "candle-nn",
+ "chrono",
  "fastrand",
  "flate2",
  "form_urlencoded",
  "fusion-catalogue",
  "fusion-config",
+ "fusion-crypt",
  "fusion-datasets",
  "fusion-db",
  "fusion-memory",
@@ -5561,6 +5731,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "hashlink"
+version = "0.12.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8fe4badf6aa94b0c8888a01da97c6c5b5757556ca683880f3bc77ff3ca3d2aae"
+dependencies = [
+ "hashbrown 0.17.2",
+]
+
+[[package]]
 name = "hayro"
 version = "0.9.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5723,6 +5902,16 @@ name = "heck"
 version = "0.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "2304e00983f87ffb38b55b444b5e3b60a884b5d30c0fca7d82fe33449bbe55ea"
+
+[[package]]
+name = "heif-oxide"
+version = "0.4.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b4bd5f2f96e07f6e57be8775d10dd335c5edbd0691ab4f460c3d06c5294ef90e"
+dependencies = [
+ "rust_h265",
+ "thiserror 2.0.21",
+]
 
 [[package]]
 name = "hermit-abi"
@@ -7351,6 +7540,12 @@ name = "macro_rules_attribute-proc_macro"
 version = "0.2.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "fc04a4c58212d57930a24bf47d3fa87485264a3a054e9c10e042eb373573ad3c"
+
+[[package]]
+name = "mail-builder"
+version = "1.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ccbc27cb02a58a311a404769a22f5abf63fe3173b290d80be7c534f9c7023151"
 
 [[package]]
 name = "mail-parser"
@@ -9460,6 +9655,15 @@ dependencies = [
 
 [[package]]
 name = "phf"
+version = "0.12.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "913273894cec178f401a31ec4b656318d95473527be05c0752cc41cdc32be8b7"
+dependencies = [
+ "phf_shared 0.12.1",
+]
+
+[[package]]
+name = "phf"
 version = "0.13.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c1562dc717473dbaa4c1f85a36410e03c047b2e7df7f45ee938fbef64ae7fadf"
@@ -9573,6 +9777,15 @@ name = "phf_shared"
 version = "0.11.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "67eabc2ef2a60eb7faa00097bd1ffdb5bd28e62bf39990626a582201b7a754e5"
+dependencies = [
+ "siphasher",
+]
+
+[[package]]
+name = "phf_shared"
+version = "0.12.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "06005508882fb681fd97892ecff4b7fd0fee13ef1aa569f8695dae7ab9099981"
 dependencies = [
  "siphasher",
 ]
@@ -10996,6 +11209,7 @@ dependencies = [
  "bitflags 2.13.2",
  "fallible-iterator",
  "fallible-streaming-iterator",
+ "hashlink 0.12.3",
  "libsqlite3-sys",
  "smallvec",
 ]
@@ -11053,6 +11267,12 @@ dependencies = [
  "serde_json",
  "wasm-bindgen",
 ]
+
+[[package]]
+name = "rust_h265"
+version = "0.5.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "136c8cbd70fc2e95b3d40a089a06f8af6a5d913aae29954ef26faf78369773f6"
 
 [[package]]
 name = "rustc-demangle"
@@ -12523,7 +12743,7 @@ dependencies = [
  "futures-io",
  "futures-util",
  "hashbrown 0.16.1",
- "hashlink",
+ "hashlink 0.11.1",
  "indexmap 2.14.2",
  "log",
  "memchr",

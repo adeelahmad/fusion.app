@@ -36,10 +36,20 @@ fn stops(c: char) -> bool {
 /// A text as the pieces it's read in: whole sentences, never across a line's end, each with the place of its first
 /// letter.
 pub fn pieces(text: &str) -> Vec<(usize, String)> {
+    cut(text, ENOUGH)
+}
+
+/// A text's sentences, as [`pieces`] tells them apart, each with the place of its first letter.
+pub fn sentences(text: &str) -> Vec<(usize, String)> {
+    cut(text, 0)
+}
+
+/// Cut where a sentence ends, once a piece has this many letters.
+fn cut(text: &str, enough: usize) -> Vec<(usize, String)> {
     let c: Vec<char> = text.chars().collect();
     let mut out: Vec<(usize, String)> = Vec::new();
     let mut from = 0;
-    let mut cut = |from: usize, to: usize| {
+    let mut keep = |from: usize, to: usize| {
         let s: String = c[from..to].iter().collect();
         if s.chars().any(char::is_alphanumeric) {
             out.push((from, s));
@@ -54,14 +64,14 @@ pub fn pieces(text: &str) -> Vec<(usize, String)> {
                 let back = c[from..=i].iter().rev();
                 let w: String = back.take_while(|c| !c.is_whitespace()).collect();
                 let w: String = w.chars().rev().collect::<String>().to_lowercase();
-                SHORT.contains(&w.as_str())
+                SHORT.contains(&w.trim_start_matches(['(', '[', '"', '“', '‘', '\'']))
             };
-        if line || (ended && (from == 0 || i - from >= ENOUGH)) {
-            cut(from, i + 1);
+        if line || (ended && (from == 0 || i - from >= enough)) {
+            keep(from, i + 1);
             from = i + 1;
         }
     }
-    cut(from, c.len());
+    keep(from, c.len());
     out
 }
 
@@ -232,6 +242,15 @@ mod tests {
             let there: String = text.chars().skip(*at).take(s.chars().count()).collect();
             assert_eq!(&there, s);
         }
+    }
+
+    #[test]
+    fn every_sentence_on_its_own() {
+        let got = sentences("One, two. (Dr. Lee said so.) 3.5 pounds? Yes");
+        let said: Vec<&str> = got.iter().map(|(_, s)| s.trim()).collect();
+        assert_eq!(said, ["One, two.", "(Dr. Lee said so.) 3.5 pounds?", "Yes"]);
+        let got = sentences("一です。二です。");
+        assert_eq!(got.len(), 2);
     }
 
     #[test]

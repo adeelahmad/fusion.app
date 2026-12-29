@@ -10,6 +10,7 @@ description = "Fusion's documents (plan P13): PDF, Word, Excel, PowerPoint, Open
 [dependencies]
 pycompat = { path = "../pycompat" }
 fusion-config = { path = "../config" }
+fusion-crypt = { path = "../crypt" }
 fusion-reads = { path = "../reads" }
 fusion-resources = { path = "../resources" }
 # the engine (the nodes) and the app's handle on the API (fusion-steps' App, file_of, the OCR helpers)

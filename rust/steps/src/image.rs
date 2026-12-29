@@ -1,7 +1,7 @@
 //! The picture nodes, plan P10's first pass (fusion-images does the work):
 //!
 //! - `image.decode` (derive): any picture as viewable frames: camera RAW previews, every TIFF page and GIF frame,
-//!   HEIC through FFmpeg. A picture a browser shows as it is gets no copy; the others get JPEG/PNG frames.
+//!   HEIC, and AVIF through FFmpeg. A picture a browser shows as it is gets no copy; the others get JPEG/PNG frames.
 //! - `image.flatten` (derive): a photographed page found, its perspective fixed and its lines straightened.
 //! - `image.colors` (extract): dominant colours, as results (`label:blue`) and words ("red" finds it).
 //! - `image.codes` (extract): barcodes and QR codes, their text indexed and their boxes kept.
@@ -116,7 +116,7 @@ pub(crate) fn picture(ctx: &StepCtx<'_>, inputs: &Inputs) -> Result<PathBuf, Ste
     })
 }
 
-/// FFmpeg, when this picture needs it (HEIC, HEIF, AVIF): found, or the pinned one fetched on first use.
+/// FFmpeg, when this picture needs it (AVIF): found, or the pinned one fetched on first use.
 pub(crate) fn ffmpeg_for(path: &Path) -> Result<Option<PathBuf>, StepError> {
     if !decode::needs_ffmpeg(path) {
         return Ok(None);
@@ -169,8 +169,8 @@ impl Decode {
                 .title("Open the picture")
                 .doc(
                     "Opens any picture as frames a browser shows: a camera RAW's embedded preview (CR2, CR3, NEF, \
-                     ARW, DNG, RAF, ORF, RW2 and more), every page of a TIFF and frame of a GIF, HEIC and AVIF \
-                     through FFmpeg (downloaded on first use; HEIC needs FFmpeg 7.1 or newer). A JPEG, PNG, WebP \
+                     ARW, DNG, RAF, ORF, RW2 and more), every page of a TIFF and frame of a GIF, HEIC by \
+                     Fusion itself, and AVIF through FFmpeg (downloaded on first use). A JPEG, PNG, WebP \
                      or single-frame GIF is used as it is. Writes width, height, format and frames as facts.",
                 )
                 .group(GROUP)

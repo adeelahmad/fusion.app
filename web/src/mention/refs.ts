@@ -1,30 +1,47 @@
 // What a link in Fusion points at, and how a mention is written. A thing is said by its ref (`m12` a recording, `x12` any
-// other file, `v5` a person, `e7` a name in the graph, `c3` a collection, `h2` a home, `d1` a dataset, `tag:rent`,
-// `flow:captions`, `day:2027-01-01`), which the address of its page gives. In plain text (a comment) a mention is a link
-// to that page: `[@Anna Lee](/graph/node/v5)`.
+// other file, `v5` a person, `e7` a name in the graph, `tag:rent`, `todo:4`...), which the address of its page gives. In
+// plain text (a comment, a to-do) a mention is a link to that page: `[@Anna Lee](/graph/node/v5)`.
 
-const NUMBERED: [RegExp, string][] = [
-  [/^\/file\/([1-9]\d*)(?:\/|$)/, 'm'], [/^\/resource\/x([1-9]\d*)(?:\/|$)/, 'x'], [/^\/resource\/m([1-9]\d*)(?:\/|$)/, 'm'],
-  [/^\/collections\/([1-9]\d*)(?:\/|$)/, 'c'], [/^\/homes\/([1-9]\d*)(?:\/|$)/, 'h'], [/^\/datasets\/([1-9]\d*)(?:\/|$)/, 'd'],
-  [/^\/graph\/node\/v([1-9]\d*)(?:\/|$)/, 'v'], [/^\/graph\/node\/e?([1-9]\d*)(?:\/|$)/, 'e']
+const N = '[1-9]\\d{0,17}';
+/** Every kind of thing that can be linked to: how its ref begins, the page it opens (its id goes at the end), other
+ * addresses of the same thing, and what an id is when it isn't a number. rust/reads/src/links.rs has the same table. */
+const PAGES: {is: string; page: string; also?: string[]; id?: string}[] = [
+  {is: 'm', page: '/file/', also: ['/resource/m', '/notes/m']},
+  {is: 'x', page: '/resource/x', also: ['/notes/x']},
+  {is: 'v', page: '/graph/node/v', also: ['/notes/v']},
+  {is: 'e', page: '/graph/node/e', also: ['/graph/node/', '/notes/e']},
+  {is: 'c', page: '/collections/', also: ['/notes/c']},
+  {is: 'h', page: '/homes/'},
+  {is: 'd', page: '/datasets/'},
+  {is: 'tag:', page: '/tags/', id: '[^/]+'},
+  {is: 'flow:', page: '/workflows/', id: '[^/]+'},
+  {is: 'day:', page: '/day/', id: '\\d{4}-\\d\\d-\\d\\d'},
+  {is: 'todo:', page: '/todos/'},
+  {is: 'date:', page: '/birthdays/'},
+  {is: 'mail:', page: '/inbox?id='},
+  {is: 'folder:', page: '/files?folder='}
 ];
-const NAMED: [RegExp, string][] = [[/^\/tags\/([^/]+)$/, 'tag:'], [/^\/workflows\/([^/]+)$/, 'flow:'], [/^\/day\/(\d{4}-\d\d-\d\d)$/, 'day:']];
+const plainly = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const ADDRESS = PAGES.flatMap(({is, page, also = [], id = N}) => [page, ...also].map(p => ({
+  is, query: p.includes('?'), re: new RegExp(`^${plainly(p)}(${id})${p.includes('?') ? '(?:&|$)' : '(?:/|$)'}`)
+})));
+const REF = new RegExp(`^(?:${PAGES.map(p => `${p.is}${p.id ?? N}`).join('|')})$`);
 
-/** The thing the page at this path is about; null when it's no thing's page. */
-function pathRef(path: string): string | null {
-  for (let [re, p] of NUMBERED) {
-    let m = re.exec(path);
+/** The thing the page at this address is about; null when it's no thing's page. */
+function pageRef(path: string, search: string): string | null {
+  for (let {is, query, re} of ADDRESS) {
+    let m = re.exec(query ? path + search : path);
     if (m) {
-      return p + m[1];
+      return is + decodeURIComponent(m[1]);
     }
   }
-  for (let [re, p] of NAMED) {
-    let m = re.exec(path);
-    if (m) {
-      return p + decodeURIComponent(m[1]);
-    }
-  }
-  return /^\/notes\/([mcvex][1-9]\d*)$/.exec(path)?.[1] ?? null;
+  return null;
+}
+
+/** The page of the thing with this ref. */
+export function pageOf(ref: string): string | null {
+  let p = REF.test(ref) ? PAGES.find(p => ref.startsWith(p.is) && new RegExp(`^${p.id ?? N}$`).test(ref.slice(p.is.length))) : null;
+  return p ? p.page + encodeURIComponent(ref.slice(p.is.length)) : null;
 }
 
 /** The thing a link points at: `#ref=` when it's said (a person's page goes by name), else its address. One written
@@ -33,7 +50,7 @@ export function refOf(href: string): string | null {
   try {
     let u = new URL(href, window.location.origin);
     let said = /^#ref=([mcvexhd][1-9]\d*)$/.exec(u.hash)?.[1];
-    let at = pathRef(u.pathname);
+    let at = pageRef(u.pathname, u.search);
     if (said && (at || u.pathname.startsWith('/people/'))) {
       return said;
     }
@@ -78,6 +95,6 @@ export function write(shown: string, pages: Map<string, string>): string {
   if (!labels.length) {
     return shown;
   }
-  let any = new RegExp(`(?:${labels.map(l => l.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})(?![\\p{L}\\p{N}])`, 'gu');
+  let any = new RegExp(`(?:${labels.map(plainly).join('|')})(?![\\p{L}\\p{N}])`, 'gu');
   return shown.replace(any, l => written(l, pages.get(l)!));
 }

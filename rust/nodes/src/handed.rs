@@ -856,7 +856,7 @@ async fn blocking<T: Send + 'static>(
 }
 
 fn size_and_sha(p: &Path) -> std::io::Result<(u64, String)> {
-    let mut f = std::fs::File::open(p)?;
+    let mut f = fusion_crypt::door::open(p)?;
     let (mut h, mut size) = (Sha256::new(), 0);
     let mut buf = vec![0u8; 1 << 20];
     loop {
@@ -873,7 +873,7 @@ async fn piece(w: &WireFile, o: &Outgoing, at: u64) -> Res<Vec<u8>> {
     let (path, n) = (o.dir.join(&w.file), PIECE.min(w.size - at));
     blocking(move || {
         use std::io::Seek;
-        let mut f = std::fs::File::open(path)?;
+        let mut f = fusion_crypt::door::open(&path)?;
         f.seek(std::io::SeekFrom::Start(at))?;
         let mut out = vec![0u8; n as usize];
         f.read_exact(&mut out)?;

@@ -26,7 +26,8 @@ import {Answer} from './Answer';
 import {DetailsPanel} from './DetailsPanel';
 import {asOneLine, askedOf, Card, findHref, Found, mediaId, NARROW, useLanguage} from './model';
 import {OtherDevices} from './OtherDevices';
-import {ResultRow, RowAction, Thumb} from './ResultRow';
+import {ResultRow, RowAction, Thumb, tracksOf} from './ResultRow';
+import {usePlayList} from '../player';
 import {RunOnFiles} from './RunOnFiles';
 import {AddTo} from '../collections/AddTo';
 import {TagFiles} from './TagFiles';
@@ -52,7 +53,7 @@ async function allRefs(asked: Record<string, string>): Promise<string[]> {
 
 function KeepDialog({asked}: {asked: Record<string, string>}) {
   let line = asOneLine(asked);
-  let [name, setName] = useState((asked.q || '').replace(/["():]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60));
+  let [name, setName] = useState((asked.name || asked.q || '').replace(/["():]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60));
   let [busy, setBusy] = useState(false);
   let [error, setError] = useState('');
   return (
@@ -145,6 +146,7 @@ export default function FindPage() {
   useEffect(() => setPicked(null), [url]);
   // the last results stay, dimmed, while the next ones come
   let d = res.data || (res.loading && anything ? shown.current : null);
+  usePlayList(tracksOf(d?.results || []));
   let base = Object.fromEntries(Object.entries(asked).filter(([k]) => k !== 'tab'));
   let current = d?.results.find(c => c.ref === picked) || d?.results[0] || null;
   let [collect, setCollect] = useState<Card | null>(null);
@@ -196,6 +198,7 @@ export default function FindPage() {
           {d && (
             <>
               {d.warning && <p className="fu-findnote">{d.warning}</p>}
+              {d.meaning.closest && !d.any && <p className="fu-findnote">Nothing says this outright. These are only the closest by meaning, and may not be about it.</p>}
               {d.any && <p className="fu-findnote">No file has all of these words. These have some of them.</p>}
               {d.variants.length > 0 && <p className="fu-findnote">{`Other spellings were looked for too: ${d.variants.slice(0, 6).join(', ')}. `}
                 <button type="button" className="fu-link" onClick={() => setParams({exact: '1', page: null}, {replace: false})}>Only the words as typed</button></p>}
@@ -204,7 +207,7 @@ export default function FindPage() {
                   {d.chips.map((c, i) => (
                     <button key={i} type="button" aria-label={`Take off ${c.label || c.text}`} onClick={() => (c.param
                       ? setParams({[c.param]: null, page: null, ...(c.param === 'when' ? {from: null, to: null} : {})}, {replace: false})
-                      : setParams({q: c.without || null, page: null}, {replace: false}))}>{c.label || c.text}<Line name="close" size={16} /></button>
+                      : setParams({q: c.without || null, page: null, ...(c.sort ? {sort: c.sort} : {})}, {replace: false}))}>{c.label || c.text}<Line name="close" size={16} /></button>
                   ))}
                 </div>
               )}
@@ -270,7 +273,7 @@ export default function FindPage() {
         {collect && <AddTo refs={async () => [collect!.ref]} title={collect.title} onDone={res.reload} />}
       </DialogContainer>
       <DialogContainer onDismiss={() => setDialog(null)}>
-        {dialog?.kind === 'keep' && <KeepDialog asked={asked} />}
+        {dialog?.kind === 'keep' && <KeepDialog asked={d?.read ? {...asked, q: d.read, name: q} : asked} />}
         {dialog?.kind === 'tag' && <TagFiles onDone={res.reload} refs={async () => (dialog.one ? [dialog.one.ref] : allRefs(asked))}
           title={dialog.one ? dialog.one.title : `${d && d.total > MOST ? `The first ${MOST} of ` : 'The '}${plural(d?.total || 0, 'file')} this search found.`} />}
         {dialog?.kind === 'run' && (dialog.one

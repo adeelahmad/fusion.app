@@ -56,6 +56,15 @@ impl WhisperContext {
         Ok(Self::wrap(ctx))
     }
 
+    /// Create a new WhisperContext from anything that can be read, a piece at a time.
+    pub fn new_from_reader_with_params(
+        reader: &mut dyn std::io::Read,
+        parameters: WhisperContextParameters,
+    ) -> Result<Self, WhisperError> {
+        let ctx = WhisperInnerContext::new_from_reader_with_params(reader, parameters)?;
+        Ok(Self::wrap(ctx))
+    }
+
     /// Convert the provided text into tokens.
     ///
     /// # Arguments

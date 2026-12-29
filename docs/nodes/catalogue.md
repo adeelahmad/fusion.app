@@ -1,8 +1,8 @@
 # Every workflow step
 
-All 234 steps you can put on a workflow canvas, grouped as the canvas groups them. Written by `rust/tools/nodes_doc.py` from `docs/nodes/steps.json`, a snapshot of `GET /api/flows/steps`; the other pages in this folder explain the bigger ones with examples.
+All 236 steps you can put on a workflow canvas, grouped as the canvas groups them. Written by `rust/tools/nodes_doc.py` from `docs/nodes/steps.json`, a snapshot of `GET /api/flows/steps`; the other pages in this folder explain the bigger ones with examples.
 
-## The 56 built-in workflows
+## The 57 built-in workflows
 
 Ready-made workflows (Workflows page): copy one to change it.
 
@@ -64,6 +64,7 @@ Ready-made workflows (Workflows page): copy one to change it.
 | Make a video | `make-clip` | 2 | manual |
 | Make music | `make-music` | 2 | manual |
 | Video: blur or keep what you press on | `video-spotlight` | 1 | manual |
+| Cut a recording by its words | `cut-by-words` | 1 | manual |
 
 
 ## general
@@ -266,11 +267,12 @@ Ready-made workflows (Workflows page): copy one to change it.
 
 | Step | What it does |
 |---|---|
+| **Write a briefing** `make.briefing` | Your morning or evening briefing in words: what's on, what's to do, who wrote, whose birthday it is and what's new, as you chose on the Briefing page. No AI writes it: it says what Fusion knows, and works on any computer. Read it aloud makes it a podcast episode; or send the text on to any other node. |
 | **Make a video** `make.clip` | Puts your pictures and moments of your videos one after another as a short video, with your words read aloud over it if you give any, and music under it if you say what it should sound like. With words only, it looks in your own pictures for the ones that fit each part of the text. |
 | **Draw it** `make.image` | A picture from words, made by your own ComfyUI: start it, and Fusion finds it on this computer. Without a workflow of yours it uses ComfyUI's first model in a plain one. To use your own, export it from ComfyUI (Workflow › Export (API)), put {prompt} where the words go, and paste it. A ComfyUI on another computer also needs its address in Automate › Engine settings › Addresses workflows may call. |
 | **Make music** `make.music` | Music as your words describe it: the instruments, the style, the mood and the pace. Google's Magenta RealTime 2 makes it on this computer; its files (about 1 GB) come once, the first time. It plays instruments and can't sing words. Describe the sound instead of naming an artist. |
-| **Read it aloud** `make.speech` | Reads a text aloud into one recording, made on this computer. A script whose lines start with two names, as Write it makes for a conversation, is read by two voices. The voices are the ones of the Read aloud node, or your own once you've recorded it; the file says it was made by AI. The voice studio gives it lines instead, each with its own voice, pace and pause. Say what music you'd like, and it plays quietly under the words. |
-| **Write it** `make.text` | Writes a bulletin, a two-person script, a summary, a letter or an article from the text that comes in, from files you name, from the newest files, or from an idea alone. It keeps to what the files say. The text is kept as a file of its own, with the files it was made from. |
+| **Read it aloud** `make.speech` | Reads a text aloud into one recording, made on this computer. A script whose lines start with names, as Write it makes for a conversation, is read by a voice for each host, up to four; say who has which voice in Hosts, or let Fusion pick voices that speak the text's language. It keeps when each line is said, so the words can be followed while it plays. The voices are the ones of the Read aloud node, or your own once you've recorded it; the file says it was made by AI. The voice studio gives it lines instead, each with its own voice, pace and pause. Say what music you'd like, and it plays quietly under the words. |
+| **Write it** `make.text` | Writes a bulletin, a podcast script for up to four hosts, a summary to read or to hear, a letter or an article: from the text that comes in, from files, a collection, a person or a topic you name, from the newest files, or from an idea alone. It keeps to what the files say. What is too long to read at once is read piece by piece, and a long script is written part by part. The text is kept as a file of its own, with the files it was made from. |
 | **Translate it** `make.translate` | Puts a text into another language with the model in Settings › AI, part by part, keeping its lines. The translation is kept as a file of its own. Name the language as you'd say it: Urdu, Roman Urdu, French. |
 
 ## make/document
@@ -348,6 +350,7 @@ Ready-made workflows (Workflows page): copy one to change it.
 | **Find pauses** `audio.silence` | Where the sound rises above the room's noise (ffmpeg's silencedetect, its threshold from the noise floor): the spans to keep. `auto` cuts gently when voices are quiet. |
 | **Speech or music** `audio.speech_check` | inaVAMOS's word on the audio: mixed, speech likely, music likely or uncertain, and its speech seconds. A switch can skip transcribing music. |
 | **Speech (VAD)** `audio.vad` | Where speech is, by Silero's voice activity detector, with the settings' pause and padding. |
+| **Cut by its words** `media.cut` | Makes a copy of a recording without the lines you leave out of its transcript, or with only the lines you pick. Long silences can be shortened too. Your original isn't changed. |
 | **Where to split** `media.parts` | Finds where to split a long meeting or recording, from its transcript: at every long break in the talk (two meetings in one recording), then into parts of about the length you ask, cut at the longest pause near each even time so nobody is cut off. Each part is named by the words that set it apart. Nothing is cut yet: Split into files does that. |
 | **Split into files** `media.split` | Cuts a recording into a file for each part that comes in (from Where to split, Scenes or Shot cuts). Copying takes seconds and loses nothing, and a video's part may start a moment early; exact makes each part again. Your original isn't changed. |
 | **Which sounds** `sound.classify` | Names the sounds heard, second by second, from 521 kinds (speech, music, dog, doorbell, siren, keyboard, rain...) with Google's YAMNet on this computer (its model, 4 MB, downloads once): each stretch of a sound with its times and how sure it is, as results and words. Quicker and finer in time than What it sounds like, which also finds sounds by any words. A voice is only ever Speech or Singing: whose voice it is, how old they are or how they feel is never said. |
@@ -405,7 +408,7 @@ Ready-made workflows (Workflows page): copy one to change it.
 | **Dominant colours** `image.colors` | Up to five colours that cover most of the picture, named the way people search ("navy" is also "blue"), with their share. Searching red finds red pictures; label:blue in Files finds them as results. |
 | **Corners** `image.corners` | Finds corners, where edges meet (Harris; no model): how busy or textured a picture is (a blank wall has few, a page of text many), and points a later node can follow from frame to frame. |
 | **Cut out people and things** `image.cutout` | Cuts out everyone from what is behind them; or hair, skin, clothes and accessories each on its own; or hair alone; or twenty everyday things (cars, cats, chairs, sofas...). Quick: Google's MediaPipe and DeepLab on this computer (each model, under 17 MB, downloads once). Wire it into Change the background to clear, blur or paint what is behind. Says where things are, never who anyone is. Given a video's keyframes, does the same on each, at its time. |
-| **Open the picture** `image.decode` | Opens any picture as frames a browser shows: a camera RAW's embedded preview (CR2, CR3, NEF, ARW, DNG, RAF, ORF, RW2 and more), every page of a TIFF and frame of a GIF, HEIC and AVIF through FFmpeg (downloaded on first use; HEIC needs FFmpeg 7.1 or newer). A JPEG, PNG, WebP or single-frame GIF is used as it is. Writes width, height, format and frames as facts. |
+| **Open the picture** `image.decode` | Opens any picture as frames a browser shows: a camera RAW's embedded preview (CR2, CR3, NEF, ARW, DNG, RAF, ORF, RW2 and more), every page of a TIFF and frame of a GIF, HEIC by Fusion itself, and AVIF through FFmpeg (downloaded on first use). A JPEG, PNG, WebP or single-frame GIF is used as it is. Writes width, height, format and frames as facts. |
 | **Describe picture (built-in)** `image.describe` | Writes what the picture shows ("a man cooking in a kitchen") with a captioner built into Fusion, on this computer, with no model server or set-up: BLIP (271 MB, a short sentence, about a second) or Florence-2 (275 MB, a sentence to a paragraph, a few seconds). Its model downloads once. Kept as results and as words, like Describe picture (vision model). Given a video's keyframes, describes each one at its time, so words find the moment. |
 | **Objects** `image.detect` | Finds everyday objects in the picture (people, cars, cups, laptops, dogs...: 80 kinds) with YOLOX on this computer (its model, 36 MB, downloads once), each with its box. Kept as results, as the fact objects (how many of each) and as words, so "laptop" finds the picture. Given a video's keyframes, does the same on each, at its time. Two more models can be picked: RF-DETR, better on small, crowded and half-hidden things, and EfficientDet, small and quick. A person is only ever "person". |
 | **What it shows** `image.embed` | Reads what the picture shows with CLIP (run on this computer; its models, 154 MB, download once): keeps a vector of it, so words find it ("a beach at sunset") and so do pictures like it, and tags it from a list of everyday subjects (people, beach, receipt, screenshot...). Given a video's keyframes, does the same for each one, so words find the moment in the video. The tags say what a picture is of, never anything about a person in it. |

@@ -272,8 +272,8 @@ pub fn take(path: &Path, t: &Take<'_>) -> Result<Report, String> {
         }
         // written whole or not at all: a file here is a message
         let part = spool.join(format!(".{name}.part"));
-        std::fs::write(&part, &raw)
-            .and_then(|()| std::fs::rename(&part, &file))
+        fusion_crypt::door::write(&part, raw.as_slice())
+            .and_then(|_| std::fs::rename(&part, &file))
             .map_err(|e| format!("write {}: {e}", file.display()))?;
         let known = relevance::Known::cached(&st).map_err(wrong)?;
         let verdict = relevance::judge(&email, &known, "");

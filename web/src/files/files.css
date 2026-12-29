@@ -1,0 +1,61 @@
+/* The Files page (FilesPage.tsx). */
+.fu-filebar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; min-height: 40px; }
+.fu-filebar p, .fu-filenote { margin: 0; color: var(--fu-ink-2); font: 400 .9375rem/1.5 var(--fu-font); }
+.fu-filechosen { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.fu-filechosen b { margin-right: 6px; font: 600 .9375rem/1.4 var(--fu-font); color: var(--fu-ink); }
+.fu-crumbs ol { display: flex; flex-wrap: wrap; margin: 0; padding: 0; list-style: none; font: 500 .9375rem/1.4 var(--fu-font); }
+.fu-crumbs li + li::before { content: '›'; padding: 0 2px; color: var(--fu-ink-2); }
+.fu-crumbs a, .fu-crumbs button { display: inline-block; padding: 5px 8px; border: 0; border-radius: 8px; background: none; font: inherit; color: var(--fu-ink-2); text-decoration: none; cursor: pointer; }
+.fu-crumbs a:hover, .fu-crumbs button:hover { background: var(--fu-hover); color: var(--fu-ink); }
+.fu-crumbs [aria-current] { color: var(--fu-ink); font-weight: 600; }
+.fu-crumbs [data-over], .fu-filerow[data-over] { background: var(--fu-accent-tint); outline: 2px solid var(--fu-accent); }
+.fu-files { margin: 0; padding: 0; list-style: none; }
+.fu-filerow { display: grid; grid-template-columns: 24px 44px minmax(0, 1fr) 110px 80px auto; align-items: center; gap: 12px; min-height: 60px; padding: 6px 10px; border-radius: 12px; color: var(--fu-ink); font: 400 .9375rem/1.4 var(--fu-font); cursor: default; }
+.fu-filerow:hover { background: var(--fu-hover); }
+.fu-filerow[data-current], .fu-filerow[data-chosen] { background: var(--fu-accent-tint); }
+.fu-filecheck { display: grid; place-items: center; min-width: 24px; min-height: 24px; }
+.fu-filecheck input { width: 18px; height: 18px; margin: 0; accent-color: var(--fu-accent); }
+.fu-filelook { width: 44px; height: 44px; }
+.fu-filelook img, .fu-filelook .fu-nothumb { width: 100%; height: 100%; border-radius: 10px; object-fit: cover; display: grid; }
+.fu-filelook .fu-nothumb { color: var(--fu-ink-2); }
+.fu-filelook [data-kind="folder"] { background: var(--fu-accent-tint); color: var(--fu-accent); }
+.fu-filename { display: flex; flex-direction: column; min-width: 0; }
+.fu-filename > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fu-filename a { color: var(--fu-ink); font-weight: 600; text-decoration: none; }
+.fu-filename a:hover { text-decoration: underline; }
+.fu-filename span { color: var(--fu-ink-2); font-size: .875rem; }
+.fu-filewhen, .fu-filesize { color: var(--fu-ink-2); font-size: .875rem; text-align: right; font-variant-numeric: tabular-nums; }
+.fu-fileacts { display: flex; align-items: center; justify-content: flex-end; gap: 2px; }
+.fu-star { display: grid; place-items: center; width: 32px; height: 32px; border: 0; border-radius: 8px; background: none; color: var(--fu-ink-2); cursor: pointer; }
+.fu-star:hover { background: var(--fu-hover); }
+.fu-star[aria-pressed="true"] { color: var(--fu-accent); }
+.fu-star[aria-pressed="true"] path { fill: currentColor; }
+.fu-trashed { grid-template-columns: 44px minmax(0, 1fr) auto auto; }
+.fu-files[data-view="grid"] { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 12px; }
+.fu-files[data-view="grid"] .fu-filerow { position: relative; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; padding: 8px; align-content: start; }
+.fu-files[data-view="grid"] .fu-filelook { grid-column: 1 / -1; width: 100%; height: auto; aspect-ratio: 4 / 3; }
+.fu-files[data-view="grid"] .fu-filecheck { position: absolute; top: 14px; left: 14px; z-index: 1; border-radius: 6px; background: var(--fu-surface); }
+.fu-files[data-view="grid"] :is(.fu-filewhen, .fu-filesize) { display: none; }
+.fu-filepick { max-height: 320px; margin: 10px 0; padding: 0; overflow: auto; list-style: none; }
+.fu-filepick button { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 8px 10px; border: 0; border-radius: 10px; background: none; color: var(--fu-ink); font: 500 .9375rem/1.4 var(--fu-font); text-align: left; cursor: pointer; }
+.fu-filepick button:hover { background: var(--fu-hover); }
+.fu-filenone { padding: 10px; color: var(--fu-ink-2); }
+.fu-versions { margin: 0; padding: 0; list-style: none; }
+.fu-versions li { display: flex; align-items: center; gap: 8px; min-height: 44px; }
+.fu-versions span { display: flex; flex: 1; flex-direction: column; min-width: 0; }
+.fu-versions i { color: var(--fu-ink-2); font-style: normal; font-size: .875rem; }
+.fu-links { margin: 12px 0; padding: 0; list-style: none; }
+.fu-links li { display: flex; align-items: center; gap: 8px; min-height: 52px; border-top: 1px solid var(--fu-line); }
+.fu-links span { display: flex; flex: 1; flex-direction: column; min-width: 0; font: 400 .9375rem/1.4 var(--fu-font); }
+.fu-links :is(a, b) { overflow: hidden; color: var(--fu-ink); font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.fu-links i { color: var(--fu-ink-2); font-style: normal; font-size: .875rem; }
+.fu-linkway { display: grid; justify-items: start; gap: 8px; margin: 12px 0; padding: 14px; border-radius: 14px; background: var(--fu-accent-tint); color: var(--fu-ink); font: 400 .9375rem/1.5 var(--fu-font); }
+.fu-linkway p { margin: 0; }
+.fu-linknew { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; margin-top: 16px; }
+.fu-filemore { margin-top: 20px; padding-top: 20px; border-top: 1px solid var(--fu-line); }
+.fu-shell[data-phone] .fu-files:not([data-view="grid"]) .fu-filerow { grid-template-columns: 24px 44px minmax(0, 1fr) auto; }
+.fu-shell[data-phone] .fu-files:not([data-view="grid"]) .fu-trashed { grid-template-columns: 44px minmax(0, 1fr) auto; }
+.fu-shell[data-phone] :is(.fu-filewhen, .fu-filesize) { display: none; }
+.fu-shell[data-phone] .fu-star { width: 44px; height: 44px; }
+/* (what it's called and Open are said above it) */
+.fu-filemore .fu-dethead > :is(.fu-dettype, h2, p), .fu-filemore .fu-detacts > a.fu-on { display: none; }

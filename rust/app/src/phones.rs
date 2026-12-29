@@ -153,6 +153,31 @@ pub const PASSED: &[(&str, &str, &str, Needs)] = &[
     ("GET", "workflows", "/api/ai/workflows", Needs::Library),
     ("GET", "job", "/api/jobs/{id}", Needs::Library),
     ("GET", "voices", "/api/voices", Needs::Library),
+    // (its photos by day, as they're shown, and this day in other years: ADR-195)
+    ("GET", "photos", "/api/gallery/items", Needs::Library),
+    ("GET", "photodays", "/api/gallery", Needs::Library),
+    ("GET", "photo", "/api/gallery/item/{ref}", Needs::Library),
+    (
+        "GET",
+        "photosmall",
+        "/api/gallery/small/{ref}",
+        Needs::Library,
+    ),
+    (
+        "GET",
+        "photofull",
+        "/api/gallery/full/{ref}",
+        Needs::Library,
+    ),
+    (
+        "GET",
+        "photolive",
+        "/api/gallery/live/{ref}",
+        Needs::Library,
+    ),
+    ("GET", "photopast", "/api/gallery/memories", Needs::Library),
+    ("GET", "photosof", "/api/gallery/explore", Needs::Library),
+    ("POST", "photoaway", "/api/gallery/archive", Needs::Change),
     ("GET", "faces", "/api/faces", Needs::Library),
     ("GET", "looks", "/api/faces/suggestions", Needs::Library),
     ("GET", "person", "/api/people/{name}", Needs::Library),
@@ -160,6 +185,22 @@ pub const PASSED: &[(&str, &str, &str, Needs)] = &[
     ("GET", "watching", "/api/watch", Needs::Library),
     // (Siri's "catch me up", ADR-149)
     ("GET", "catchup", "/api/catch-up", Needs::Library),
+    // (the folders on this computer, the trash and what's starred: ADR-194. Nothing is deleted for good from a phone)
+    ("GET", "places", "/api/files/places", Needs::Library),
+    ("GET", "folder", "/api/files/in", Needs::Library),
+    ("GET", "folders", "/api/files/folders", Needs::Library),
+    ("GET", "starred", "/api/files/starred", Needs::Library),
+    ("GET", "trash", "/api/files/trash", Needs::Library),
+    ("GET", "shared", "/api/files/shared", Needs::Library),
+    ("POST", "share", "/api/files/share", Needs::Change),
+    ("DELETE", "share", "/api/files/share/{link}", Needs::Change),
+    ("GET", "save", "/api/files/download", Needs::Library),
+    ("POST", "folder", "/api/files/folder", Needs::Change),
+    ("POST", "refile", "/api/files/rename", Needs::Change),
+    ("POST", "move", "/api/files/move", Needs::Change),
+    ("POST", "star", "/api/files/star", Needs::Change),
+    ("POST", "trash", "/api/files/trash", Needs::Change),
+    ("POST", "restore", "/api/files/restore", Needs::Change),
     // (to-dos, and the projects and areas they're in: ADR-163)
     ("GET", "todos", "/api/todos", Needs::Library),
     ("POST", "todo", "/api/todos", Needs::Change),
@@ -362,6 +403,23 @@ pub const PASSED: &[(&str, &str, &str, Needs)] = &[
     ("POST", "paperis", "/api/papers/{id}/state", Needs::Change),
     ("POST", "papersare", "/api/papers/state", Needs::Change),
     ("POST", "paperlook", "/api/papers/look", Needs::Change),
+    ("GET", "papersetup", "/api/papers/setup", Needs::Library),
+    ("PUT", "papersection", "/api/papers/sections", Needs::Change),
+    (
+        "DELETE",
+        "papersection",
+        "/api/papers/sections",
+        Needs::Change,
+    ),
+    ("PUT", "papertype", "/api/papers/types", Needs::Change),
+    ("DELETE", "papertype", "/api/papers/types", Needs::Change),
+    // (birthdays and other days, ADR-193)
+    ("GET", "dates", "/api/dates", Needs::Library),
+    ("POST", "dates", "/api/dates", Needs::Change),
+    ("GET", "date", "/api/dates/{id}", Needs::Library),
+    ("PUT", "date", "/api/dates/{id}", Needs::Change),
+    ("DELETE", "date", "/api/dates/{id}", Needs::Change),
+    ("POST", "notdate", "/api/dates/no", Needs::Change),
     ("GET", "family", "/api/family", Needs::Library),
     ("POST", "tie", "/api/family/ties", Needs::Change),
     ("DELETE", "tie", "/api/family/ties/{id}", Needs::Change),
@@ -389,6 +447,23 @@ fn added_at(home: &Path, kept: &str) -> Option<PathBuf> {
         |p: &str| !p.is_empty() && !p.starts_with('.') && !p.contains(['/', '\\', ':', '\0']);
     let at = home.join(ADDED).join(day).join(name);
     (plain(day) && plain(name) && at.is_file()).then_some(at)
+}
+
+/// A file from a phone goes to the folder the person chose there (ADR-194). Where it is now.
+fn placed(came: &mut Came, into: &str) -> Result<(), String> {
+    let place = crate::place::get();
+    let api = fusion_reads::api::shared(place.env.clone(), place.config.clone(), place.db.clone());
+    let to = (|| {
+        let st = api.store()?;
+        let roots = fusion_files::roots::roots(&api, &st)?;
+        let to = roots.folder(into)?;
+        fusion_files::change::move_to(&st, &roots, &came.path.to_string_lossy(), &to)
+    })()
+    .map_err(|e: fusion_config::PyError| e.message)?;
+    came.path = to;
+    fusion_files::api::tell(&api);
+    // (its end may be sent again, when this answer is lost)
+    came.write().map_err(|(_, why)| why)
 }
 
 /// What was said with a file goes on it once the library has it, as with anything sent to Fusion (ADR-152).
@@ -1405,6 +1480,11 @@ impl PhonesState {
                 about: incoming::about(&of("about")),
             });
         let with = serde_json::from_str::<fusion_send::With>(&of("with")).unwrap_or_default();
+        // (the folder it was added in, said with the rest)
+        let into = serde_json::from_str::<Value>(&of("with"))
+            .ok()
+            .and_then(|w| w["into"].as_str().map(str::to_string))
+            .unwrap_or_default();
         let kept = tokio::task::spawn_blocking(move || {
             let p = Piece {
                 phone: &phone,
@@ -1414,6 +1494,11 @@ impl PhonesState {
                 bytes: &piece,
                 last,
             };
+            // (the device keeps what doesn't fit within the limit, and sends it later)
+            if p.from == 0 {
+                crate::added::room(p.bytes.len() as u64)
+                    .map_err(|e| (StatusCode::INSUFFICIENT_STORAGE, e))?;
+            }
             incoming.keep(&p, end.as_ref())
         })
         .await;
@@ -1431,8 +1516,35 @@ impl PhonesState {
                 }
                 ok(&json!({"ok": true, "name": name}))
             }
-            Ok(Ok(Some(came))) => {
+            Ok(Ok(Some(came))) if came.moves() => ok(&json!({"ok": true})),
+            Ok(Ok(Some(mut came))) => {
                 let home = self.phones.home.clone();
+                if !came.path.exists() {
+                    // (its end was sent again, and the file has been moved or deleted here since)
+                    let name = came.path.file_name().map(|n| n.to_string_lossy());
+                    return ok(&json!({"ok": true, "name": name}));
+                }
+                if !into.is_empty() && came.path.starts_with(home.join(ADDED)) {
+                    let done = tokio::task::spawn_blocking(move || {
+                        let r = placed(&mut came, &into);
+                        (came, r)
+                    })
+                    .await;
+                    let (back, r) = match done {
+                        Ok(d) => d,
+                        Err(e) => {
+                            return fail(StatusCode::INTERNAL_SERVER_ERROR, &e.to_string());
+                        }
+                    };
+                    came = back;
+                    if let Err(e) = r {
+                        // (the folder was renamed or its disk is away: the file stays with what devices sent)
+                        fusion_reads::logs::warning(&format!(
+                            "{} stays in From your devices: {e}",
+                            came.path.display()
+                        ));
+                    }
+                }
                 if let Err(e) = goes_with(&home, with, &came.path) {
                     fusion_reads::logs::warning(&format!(
                         "what was said with {} isn't kept: {e}",
@@ -1843,6 +1955,34 @@ pub fn tunnel_handler(s: PhonesState) -> fusion_mcp::server::HookHandler {
         let s = s.clone();
         Box::pin(async move { s.phone_call(req).await })
     })
+}
+
+/// Where a link someone shares is opened: the tunnel's address, its own name first (true: it stays the same).
+pub fn links_open_at(s0: &PhonesState) {
+    let (s, now) = (s0.clone(), tokio::runtime::Handle::current());
+    fusion_files::links::set_outside(Arc::new(move || {
+        // (asked from a thread that may wait: the routes' own)
+        let all = now.block_on(s.addresses());
+        all.into_iter()
+            .find(|a| a.kind != "mesh")
+            .map(|a| (a.url, a.kind == "tunnel"))
+    }));
+    // links made before: the person's own tunnel runs for them too
+    let Some(mcp) = s0.mcp.clone() else { return };
+    tokio::spawn(async move {
+        let any = tokio::task::spawn_blocking(|| {
+            crate::added::api()
+                .store()
+                .and_then(|st| fusion_files::links::any(&st))
+                .unwrap_or(false)
+        })
+        .await;
+        if any.unwrap_or(false)
+            && let Err(e) = mcp.open_for_links(false).await
+        {
+            eprintln!("fusion: links you shared: {e}");
+        }
+    });
 }
 
 pub fn router(s: PhonesState) -> Router<Original> {

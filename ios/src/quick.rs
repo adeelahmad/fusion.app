@@ -40,7 +40,12 @@ fn with(work: impl FnOnce(&With<'_>) -> Said) -> Said {
 
 /// Blocking: never on the main thread.
 pub fn answer(q: &Quick) -> Said {
-    with(|w| run(q, w))
+    let said = with(|w| run(q, w));
+    // (the widgets and the notices are to show it too)
+    if said.ok {
+        crate::outside::changed(q);
+    }
+    said
 }
 
 /// Add files that are on this device. All are copied before any is sent, so none is lost to a slow network. Blocking.

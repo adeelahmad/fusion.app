@@ -83,7 +83,8 @@ pub fn home_for(var: impl Fn(&str) -> Option<std::ffi::OsString>, user: &Path) -
     }
     let config = user.join(".config");
     for dir in std::iter::once(HOME_DIR).chain(LEGACY_HOME_DIRS.iter().copied()) {
-        if config.join(dir).is_dir() {
+        // (one that's a link to a folder that isn't there now is still the home: no new one is made)
+        if config.join(dir).is_dir() || held(&config.join(dir)) {
             return config.join(dir);
         }
     }
@@ -93,6 +94,30 @@ pub fn home_for(var: impl Fn(&str) -> Option<std::ffi::OsString>, user: &Path) -
         let _ = fs::create_dir_all(&fresh);
     }
     fresh
+}
+
+/// `<home>.place.json`: where a moved home is (rust/config/src/homeplace.rs, ADR-188).
+fn place_file(home: &Path) -> PathBuf {
+    let mut name = home.file_name().unwrap_or_default().to_os_string();
+    name.push(".place.json");
+    home.with_file_name(name)
+}
+
+/// A home that was moved: a link to where it is, or the note beside it that says so.
+fn held(home: &Path) -> bool {
+    fs::symlink_metadata(home).is_ok_and(|m| m.file_type().is_symlink()) || place_file(home).exists()
+}
+
+/// The folder a moved home is in, when it isn't there now (its drive isn't connected).
+pub fn away(home: &Path) -> Option<PathBuf> {
+    if home.is_dir() || !held(home) {
+        return None;
+    }
+    let noted = fs::read(place_file(home))
+        .ok()
+        .and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok())
+        .and_then(|v| v["to"].as_str().map(PathBuf::from));
+    noted.or_else(|| fs::read_link(home).ok()).or_else(|| Some(home.to_path_buf()))
 }
 
 fn user_home() -> PathBuf {
@@ -119,6 +144,9 @@ pub fn token(home: &Path) -> io::Result<String> {
     let path = home.join("web.token");
     if let Some(t) = read_token(&path) {
         return Ok(t);
+    }
+    if let Some(to) = away(home) {
+        return Err(io::Error::new(io::ErrorKind::NotFound, format!("Fusion's folder isn't there: {}", to.display())));
     }
     fs::create_dir_all(home)?;
     let mut bytes = [0u8; 24];
@@ -457,6 +485,31 @@ mod tests {
         let fresh = tempfile::tempdir().unwrap();
         assert_eq!(home_for(none, fresh.path()), fresh.path().join(".config/fusion"));
         assert!(fresh.path().join(".config/fusion").is_dir() && !fresh.path().join(".config/pytts").exists());
+    }
+
+    /// A home on a drive that isn't connected is waited for: no other is used, and none is made in its place.
+    #[cfg(unix)]
+    #[test]
+    fn a_moved_home_that_isnt_there_is_still_the_home() {
+        let dir = tempfile::tempdir().unwrap();
+        let none = |_: &str| None::<std::ffi::OsString>;
+        let (home, drive) = (dir.path().join(".config/fusion"), dir.path().join("drive/Fusion"));
+        fs::create_dir_all(dir.path().join(".config/pytts")).unwrap();
+        fs::create_dir_all(&drive).unwrap();
+        std::os::unix::fs::symlink(&drive, &home).unwrap();
+        assert_eq!((home_for(none, dir.path()), away(&home)), (home.clone(), None));
+        let made = token(&home).unwrap();
+        fs::rename(dir.path().join("drive"), dir.path().join("gone")).unwrap();
+        assert_eq!((home_for(none, dir.path()), away(&home)), (home.clone(), Some(drive.clone())));
+        assert!(token(&home).is_err() && !drive.exists());
+        // the link itself gone (stopped halfway through a change): the note beside it says so
+        fs::remove_file(&home).unwrap();
+        fs::write(place_file(&home), serde_json::json!({"to": drive}).to_string()).unwrap();
+        assert_eq!((home_for(none, dir.path()), away(&home)), (home.clone(), Some(drive.clone())));
+        assert!(token(&home).is_err() && !home.exists());
+        fs::rename(dir.path().join("gone"), dir.path().join("drive")).unwrap();
+        std::os::unix::fs::symlink(&drive, &home).unwrap();
+        assert_eq!(token(&home).unwrap(), made);
     }
 
     /// The names here are the program's (rust/config/src/brand.rs), when this is built in its checkout.

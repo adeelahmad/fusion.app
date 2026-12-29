@@ -1069,6 +1069,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "crypto_secretbox"
+version = "0.1.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b9d6cf87adf719ddf43a805e92c6870a531aedda35ff640442cbaf8674e141e1"
+dependencies = [
+ "aead",
+ "cipher",
+ "generic-array",
+ "poly1305",
+ "salsa20",
+ "subtle",
+ "zeroize",
+]
+
+[[package]]
 name = "ctutils"
 version = "0.4.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1514,6 +1529,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "fusion-crypt"
+version = "0.1.0"
+dependencies = [
+ "crypto_secretbox",
+ "getrandom 0.3.4",
+ "scrypt",
+ "zeroize",
+]
+
+[[package]]
 name = "fusion-memory"
 version = "0.1.0"
 dependencies = [
@@ -1527,6 +1552,7 @@ dependencies = [
 name = "fusion-sandbox"
 version = "0.1.0"
 dependencies = [
+ "fusion-crypt",
  "fusion-memory",
  "microsandbox",
  "serde",
@@ -1643,6 +1669,7 @@ checksum = "85649ca51fd72272d7821adaf274ad91c288277713d9c18820d8499a7ff69e9a"
 dependencies = [
  "typenum",
  "version_check",
+ "zeroize",
 ]
 
 [[package]]

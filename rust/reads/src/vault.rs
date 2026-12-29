@@ -15,20 +15,22 @@ pub fn served(src: &str) -> Result<Served> {
     Served::new(p).map_err(|e| fusion_config::path::os_error(&e, src))
 }
 
-/// Locks what was made (`part`, not in its place yet) from a file of the vault.
+/// Locks what was made (`part`, not in its place yet) from a file of the vault, or from any while Fusion's own files are
+/// locked.
 pub fn keep(from: &Served, part: &Path) -> Result<()> {
     if from.is_locked() {
-        door::change(part, true)
-            .map_err(|e| fusion_config::path::os_error(&e, &part.to_string_lossy()))?;
+        door::change(part, true).map(drop)
+    } else {
+        door::keep(part)
     }
-    Ok(())
+    .map_err(|e| fusion_config::path::os_error(&e, &part.to_string_lossy()))
 }
 
 /// Work that needs the recording's own file, not its contents served, says so when it's in the vault.
 pub fn refuse(path: &str) -> Result<()> {
     if door::is_ours(Path::new(path)) {
         return Err(crate::db::value_error(
-            "this recording is in the vault. Take it out first, and put it back after",
+            "this file is locked. If it is in the vault, take it out first and put it back after; if Fusion made it, save a copy from its page",
         ));
     }
     Ok(())

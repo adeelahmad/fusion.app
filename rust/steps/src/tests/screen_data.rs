@@ -180,18 +180,19 @@ async fn keyframes_to_an_exported_dataset_with_its_pictures() -> Result<()> {
     };
     let v1 = store::version(&st, ds.id, 1)?.ok_or_else(|| fail("no v1"))?;
     let ex = export::export(&st, &home, &ds, &v1, "jsonl")?;
-    let copied = std::fs::read(ex.dir.join(&name)).map_err(os)?;
+    let copied = fusion_crypt::door::read(ex.dir.join(&name)).map_err(os)?;
     assert_eq!(copied, pictures[0].1, "the picture, as kept");
-    let manifest: Value =
-        serde_json::from_str(&std::fs::read_to_string(ex.dir.join("manifest.json")).map_err(os)?)
-            .map_err(|e| fail(e.to_string()))?;
+    let manifest: Value = serde_json::from_str(
+        &fusion_crypt::door::read_to_string(ex.dir.join("manifest.json")).map_err(os)?,
+    )
+    .map_err(|e| fail(e.to_string()))?;
     assert_eq!(manifest["images"][0]["name"], json!(name));
     assert_eq!(manifest["images"][0]["sha256"], json!(pictures[0].0));
     let rows: Vec<Value> = ex
         .files
         .iter()
         .flat_map(|f| {
-            std::fs::read_to_string(ex.dir.join(&f.name))
+            fusion_crypt::door::read_to_string(ex.dir.join(&f.name))
                 .unwrap_or_default()
                 .lines()
                 .filter_map(|l| serde_json::from_str(l).ok())

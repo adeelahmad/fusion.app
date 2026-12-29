@@ -4,14 +4,20 @@
 
 mod added;
 mod ask;
+mod ask_model;
 mod assistant;
+mod briefing;
+mod calendar;
 mod chats;
 mod cli;
 mod clips;
 mod copies;
+mod data;
+mod data_graph;
 mod dbpedia_node;
 mod demo;
 mod dictionary;
+mod ease;
 mod encryption;
 mod facts_models;
 mod feature_use;
@@ -21,6 +27,7 @@ mod flows;
 mod guard;
 mod gym;
 mod have;
+mod home_place;
 mod hookscli;
 mod imports;
 mod incoming;
@@ -35,6 +42,7 @@ mod mine;
 mod monitor;
 mod my_voice;
 mod namespaces;
+mod nightly;
 mod offline;
 mod original;
 mod phones;
@@ -74,6 +82,7 @@ mod voice;
 mod write;
 mod writing;
 // Automate › Functions and `fusion functions`: Lambda handlers in sandboxes (ADR-106, ADR-114)
+mod folder_search;
 mod functions;
 
 use std::process::ExitCode;
@@ -246,6 +255,18 @@ fn leave(code: ExitCode) -> ExitCode {
 }
 
 fn run() -> ExitCode {
+    // where the home is (ADR-188), before anything reads it: a drive that isn't connected is waited for, and the last of a
+    // move is done
+    {
+        let words: Vec<String> = std::env::args_os()
+            .skip(1)
+            .map(|a| a.to_string_lossy().into_owned())
+            .filter(|a| a != "--debug")
+            .collect();
+        if let Some(stop) = home_place::gate(&words) {
+            return stop;
+        }
+    }
     // fusion clips …: the clipboard history alone. Before everything else: Fusion.app's background part starts it for
     // each thing copied while Fusion is closed, so no models, no copy before an update, nothing but its own files
     {
@@ -280,6 +301,7 @@ fn run() -> ExitCode {
     fusion_reads::shelf::register();
     fusion_reads::shelf::refresh_with(fusion_steps::shelf::pick_files);
     fusion_reads::todos::register();
+    fusion_reads::links::register();
     // fine-tuning the embedding model (ADR-034): its extension, and the adapter search by meaning uses
     fusion_tune::register();
     // facts and questions in every resource's text (ADR-118): the extension, and the models that find them
@@ -293,8 +315,13 @@ fn run() -> ExitCode {
     fusion_catchup::register();
     fusion_noticed::register();
     fusion_todos::register();
+    // notes of your own: the tree they're in and their pages' versions (ADR-198)
+    fusion_pages::register();
+    // the person's own folders: stars, trash, versions (ADR-194)
+    fusion_files::register();
     // documents filed under people (ADR-148), and the numbers on them kept from whatever leaves this computer
     fusion_papers::register();
+    fusion_gallery::register();
     fusion_config::screen::set(fusion_papers::hidden::SCREEN);
     let _ = fusion_mcp::tools::SCREEN.set(fusion_papers::hidden::mask);
     let _ = fusion_telegram::bot::SCREEN.set(fusion_papers::hidden::mask);
@@ -380,6 +407,10 @@ fn run() -> ExitCode {
     // fusion import …: notes from Trilium, Notion and Apple Notes (ADR-176)
     if words.first().is_some_and(|w| w == "import") {
         return imports::command(&words[1..]);
+    }
+    // fusion grep …: a folder where it is, by words and by meaning (ADR-191)
+    if words.first().is_some_and(|w| w == "grep") {
+        return folder_search::command(&words[1..]);
     }
     // fusion plugin ...: the plugin commands (ADR-027, ADR-038)
     if words.first().is_some_and(|w| w == "plugin") {
@@ -476,6 +507,9 @@ fn run() -> ExitCode {
     if (!words.is_empty() || debug) && fusion_cli::OWN.contains(&cmd) {
         match fusion_cli::run(cmd, rest, debug, original::ROOT) {
             fusion_cli::Outcome::Exit(code) => {
+                if cmd == "serve" {
+                    locked_logs(&words);
+                }
                 return ExitCode::from(u8::try_from(code).unwrap_or(1));
             }
             // (`serve --api-only` is `api ...`: served below, as if asked for)
@@ -521,6 +555,10 @@ fn run() -> ExitCode {
             // what had to end has ended: a download that waits to try again doesn't hold up the exit (or, after a
             // change of namespace, the next start)
             rt.shutdown_timeout(BLOCKING_GRACE);
+            // (under `fusion serve`, that one ends last)
+            if Env::process().non_empty("PYTTS_SUPERVISOR").is_none() {
+                locked_logs(&words);
+            }
             code
         }
         Err(e) => {
@@ -528,6 +566,15 @@ fn run() -> ExitCode {
             ExitCode::FAILURE
         }
     }
+}
+
+/// The logs of a locked archive, locked too as Fusion closes (ADR-150).
+fn locked_logs(words: &[String]) {
+    fusion_stores::locked::closing(
+        &Env::process(),
+        copies::option(words, "config"),
+        copies::option(words, "db"),
+    );
 }
 
 async fn app(args: Vec<std::ffi::OsString>) -> ExitCode {
@@ -946,6 +993,9 @@ async fn serve(
         let place = place::get();
         let api =
             fusion_reads::api::shared(place.env.clone(), place.config.clone(), place.db.clone());
+        home_place::start(api.clone());
+        // (what's fetched, such as a model, stays within the limit under Storage)
+        let _ = fusion_ml::fetch::ROOM.set(added::room);
         fusion_server::runtime::start(api, &host, port, watch).await;
     }
     // Started by a supervisor (pytts serve, the desktop app): stop with it, however it ends.
@@ -963,6 +1013,9 @@ async fn serve(
     // and paired phones' (ADR-139), as this server's own /phone/v1/…
     let phones = phones::state(&units_env, &host, port, mcp.clone());
     fusion_mcp::server::set_phone_handler(Some(phones::tunnel_handler(phones.clone())));
+    // and what was shared by a link, whose address is the tunnel's (ADR-194)
+    fusion_mcp::server::set_shared_handler(Some(std::sync::Arc::new(units::shared_call)));
+    phones::links_open_at(&phones);
     // the Telegram bot (rust/telegram: alerts from the notifications, questions to Ask; long polling, no port)
     let telegram = telegram::start(&units_env, &host, port).await;
     let app = app_routes(
@@ -1165,6 +1218,9 @@ fn start_services(alone: bool) {
     fusion_reads::api::add_handler(voice::route);
     fusion_reads::api::add_handler(my_voice::route);
     monitor::start(&api);
+    // slowing down and waiting by itself when the computer is busy with something else (`/api/ease…`, ADR-185)
+    fusion_reads::api::add_handler(ease::route);
+    ease::start(&api);
     // your words and snippets for the keyboards, and the clipboard history (`/api/dictionary…`, `/api/clips…`)
     fusion_reads::api::add_handler(dictionary::route);
     // everything in one box, as you type (`/api/spotlight`, Cmd+K and Quick Search)
@@ -1173,6 +1229,8 @@ fn start_services(alone: bool) {
     fusion_reads::api::add_handler(sent::route);
     // the copies saved before updates, and going back to one (`/api/before-updates…`, ADR-147)
     fusion_reads::api::add_handler(copies::route);
+    // where the home folder is, and moving it (`/api/home…`, ADR-188)
+    fusion_reads::api::add_handler(home_place::route);
     // examples from a spreadsheet, CSV or JSON file
     fusion_reads::api::add_handler(tables::route);
     fusion_reads::api::add_handler(encryption::route);
@@ -1182,9 +1240,12 @@ fn start_services(alone: bool) {
     fusion_reads::api::add_handler(synced::route);
     // your own AI models, taught from your files on this computer (`/api/mine…`, ADR-146)
     mine::start(fusion_reads::api::home(&api));
+    ask_model::start(fusion_reads::api::home(&api)); // Ask's own model, taught its calls (ADR-183)
     fusion_reads::api::add_handler(mine::route);
     // a photo library out of iCloud Photos (`/api/photos…`, ADR-151)
     fusion_reads::api::add_handler(photos::route);
+    // the Photos page: every photo and video by day, small copies, edits (`/api/gallery…`, ADR-195)
+    fusion_reads::api::add_handler(fusion_gallery::api::route);
     // notes from other apps (`/api/import…`, ADR-176)
     fusion_reads::api::add_handler(imports::route);
     // cameras, microphones, screens and windows recorded at once (`/api/recorder…`, ADR-158)
@@ -1220,6 +1281,17 @@ fn start_services(alone: bool) {
     fusion_reads::api::add_handler(fusion_noticed::api::route);
     // everything there is to do (`/api/todos/all`, ADR-180)
     fusion_reads::api::add_handler(fusion_todos::api::route);
+    // notes of your own, and every page saved together with what others wrote, with versions (`/api/my-notes…`, ADR-198)
+    fusion_reads::api::add_handler(fusion_pages::api::route);
+    fusion_pages::api::watch_with(|api| {
+        let folder = fusion_reads::api::home(api).join(added::FOLDER);
+        if let Err(e) = added::take_in(api, &folder, &serde_json::json!({"kinds": added::KINDS})) {
+            eprintln!("fusion: the folder of notes isn't watched: {e}");
+        }
+    });
+    fusion_pages::api::start(&api);
+    // the person's own folders (`/api/files/in…`, ADR-194)
+    fusion_reads::api::add_handler(fusion_files::api::route);
     // documents and family (`/api/papers…`, `/api/family…`, ADR-148)
     fusion_papers::api::guard(&api);
     fusion_reads::api::add_handler(fusion_papers::api::route);
@@ -1246,6 +1318,8 @@ fn start_services(alone: bool) {
         flows::start(&api);
         // the learning loops the owner turned on (ADR-103): a turn when enough new corrections are in
         fusion_tune::learn::keep_learning(api.clone());
+        // and every night, once it is turned on (ADR-184): when the computer is free, and what writes the examples
+        nightly::start(&api);
         // the watched email accounts (P14): each new message catalogued, for the `email` flow
         fusion_mail::watch::start(api.clone());
         // what other apps sent, taken in as it comes, and the right-click menus that send it (ADR-152)
@@ -1257,6 +1331,7 @@ fn start_services(alone: bool) {
         photos::start(&api);
         // notes from other apps that Fusion was stopped in, and what the library is told of them (ADR-176)
         imports::start(&api);
+        fusion_files::start(&api);
         // documents in watched folders on a remote, Google Docs among them, copied here (ADR-176)
         let _ = fusion_watch::TAKE_PAPERS.set(remote_papers::take);
         // recordings a crash left, and what's to be written on new ones (ADR-158)
@@ -1267,6 +1342,8 @@ fn start_services(alone: bool) {
     }
     fusion_reads::near::keep(api.clone()); // words spelled otherwise (search_engine auto or sonic)
     if alone || original::owns("notify") {
+        // birthdays and other days of people, told in the bell in time (ADR-193)
+        fusion_papers::days::start(api.clone());
         fusion_reads::notify::start(api.clone());
     }
     if alone || original::owns("backup") {
@@ -1365,6 +1442,10 @@ fn ask_routes(env: &Env, host: &str) -> axum::Router<original::Original> {
             ask::router(state.clone())
                 .merge(added::router(state.clone()))
                 .merge(feeds::router(state.clone()))
+                .merge(calendar::router(state.clone()))
+                .merge(briefing::router(state.clone()))
+                .merge(data::router(state.clone()))
+                .merge(folder_search::router(state.clone()))
                 .merge(made::router(state.clone()))
                 .merge(share::router(state.clone()))
                 .merge(gym::router(state.clone()))

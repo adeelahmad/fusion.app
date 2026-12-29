@@ -21,7 +21,7 @@ libc = "0.2"
 # src/winproc.rs: watch.py's pause and resume of a run there (psutil's NtSuspendProcess / NtResumeProcess,
 # through ntapi as sysinfo has it) and its Ctrl-Break (GenerateConsoleCtrlEvent)
 ntapi = "0.4"
-windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Console", "Win32_System_Threading"] }
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Console", "Win32_System_Threading", "Win32_System_Power", "Win32_System_SystemInformation", "Win32_UI_Input_KeyboardAndMouse"] }
 
 [lints.rust]
 unsafe_code = "deny"

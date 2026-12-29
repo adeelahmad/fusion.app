@@ -381,7 +381,8 @@ fn rows_go_in_masked_and_versions_freeze() -> Result<()> {
     assert!(!e.already && e.files.iter().map(|f| f.rows).sum::<usize>() == 2);
     let dir = export::dir_for(&h.home(), "work-tech-qa", 1);
     assert_eq!(e.dir, dir);
-    let jsonl = std::fs::read_to_string(dir.join(&e.files[0].name)).map_err(super::os)?;
+    let jsonl =
+        fusion_crypt::door::read_to_string(dir.join(&e.files[0].name)).map_err(super::os)?;
     let mut kept = Vec::new();
     for line in jsonl.lines() {
         let v: Value = serde_json::from_str(line).map_err(|x| fail(x.to_string()))?;
@@ -395,7 +396,7 @@ fn rows_go_in_masked_and_versions_freeze() -> Result<()> {
     }
     assert_eq!(version_digest(&kept), digest);
     let manifest: Value = serde_json::from_str(
-        &std::fs::read_to_string(dir.join("manifest.json")).map_err(super::os)?,
+        &fusion_crypt::door::read_to_string(dir.join("manifest.json")).map_err(super::os)?,
     )
     .map_err(|x| fail(x.to_string()))?;
     assert_eq!(manifest["digest"], json!(digest));

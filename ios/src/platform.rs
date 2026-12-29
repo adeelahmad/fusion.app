@@ -10,6 +10,7 @@ use block2::{DynBlock, RcBlock};
 use dispatch2::{DispatchQueue, MainThreadBound};
 use fusion_phone::client::{Account, Answer, Call, Client, Http, Problem};
 use fusion_phone::kept::Kept;
+use fusion_phone::offline::Offline;
 use fusion_phone::store::{Folder, Secrets};
 use fusion_phone::sync::Done;
 use fusion_phone::when::Clock;
@@ -18,10 +19,10 @@ use objc2::runtime::{AnyObject, ProtocolObject, Sel};
 use objc2::{AnyThread, MainThreadMarker, class, define_class, msg_send};
 use objc2_foundation::{
     NSBundle, NSData, NSDate, NSDictionary, NSError, NSFileManager, NSHTTPURLResponse, NSInteger,
-    NSMutableURLRequest, NSObject, NSObjectProtocol, NSSearchPathDirectory, NSSearchPathDomainMask,
-    NSString, NSTimeZone, NSURL, NSURLRequest, NSURLResponse, NSURLSession,
-    NSURLSessionConfiguration, NSURLSessionDelegate, NSURLSessionTask, NSURLSessionTaskDelegate,
-    NSUUID, NSUserDefaults,
+    NSMutableURLRequest, NSNumber, NSObject, NSObjectProtocol, NSSearchPathDirectory,
+    NSSearchPathDomainMask, NSString, NSTimeZone, NSURL, NSURLIsExcludedFromBackupKey,
+    NSURLRequest, NSURLResponse, NSURLSession, NSURLSessionConfiguration, NSURLSessionDelegate,
+    NSURLSessionTask, NSURLSessionTaskDelegate, NSUUID, NSUserDefaults,
 };
 use objc2_ui_kit::{UIApplication, UIViewController};
 use security_framework::access_control::{ProtectionMode, SecAccessControl};
@@ -212,17 +213,23 @@ pub struct Net {
 
 impl Net {
     pub fn new() -> Net {
-        Self::make(None)
+        Self::make(None, true)
     }
 
     /// One whose calls are all over by `end`, answered or not.
     pub fn until(end: Instant) -> Net {
-        Self::make(Some(end))
+        Self::make(Some(end), true)
     }
 
-    fn make(end: Option<Instant>) -> Net {
+    /// One that keeps off mobile data and anyone's hotspot: without Wi-Fi nothing answers.
+    pub fn on_wifi() -> Net {
+        Self::make(None, false)
+    }
+
+    fn make(end: Option<Instant>, mobile: bool) -> Net {
         let c = NSURLSessionConfiguration::ephemeralSessionConfiguration();
         c.setTimeoutIntervalForRequest(TIMEOUT);
+        c.setAllowsExpensiveNetworkAccess(mobile);
         let delegate = NoRedirects::new();
         Net {
             end,
@@ -466,6 +473,26 @@ pub fn kept() -> Option<Arc<Kept>> {
     Some(new)
 }
 
+/// The files kept on this device: where iOS never clears them by itself. None: not paired.
+pub fn offline() -> Option<Offline> {
+    let whose = folder()?.account()?.id;
+    let dir = NSFileManager::defaultManager()
+        .URLsForDirectory_inDomains(
+            NSSearchPathDirectory::ApplicationSupportDirectory,
+            NSSearchPathDomainMask::UserDomainMask,
+        )
+        .firstObject()?
+        .path()?;
+    let at = PathBuf::from(dir.to_string()).join("offline");
+    let o = Offline::new(&at, &whose);
+    // (they can be fetched again, so they stay out of the phone's own backups, as Apple asks)
+    let url = NSURL::fileURLWithPath(&ns(&at.to_string_lossy()));
+    let yes = NSNumber::new_bool(true);
+    // SAFETY: the key is Foundation's own, and its value a number that says yes or no
+    let _ = unsafe { url.setResourceValue_forKey_error(Some(&yes), NSURLIsExcludedFromBackupKey) };
+    Some(o)
+}
+
 /// The address that answered last, for the next call, whichever thread makes it.
 static GOOD: AtomicUsize = AtomicUsize::new(0);
 
@@ -479,14 +506,40 @@ pub fn with_fusion<T>(
     };
     // (one for every call: the second picture shouldn't wait for a new connection)
     static NET: OnceLock<Net> = OnceLock::new();
-    let net = NET.get_or_init(Net::new);
+    over(NET.get_or_init(Net::new), &a, &token, work)
+}
+
+/// The same over a connection of its own.
+pub fn with_fusion_over<T>(
+    net: &Net,
+    work: impl FnOnce(&Client<'_>, &Account) -> Result<T, Problem>,
+) -> Result<T, Problem> {
+    let folder = folder().ok_or_else(|| Problem::Said(NO_FOLDER.into()))?;
+    let (Some(a), Some(token)) = (folder.account(), Keychain.token()) else {
+        return Err(Problem::Unpaired);
+    };
+    // (that this one doesn't answer says nothing of whether the computer is away)
+    work(&Client::new(net, &a, &token), &a)
+}
+
+fn over<T>(
+    net: &Net,
+    a: &Account,
+    token: &str,
+    work: impl FnOnce(&Client<'_>, &Account) -> Result<T, Problem>,
+) -> Result<T, Problem> {
     let kept = kept();
-    let mut c = Client::new(net, &a, &token).starting_at(GOOD.load(Ordering::Relaxed));
+    let mut c = Client::new(net, a, token).starting_at(GOOD.load(Ordering::Relaxed));
     if let Some(k) = &kept {
         c = c.keeping(k);
     }
-    let out = work(&c, &a);
+    let out = work(&c, a);
     GOOD.store(c.answering(), Ordering::Relaxed);
+    if matches!(out, Err(Problem::Unpaired))
+        && let Some(o) = offline()
+    {
+        o.clear();
+    }
     out
 }
 

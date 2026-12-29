@@ -1,8 +1,14 @@
 // The small window while fusion starts. The app says what to show in the URL's fragment:
-// #missing (Fusion isn't installed) or #failed:<detail> (it didn't start); src-tauri/src/fusion.rs.
+// #missing (Fusion isn't installed) #failed:<detail> (it didn't start)
+// or #away:<folder> (its drive isn't connected); src-tauri/src/fusion.rs.
 window.fusionShow = (what, detail) => {
   for (const s of document.querySelectorAll('main > section')) {
     s.hidden = s.id !== what;
+  }
+  const w = document.getElementById('where');
+  if (w && what === 'away') {
+    w.textContent = detail;
+    return;
   }
   const d = document.getElementById('detail');
   if (d) {

@@ -1055,6 +1055,53 @@ async fn a_paused_run_doesnt_wait_for_a_long_step() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn runs_nobody_waits_for_give_way_and_others_dont() {
+    let slow = Fake::new(
+        Fake::spec("slow", Class::Cpu),
+        Behave::SlowFirst { n: 2, ms: 30_000 },
+    );
+    let rig = Rig::start("own", std::slice::from_ref(&slow), |c| {
+        c.lanes.cpu = Some(4);
+        c.pause_patience_s = 0.5;
+    });
+    rig.put(one_node("w", "slow", json!({})));
+    rig.put(one_node("m", "slow", json!({"other": 1})));
+    for i in 1..=5 {
+        rig.res.add(view(i, "image", Some(&format!("l{i}"))));
+    }
+    let limit = |n| {
+        *rig.host.own.lock().unwrap() = n;
+        rig.runner.wake();
+    };
+    // slowed down: two of the four places
+    limit(Some(2));
+    tokio::time::sleep(Duration::from_millis(700)).await;
+    let opts = fusion_flow::RunOptions {
+        backfill: true,
+        ..Default::default()
+    };
+    let own = rig.runner.start_run("w", ids(1..=4), opts).unwrap();
+    until(5.0, "two running", || rig.count(&own, "a", "running") == 2).await;
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert_eq!(rig.count(&own, "a", "running"), 2);
+    // held: what it was doing stops and waits, no try counted; what a person started goes on
+    limit(Some(0));
+    until(5.0, "them to stop", || rig.count(&own, "a", "ready") == 4).await;
+    assert!(rig.items(&own).iter().all(|i| i.attempt == 0));
+    assert_eq!(rig.info(&own).state, "running");
+    let asked = rig.run("m", ids(5..=5));
+    until(5.0, "the one asked for", || {
+        rig.info(&asked).state == "done"
+    })
+    .await;
+    assert_eq!(rig.count(&own, "a", "ready"), 4);
+    // calm again
+    limit(None);
+    until(5.0, "the rest", || rig.info(&own).state == "done").await;
+    rig.runner.stop(Duration::from_secs(1)).await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn the_gpu_waits_for_whisper() {
     let gpu = Fake::new(Fake::spec("gpu", Class::Gpu), Behave::Echo);
     let rig = Rig::start("gpu", std::slice::from_ref(&gpu), |_| {});

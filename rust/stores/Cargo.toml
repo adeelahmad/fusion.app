@@ -43,6 +43,8 @@ bytesize = "2"
 
 [target.'cfg(unix)'.dependencies]
 nix = { version = "0.29", default-features = false, features = ["hostname", "fs"] }
+# a moved home is read back from its drive, not from memory (src/home_move.rs, ADR-188)
+rustix = { version = "1", default-features = false, features = ["std", "fs"] }
 
 [lints.clippy]
 all = { level = "warn", priority = -1 }

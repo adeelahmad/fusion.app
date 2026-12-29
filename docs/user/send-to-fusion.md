@@ -41,7 +41,7 @@ Fusion isn't signed with one. Here is what that means:
   Anyway**) and turned them on.
 - Finder's extension is the least dependable part of macOS here: some versions of macOS drop such extensions after an
   update. If the marks go away, turn it off and on again. The services do the same job without it.
-- If you keep Fusion's home somewhere else with `FUSION_HOME`, use the services. macOS doesn't let extensions reach a
+- If you keep Fusion's home somewhere else, [moved to another drive](home-folder.md) or with `FUSION_HOME`, use the services. macOS doesn't let extensions reach a
   folder of your choosing.
 
 ## On Windows

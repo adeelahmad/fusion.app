@@ -1,0 +1,34 @@
+[package]
+name = "fusion-calendar"
+version = "0.1.0"
+license = "MIT"
+edition = "2024"
+rust-version = "1.97"
+publish = false
+description = "Calendars read into Fusion (ADR-201): iCalendar from an address (Google, iCloud, Outlook), a file or an invitation in email, and events of the owner's own; repeats and time zones worked out on this computer; files in the home, no tables"
+
+[dependencies]
+# iCalendar read, repeats worked out, Outlook's and VTIMEZONE's time zones named (Apache-2.0 OR MIT, pure Rust)
+calcard = { version = "0.3.14", default-features = false }
+chrono = { version = "0.4", default-features = false, features = ["std", "clock"] }
+chrono-tz = "0.10"
+# which time zone this computer is in, by name
+iana-time-zone = "0.1"
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
+sha2 = "0.10"
+# the invitations in the owner's email
+pycompat = { path = "../pycompat" }
+fusion-config = { path = "../config" }
+fusion-catalogue = { path = "../catalogue", features = ["bundled"] }
+fusion-reads = { path = "../reads" }
+fusion-crypt = { path = "../crypt" }
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+
+[workspace]
+
+[patch.crates-io]
+# SQLite that can open locked databases (rust/sqlite/README.md)
+libsqlite3-sys = { path = "../sqlite" }

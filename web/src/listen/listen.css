@@ -1,0 +1,11 @@
+/* Listening to words (Listener.tsx, Follow.tsx): each sentence can be pressed, and the one being said is marked. */
+.fu-listen { display: grid; gap: 12px; min-width: 0; margin-block-end: 16px; }
+.fu-listenbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; }
+.fu-listenbar .fu-btn { min-height: 44px; }
+.fu-said { display: grid; gap: 14px; max-height: 60vh; overflow: auto; padding: 4px; line-height: 1.65; overflow-wrap: anywhere; }
+.fu-said p { margin: 0; }
+.fu-said b { display: block; font-weight: 600; font-size: 13px; color: var(--fu-ink-2); }
+.fu-said button { display: inline; margin: 0; padding: 2px 3px; border: 0; border-radius: 6px; background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; }
+.fu-said button:hover { background: color-mix(in srgb, var(--fu-link) 10%, transparent); }
+.fu-said button:focus-visible { outline: 2px solid var(--fu-link); outline-offset: 1px; }
+.fu-said button[aria-current] { background: color-mix(in srgb, var(--fu-link) 18%, transparent); }

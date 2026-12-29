@@ -37,7 +37,7 @@ export const HANDS: TryPart = {id: 'hands', title: 'With your own hands', about:
     id: 'oldmail', title: 'Old mail from a file', minutes: 3, needs: 'an .mbox file, from Google Takeout, Thunderbird or Apple Mail',
     why: 'Mail from an account you closed long ago.',
     todo: ['Drop the .mbox file on Capture.', 'Open Email, and open an email that was answered.'],
-    see: 'The emails, and the whole conversation in order when you open one of them. Mail from people Fusion doesn’t know waits in the Inbox.',
+    see: 'The emails, and the whole conversation in order when you open one of them. Mail from people Fusion doesn’t know stays in Email, out of your library.',
     href: '/capture', open: 'Open Capture'
   },
   {
@@ -81,6 +81,13 @@ export const HANDS: TryPart = {id: 'hands', title: 'With your own hands', about:
     todo: ['In Ask, hold Talk (or Space) and ask: What did Colin say the roof would cost?', 'Then press Hands-free and Listen, ask something else, and talk over the answer.', 'Look for the line that says Microphone on, and turn it off there.'],
     see: 'Your words as you say them, the answer read aloud while it’s still being written, and silence as soon as you talk over it.',
     href: '/ask', open: 'Open Ask'
+  },
+  {
+    id: 'media-keys', title: 'Play it, and go somewhere else', minutes: 2, needs: 'a keyboard with a play key, or headphones with a button',
+    why: 'Listening shouldn’t keep you on one page, or in one app.',
+    todo: ['In Library, press play on a recording, then open Home.', 'Drag the player somewhere else. Press its handle, then the minus.', 'Switch to another app, and press your keyboard’s play key. Press it again, then press Next.'],
+    see: 'The player stays with you, where you put it. The play key pauses Fusion and plays it on from behind the other app, and Next plays the next one in the list. On a Mac, Now Playing in the menu bar shows its name.',
+    href: '/library', open: 'Open Library'
   },
   {
     id: 'my-voice', title: 'Fusion in your own voice', minutes: 4, needs: 'a microphone and a quiet room. The voice downloads once (1.1 GB)',
@@ -152,6 +159,19 @@ export const HANDS: TryPart = {id: 'hands', title: 'With your own hands', about:
     why: 'You want to show somebody the recording, not everybody’s faces.',
     todo: ['Open the screen recording you made above, and press Make a copy.', 'Choose With faces and private text blurred, and let it work.', 'Open More › Copies and play it.'],
     see: 'Faces, email addresses and phone numbers can’t be read in the copy. Your original is as it was.'
+  },
+  {
+    id: 'cut', title: 'Take it out of the recording', minutes: 2,
+    why: 'The part you want is often ten minutes inside an hour.',
+    todo: ['Open any recording with a transcript, and press Make a copy.', 'Choose Without some of its words, and pick a line or two.', 'Press Create, then play it under More › Copies.'],
+    see: 'The lines are gone, and the sound still matches the picture. Your original is as it was.'
+  },
+  {
+    id: 'plain', title: 'Search the way you’d say it', minutes: 1,
+    why: 'Nobody remembers search operators.',
+    todo: ['Search for: photos from last month.', 'Look at the buttons over the results, and press one to take it off.', 'Then search for something nobody here ever talked about.'],
+    see: 'The buttons say what Fusion understood. For something that isn’t there, it says so instead of showing files that have nothing to do with it.',
+    href: '/find', open: 'Open Search'
   },
   {
     id: 'todo', title: 'What there is to do', minutes: 1,
@@ -272,6 +292,13 @@ export const AWAY: TryPart = {id: 'away', title: 'If you have a phone or an acco
     href: '/capture/photos', open: 'Open Photos from Apple'
   },
   {
+    id: 'google-photos', title: 'Your photos out of Google Photos', minutes: 10, needs: 'the zip files from takeout.google.com, with only Google Photos ticked. Go back to your own files first',
+    why: 'Years of photos on your own computer, in the order you took them.',
+    todo: ['Go back to your own files, so your photos don’t go in with the Hartleys.', 'In Capture › Photos from Google, press Find it in Downloads, then Bring them over.', 'Press See them in Photos, and drag the slider to a summer you remember.', 'Open one, press Edit, then Auto, and Save.'],
+    see: 'Every photo on the day you took it, with its place, album and caption. The changed one goes back to how it was with Put all back. Nothing at Google changes.',
+    href: '/capture/google-photos', open: 'Open Photos from Google'
+  },
+  {
     id: 'notes', title: 'Your notes out of another app', minutes: 10, needs: 'an export from Notion, Trilium or Apple Notes, as the zip files it gave you. Go back to your own files first',
     why: 'Years of notes, as plain files that are yours.',
     todo: ['Go back to your own files, so your notes don’t go in with the Hartleys.', 'In Capture › Notes from other apps, choose the zip files, all of them together, and press Bring them over.', 'Press Stop once, then Carry on.', 'Open a note you know and follow a link in it.'],
@@ -279,10 +306,17 @@ export const AWAY: TryPart = {id: 'away', title: 'If you have a phone or an acco
     href: '/capture/notes', open: 'Open Notes from other apps'
   },
   {
-    id: 'mailbox', title: 'A real mailbox', minutes: 4, needs: 'an email account and an app password for it',
+    id: 'data', title: 'A spreadsheet of yours, as a table', minutes: 3, needs: 'a spreadsheet, a CSV file or a SQLite file',
+    why: 'Answers from your own data, without a formula.',
+    todo: ['In Library › Data, press Open a file and pick it.', 'Press a column’s name to sort, then Count by and press a value.', 'Press Save as a file, choose A page anyone can open, and open it.'],
+    see: 'Your rows, sorted and counted, and a page that searches by itself. The file you opened hasn’t changed.',
+    href: '/data', open: 'Open Data'
+  },
+  {
+    id: 'mailbox', title: 'A real mailbox', minutes: 5, needs: 'an email account and an app password for it',
     why: 'The post that matters is yours.',
-    todo: ['Add the account, and let the first emails in.', 'Search for a word from one of them.'],
-    see: 'The email, found by its words. It’s kept with the Hartleys, so deleting them deletes Fusion’s copies. Your mailbox isn’t changed.',
+    todo: ['Add the account, open Email, and let the newest emails in.', 'Open one with a file attached, and press Add to documents.', 'Press Write, and send an email to yourself.'],
+    see: 'Your folders as they are in your other mail app, the file under Documents with its dates filled in, and your email back in the inbox. What you archive or delete here is archived or deleted in your real mailbox too. Fusion’s copies are kept with the Hartleys, and go when you delete them.',
     href: '/capture/email', open: 'Open Email accounts'
   },
   {

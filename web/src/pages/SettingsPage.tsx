@@ -26,6 +26,7 @@ import {AskSettings} from '../components/AskSettings';
 import {SEARCH_ID, SearchSettings} from '../components/SearchSettings';
 import {McpSettings} from '../components/McpSettings';
 import {TelegramSettings} from '../components/TelegramSettings';
+import {EASE_ID, EaseCard} from '../components/Ease';
 import {MEMORY_ID, MemoryCard} from '../components/MemorySettings';
 import {VOICE_ID, VoiceSettingsCard} from '../voice/VoiceSettings';
 import {SPEND_ID, SpendCard} from '../components/SpendSettings';
@@ -295,6 +296,7 @@ export default function SettingsPage({topic: at}: {topic?: string}) {
           <button type="button" onClick={() => jump(COSTS_ID)} className={navItem}><span>Costs</span></button>
           <button type="button" onClick={() => jump(SPEND_ID)} className={navItem}><span>AI spend</span></button>
           <button type="button" onClick={() => jump(MEMORY_ID)} className={navItem}><span>Memory</span></button>
+          <button type="button" onClick={() => jump(EASE_ID)} className={navItem}><span>When this computer is busy</span></button>
           {showVoice && <button type="button" onClick={() => jump(VOICE_ID)} className={navItem}><span>Voice</span></button>}
           <button type="button" onClick={() => jump(PRIVACY_ID)} className={navItem}><span>Privacy</span></button>
           <button type="button" onClick={() => navigate('/settings/music')} className={navItem}><span>Music</span></button>
@@ -320,6 +322,7 @@ export default function SettingsPage({topic: at}: {topic?: string}) {
           {card(COSTS_ID) && !onlyChanged && (!words.length || words.every(w => 'costs grant ok approve machines training aws budget usd price'.includes(w))) && <CostsCard />}
           {card(SPEND_ID) && !onlyChanged && (!words.length || words.every(w => 'ai spend budget cost price tokens paid free month usd'.includes(w))) && <SpendCard />}
           {card(MEMORY_ID) && !onlyChanged && (!words.length || 'memory'.includes(q.trim().toLowerCase())) && <MemoryCard />}
+          {card(EASE_ID) && !onlyChanged && (!words.length || words.every(w => 'busy computer slow down pause wait load processor battery hot heat automatic automatically'.includes(w))) && <EaseCard />}
           {showVoice && <VoiceSettingsCard />}
           {card(PRIVACY_ID) && !onlyChanged && (!words.length || words.every(w => 'privacy usage statistics analytics telemetry anonymous tracking'.includes(w))) && <PrivacyCard />}
           {!groups.length && !topic && (

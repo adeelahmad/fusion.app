@@ -122,6 +122,11 @@ pub fn router() -> Router<Original> {
 
 static RECORDER: OnceLock<Arc<Recorder>> = OnceLock::new();
 
+/// Whether something is being recorded now (paused doesn't count).
+pub fn recording() -> bool {
+    RECORDER.get().is_some_and(|r| r.recording())
+}
+
 fn ffmpeg_of(api: &Api) -> std::result::Result<String, String> {
     let set = api
         .cfg()
@@ -422,6 +427,8 @@ fn answer(api: &Arc<Api>, route: &str, req: &Request) -> std::result::Result<Rep
                 .map(|a| a.trim().to_string())
                 .filter(|a| !a.is_empty())
                 .collect();
+            // (asked before it starts: a recording that's going is never cut short by the limit)
+            crate::added::room(0)?;
             r.start(&set, b["title"].as_str().unwrap_or_default(), agreed)?;
             status()
         }
@@ -562,8 +569,9 @@ fn by_microphone(api: &Arc<Api>, req: &Request, now: bool) -> std::result::Resul
     }
     let folder = f.cache(api);
     let kept = folder.join("loudness.json");
-    let read =
-        || -> Option<Vec<Vec<f32>>> { serde_json::from_slice(&std::fs::read(&kept).ok()?).ok() };
+    let read = || -> Option<Vec<Vec<f32>>> {
+        serde_json::from_slice(&fusion_crypt::door::read(&kept).ok()?).ok()
+    };
     let loud = match read().filter(|l| l.len() == mics.len()) {
         Some(l) => l,
         None if !now => return Ok(said(&json!({"microphones": null}))),
@@ -574,7 +582,7 @@ fn by_microphone(api: &Arc<Api>, req: &Request, now: bool) -> std::result::Resul
                 .map(|t| tracks::loudness(&ffmpeg, &f.path, t.index))
                 .collect::<std::result::Result<Vec<_>, _>>()?;
             std::fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
-            std::fs::write(&kept, json!(l).to_string()).map_err(|e| e.to_string())?;
+            fusion_crypt::door::put(&kept, json!(l).to_string()).map_err(|e| e.to_string())?;
             l
         }
     };

@@ -1771,6 +1771,7 @@ dependencies = [
 name = "fusion-sandbox"
 version = "0.1.0"
 dependencies = [
+ "fusion-crypt",
  "serde",
  "serde_json",
  "sha2 0.10.9",
@@ -1829,6 +1830,7 @@ dependencies = [
  "rusqlite",
  "rustic_backend",
  "rustic_core",
+ "rustix",
  "scrypt 0.11.0",
  "serde_json",
  "sha1 0.10.7",

@@ -557,7 +557,8 @@ pub fn route(me: &Runtime, route: &str, req: &Request) -> Option<Result<Reply>> 
             let Some(w) = watcher(me) else {
                 return Err(value_error("not watching"));
             };
-            let n = w.retry(&files);
+            fusion_reads::rest::asked();
+            let n = w.by_hand(&files);
             w.poke();
             Ok(Reply::ok(dict([
                 ("queued", int(i64::try_from(n).unwrap_or(0))),

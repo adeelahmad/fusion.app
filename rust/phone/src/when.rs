@@ -92,6 +92,11 @@ impl Clock {
         )
     }
 
+    /// `2024-05-20 20.13.05`: when a photo was taken, for its name.
+    pub fn second(&self, at: f64) -> String {
+        format!("{}.{:02}", self.stamp(at), self.local(at).rem_euclid(60))
+    }
+
     /// Today, or so many days from now, as `2027-01-31`.
     pub fn date(&self, days: i64) -> String {
         let (y, m, d) = civil(self.local(self.now as f64).div_euclid(86400) + days);
@@ -107,12 +112,7 @@ impl Clock {
         } else if day == self.date(-1) {
             "Yesterday".into()
         } else {
-            let mut parts = day.split('-').map(|p| p.parse::<usize>().unwrap_or(0));
-            let (y, m, d) = (parts.next(), parts.next(), parts.next());
-            match (y, m.and_then(|m| MONTHS.get(m.wrapping_sub(1))), d) {
-                (Some(y), Some(m), Some(d)) => format!("{d} {m} {y}"),
-                _ => day.into(),
-            }
+            spelled(day)
         };
         (shown, !day.is_empty() && *day < *self.date(0))
     }
@@ -127,6 +127,27 @@ impl Clock {
             _ => self.day(at),
         }
     }
+}
+
+/// A day given as `2027-01-31`, in words.
+pub fn spelled(day: &str) -> String {
+    let mut parts = day.split('-').map(|p| p.parse::<usize>().unwrap_or(0));
+    let (y, m, d) = (parts.next(), parts.next(), parts.next());
+    match (y, m.and_then(|m| MONTHS.get(m.wrapping_sub(1))), d) {
+        (Some(y), Some(m), Some(d)) => format!("{d} {m} {y}"),
+        _ => day.into(),
+    }
+}
+
+/// The day of these, and its weekday: `4 January 2027`, `Monday`.
+pub fn day_and_weekday(y: i64, m: i64, d: i64) -> (String, &'static str) {
+    // (days since 1970-01-01: Howard Hinnant's days_from_civil)
+    let (yy, mm) = if m > 2 { (y, m - 3) } else { (y - 1, m + 9) };
+    let (era, yoe) = (yy.div_euclid(400), yy.rem_euclid(400));
+    let doy = (153 * mm + 2) / 5 + d - 1;
+    let days = era * 146_097 + yoe * 365 + yoe / 4 - yoe / 100 + doy - 719_468;
+    let weekday = usize::try_from(days.rem_euclid(7)).unwrap_or(0);
+    (spelled(&format!("{y}-{m}-{d}")), DAYS[weekday])
 }
 
 /// A length or a place in a recording: `02:38`, `1:02:38`.

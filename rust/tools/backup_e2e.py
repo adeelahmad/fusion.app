@@ -185,6 +185,21 @@ def killed_part(app, target, did):
     return more
 
 
+def paused_part(app, did):
+    """A backup asked for by hand while Fusion is paused runs to its end, and the pause stays."""
+    was = place(app)["last"]["name"]
+    app.api("POST", "/api/pause", {"mode": "now"})
+    fe.until("the pause", lambda: app.api("GET", "/api/pause")[1]["here"], lambda h: h["paused"].get("paused"), 60)
+    more = invent(4, 5 << 20, 7)
+    j = back_up(app, did)
+    p, res = place(app), j.get("result") or {}
+    check(j.get("status") == "done" and p["last"]["name"] != was and res["counts"]["recordings"] >= len(more),
+          f"asked for by hand during the pause, it finishes: {res.get('sent', 0) / 1e6:.0f} MB sent, {res.get('seconds')} s ({j.get('error')})")
+    check(app.api("GET", "/api/pause")[1]["here"]["paused"].get("paused"), "and Fusion is still paused after it")
+    app.api("POST", "/api/pause/resume", {})
+    return more
+
+
 def damage_part(app, target, did):
     repo = next(Path(target).glob("*/repository"))
     # (of the last backup's: the killed one left some that nothing uses)
@@ -336,6 +351,7 @@ def main():
     try:
         target, did, KEY = first_part(app, recs)
         restic_part(target, KEY, recs)
+        recs += paused_part(app, did)
         recs += killed_part(app, target, did)
         damage_part(app, target, did)
         full_part(app)

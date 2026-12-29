@@ -30,7 +30,12 @@
 )]
 
 pub mod api;
+pub mod boxes;
+pub mod client_api;
+pub mod compose;
 pub mod flows;
+pub mod hands;
+pub mod html;
 pub mod imap;
 pub mod inbox;
 pub mod mbox;
@@ -38,6 +43,7 @@ pub mod msg;
 pub mod parse;
 pub mod people;
 pub mod relevance;
+pub mod search;
 pub mod send;
 pub mod settings;
 pub mod signin;
@@ -47,5 +53,7 @@ pub mod watch;
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_client;
 #[cfg(test)]
 mod tests_real_server;

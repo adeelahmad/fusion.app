@@ -450,7 +450,7 @@ pub fn poster(
                 if served.is_locked() {
                     fusion_crypt::door::write(&part, &data[..]).map(drop)
                 } else {
-                    std::fs::write(&part, &data)
+                    fusion_crypt::door::put(&part, &data)
                 }
                 .map_err(|e| fusion_config::path::os_error(&e, &part.to_string_lossy()))?;
                 std::fs::rename(&part, dest).map_err(|e| {

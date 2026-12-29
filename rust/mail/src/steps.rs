@@ -43,11 +43,16 @@ fn emails() -> Predicate {
 
 /// The message, read off its file.
 async fn read(ctx: &StepCtx<'_>) -> Result<Email, StepError> {
-    let path: PathBuf = file_of(ctx).ok_or_else(|| {
-        StepError::permanent("this email has no file to read").with_kind("no file")
-    })?;
+    // (an archived one may be locked, and needs no readable copy to be read here)
+    let own = ctx.resource.path.as_deref().filter(|p| !p.is_empty());
+    let path: PathBuf = own
+        .map(PathBuf::from)
+        .or_else(|| file_of(ctx))
+        .ok_or_else(|| {
+            StepError::permanent("this email has no file to read").with_kind("no file")
+        })?;
     let task = tokio::task::spawn_blocking(move || {
-        let raw = std::fs::read(&path).map_err(|e| {
+        let raw = fusion_crypt::door::read(&path).map_err(|e| {
             StepError::transient(format!("can't read {}: {e}", path.display()))
                 .with_kind("unreadable")
         })?;
@@ -137,6 +142,9 @@ pub fn facts_of(e: &Email, taken: &[String], left_out: &[Value]) -> Value {
 }
 
 // ------------------------------------------------------------------------------------------------ email.parse
+
+/// What the rows `email.parse` makes say made them.
+pub const PARSE_PRODUCER: &str = "email.parse@1";
 
 /// `email.parse`.
 pub struct Parse {
@@ -725,7 +733,7 @@ impl Step for ToYourself {
                     .map(|n| n.to_string_lossy().into_owned())
                     .unwrap_or_default(),
                 mime: "application/octet-stream".into(),
-                bytes: std::fs::read(&path)
+                bytes: fusion_crypt::door::read(&path)
                     .map_err(|e| StepError::transient(format!("{}: {e}", path.display())))?,
             }]
         } else {

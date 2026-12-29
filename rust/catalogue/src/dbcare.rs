@@ -596,11 +596,34 @@ fn cmdline(data: &str) -> Vec<String> {
 /// BSDs) the systems' own `lsof` and `ps` tell the same.
 #[cfg(not(windows))]
 pub fn in_use(db: &str) -> Vec<String> {
-    if cfg!(any(target_os = "linux", target_os = "android")) {
-        in_use_proc(db)
+    any_in_use(&[db.to_string()])
+}
+
+/// [`in_use`], for several databases at once.
+#[cfg(not(windows))]
+pub fn any_in_use(dbs: &[String]) -> Vec<String> {
+    // (as the system has them: a home that was moved is behind a link)
+    let files: Vec<String> = dbs
+        .iter()
+        .map(|db| {
+            std::fs::canonicalize(db).map_or_else(|_| db.clone(), |p| p.to_string_lossy().into())
+        })
+        .flat_map(|db| [format!("{db}-wal"), db])
+        .collect();
+    if files.is_empty() {
+        Vec::new()
+    } else if cfg!(any(target_os = "linux", target_os = "android")) {
+        in_use_proc(&files)
     } else {
-        in_use_lsof(db)
+        in_use_lsof(&files)
     }
+}
+
+/// Windows has neither /proc nor lsof (psutil reads the system's handle table there): a file that
+/// can't be opened alone (a sharing violation) is open elsewhere, by a program this can't name.
+#[cfg(windows)]
+pub fn any_in_use(dbs: &[String]) -> Vec<String> {
+    dbs.iter().flat_map(|db| in_use(db)).collect()
 }
 
 /// Windows has neither /proc nor lsof (psutil reads the system's handle table there): a file that
@@ -625,13 +648,13 @@ pub fn in_use(db: &str) -> Vec<String> {
 
 /// `lsof -t` lists the processes with either file open, `ps -o args=` gives each command line.
 #[cfg(not(windows))]
-fn in_use_lsof(db: &str) -> Vec<String> {
+fn in_use_lsof(files: &[String]) -> Vec<String> {
     use std::process::{Command, Stdio};
     let me = std::process::id();
-    let wal = format!("{db}-wal");
     // lsof exits 1 when a file is open nowhere (or missing): the others it lists still count
     let Ok(found) = Command::new("lsof")
-        .args(["-t", "--", db, &wal])
+        .args(["-t", "--"])
+        .args(files)
         .stderr(Stdio::null())
         .output()
     else {
@@ -664,8 +687,7 @@ fn in_use_lsof(db: &str) -> Vec<String> {
 
 /// psutil's Linux way: every process's open files in /proc/<pid>/fd.
 #[cfg(not(windows))]
-fn in_use_proc(db: &str) -> Vec<String> {
-    let names = [db.to_string(), format!("{db}-wal")];
+fn in_use_proc(names: &[String]) -> Vec<String> {
     let me = std::process::id();
     let mut out = Vec::new();
     let Ok(procs) = std::fs::read_dir("/proc") else {
@@ -1022,15 +1044,15 @@ mod tests {
         let db = dir.join("pytts.db");
         std::fs::write(&db, b"x").unwrap();
         let db = db.to_string_lossy().into_owned();
-        assert_eq!(in_use_proc(&db), Vec::<String>::new());
+        assert_eq!(in_use_proc(std::slice::from_ref(&db)), Vec::<String>::new());
         let mut child = std::process::Command::new("sleep")
             .arg("30")
             .stdin(std::fs::File::open(&db).unwrap())
             .spawn()
             .unwrap();
         std::thread::sleep(std::time::Duration::from_millis(100));
-        let proc_way = in_use_proc(&db);
-        let lsof_way = in_use_lsof(&db);
+        let proc_way = in_use_proc(std::slice::from_ref(&db));
+        let lsof_way = in_use_lsof(std::slice::from_ref(&db));
         let _ = child.kill();
         let _ = child.wait();
         let _ = std::fs::remove_dir_all(&dir);

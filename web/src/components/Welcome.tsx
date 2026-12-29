@@ -7,6 +7,7 @@ import {post} from '../api';
 import {navigate} from '../router';
 import {switchTo} from './NamespaceSwitcher';
 import {Section} from './Page';
+import {KeptIn} from '../storage/HomePlace';
 
 const KEY = 'fusion.welcome.dismissed';
 
@@ -56,6 +57,7 @@ export function Welcome({onDismiss}: {onDismiss: () => void}) {
         <Button variant="secondary" onPress={() => navigate('/watch')}>Add a folder</Button>
         <Button variant="secondary" fillStyle="outline" onPress={dismiss}>Not now</Button>
       </div>
+      <KeptIn />
     </Section>
   );
 }

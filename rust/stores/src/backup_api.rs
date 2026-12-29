@@ -52,7 +52,8 @@ fn wait_for_turn(h: &Here, job: &Arc<Job>) {
     WANTED.store(false, Ordering::SeqCst);
 }
 
-fn running() -> Option<String> {
+/// The backup going on now, if one is.
+pub fn running() -> Option<String> {
     now_running().as_ref().map(|r| r.0.clone())
 }
 
@@ -333,7 +334,7 @@ fn back_up(
     };
     let whose = For {
         stop,
-        work: (!by_hand).then(|| Arc::new(fusion_reads::rest::start("a backup"))),
+        work: (!by_hand).then(|| Arc::new(fusion_reads::rest::steady("a backup"))),
     };
     let r = repository::take(h, dest, log, Some(&shown), &whose);
     *now_running() = None;
@@ -379,7 +380,7 @@ fn check_place(
 ) -> Result<Py> {
     let whose = For {
         stop,
-        work: by_itself.then(|| Arc::new(fusion_reads::rest::start("checking the backups"))),
+        work: by_itself.then(|| Arc::new(fusion_reads::rest::steady("checking the backups"))),
     };
     repository::verify(h, dest, full, log, &whose).inspect_err(|e| {
         if matches!(e.kind, "Cancelled" | "Away") {

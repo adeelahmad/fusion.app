@@ -28,11 +28,11 @@ use crate::capture::{self, Picked};
 use crate::draw::{self, doing};
 use crate::list::{List, Pick, ask, choose};
 use crate::platform::{
-    NO_FOLDER, background, clock, folder, in_extension, kept, ns, open_inside, with_fusion,
+    NO_FOLDER, background, clock, folder, in_extension, kept, ns, offline, open_inside, with_fusion,
 };
 use crate::question::question;
 use crate::screens::{Archive, Dictionary, SetUp, copy_text};
-use crate::{media, pick, player, theme, words};
+use crate::{media, outside, pick, player, theme, words};
 
 /// Between a screen's edge and what's on it.
 const EDGE: f64 = 16.0;
@@ -82,6 +82,8 @@ pub struct State {
     /// The height there was for it all, last time.
     tall: Cell<f64>,
     field: RefCell<Weak<UITextField>>,
+    /// The search box is to be typed in as soon as it's on the screen.
+    type_soon: Cell<bool>,
     /// What the pickers of photos and files answer to.
     pub picked: OnceCell<Retained<Picked>>,
     preview: RefCell<Option<Retained<UIDocumentInteractionController>>>,
@@ -157,6 +159,16 @@ define_class!(
                 self.reload();
             }
         }
+
+        #[unsafe(method(viewDidAppear:))]
+        fn view_did_appear(&self, animated: bool) {
+            // SAFETY: the superclass's own method, with its argument
+            let () = unsafe { msg_send![super(self), viewDidAppear: animated] };
+            outside::going_on(self, &self.ivars().go.borrow());
+            if self.ivars().type_soon.get() {
+                self.type_here();
+            }
+        }
     }
 );
 
@@ -184,6 +196,7 @@ impl PageView {
             under: RefCell::default(),
             tall: Cell::new(0.0),
             field: RefCell::default(),
+            type_soon: Cell::new(false),
             picked: OnceCell::new(),
             preview: RefCell::new(None),
             lines: RefCell::default(),
@@ -391,9 +404,9 @@ impl PageView {
     /// Type in this screen's own box.
     pub fn type_here(&self) {
         let field = self.ivars().field.borrow().load();
-        if let Some(f) = field {
-            f.becomeFirstResponder();
-        }
+        let typing = field.is_some_and(|f| f.becomeFirstResponder());
+        // (as the app starts, the box isn't on the screen yet)
+        self.ivars().type_soon.set(!typing);
     }
 
     pub fn field_is(&self, f: &UITextField) {
@@ -412,6 +425,7 @@ impl PageView {
             account: account.as_ref(),
             clock: clock(),
             waiting: &waiting,
+            offline: &offline().map(|o| o.all()).unwrap_or_default(),
         })
     }
 
@@ -477,8 +491,23 @@ impl PageView {
             state
                 .again
                 .set((had > 0).then(|| (had, scroll.contentOffset())));
+            // (what's being typed is kept: the box is drawn again too)
+            let typed = state
+                .field
+                .borrow()
+                .load()
+                .filter(|f| f.isFirstResponder())
+                .map(|f| f.text());
             empty(content);
             self.add(&page.blocks, content);
+            if let Some(words) = typed {
+                if let Some(f) = state.field.borrow().load() {
+                    f.setText(words.as_deref());
+                }
+                self.type_here();
+            } else if state.type_soon.get() {
+                self.type_here();
+            }
             if let Some(line) = &page.away {
                 self.away(line);
             }
@@ -762,6 +791,7 @@ impl PageView {
         let state = self.ivars();
         self.choose(false);
         self.setTitle(Some(&ns(screens::title(&go))));
+        outside::going_on(self, &go);
         state.go.replace(go);
         state.lines.take();
         if let Some((scroll, _)) = state.content.get() {
@@ -913,6 +943,16 @@ impl PageView {
             Act::Copy(text) => self.copy(text),
             Act::CopyFrom(call) => media::copy_from(self, call),
             Act::Send { call, name } => media::send(self, call, name),
+            Act::Keep { call, name } => media::keep_file(self, call, name),
+            Act::Kept(call) => media::kept_file(self, call),
+            Act::LetGo(call) => {
+                let done = offline().map_or(Ok(()), |o| o.let_go(call));
+                self.reload();
+                match done {
+                    Ok(()) => aloud("Removed from this device"),
+                    Err(why) => ask(self, "This wasn't removed", &why, Vec::new()),
+                }
+            }
             Act::Menu { title, choices } => {
                 let choices = choices
                     .iter()
@@ -1063,6 +1103,11 @@ impl PageView {
             Act::Files => capture::files(self),
             Act::Link => capture::link(self),
         }
+    }
+
+    /// What this screen shows.
+    pub fn go(&self) -> Go {
+        self.ivars().go.borrow().clone()
     }
 
     /// The screen shows this already.
@@ -1321,7 +1366,7 @@ impl PageView {
 }
 
 /// VoiceOver says it.
-fn aloud(what: &str) {
+pub fn aloud(what: &str) {
     // SAFETY: a constant of UIKit's, and words to read out
     unsafe {
         UIAccessibilityPostNotification(UIAccessibilityAnnouncementNotification, Some(&ns(what)));
@@ -1346,6 +1391,7 @@ fn load(go: &Go) -> Result<Page, Problem> {
             account: Some(a),
             clock: clock(),
             waiting: &waiting,
+            offline: &offline().map(|o| o.all()).unwrap_or_default(),
         };
         let page = screens::load(go, c, &here)?;
         Ok(Page {

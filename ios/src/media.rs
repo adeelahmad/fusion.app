@@ -6,8 +6,8 @@ use std::sync::{Mutex, OnceLock, mpsc};
 
 use dispatch2::{DispatchQueue, MainThreadBound};
 use fusion_phone::client::Problem;
-use fusion_phone::screens;
 use fusion_phone::store::Secrets;
+use fusion_phone::{offline as files, screens};
 use objc2::rc::{Retained, Weak, autoreleasepool};
 use objc2::runtime::{AnyObject, ProtocolObject};
 use objc2::{
@@ -26,7 +26,7 @@ use objc2_uniform_type_identifiers::UTType;
 
 use crate::list::{ask, in_the_middle};
 use crate::page::PageView;
-use crate::platform::{Keychain, background, ns, reached, to_main, with_fusion};
+use crate::platform::{Keychain, background, ns, offline, reached, to_main, with_fusion};
 
 /// How many pictures are kept to show again (each is small: 480 pixels a side at most).
 const KEPT: usize = 160;
@@ -311,16 +311,84 @@ fn open_item(address: &str, token: &str, mtm: MainThreadMarker) -> Option<Retain
 
 /// Fetch what a call answers and keep it as a file of this name, one at a time: what was fetched before goes.
 fn fetched(call: &str, name: &str) -> Result<String, String> {
-    // (its name is its owner's: never a way to another folder)
-    let name = name.replace(['/', '\\'], " ");
-    let name = name.trim_matches(['.', ' ']);
-    let b = with_fusion(|c, _| c.bytes(call)).map_err(|e| e.to_string())?;
+    let kept = || offline()?.at(call);
+    // (the computer didn't answer a moment ago: what's kept here comes at once)
+    if crate::platform::kept().is_some_and(|k| k.is_away())
+        && let Some(at) = kept()
+    {
+        return Ok(at.to_string_lossy().into_owned());
+    }
     let dir = std::env::temp_dir().join("opened");
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-    let at = dir.join(if name.is_empty() { "File" } else { name });
-    std::fs::write(&at, b).map_err(|e| e.to_string())?;
-    Ok(at.to_string_lossy().into_owned())
+    let at = dir.join(files::tidy(name));
+    let mut got = Ok(0);
+    let asked = with_fusion(|c, _| {
+        got = files::fetch(c, call, &at);
+        Ok(())
+    });
+    match asked.map_err(|e| e.to_string()).and(got) {
+        Ok(_) => Ok(at.to_string_lossy().into_owned()),
+        Err(why) => kept()
+            .map(|at| at.to_string_lossy().into_owned())
+            .ok_or(why),
+    }
+}
+
+/// Fetch a file and keep it here, to open without the computer.
+pub fn keep_file(on: &PageView, call: &str, name: &str) {
+    let (call, name, to) = (call.to_string(), name.to_string(), Weak::new(on));
+    on.busy(true);
+    background(
+        on.mtm(),
+        move || {
+            let o = offline().ok_or_else(|| Problem::Unpaired.to_string())?;
+            let mut done = Ok(());
+            with_fusion(|c, _| {
+                done = o.keep(c, &call, &name);
+                Ok(())
+            })
+            .map_err(|e| e.to_string())
+            .and(done)
+        },
+        move |r, _| {
+            let Some(p) = to.load() else { return };
+            p.busy(false);
+            match r {
+                Ok(()) => {
+                    p.reload();
+                    crate::page::aloud("Kept on this device");
+                }
+                Err(why) => ask(&p, "This file didn't come", &why, Vec::new()),
+            }
+        },
+    );
+}
+
+/// Show a file kept here, from where it can be shared too.
+pub fn kept_file(on: &PageView, call: &str) {
+    match offline().and_then(|o| o.at(call)) {
+        Some(at) if on.preview(&at.to_string_lossy()) => {}
+        Some(_) => cannot_show(on),
+        None => {
+            on.reload();
+            ask(
+                on,
+                "It isn't on this device any more",
+                "Get it again from your computer.",
+                Vec::new(),
+            );
+        }
+    }
+}
+
+fn cannot_show(on: &PageView) {
+    ask(
+        on,
+        "This file can't be shown here",
+        "This device has nothing that shows this kind of file. Open it on your computer.",
+        Vec::new(),
+    );
 }
 
 /// Fetch a file and offer what iOS can do with it: send it to somebody, save it, print it.
@@ -382,12 +450,7 @@ pub fn open(on: &PageView, id: &str, name: &str) {
             p.busy(false);
             match r {
                 Ok(at) if p.preview(&at) => {}
-                Ok(_) => ask(
-                    &p,
-                    "This file can't be shown here",
-                    "This device has nothing that shows this kind of file. Open it on your computer.",
-                    Vec::new(),
-                ),
+                Ok(_) => cannot_show(&p),
                 Err(why) => ask(&p, "This file didn't come", &why, Vec::new()),
             }
         },

@@ -20,7 +20,7 @@
    "label": "Ask",
    "also": "",
    "about": "A conversation about your files",
-   "words": "Quick or deep research, Write a report, Build a collection, Talk by voice, Attach files, Export a chat"
+   "words": "Quick or deep research, Write a report, Build a collection, Talk by voice, hands-free, Talk about one file or person, Attach files, Export a chat"
   },
   {
    "href": "/benchmarks",
@@ -28,6 +28,27 @@
    "also": "",
    "about": "Test models on your own questions",
    "words": ""
+  },
+  {
+   "href": "/birthdays",
+   "label": "Birthdays",
+   "also": "",
+   "about": "Whose is next, and a reminder in time",
+   "words": "Add a birthday or another day, Say yes to one a document says, Keep a note of what they would like"
+  },
+  {
+   "href": "/briefing",
+   "label": "Briefing",
+   "also": "",
+   "about": "What matters this morning, or how the day went and what’s next, to read or hear",
+   "words": "Listen to it at once, Have it ready as a podcast every morning or evening, Choose what goes in, how long it is and who reads it, Tick off to-dos in it"
+  },
+  {
+   "href": "/calendar",
+   "label": "Calendar",
+   "also": "",
+   "about": "Your calendars together, your own events, and invitations from email",
+   "words": "Add a Google, Apple or Outlook calendar by its address, Add an .ics file, Write an event of your own, Say yes or no to an invitation"
   },
   {
    "href": "/capture",
@@ -40,8 +61,15 @@
    "href": "/capture/email",
    "label": "Email accounts",
    "also": "",
-   "about": "",
+   "about": "Connect your email, sign in, your name and signature",
    "words": ""
+  },
+  {
+   "href": "/capture/google-photos",
+   "label": "Photos from Google",
+   "also": "",
+   "about": "Everything in Google Photos into folders of your own",
+   "words": "Dates, places, captions, albums and favourites come too, See if anything is missing, Stop, and go on later"
   },
   {
    "href": "/capture/live",
@@ -128,6 +156,13 @@
    "words": "What was transcribed, viewed and edited, day by day, How fast recordings are written down, Past runs, The activity log"
   },
   {
+   "href": "/data",
+   "label": "Data",
+   "also": "",
+   "about": "Your library, spreadsheets, databases and GitHub as tables",
+   "words": "Sort, filter and count any table, Ask in SQL, and save the query, Bring in GitHub repositories, issues and stars, Save as CSV, JSON, SQLite or a page anyone can open"
+  },
+  {
    "href": "/datasets",
    "label": "Datasets",
    "also": "",
@@ -198,6 +233,13 @@
    "words": "Say who is whose mother, brother or friend, Accept what seems to follow"
   },
   {
+   "href": "/files",
+   "label": "Files",
+   "also": "",
+   "about": "Your folders, as they are on this computer",
+   "words": "Drop files or whole folders in, New folder, rename and move, Star what you use often, Earlier versions of a file, Trash, and putting things back for 30 days, Download a folder as a zip"
+  },
+  {
    "href": "/find",
    "label": "Search",
    "also": "",
@@ -210,6 +252,13 @@
    "also": "",
    "about": "A form for exact searches",
    "words": ""
+  },
+  {
+   "href": "/find/folders",
+   "label": "Search a folder",
+   "also": "",
+   "about": "Notes and code in a folder on this computer, by words and by meaning",
+   "words": "Find a function by what it does, Search by a pattern"
   },
   {
    "href": "/functions",
@@ -277,9 +326,37 @@
   {
    "href": "/inbox",
    "label": "Email",
+   "also": "Inbox",
+   "about": "Read, write and file your email",
+   "words": "Write, reply and forward, Take back what you just sent, Send later, Snooze, Archive, star, move, spam and bin, Search your email, Add an attachment or an email to documents, Tag anything with @ in an email, People a message is about, Unsubscribe"
+  },
+  {
+   "href": "/inbox?view=drafts",
+   "label": "Email drafts",
    "also": "",
-   "about": "What your mail accounts took in",
-   "words": "Keep or leave out, People a message is about"
+   "about": "What you’re writing, and what waits to go",
+   "words": ""
+  },
+  {
+   "href": "/inbox?view=sent",
+   "label": "Sent email",
+   "also": "",
+   "about": "",
+   "words": ""
+  },
+  {
+   "href": "/inbox?view=snoozed",
+   "label": "Snoozed email",
+   "also": "",
+   "about": "",
+   "words": ""
+  },
+  {
+   "href": "/inbox?view=starred",
+   "label": "Starred email",
+   "also": "",
+   "about": "",
+   "words": ""
   },
   {
    "href": "/kinds",
@@ -306,8 +383,8 @@
    "href": "/make",
    "label": "Make",
    "also": "",
-   "about": "Texts, podcast episodes, videos, translations and pictures from your files",
-   "words": "Write a summary, letter or article, Proofread or shorten a text you paste, Turn files into a podcast episode, Read a text aloud, Voice studio: a script with a voice for each line, Make a video from your pictures, Translate a file, Draw a picture with ComfyUI, Email it to yourself, Follow your episodes in a podcast app"
+   "about": "Spoken summaries, podcasts with several hosts, texts, videos, translations and pictures from your files",
+   "words": "Hear a summary of files, a collection, a person or a topic, Make a podcast with up to four hosts, Listen to a text from any sentence, Write a summary, letter or article, Proofread or shorten a text you paste, Read a text aloud, Voice studio: a script with a voice for each line, Make a video from your pictures, Translate a file, Draw a picture with ComfyUI, Email it to yourself, Follow your episodes in a podcast app"
   },
   {
    "href": "/make-data",
@@ -352,6 +429,27 @@
    "words": "Add a machine, Rent a graphics card, Start, stop and move work"
   },
   {
+   "href": "/notes",
+   "label": "Notes",
+   "also": "All notes",
+   "about": "Pages of your own, one inside another",
+   "words": "Pages inside pages, Today’s note, Type @ to link a person, a file or an email, Go back to an older version, Summarise or proofread a note, Download as Markdown, Make examples for a dataset from a note"
+  },
+  {
+   "href": "/notes/templates",
+   "label": "Templates",
+   "also": "",
+   "about": "Notes that start with their headings in place",
+   "words": "Meeting, project, weekly plan, trip and more, Make a note of yours a template, Start each day’s note the same way"
+  },
+  {
+   "href": "/notes/trash",
+   "label": "Trash",
+   "also": "",
+   "about": "Deleted notes, kept for 30 days",
+   "words": ""
+  },
+  {
    "href": "/noticed",
    "label": "Worth knowing",
    "also": "",
@@ -363,7 +461,7 @@
    "label": "Documents",
    "also": "",
    "about": "Passports, reports and other papers, under the people they belong to",
-   "words": "File what was suggested, See what expires soon, Show a hidden number, Look through my files"
+   "words": "Drop files or a folder, File what was suggested, See what expires soon, Show a hidden number, Look through my files, Change the sections and kinds"
   },
   {
    "href": "/people",
@@ -399,6 +497,13 @@
    "also": "",
    "about": "Who is most linked, and merging several at once",
    "words": "Pick several and merge or forget them, Filter by group"
+  },
+  {
+   "href": "/photos",
+   "label": "Photos",
+   "also": "",
+   "about": "Every photo and video by day, with people, places and albums",
+   "words": "Go to any month with the slider, On this day, in other years, Favourites, albums, share and download, Crop, turn, straighten, light and colour, with the original kept, Search by what a photo shows, Bring them from Google Photos or Apple Photos"
   },
   {
    "href": "/playground",
@@ -552,7 +657,7 @@
    "label": "Speed and memory",
    "also": "",
    "about": "How much of this computer Fusion uses, its addresses and logs",
-   "words": "Memory limit, Let unused models go"
+   "words": "Memory limit, Let unused models go, Slow down when this computer is busy pause automatically battery load"
   },
   {
    "href": "/settings/connected",
@@ -713,7 +818,7 @@
    "label": "To-dos",
    "also": "",
    "about": "What there is to do, in your projects and areas",
-   "words": "Checkboxes from your notes, promises from calls and asks from email, in one list, Add one by Siri, phone or Apple Watch, Tick off, with a due day"
+   "words": "Checkboxes from your notes, promises from calls and asks from email, in one list, Add one by Siri, phone or Apple Watch, Tick off, with a due day, Link one to anything with @"
   },
   {
    "href": "/try",

@@ -15,7 +15,6 @@ import {Picker, PickerItem} from '@react-spectrum/s2/Picker';
 import {ProgressCircle} from '@react-spectrum/s2/ProgressCircle';
 import {SearchField} from '@react-spectrum/s2/SearchField';
 import {Text} from '@react-spectrum/s2/Text';
-import {TextArea} from '@react-spectrum/s2/TextArea';
 import {TextField} from '@react-spectrum/s2/TextField';
 import {ToastQueue} from '@react-spectrum/s2/Toast';
 import {style} from '@react-spectrum/s2/style' with {type: 'macro'};
@@ -23,6 +22,7 @@ import {LinkEditor, LinkFacts} from '../../fields/fields';
 import More from '@react-spectrum/s2/icons/More';
 import Close from '@react-spectrum/s2/icons/Close';
 import {del, get, patch, post, useApi} from '../../api';
+import {MentionArea} from '../../mention/MentionArea';
 import {clock, date as fmtDate, duration as fmtDuration} from '../../format';
 import {ShapeIcon, TYPES, TYPE_LABEL, useTypeColor} from '../../components/GraphView';
 
@@ -280,7 +280,7 @@ function EntityPanel({e, onSelect, onChanged, asPerson}: {e: EntityDetail; onSel
         </Section>
       )}
       <Section label="Your notes">
-        <TextArea aria-label="Notes" value={notes} onChange={setNotes} styles={style({width: 'full'})} />
+        <MentionArea aria-label="Notes" value={notes} onChange={setNotes} />
         <div>
           <Button size="S" variant="secondary" isDisabled={notes === (x.notes || '')}
             onPress={() => act(() => patch(`/api/graph/entities/${x.id}`, {notes}), onChanged, 'Notes saved')}>Save notes</Button>

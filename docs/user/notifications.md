@@ -3,6 +3,11 @@
 The bell at the top right keeps what happened that you'd want to know. Settings › Notifications sets each kind
 off, in the app, as pop-ups, or both; quiet hours; and how close together like ones are grouped.
 
+## On your iPhone or iPad
+
+The app can tell you when something waits for your yes or no, and at 9:00 on the day a to-do is due:
+[Outside the app](iphone.md#outside-the-app).
+
 ## A transcription run ends
 
 Off unless you turn it on. When a run of watched files ends, the notification says what it did, for example:

@@ -23,7 +23,7 @@ use sha2::{Digest, Sha256};
 
 use crate::imap::{self, Delivery, Mailbox, MessageSink, PassReport, SpooledMessage, Watcher};
 use crate::settings::{self, Account};
-use crate::{inbox, parse, relevance};
+use crate::{boxes, compose, hands, inbox, parse, relevance};
 
 /// What an account is doing, for the app.
 #[derive(Debug, Clone, Default, Serialize)]
@@ -71,7 +71,7 @@ fn now() -> f64 {
     fusion_catalogue::clock::time()
 }
 
-fn pass_lock(id: &str) -> Arc<Mutex<()>> {
+pub(crate) fn pass_lock(id: &str) -> Arc<Mutex<()>> {
     lock(&PASSES).entry(id.to_string()).or_default().clone()
 }
 
@@ -88,6 +88,7 @@ pub fn start(api: Arc<Api>) {
         .name("mail".into())
         .spawn(move || {
             thread_old_mail(&api);
+            compose::start(&api);
             loop {
                 reconcile(&api);
                 let (m, cv) = &*WAKE;
@@ -135,7 +136,27 @@ fn thread_old_mail(api: &Arc<Api>) {
                     "mail: {n} older emails put in their conversations"
                 ));
             }
+            index_old_mail(&api);
         });
+}
+
+/// The words, first line and folder of mail kept before those were.
+fn index_old_mail(api: &Arc<Api>) {
+    let checked = api.store().and_then(|st| boxes::check_words(&st));
+    let mut done = checked.map(|()| 1);
+    while let Ok(n) = done
+        && n > 0
+    {
+        std::thread::sleep(Duration::from_millis(50));
+        done = api.store().and_then(|st| boxes::catch_up(&st, 200));
+    }
+    match done {
+        Ok(_) => hands::changed(api, ""),
+        Err(e) => fusion_reads::logs::warning(&format!(
+            "mail: older email can't be searched by all its words yet: {}",
+            e.message
+        )),
+    }
 }
 
 /// The manager looks at `mail.json` now (after the API changed it).
@@ -203,6 +224,7 @@ fn reconcile(api: &Arc<Api>) {
             state: "starting".into(),
             ..Status::default()
         }));
+        let secret_again = secret.clone();
         let (acc, st, sp, ap) = (a.clone(), status.clone(), stop.clone(), api.clone());
         let spawned = std::thread::Builder::new()
             .name(format!("mail {}", a.id))
@@ -210,6 +232,7 @@ fn reconcile(api: &Arc<Api>) {
         if let Err(e) = spawned {
             lock(&status).error = Some(format!("can't start: {e}"));
         }
+        hands::start(api, a, &secret_again, &stop, &status);
         sh.workers
             .insert(a.id.clone(), Worker { key, stop, status });
     }
@@ -261,6 +284,7 @@ fn run(api: &Arc<Api>, a: &Account, secret: &str, stop: &AtomicBool, status: &Mu
                 worked = true;
                 more_folders(api, &home, a, secret, stop, status);
                 retry.worked();
+                hands::wake(&a.id);
                 mailbox.wait(wait)?;
             }
             Ok(())
@@ -365,6 +389,8 @@ fn pass_in(
     mailbox: &mut dyn Mailbox,
     status: &Mutex<Status>,
 ) -> anyhow::Result<PassReport> {
+    // (at the limit new email waits in the mailbox)
+    fusion_reads::budget::check_api(api, 0).map_err(|e| anyhow::anyhow!(e.message))?;
     let mut opts = a.options(home).map_err(anyhow::Error::msg)?;
     opts.state_dir = dir;
     let watcher = Watcher::new(a.host.trim(), a.user.trim(), &a.mailbox, opts);
@@ -396,7 +422,7 @@ pub struct Catalogue {
 
 impl MessageSink for Catalogue {
     fn deliver(&mut self, m: &SpooledMessage) -> anyhow::Result<Delivery> {
-        if let Some(row) = here_already(&self.api, m) {
+        if let Some(row) = here_already(&self.api, &self.account, m) {
             let _ = std::fs::remove_file(&m.path);
             return Ok(Delivery {
                 output: None,
@@ -422,16 +448,23 @@ impl MessageSink for Catalogue {
 }
 
 /// The Inbox's row of this message, when it came before in another file.
-fn here_already(api: &Api, m: &SpooledMessage) -> Option<i64> {
-    let e = parse::parse(&std::fs::read(&m.path).ok()?).ok()?;
+fn here_already(api: &Api, a: &Account, m: &SpooledMessage) -> Option<i64> {
+    let e = parse::parse(&fusion_crypt::door::read(&m.path).ok()?).ok()?;
     let st = api.store().ok()?;
-    inbox::elsewhere(&st, &m.path.to_string_lossy(), &e)
+    let row = inbox::elsewhere(&st, &m.path.to_string_lossy(), &e)
         .ok()
-        .flatten()
+        .flatten()?;
+    // (the same message, now in this folder too)
+    let placed = boxes::place(&st, row, &a.id, &m.mailbox, m.uid_validity, m.uid)
+        .and_then(|()| fusion_reads::db::commit(&st));
+    if let Err(e) = placed {
+        fusion_reads::logs::warning(&format!("mail: message {row}: {}", e.message));
+    }
+    Some(row)
 }
 
 /// The message's address on its server.
-fn url_of(a: &Account, m: &SpooledMessage) -> String {
+pub(crate) fn url_of(a: &Account, m: &SpooledMessage) -> String {
     format!(
         "imap://{}@{}/{};UIDVALIDITY={}/;UID={}",
         a.user.trim(),
@@ -452,7 +485,8 @@ pub fn take(
     let st = api
         .store()
         .map_err(|e| format!("the catalogue: {}", e.message))?;
-    let bytes = std::fs::read(&m.path).map_err(|e| format!("read {}: {e}", m.path.display()))?;
+    let bytes =
+        fusion_crypt::door::read(&m.path).map_err(|e| format!("read {}: {e}", m.path.display()))?;
     let email = parse::parse(&bytes).ok();
     let known =
         relevance::Known::cached(&st).map_err(|e| format!("the catalogue: {}", e.message))?;
@@ -505,7 +539,8 @@ pub fn catalogue_path(
     watch_path: Option<String>,
 ) -> Result<i64, String> {
     use fusion_resources::model::{self, Kind, NewResource, Origin};
-    let bytes = std::fs::read(path).map_err(|e| format!("read {}: {e}", path.display()))?;
+    let bytes =
+        fusion_crypt::door::read(path).map_err(|e| format!("read {}: {e}", path.display()))?;
     let digest = format!("{:x}", Sha256::digest(&bytes));
     let st = api
         .store()

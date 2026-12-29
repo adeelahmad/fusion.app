@@ -1,0 +1,30 @@
+[package]
+name = "fusion-gallery"
+version = "0.1.0"
+license = "MIT"
+edition = "2024"
+rust-version = "1.97"
+publish = false
+description = "The Photos page (ADR-195): every photo and video by the day it was taken, small copies made once and kept, places by name, the same day in earlier years, what's put away, and edits that never touch the original; /api/gallery"
+
+[dependencies]
+pycompat = { path = "../pycompat" }
+fusion-config = { path = "../config" }
+fusion-catalogue = { path = "../catalogue", features = ["bundled"] }
+fusion-reads = { path = "../reads" }
+fusion-resources = { path = "../resources" }
+# pictures opened, made small, and the names of places
+fusion-images = { path = "../images" }
+# locked files opened, and copies of them locked too
+fusion-crypt = { path = "../crypt" }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+
+[workspace]
+
+[patch.crates-io]
+# SQLite that can open locked databases (rust/sqlite/README.md)
+libsqlite3-sys = { path = "../sqlite" }

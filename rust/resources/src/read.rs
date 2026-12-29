@@ -366,6 +366,10 @@ fn resource_row(r: &Dict) -> Dict {
     d
 }
 
+/// A recording (`m`) that isn't in the trash.
+const NOT_IN_TRASH: &str =
+    "m.id NOT IN (SELECT media_id FROM media_class WHERE chosen = 'trashed')";
+
 /// `GET /api/resources`: a page of resources, recordings among them, and where the next page starts.
 pub fn list(st: &Store, f: &Filter, limit: i64, after: Option<&Cursor>) -> Result<Py> {
     let limit = limit.clamp(1, MAX_LIMIT);
@@ -386,7 +390,7 @@ pub fn list(st: &Store, f: &Filter, limit: i64, after: Option<&Cursor>) -> Resul
         let after_m = after_sql(after, Src::Media, "m.dated", "m.id", &mut params);
         params.push(int(limit + 1));
         let sql = format!(
-            "{} WHERE {kind_sql} AND {origin_sql} AND {} AND {after_m} ORDER BY m.dated DESC, m.id DESC LIMIT ?",
+            "{} WHERE {NOT_IN_TRASH} AND {kind_sql} AND {origin_sql} AND {} AND {after_m} ORDER BY m.dated DESC, m.id DESC LIMIT ?",
             media_select(&here),
             language_sql.as_deref().unwrap_or("0")
         );
@@ -409,7 +413,7 @@ pub fn list(st: &Store, f: &Filter, limit: i64, after: Option<&Cursor>) -> Resul
         let after_r = after_sql(after, Src::Resource, "r.dated", "r.id", &mut params);
         params.push(int(limit + 1));
         let sql = format!(
-            "SELECT {RESOURCE_COLUMNS}, {} FROM resources r WHERE r.media_id IS NULL AND {parts} AND {kind_sql} AND \
+            "SELECT {RESOURCE_COLUMNS}, {} FROM resources r WHERE r.media_id IS NULL AND r.state != 'trashed' AND {parts} AND {kind_sql} AND \
              {origin_sql} AND {lang_sql} AND {after_r} ORDER BY r.dated DESC, r.id DESC LIMIT ?",
             translations_col(&here)
         );
@@ -490,7 +494,7 @@ pub fn kinds(st: &Store) -> Result<Py> {
     if here.present() {
         for r in db::rows(
             st,
-            "SELECT kind, COUNT(*) FROM resources WHERE media_id IS NULL AND parent_id IS NULL GROUP BY kind \
+            "SELECT kind, COUNT(*) FROM resources WHERE media_id IS NULL AND parent_id IS NULL AND state != 'trashed' GROUP BY kind \
              ORDER BY kind",
             &[],
         )? {
@@ -955,9 +959,10 @@ pub fn derivative_file(
 
 /// What the page of a recording makes from it when asked (ADR-166): these can be deleted again, for the space they
 /// take; what Fusion worked out about a file (its keyframes, its text) can't be taken away one by one.
-pub const COPIES: [&str; 9] = [
+pub const COPIES: [&str; 10] = [
     "call",
     "converted",
+    "cut",
     "enlarged",
     "part",
     "redacted",
@@ -1144,7 +1149,7 @@ pub fn search_in(
                 "SELECT {TEXT_HIT}, snippet(resource_fts, 0, '[', ']', '…', 12) AS snippet, \
                  bm25(resource_fts) AS score FROM resource_fts JOIN resource_text t ON t.id = resource_fts.rowid \
                  JOIN resources r ON r.id = t.resource_id LEFT JOIN media m ON m.id = r.media_id \
-                 WHERE resource_fts MATCH ? AND {kind_sql} AND {lang_sql} ORDER BY score LIMIT ?"
+                 WHERE resource_fts MATCH ? AND r.state != 'trashed' AND {kind_sql} AND {lang_sql} ORDER BY score LIMIT ?"
             )
         } else {
             params.push(s(like(q)));
@@ -1153,7 +1158,7 @@ pub fn search_in(
             format!(
                 "SELECT {TEXT_HIT}, substr(t.text, 1, 200) AS snippet, 0 AS score FROM resource_text t \
                  JOIN resources r ON r.id = t.resource_id LEFT JOIN media m ON m.id = r.media_id \
-                 WHERE t.text LIKE ? ESCAPE '\\' AND {kind_sql} AND {lang_sql} ORDER BY t.id LIMIT ?"
+                 WHERE t.text LIKE ? ESCAPE '\\' AND r.state != 'trashed' AND {kind_sql} AND {lang_sql} ORDER BY t.id LIMIT ?"
             )
         };
         params.push(int(limit));
@@ -1189,7 +1194,7 @@ pub fn search_in(
             &format!(
                 "SELECT r.id AS rid, r.media_id, r.kind, r.name, r.title, r.path, r.language, NULL AS mname, NULL AS mtitle, \
                  NULL AS mpath, NULL AS text_id, NULL AS text_kind, NULL AS t0, NULL AS page, NULL AS snippet, \
-                 0 AS score FROM resources r WHERE r.media_id IS NULL AND (r.name LIKE ? ESCAPE '\\' OR \
+                 0 AS score FROM resources r WHERE r.media_id IS NULL AND r.state != 'trashed' AND (r.name LIKE ? ESCAPE '\\' OR \
                  r.title LIKE ? ESCAPE '\\' OR r.description LIKE ? ESCAPE '\\' OR r.author LIKE ? ESCAPE '\\') \
                  AND {kind_sql} AND {lang_sql} ORDER BY r.dated DESC, r.id DESC LIMIT ?"
             ),
@@ -1229,6 +1234,9 @@ pub fn members(st: &Store, cid: i64, excluded: bool, offset: i64, limit: i64) ->
         } else {
             "c.how != 'excluded'"
         };
+        let which = format!(
+            "{which} AND c.resource_id NOT IN (SELECT id FROM resources WHERE state = 'trashed')"
+        );
         total = db::i(&db::scalar(
             st,
             &format!(

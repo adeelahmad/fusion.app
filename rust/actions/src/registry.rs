@@ -422,7 +422,7 @@ pub static ACTIONS: &[Action] = &[
         "Write down a promise or note about someone. kind: promise or note; side: mine (the owner will do it) or theirs; due: YYYY-MM-DD.",
     )
     .parts("person=who it is about;text=what was promised, in a few words;due=the day, as YYYY-MM-DD")
-    .say("remind me that I promised | I told John I would | he said he would bring it, write that down | I owe someone money"),
+    .say("remind me that I promised | I told John I would | he said he would bring it, write that down | I owe someone money | note down what I owe him | keep track of what she promised to send me"),
     act(
         "catch_up_mark",
         "People",
@@ -553,7 +553,7 @@ pub static ACTIONS: &[Action] = &[
         "Merge people who are the same person into one (Unmerge puts them back from the person's page).",
     )
     .parts("into=the name to keep;names=the other names")
-    .say("these two are the same person | merge people"),
+    .say("these two are the same person | merge people | join duplicate people"),
     act(
         "faces",
         "People",
@@ -1434,37 +1434,37 @@ pub static ACTIONS: &[Action] = &[
         "Files",
         "GET",
         "/api/photos",
-        "",
+        "from:apple|google",
         Local,
-        "The import of a photo library out of iCloud Photos: whether it's at work, how far, and of the last one how many are here, what's missing and whether every file was checked.",
+        "The import of a photo library out of iCloud Photos or Google Photos (from: google): whether it's at work, how far, and of the last one how many are here, what's missing and whether every file was checked.",
     )
-    .say("how is the photo import going | is my iCloud import done"),
+    .say("how is the photo import going | is my iCloud import done | is my Google Photos import done"),
     act(
         "photos_from_apple_look",
         "Files",
         "POST",
         "/api/photos/look",
-        "paths:array to",
+        "paths:array to from:apple|google",
         Local,
-        "What's in Apple's download of a photo library, before anything is copied: counts, size, missing zips. paths: its zip files or their folder; empty: looked for in Downloads.",
+        "What's in Apple's or Google's (from: google) download of a photo library, before anything is copied: counts, size, missing zips. paths: its zip files or their folder; empty: looked for in Downloads.",
     )
-    .say("look at the photos I downloaded from Apple"),
+    .say("look at the photos I downloaded from Apple | look at my Google Takeout"),
     act(
         "photos_from_apple_start",
         "Files",
         "POST",
         "/api/photos/start",
-        "paths:array to app:boolean hidden:boolean deleted:boolean library:boolean",
+        "paths:array to app:boolean hidden:boolean deleted:boolean library:boolean from:apple|google",
         Change,
-        "Copy a photo library out of iCloud Photos into plain folders, or carry on with one. paths: Apple's files (look first); app true: from the Photos app on this Mac instead; to: the folder (Pictures/Photos from Apple); hidden, deleted: those too; library false: don't read them into the library. Nothing at Apple is changed.",
+        "Copy a photo library out of iCloud Photos or Google Photos (from: google, its Takeout) into plain folders, or carry on with one. paths: the files they gave (look first); app true: from the Photos app on this Mac instead; to: the folder (Pictures/Photos from Apple, or from Google); hidden, deleted: those too; library false: don't read them into the library. Nothing at Apple or Google is changed.",
     )
-    .say("get my photos out of iCloud | import my Apple photos"),
+    .say("get my photos out of iCloud | import my Apple photos | move my photos out of Google Photos | import my Google Takeout"),
     act(
         "photos_from_apple_stop",
         "Files",
         "POST",
         "/api/photos/stop",
-        "",
+        "from:apple|google",
         Change,
         "Stop bringing photos over. Starting again carries on from there.",
     )
@@ -1474,11 +1474,11 @@ pub static ACTIONS: &[Action] = &[
         "Files",
         "POST",
         "/api/photos/check",
-        "",
+        "from:apple|google",
         Local,
-        "Read every photo brought from Apple again and compare it with its checksum.",
+        "Read every photo brought from Apple (or from: google) again and compare it with its checksum.",
     )
-    .say("check the photos I brought from Apple"),
+    .say("check the photos I brought from Apple | check the photos I brought from Google"),
     act(
         "sent_to_fusion",
         "Files",

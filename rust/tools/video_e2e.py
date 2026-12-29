@@ -526,7 +526,7 @@ def page_part(app, env, ids):
             page.wait_for_timeout(1200)
             s = st()
             check(not s.get("paused") and s.get("time", 0) > t0 + 0.5, f"... and plays on ({t0:.2f} -> {s.get('time', 0):.2f})")
-            check(page.locator(".fu-player").count() == 1, "the bar at the bottom too")
+            check(page.locator(".fu-player").count() == 1, "the floating player's controls too")
             page.screenshot(path=str(shots / "corner.png"))
             page.get_by_role("button", name="Close the picture (the sound goes on)").click()
             s = until("the corner closed", st, lambda x: x.get("hidden"), 5) or {}
@@ -615,7 +615,7 @@ def main():
             con.execute("UPDATE media SET path = ?, dir = ?, remote = ? WHERE id = ?",
                         (str(WORK / "gone" / there.name), str(WORK / "gone"), f"vids:{there}", ids[key]))
     con.close()
-    env = {k: v for k, v in os.environ.items() if not k.startswith(("PYTTS_", "FUSION_"))}
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("PYTTS_", "FUSION_"))} | {"FUSION_EASE": "off"}
     env.update(PYTTS_HOME=str(home), TZ="UTC", LANG="C.UTF-8", NO_PROXY="127.0.0.1,localhost",
                PYTTS_RCLONE=str(ROOT / "tests/bin/rclone"))
     app = App(env)

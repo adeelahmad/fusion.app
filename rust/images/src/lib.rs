@@ -3,8 +3,8 @@
 //! sight: fusion-steps wraps each in a node.
 //!
 //! - [`decode`]: any picture as frames: what the `image` crate reads (EXIF orientation applied), every page of a
-//!   TIFF and frame of a GIF, a camera RAW's embedded preview ([`raw`]), HEIC/HEIF/AVIF by ImageIO on macOS
-//!   (`imageio`) and through FFmpeg elsewhere.
+//!   TIFF and frame of a GIF, a camera RAW's embedded preview ([`raw`]), HEIC/HEIF by ImageIO on macOS
+//!   (`imageio`) and by [`heif`] elsewhere, AVIF through FFmpeg.
 //! - [`clip`]: what a picture shows as CLIP reads it: a vector for search by words, and zero-shot tags.
 //! - [`colors`]: dominant colours named in Oklab, so "red" finds red pictures.
 //! - [`phash`]: a 64-bit difference hash for near-duplicates.
@@ -50,6 +50,7 @@ pub mod fixtures;
 pub mod flatten;
 pub mod florence;
 pub mod gaze;
+pub mod heif;
 #[cfg(target_os = "macos")]
 #[expect(
     unsafe_code,

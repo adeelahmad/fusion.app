@@ -51,7 +51,7 @@ interface Place {
   verify_days: number;
   enabled: boolean;
   remote: boolean;
-  last: {name: string; at: number; bytes: number; sent: number; files: number; counts: Record<string, number>; seconds: number; away?: number; unread?: number} | null;
+  last: {name: string; at: number; bytes: number; sent: number; files: number; counts: Record<string, number>; sizes?: Record<string, number>; largest?: {path: string; bytes: number}[]; seconds: number; away?: number; unread?: number} | null;
   error: {at: number; error: string} | null;
   verify: {at: number; ok: boolean; backup: string; pieces: number; checked: number; missing: number; damaged: number; restored?: number | null; full: boolean} | null;
   partial: {at: number; bytes: number; total: number} | null;
@@ -69,7 +69,7 @@ interface Status {
   of?: number;
 }
 interface Suggested {name: string; target: string; kind: 'drive' | 'cloud'; free: number | null; fits: boolean | null; contents: string[]; provider?: string}
-interface BackupRow {name: string; made?: number; host?: string; bytes?: number; counts?: Record<string, number>; contents?: string[]; partial?: boolean}
+interface BackupRow {name: string; made?: number; host?: string; bytes?: number; counts?: Record<string, number>; sizes?: Record<string, number>; contents?: string[]; partial?: boolean}
 
 const CONTENTS: [string, string, string][] = [
   ['catalogue', 'The catalogue', 'Recordings’ details, transcripts, voices, notes, collections, and the search indexes'],
@@ -433,6 +433,20 @@ function PlaceCard({d, running, read, of, onEdit, onChanged}: {d: Place; running
       <dl className="fu-backupfacts">
         <dt>Last</dt>
         <dd>{d.last ? `${dateTime(d.last.at)} (${ago(d.last.at)}): ${size(d.last.bytes)} in ${d.last.files.toLocaleString()} files, ${size(d.last.sent)} sent${d.last.unread ? `. ${d.last.unread.toLocaleString()} files couldn't be read` : ''}` : 'Not yet'}</dd>
+        {!!d.last?.sizes && Object.values(d.last.sizes).some(Boolean) && (
+          <>
+            <dt>What takes space</dt>
+            <dd>
+              {Object.entries(d.last.sizes).filter(([, n]) => n).sort((a, b) => b[1] - a[1]).map(([k, n]) => `${LABEL[k] || k} ${size(n)}`).join(', ')}
+              {!!d.last.largest?.length && (
+                <details>
+                  <summary>Largest files</summary>
+                  <ul>{d.last.largest.map(f => <li key={f.path}>{`${size(f.bytes)} ${f.path}`}</li>)}</ul>
+                </details>
+              )}
+            </dd>
+          </>
+        )}
         <dt>Next</dt>
         <dd>{d.next ? (d.next <= Date.now() / 1000 ? 'Now' : dateTime(d.next)) : 'When you say'}</dd>
         <dt>Checked</dt>

@@ -6,7 +6,7 @@
 //! Live Photo videos/2024/2024-07/IMG_0412.MOV
 //! Before editing/…  RAW/…  Hidden/…  Recently deleted/…  Other files/…
 //! What came over.jsonl              a line a picture: its files, sizes and SHA-256
-//! Not in the download.txt           what Apple lists and didn't send, when there's any
+//! Not in the download.txt           what's listed and wasn't sent, when there's any
 //! ```
 //!
 //! A file is written under a name of its own, flushed, renamed, then put on the list: stopped anywhere, the next run
@@ -282,8 +282,8 @@ impl Folder {
             let _ = std::fs::remove_file(&listed);
         } else {
             let text = format!(
-                "Apple's lists name these {} files, and they weren't in what you gave Fusion.\n\
-                 Look for them at icloud.com/photos, or ask Apple for your photos again.\n\n{}\n",
+                "The lists in the download name these {} files, and they weren't in what you gave Fusion.\n\
+                 Look for them at icloud.com/photos or photos.google.com, or ask for your photos again.\n\n{}\n",
                 missing.len(),
                 missing.join("\n")
             );
@@ -536,7 +536,14 @@ impl Folder {
     }
 
     fn beside(&self, picture: &Path, note: &Note) -> Result<(), Trouble> {
-        if note.is_empty() {
+        // (archived is only on the list: a file that says nothing isn't written)
+        if note.is_empty()
+            || *note
+                == (Note {
+                    archived: true,
+                    ..Note::default()
+                })
+        {
             return Ok(());
         }
         let mut name = picture.as_os_str().to_owned();
@@ -666,6 +673,9 @@ fn note_of(t: &Thing, own: &when::Own) -> (Option<i64>, Option<(i64, i64)>, Note
             favourite: t.favourite,
             albums: t.albums.clone(),
             gps: t.gps.filter(|_| !own.gps),
+            description: t.description.clone(),
+            people: t.people.clone(),
+            archived: t.archived,
         },
     )
 }

@@ -11,6 +11,48 @@ come from your own files, people and collections as you type.
 To jump to a page, a person or a setting, or to do something, press **Cmd+K** instead: see
 [one box for everything](getting-around.md#one-box-for-everything-cmdk).
 
+## Say it in plain words
+
+You don't need the operators. `big videos from last month about boats` finds large videos from last month with the word
+*boats*. Fusion reads these out of an ordinary sentence:
+
+| Say | For example |
+|---|---|
+| What kind of file | `photos`, `recordings`, `emails`, `PDFs`, `spreadsheets`, `screenshots` |
+| When | `last month`, `yesterday`, `from March 2024`, `in 2023` |
+| Who | `with Wren`, for someone you've named |
+| How big or long | `big`, `longer than an hour`, `over 50 MB` |
+| Which first | `latest`, `oldest`, `biggest`, `longest` |
+
+What was understood is shown over the results as buttons. Press one to take it off, and its words are looked for instead.
+When reading it this way finds nothing, Fusion looks for the words just as you typed them. It's done by rules on your
+computer, so it's instant and free. **Save as a collection** keeps what was understood.
+
+## Search a folder where it is
+
+Notes, code and other text files don't have to be in your library to be found. Add their folder under **Settings › Ask ›
+Folders on this computer**, then open **Home › Search a folder**. Fusion looks through the files where they are:
+
+- **By words**, the rare ones counting for more, with `"a phrase"` kept together.
+- **By meaning**, so "how long until the tide turns" finds a function called `next_low_water`. The first time, the files are
+  read in the background. What's found grows as it goes on, and later only files that changed are read again.
+- **By a pattern**, a regular expression.
+
+Each result is a whole function, or the text under a heading, with its lines. **Only files like** takes an ending such as
+`*.md`. Hidden files, what git ignores, and files that hold keys or passwords are never read. Fusion keeps numbers that stand
+for the meaning and which lines they belong to, not a copy of the text. Reading by meaning needs a model on this computer.
+
+In a terminal it's `fusion grep`, on any folder:
+
+```sh
+fusion grep "where the deposit is worked out" ~/code/boat
+fusion grep --words '"north side"' ~/notes --glob '*.md'
+fusion grep --pattern 'def \w+\(hour' .
+fusion grep --meaning --json "retry when the server is busy" .
+```
+
+It ends with 0 when something was found, 1 when nothing was and 2 when it couldn't look, so scripts can use it.
+
 ## Operators
 
 | Type this | To find |
@@ -51,6 +93,9 @@ Over the list you can act on everything found: **Save as a collection** (its rec
 dataset**, **Run a workflow**, **Tag them** and **Export**. Make a dataset, Run a workflow and tagging take the first 500 files.
 In **Tag files**, type tags with commas between them, or press the ones you use, then **Add** or **Take off**. The same
 is on **Library › Everything**, for one file or all of those shown.
+
+When no file has your words, Fusion shows the closest by meaning. It leaves out what has nothing to do with them, and when
+it isn't sure it says that these are only the closest.
 
 A picture or a sound with no words in it is found by meaning once Fusion has
 [read it](../search-by-meaning.md#everything-at-once-pictures-videos-and-sounds-too).

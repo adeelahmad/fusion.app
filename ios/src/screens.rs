@@ -6,6 +6,8 @@ use fusion_dictionary::writing::Shown;
 use fusion_dictionary::{Entry, Kind};
 use fusion_phone::client::{self, Client, Clip, Found, Problem};
 use fusion_phone::keyboard::Order;
+use fusion_phone::outside::Outside;
+use fusion_phone::roll::Roll;
 use fusion_phone::store::Secrets;
 use fusion_phone::{link, links, now_ms};
 use objc2::MainThreadOnly;
@@ -17,7 +19,10 @@ use objc2_ui_kit::{
 
 use crate::form::Form;
 use crate::list::{Item, List, Screen, Section, ask};
-use crate::platform::{Keychain, NO_FOLDER, Net, background, folder, kept, ns, sync};
+use crate::platform::{
+    Keychain, NO_FOLDER, Net, background, clock, folder, kept, ns, offline, sync,
+};
+use crate::{outside, roll};
 
 /// How many results a search asks for.
 const RESULTS: usize = 30;
@@ -431,8 +436,186 @@ enum Act {
     Settings,
     Sync,
     Unpair,
+    /// Turn one of these on or off.
+    Switch(Door),
+    /// The same for the photos that send themselves.
+    Photos(Of),
     /// Stop answering the app at this place in the list.
     Refuse(usize),
+}
+
+/// What Fusion may show or use on this device outside its own screens (ADR-187).
+#[derive(Clone, Copy, PartialEq)]
+enum Door {
+    Search,
+    Notices,
+    Mind,
+}
+
+impl Door {
+    fn of(self, o: &mut Outside) -> &mut bool {
+        match self {
+            Door::Search => &mut o.search,
+            Door::Notices => &mut o.notices,
+            Door::Mind => &mut o.mind,
+        }
+    }
+
+    /// Turn it on or off, and do what follows from that.
+    fn flip(self, list: &List) {
+        let Some(f) = folder() else { return };
+        let on = !*self.of(&mut Outside::of(&f));
+        let set = move |on: bool, list: &List| {
+            let done = Outside::change(&f, |o| {
+                *self.of(o) = on;
+                match self {
+                    // (all that waits now is news)
+                    Door::Notices => o.told.clear(),
+                    Door::Search => o.filled = 0,
+                    Door::Mind => {}
+                }
+            });
+            if let Err(why) = done {
+                ask(list, "This wasn't saved", &why, Vec::new());
+            }
+            list.reload();
+            match self {
+                Door::Search if !on => outside::empty_search(),
+                Door::Search => {
+                    std::thread::spawn(outside::fill_search);
+                }
+                Door::Notices => outside::look_soon(),
+                Door::Mind => {}
+            }
+        };
+        if self != Door::Notices || !on {
+            return set(on, list);
+        }
+        let to: Weak<List> = Weak::new(list);
+        outside::ask(list.mtm(), move |yes, _| {
+            let Some(l) = to.load() else { return };
+            if yes {
+                set(true, &l);
+            } else {
+                ask(
+                    &l,
+                    "Notices are turned off for Fusion",
+                    "Turn them on in Settings › Apps › Fusion › Notifications, then come back here.",
+                    Vec::new(),
+                );
+            }
+        });
+    }
+}
+
+/// What there is to choose about the photos that send themselves (ADR-195).
+#[derive(Clone, Copy, PartialEq)]
+enum Of {
+    New,
+    Videos,
+    Mobile,
+}
+
+impl Of {
+    fn flip(self, list: &List) {
+        let Some(f) = folder() else { return };
+        let r = Roll::of(&f);
+        match self {
+            Of::New if r.on => Self::set(list, |r| {
+                r.on = false;
+                r.why.clear();
+            }),
+            Of::New => Self::start(list),
+            Of::Videos => Self::set(list, |r| r.videos = !r.videos),
+            Of::Mobile => Self::set(list, |r| r.mobile = !r.mobile),
+        }
+    }
+
+    fn set(list: &List, change: impl FnOnce(&mut Roll)) {
+        if let Some(Err(why)) = folder().map(|f| Roll::change(&f, change)) {
+            ask(list, "This wasn't saved", &why, Vec::new());
+        }
+        list.reload();
+        std::thread::spawn(roll::turn);
+    }
+
+    /// iOS asks first; then which ones is the owner's to say.
+    fn start(list: &List) {
+        let to: Weak<List> = Weak::new(list);
+        background(
+            list.mtm(),
+            || {
+                let (said, heard) = std::sync::mpsc::channel();
+                roll::ask(move |yes| {
+                    let _ = said.send(yes);
+                });
+                heard.recv().unwrap_or(false)
+            },
+            move |yes, _| {
+                let Some(l) = to.load() else { return };
+                if !yes {
+                    return ask(
+                        &l,
+                        "Fusion may not see your photos",
+                        "Turn it on in Settings › Apps › Fusion › Photos, then come back here.",
+                        Vec::new(),
+                    );
+                }
+                let pick = |since: f64| {
+                    let to = to.clone();
+                    Box::new(move || {
+                        let Some(l) = to.load() else { return };
+                        Self::set(&l, |r| {
+                            r.on = true;
+                            r.since = since;
+                            r.left = None;
+                        });
+                    })
+                };
+                ask(
+                    &l,
+                    "Which photos?",
+                    "Each goes to your own computer once, as it was taken. Ones your Fusion has already aren't sent again. Nothing on this device changes.",
+                    vec![
+                        ("All of them", UIAlertActionStyle::Default, pick(0.0)),
+                        (
+                            "Only new ones from now on",
+                            UIAlertActionStyle::Default,
+                            pick(clock().now as f64),
+                        ),
+                    ],
+                );
+            },
+        );
+    }
+
+    /// The section, and what each of its rows does.
+    fn rows(r: &Roll) -> (Vec<Item>, Vec<Act>) {
+        let said = |on: bool| if on { "On" } else { "Off" };
+        let item = |title: &str, detail: &str, icon| Item {
+            title: title.into(),
+            detail: detail.into(),
+            icon,
+            tap: true,
+            delete: false,
+        };
+        let mut items = vec![item(
+            "Send new photos by itself",
+            &r.say(),
+            "photo.on.rectangle",
+        )];
+        let mut acts = vec![Act::Photos(Of::New)];
+        if r.on {
+            items.push(item("Videos too", said(r.videos), "video"));
+            items.push(item(
+                "Over mobile data too",
+                said(r.mobile),
+                "antenna.radiowaves.left.and.right",
+            ));
+            acts.extend([Act::Photos(Of::Videos), Act::Photos(Of::Mobile)]);
+        }
+        (items, acts)
+    }
 }
 
 fn paired() -> Option<client::Account> {
@@ -486,6 +669,49 @@ impl SetUp {
                         ],
                     },
                     vec![Act::None, Act::Sync, Act::Unpair],
+                ));
+                let now = folder().map(|f| Outside::of(&f)).unwrap_or_default();
+                let said = |on: bool| if on { "On" } else { "Off" };
+                let mut items = vec![
+                    item(
+                        "Your files in this device's search",
+                        said(now.search),
+                        "magnifyingglass",
+                        true,
+                    ),
+                    item(
+                        "Tell me what waits and what's due",
+                        said(now.notices),
+                        "bell",
+                        true,
+                    ),
+                ];
+                let mut acts = vec![Act::Switch(Door::Search), Act::Switch(Door::Notices)];
+                if outside::has_mind() {
+                    items.push(item(
+                        "Answer here while your computer is away",
+                        said(now.mind),
+                        "sparkles",
+                        true,
+                    ));
+                    acts.push(Act::Switch(Door::Mind));
+                }
+                out.push((
+                    Section {
+                        header: "On this device".into(),
+                        footer: "The names of your newest files and the people in them can be found from the Home Screen. A to-do is told of at 9:00 on its day. What waits for your yes or no is told of when iOS lets Fusion look, which can take hours. All of it stays on this device.".into(),
+                        items,
+                    },
+                    acts,
+                ));
+                let (items, acts) = Of::rows(&folder().map(|f| Roll::of(&f)).unwrap_or_default());
+                out.push((
+                    Section {
+                        header: "Your photos".into(),
+                        footer: "New photos and videos go to your own Fusion when this app is open, and when iOS gives it time in the background, mostly while charging. Nothing on this device is changed or deleted.".into(),
+                        items,
+                    },
+                    acts,
                 ));
             }
         }
@@ -575,7 +801,11 @@ fn unpair(list: &List) {
             if let Some(k) = kept() {
                 k.clear();
             }
+            if let Some(o) = offline() {
+                o.clear();
+            }
             folder.clear()?;
+            outside::clear();
             Ok(told)
         },
         move |r, _| {
@@ -628,6 +858,8 @@ impl Screen for SetUp {
                     }
                 }
             }
+            Act::Switch(door) => door.flip(list),
+            Act::Photos(of) => of.flip(list),
             Act::Sync => {
                 let to: Weak<List> = Weak::new(list);
                 background(list.mtm(), sync, move |r, _| {

@@ -42,7 +42,7 @@ pub const ROUTES: [&str; 9] = [
     "PUT /api/marketplace/github",
 ];
 
-fn saved_token(ps: &Plugins) -> Option<String> {
+pub(crate) fn saved_token(ps: &Plugins) -> Option<String> {
     ps.home
         .secrets(SECRET_OWNER)
         .get(SECRET_KEY)

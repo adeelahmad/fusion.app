@@ -19,12 +19,15 @@ pub struct Place {
 pub const PLACES: &[Place] = &[
     Place { id: "home", title: "Search and ask", icon: "magnifyingglass", about: "Answers, scenes, exact searches, the dashboard", groups: &[("", &[
         ("/review", "To review", "Names, homes, email and approvals waiting on you"),
+        ("/briefing", "Briefing", "What matters this morning, or how the day went and what's next, to read or hear"),
+        ("/calendar", "Calendar", "Your calendars together, your own events, and invitations from email"),
         ("/ask", "Ask", "A conversation about your files"),
         ("/make", "Make", "Texts, podcast episodes, videos, translations and pictures from your files"),
         ("/check", "Check", "Questions about a text, picture or sound, how alike two things are, and passport photos"),
         ("/noticed", "Worth knowing", "What your files say together: clashes, papers that run out, bills above the price"),
         ("/find", "Search", "Every file, by words and by meaning"),
         ("/find/advanced", "Advanced search", "A form for exact searches"),
+        ("/find/folders", "Search a folder", "Notes and code in a folder on this computer, by words and by meaning"),
         ("/scenes", "Scenes", "Moments in videos, by what is in them"),
         ("/dashboard", "Dashboard", "What is in the archive and how it is used"),
         ("/try", "Try everything", "What Fusion does, step by step, on an invented family"),
@@ -32,6 +35,7 @@ pub const PLACES: &[Place] = &[
     Place { id: "library", title: "Library", icon: "square.stack", about: "Homes, collections, tags, days", groups: &[
         ("", &[
             ("/resources?tab=all", "Everything", "Every file"),
+            ("/photos", "Photos", "Every photo and video by day, with people, places and albums"),
             ("/search", "Recordings", "Every recording, as a table with filters"),
             ("/resources?tab=all&kind=video", "Videos", ""),
             ("/resources?tab=all&kind=image", "Pictures", ""),
@@ -40,6 +44,7 @@ pub const PLACES: &[Place] = &[
             ("/resources?tab=all&kind=webpage", "Web pages", ""),
         ]),
         ("Organised by you", &[
+            ("/files", "Files", "Your folders, as they are on your computer"),
             ("/homes", "Homes", "Projects and areas of your life"),
             ("/todos", "To-dos", "What there is to do, in your projects and areas"),
             ("/collections", "Collections", ""),
@@ -49,6 +54,7 @@ pub const PLACES: &[Place] = &[
         ("Organised by Fusion", &[
             ("/kinds", "Kinds", "Bills, contracts, meetings and more"),
             ("/day", "Days", "What happened on a day"),
+            ("/data", "Data", "Your library, spreadsheets, databases and GitHub as tables"),
             ("/resources", "Found inside", "What the nodes read, saw and heard in your files"),
         ]),
         ("Tidy up", &[
@@ -56,6 +62,13 @@ pub const PLACES: &[Place] = &[
             ("/kinds/needs", "Needs a kind", ""),
             ("/duplicates", "Duplicates", ""),
             ("/search?f.kind=failed", "Files that failed", ""),
+        ]),
+    ] },
+    Place { id: "notes", title: "Notes", icon: "square.and.pencil", about: "Pages of your own, one inside another", groups: &[
+        ("", &[
+            ("/notes", "All notes", "Write anything, and link it to everything else"),
+            ("/notes/templates", "Templates", "Notes that start with their headings in place"),
+            ("/notes/trash", "Trash", "Deleted notes, kept for 30 days"),
         ]),
     ] },
     Place { id: "graph", title: "Graph", icon: "point.3.connected.trianglepath.dotted", about: "How people, places and topics connect", groups: &[
@@ -73,6 +86,7 @@ pub const PLACES: &[Place] = &[
             ("/people", "Everyone", ""),
             ("/catch-up", "Catch up", "What you said you would do, and what to ask about"),
             ("/family", "Family", "Who is what to whom"),
+            ("/birthdays", "Birthdays", "Whose is next, and a reminder in time"),
             ("/papers", "Documents", "Passports, reports and other papers, under the people they belong to"),
             ("/people?show=unnamed", "To name", "Voices without a name"),
         ]),
@@ -94,9 +108,14 @@ pub const PLACES: &[Place] = &[
         ]),
         ("Comes in by itself", &[
             ("/watch", "Watched folders", "Folders Fusion reads, and what is waiting"),
-            ("/inbox", "Email", "What your mail accounts took in"),
+            ("/inbox", "Email", "Read, write and file your mail"),
+            ("/inbox?view=starred", "Starred email", ""),
+            ("/inbox?view=snoozed", "Snoozed email", "Back in the inbox when you said"),
+            ("/inbox?view=sent", "Sent email", ""),
+            ("/inbox?view=drafts", "Email drafts", "Emails you haven't sent yet"),
             ("/capture/email", "Email accounts", ""),
             ("/capture/phone", "Phone", "Your iPhone or iPad"),
+            ("/capture/google-photos", "Photos from Google", "Everything in Google Photos into folders of your own"),
             ("/capture/photos", "Photos from Apple", "Your iCloud library into folders of your own"),
             ("/capture/notes", "Notes from other apps", "Out of Notion, Trilium, Apple Notes or Obsidian"),
             ("/clipboard", "Clipboard", "What you copied"),
@@ -195,12 +214,14 @@ pub(crate) fn own(at: &str) -> Option<Go> {
     Some(match at {
         "/review" => Go::Review,
         "/resources?tab=all" => Go::library("all"),
+        "/photos" => crate::photos::go(""),
         "/search" => Go::library("recordings"),
         "/resources?tab=all&kind=video" => Go::library("videos"),
         "/resources?tab=all&kind=image" => Go::library("pictures"),
         "/resources?tab=all&kind=document" => Go::library("documents"),
         "/homes" => Go::Homes,
         "/todos" => Go::Todos { done: false },
+        "/files" => Go::Folders,
         "/collections" => Go::Collections,
         "/tags" => Go::Tags,
         "/kinds" => Go::Kinds,
@@ -217,6 +238,7 @@ pub(crate) fn own(at: &str) -> Option<Go> {
             section: String::new(),
         },
         "/family" => Go::Family,
+        "/birthdays" => Go::Birthdays,
         "/dictionary" => Go::Dictionary,
         "/dictionary/ideas" => Go::Ideas,
         "/dictionary/writing" => Go::Writing,

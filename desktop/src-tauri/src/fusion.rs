@@ -8,7 +8,8 @@
 //!   window (`starting.html`, the app's own page, no IPC) says Fusion is starting while
 //!   `fusion serve` starts with the login shell's environment, and the web app's window replaces it
 //!   once the web app and its API answer. When Fusion isn't installed, or doesn't start, that small
-//!   window says so and how to fix it.
+//!   window says so and how to fix it. When the drive Fusion's folder was moved to isn't connected (ADR-188),
+//!   it says that, waits for it, and then starts again.
 //! - [`stop`] (on exit): the `fusion serve` this app started stops with it; one that was running
 //!   before is left alone.
 //!
@@ -126,7 +127,8 @@ pub fn prepare() {
 /// Open the web app's window (`open`) once Fusion answers, starting it first if it isn't running.
 pub fn setup(app: &AppHandle, open: fn(&AppHandle) -> tauri::Result<()>) -> tauri::Result<()> {
     app.manage(Started::default());
-    if P::answers(P::PORT) && P::answers(P::API_PORT) {
+    let away = P::away(&P::home());
+    if away.is_none() && P::answers(P::PORT) && P::answers(P::API_PORT) {
         log::info!("Fusion is running already: opening it");
         return open(app);
     }
@@ -168,6 +170,17 @@ fn start(app: AppHandle, small: WebviewWindow, open: fn(&AppHandle) -> tauri::Re
                 return;
             }
         }
+    }
+    if let Some(to) = P::away(&P::home()) {
+        // (`fusion serve` waits for it too, and finds a drive that came back under another name)
+        log::warn!("Fusion's folder isn't there: {}", to.display());
+        show(&small, "away", &to.display().to_string());
+        while P::away(&P::home()).is_some() {
+            std::thread::sleep(Duration::from_secs(2));
+        }
+        // from the start: this process has no access token, as it's in that folder
+        log::info!("Fusion's folder is there again: starting again");
+        app.restart();
     }
     let ended = || {
         app.try_state::<Started>()

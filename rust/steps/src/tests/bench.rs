@@ -316,7 +316,7 @@ fn the_loop_prepare_enrich_use_improve() -> Result<()> {
             .iter()
             .any(|s| s["id"] == set_id.as_str())
     );
-    let exported = std::fs::read_to_string(
+    let exported = fusion_crypt::door::read_to_string(
         home.join("evals/bench/order-desk/exports/benchmark-heldout.jsonl"),
     )
     .map_err(os)?;

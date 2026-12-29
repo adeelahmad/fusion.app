@@ -458,6 +458,14 @@
     "manual"
    ],
    "nodes": 1
+  },
+  {
+   "id": "cut-by-words",
+   "title": "Cut a recording by its words",
+   "triggers": [
+    "manual"
+   ],
+   "nodes": 1
   }
  ]
 }

@@ -46,6 +46,8 @@ interface McpView {
   oauth: null | {
     // scope: "fusion.read", with " fusion.datasets" when the app may make datasets (ADR-127)
     requests: {id: string; client: string; client_id: string; redirect: string; at: number; scope?: string}[];
+    // allowed, and the page the app opened hasn't gone on yet
+    finishing?: {id: string; client: string; at: number}[];
     apps: {id: string; client: string; client_id: string; created: number; used: number; expires: number; scope?: string}[];
   };
 }
@@ -93,7 +95,7 @@ export function McpSettings() {
     }
     let moving = MOVING.includes(v.quick.state) || MOVING.includes(v.named.state);
     let on = v.quick.state === 'running' || v.named.state !== 'off';
-    let waiting = (v.oauth?.requests.length ?? 0) > 0;
+    let waiting = (v.oauth?.requests.length ?? 0) + (v.oauth?.finishing?.length ?? 0) > 0;
     if (!moving && !on && !waiting) {
       return;
     }
@@ -290,7 +292,7 @@ export function McpSettings() {
         )}
       </div>
 
-      {v.oauth && (v.oauth.requests.length > 0 || v.oauth.apps.length > 0) && (
+      {v.oauth && (v.oauth.requests.length > 0 || (v.oauth.finishing?.length ?? 0) > 0 || v.oauth.apps.length > 0) && (
         <div className={block}>
           <h3 className={sub}>Apps signed in with OAuth</h3>
           {v.oauth.requests.map(r => (
@@ -307,6 +309,12 @@ export function McpSettings() {
                 </div>
               </Content>
             </InlineAlert>
+          ))}
+          {v.oauth.finishing?.map(f => (
+            <span key={f.id} role="status">
+              <strong>{f.client}</strong>
+              <span className={note}> is allowed, and not connected yet. Go back to the page it opened: it goes on by itself. If it doesn’t, press Continue there.</span>
+            </span>
           ))}
           {v.oauth.apps.map(a => (
             <div key={a.id} className={row}>

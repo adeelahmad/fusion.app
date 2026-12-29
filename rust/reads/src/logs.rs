@@ -10,6 +10,7 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicU8, Ordering};
 
 use fusion_config::{PyError, Result};
+use fusion_crypt::door;
 use pycompat::{Dict, Py};
 
 use crate::py::{dict, float, int, s};
@@ -160,6 +161,44 @@ fn rollover(path: &Path) {
     let first = format!("{base}.1");
     let _ = std::fs::remove_file(&first);
     let _ = std::fs::rename(path, &first);
+    // (one that can't be locked now is at the next start)
+    let _ = door::keep(Path::new(&first));
+}
+
+/// A log that Fusion locked as it closed is made readable again to be written on. One whose key isn't here is kept
+/// beside a new one.
+pub fn to_write_on(path: &Path) {
+    if door::looks_locked(path) && !matches!(door::change(path, false), Ok(true)) {
+        rollover(path);
+    }
+}
+
+/// The logs that nothing writes on, locked, when Fusion's files are: the ones that were rolled over, those of runs that
+/// ended, and with `all` (as Fusion closes) the ones it was writing.
+pub fn lock_up(dir: &Path, all: bool) {
+    if !door::locking() {
+        return;
+    }
+    for sub in ["", "runs"] {
+        let folder = if sub.is_empty() {
+            dir.to_path_buf()
+        } else {
+            dir.join(sub)
+        };
+        for e in std::fs::read_dir(&folder).into_iter().flatten().flatten() {
+            let (p, name) = (e.path(), e.file_name().to_string_lossy().into_owned());
+            let quiet = e.metadata().is_ok_and(|m| {
+                m.modified()
+                    .ok()
+                    .and_then(|t| t.elapsed().ok())
+                    .is_some_and(|d| d.as_secs() > 86_400)
+            });
+            let done = all || quiet && !sub.is_empty() || sub.is_empty() && !name.ends_with(".log");
+            if log_name(&name) && done {
+                let _ = door::keep(&p); // (tried again next time)
+            }
+        }
+    }
 }
 
 /// One record: into the role's file at its level, and the terminal for warnings and errors.
@@ -185,6 +224,7 @@ pub fn log(lvl: Level, message: &str) {
     if let Some(dir) = path.parent() {
         let _ = std::fs::create_dir_all(dir);
     }
+    to_write_on(&path);
     if let Ok(m) = std::fs::metadata(&path)
         && m.is_file()
         && m.len() + line.chars().count() as u64 >= MAX_BYTES
@@ -379,7 +419,7 @@ pub fn path_of(dir: &Path, name: &str, sub: &str) -> Result<PathBuf> {
 
 /// `_tail_bytes(p, limit)`: the last `limit` bytes as text, from a line's start.
 pub fn tail_bytes(p: &Path, limit: u64) -> std::io::Result<String> {
-    let mut f = std::fs::File::open(p)?;
+    let mut f = door::open(p)?;
     let size = f.seek(SeekFrom::End(0))?;
     f.seek(SeekFrom::Start(size.saturating_sub(limit)))?;
     let mut data = Vec::new();

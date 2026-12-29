@@ -720,7 +720,9 @@ fn make(id: &str, v: &str, w: &Wish) -> Result<Value, String> {
     let done = zipped(&part, &files, &images, &e.dir, &d, &v)
         .and_then(|()| keep_consent(&e.dir, &f, w, &to))
         .and_then(|()| {
-            std::fs::rename(&part, &to).map_err(|e| format!("The package couldn't be kept: {e}"))
+            fusion_crypt::door::keep(&part)
+                .and_then(|()| std::fs::rename(&part, &to))
+                .map_err(|e| format!("The package couldn't be kept: {e}"))
         });
     if let Err(e) = done {
         let _ = std::fs::remove_file(&part);
@@ -728,7 +730,7 @@ fn make(id: &str, v: &str, w: &Wish) -> Result<Value, String> {
     }
     Ok(json!({
         "name": to.file_name().map(|n| n.to_string_lossy().into_owned()),
-        "size": std::fs::metadata(&to).map_or(0, |m| m.len()),
+        "size": fusion_crypt::door::open(&to).and_then(|f| f.len()).unwrap_or(0),
         "rows": learn.len(), "tasks": tasks.len(), "left_out": f.left_out,
     }))
 }
@@ -753,7 +755,7 @@ fn zipped(
     }
     for name in images {
         let mut bytes = Vec::new();
-        std::fs::File::open(exported.join(name))
+        fusion_crypt::door::open(&exported.join(name))
             .and_then(|mut f| f.read_to_end(&mut bytes))
             .map_err(io)?;
         z.start_file(*name, how).map_err(bad)?;
@@ -771,7 +773,7 @@ fn zipped(
 /// Who said yes to this package and how, kept beside the version's export, never in the package. Earlier packages' stay.
 fn keep_consent(dir: &Path, f: &Found, w: &Wish, to: &Path) -> Result<(), String> {
     let path = dir.join("gym-consent.json");
-    let mut all: Vec<Value> = std::fs::read(&path)
+    let mut all: Vec<Value> = fusion_crypt::door::read(&path)
         .ok()
         .and_then(|b| serde_json::from_slice(&b).ok())
         .unwrap_or_default();
@@ -793,7 +795,7 @@ fn keep_consent(dir: &Path, f: &Found, w: &Wish, to: &Path) -> Result<(), String
     let tmp = dir.join("gym-consent.json.part");
     serde_json::to_vec_pretty(&all)
         .map_err(|e| e.to_string())
-        .and_then(|b| std::fs::write(&tmp, b).map_err(|e| e.to_string()))
+        .and_then(|b| fusion_crypt::door::put(&tmp, b).map_err(|e| e.to_string()))
         .and_then(|()| std::fs::rename(&tmp, &path).map_err(|e| e.to_string()))
         .map_err(|e| format!("Who said yes couldn't be kept, so no package was made: {e}"))
 }

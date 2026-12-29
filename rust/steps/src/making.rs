@@ -57,7 +57,7 @@ pub(crate) fn work_dir(dir: &Path) -> Result<(), StepError> {
     std::fs::create_dir_all(dir).map_err(|e| io("the work folder", &e))
 }
 
-fn recordings() -> Predicate {
+pub(crate) fn recordings() -> Predicate {
     Predicate::Kind {
         any: vec!["audio".into(), "video".into()],
     }
@@ -154,7 +154,7 @@ pub(crate) fn the_lines(
     }
 }
 
-fn transcript_in() -> Port {
+pub(crate) fn transcript_in() -> Port {
     Port::new("transcript", PortType::Transcript)
         .optional()
         .doc("the lines (none: the recording's own transcript, with your corrections)")
@@ -1147,7 +1147,7 @@ impl Step for Parts {
 }
 
 /// The recording's length as the catalogue has it.
-fn duration_kept(ctx: &StepCtx<'_>) -> Result<Option<f64>, StepError> {
+pub(crate) fn duration_kept(ctx: &StepCtx<'_>) -> Result<Option<f64>, StepError> {
     let (Some(app), Some(media)) = (app_of(ctx.env), ctx.resource.media_id) else {
         return Ok(None);
     };

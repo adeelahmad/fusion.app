@@ -146,6 +146,9 @@ export const ICONS: Record<string, ReactNode> = {
   pause: <path d="M6.5 4.5v11M13.5 4.5v11" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" />,
   back: <path d="M9 5L4 10l5 5M16 5l-5 5 5 5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />,
   forward: <path d="M11 5l5 5-5 5M4 5l5 5-5 5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />,
+  next: <path d="M5 4.500v11l8-5.500zM15 4.500v11" fill="currentColor" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" strokeLinecap="round" />,
+  previous: <path d="M15 4.500v11L7 10zM5 4.500v11" fill="currentColor" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" strokeLinecap="round" />,
+  pop: <path d="M17 9V4.500H3v11h5.500M10.500 11.500H17v4h-6.500z" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" strokeLinecap="round" />,
   close: <path d="M5 5l10 10M15 5L5 15" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />,
   panel: <path d="M3.5 4.5h13v11h-13zM8 4.5v11" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" />,
   more: <path d="M5 10h.01M10 10h.01M15 10h.01" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" />

@@ -918,7 +918,7 @@ fn write_atomic(file: &Path, bytes: &[u8]) -> Result<()> {
             .map_err(|e| PyError::new("OSError", format!("can't make {}: {e}", d.display())))?;
     }
     let part = file.with_extension("part");
-    std::fs::write(&part, bytes)
+    fusion_crypt::door::put(&part, bytes)
         .and_then(|()| std::fs::rename(&part, file))
         .map_err(|e| PyError::new("OSError", format!("can't write {}: {e}", file.display())))
 }
@@ -933,7 +933,7 @@ pub fn load(home: &Path, slug: &str) -> Result<Bench> {
         return Err(not_found(format!("there's no benchmark '{slug}'")));
     }
     let file = dir(home, slug).join("bench.json");
-    let bytes = std::fs::read(&file).map_err(|_| {
+    let bytes = fusion_crypt::door::read(&file).map_err(|_| {
         not_found(format!(
             "there's no benchmark '{slug}': make one on the Benchmarks page"
         ))
@@ -953,7 +953,7 @@ struct ItemsFile {
 
 pub fn items(home: &Path, slug: &str) -> Result<Vec<Item>> {
     let file = dir(home, slug).join("items.json");
-    match std::fs::read(&file) {
+    match fusion_crypt::door::read(&file) {
         Err(_) => Ok(Vec::new()),
         Ok(bytes) => serde_json::from_slice::<ItemsFile>(&bytes)
             .map(|f| f.items)
@@ -974,7 +974,7 @@ pub fn list(home: &Path) -> Vec<Bench> {
         .into_iter()
         .flatten()
         .flatten()
-        .filter_map(|e| std::fs::read(e.path().join("bench.json")).ok())
+        .filter_map(|e| fusion_crypt::door::read(e.path().join("bench.json")).ok())
         .filter_map(|b| serde_json::from_slice(&b).ok())
         .collect();
     out.sort_by(|a: &Bench, b: &Bench| b.created.total_cmp(&a.created));

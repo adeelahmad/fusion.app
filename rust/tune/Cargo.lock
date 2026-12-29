@@ -1926,6 +1926,7 @@ dependencies = [
 name = "fusion-datasets"
 version = "0.1.0"
 dependencies = [
+ "bytes",
  "fastrand",
  "fusion-catalogue",
  "fusion-config",
@@ -2045,6 +2046,7 @@ dependencies = [
 name = "fusion-sandbox"
 version = "0.1.0"
 dependencies = [
+ "fusion-crypt",
  "fusion-memory",
  "microsandbox",
  "serde",
@@ -2073,11 +2075,13 @@ version = "0.1.0"
 dependencies = [
  "candle-core",
  "candle-nn",
+ "chrono",
  "fastrand",
  "flate2",
  "form_urlencoded",
  "fusion-catalogue",
  "fusion-config",
+ "fusion-crypt",
  "fusion-datasets",
  "fusion-db",
  "fusion-memory",

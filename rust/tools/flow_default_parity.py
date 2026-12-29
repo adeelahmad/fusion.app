@@ -170,7 +170,7 @@ def make_home(side, src, model, voice_model):
     else:
         (home / "flows").mkdir()
         (home / "flows" / "look.json").write_text(json.dumps(LOOK, indent=2))
-    env = {k: v for k, v in os.environ.items() if not k.startswith(("PYTTS_", "FUSION_"))}
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("PYTTS_", "FUSION_"))} | {"FUSION_EASE": "off"}
     env.update(PYTTS_HOME=str(home), PYTTS_CACHE=str(cache), TMPDIR=str(base / "tmp"), TZ="UTC", LANG="C.UTF-8",
                NO_PROXY="127.0.0.1,localhost", HF_HUB_OFFLINE="1")
     return home, media, env

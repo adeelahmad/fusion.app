@@ -25,10 +25,11 @@ use crate::ask::{AskState, ok};
 use crate::guard::fail;
 use crate::original::Original;
 
-pub const ROUTES: [&str; 5] = [
+pub const ROUTES: [&str; 6] = [
     "GET /api/made",
     "GET /api/made/podcast",
     "POST /api/made/podcast",
+    "GET /api/made/{id}/script",
     "POST /api/made/{id}/email",
     "DELETE /api/made/{id}",
 ];
@@ -100,11 +101,21 @@ impl Made {
         self.kind == "audio" && self.params["episode"].as_bool() == Some(true)
     }
 
+    /// The words as they're said: `[{who, text, t0, t1}]`.
+    fn script(&self) -> &[Value] {
+        self.params["script"].as_array().map_or(&[], Vec::as_slice)
+    }
+
     fn json(&self) -> Value {
+        // (a long episode's words are asked for by themselves)
+        let mut how = self.params.clone();
+        if let Some(h) = how.as_object_mut() {
+            h.remove("script");
+        }
         json!({"id": self.id, "ref": format!("x{}", self.id), "kind": self.kind, "title": self.title(),
                "name": self.name, "size": self.size, "created": self.created,
                "by": self.step.split('@').next(), "executor": self.executor, "model": self.model,
-               "prompt": self.prompt, "how": self.params, "episode": self.episode(),
+               "prompt": self.prompt, "how": how, "words": !self.script().is_empty(), "episode": self.episode(),
                "file": format!("/api/resources/x{}/file", self.id), "here": self.path.is_file()})
     }
 }
@@ -164,6 +175,7 @@ pub fn router(state: AskState) -> Router<Original> {
     Router::new()
         .route("/api/made", get(list))
         .route("/api/made/podcast", get(shown).post(set))
+        .route("/api/made/{id}/script", get(script))
         .route("/api/made/{id}/email", post(email))
         .route("/api/made/{id}", delete(remove))
         .route("/public/podcast/{key}/{what}", get(open))
@@ -194,6 +206,23 @@ async fn list(State(s): State<AskState>, m: Method, h: HeaderMap) -> Response {
             .map(|v| json!({"id": v.id, "name": v.name(), "language": v.language}))
             .collect();
         Ok(json!({"made": made, "styles": styles, "voices": voices}))
+    })
+    .await
+}
+
+/// `GET /api/made/{id}/script`: `{title, seconds, script: [{who, text, t0, t1}]}`, to follow the words as they're said.
+async fn script(
+    State(s): State<AskState>,
+    UrlPath(id): UrlPath<String>,
+    m: Method,
+    h: HeaderMap,
+) -> Response {
+    if let Err(r) = s.guard.check(&m, &h) {
+        return r.into_response();
+    }
+    aside(move || {
+        let it = one(&id)?;
+        Ok(json!({"title": it.title(), "seconds": it.params["seconds"], "script": it.script()}))
     })
     .await
 }
@@ -266,7 +295,7 @@ async fn email(
     }
     aside(move || {
         let made = one(&id)?;
-        let bytes = std::fs::read(&made.path)
+        let bytes = fusion_crypt::door::read(&made.path)
             .map_err(|_| "Its file isn't on this computer any more.".to_string())?;
         let mut letter = fusion_mail::send::Letter {
             subject: made.title(),
@@ -318,31 +347,57 @@ async fn remove(
         return r.into_response();
     }
     aside(move || {
-        let made = one(&id)?;
-        let home = home();
-        let env = fusion_config::Env::process();
-        let made_in = fusion_steps::settings::made_store(&home, &env);
-        let inside = match (made.path.canonicalize(), made_in.root.canonicalize()) {
-            (Ok(p), Ok(d)) => p.starts_with(d),
-            _ => false,
-        };
-        let api = added::api();
-        let st = api.store().map_err(|e| e.message)?;
-        st.with(|db| {
-            db.execute(
-                "DELETE FROM resources WHERE id = ? AND origin = 'made'",
-                &[Py::Int(made.id.into())],
-            )
-        })
-        .map_err(|e| e.message)?;
-        if inside {
-            std::fs::remove_file(&made.path).map_err(|e| {
-                format!("It's gone from the list, but its file couldn't be removed: {e}")
-            })?;
-        }
+        delete_one(&id)?;
         Ok(json!({"ok": true}))
     })
     .await
+}
+
+/// What was made since a moment whose title starts so: its id, its seconds, and whether it's an episode.
+pub(crate) fn since(at: f64, start: &str) -> Result<Vec<(i64, f64, bool)>, String> {
+    Ok(all(None)?
+        .iter()
+        .filter(|m| m.created >= at && m.title().starts_with(start))
+        .map(|m| {
+            (
+                m.id,
+                m.params["seconds"].as_f64().unwrap_or(0.0),
+                m.episode(),
+            )
+        })
+        .collect())
+}
+
+/// Whether one is still here.
+pub(crate) fn here(id: i64) -> bool {
+    all(Some(id)).is_ok_and(|m| m.iter().any(|m| m.path.is_file()))
+}
+
+/// Deletes a made thing and its file.
+pub(crate) fn delete_one(id: &str) -> Result<(), String> {
+    let made = one(id)?;
+    let home = home();
+    let env = fusion_config::Env::process();
+    let made_in = fusion_steps::settings::made_store(&home, &env);
+    let inside = match (made.path.canonicalize(), made_in.root.canonicalize()) {
+        (Ok(p), Ok(d)) => p.starts_with(d),
+        _ => false,
+    };
+    let api = added::api();
+    let st = api.store().map_err(|e| e.message)?;
+    st.with(|db| {
+        db.execute(
+            "DELETE FROM resources WHERE id = ? AND origin = 'made'",
+            &[Py::Int(made.id.into())],
+        )
+    })
+    .map_err(|e| e.message)?;
+    if inside {
+        std::fs::remove_file(&made.path).map_err(|e| {
+            format!("It's gone from the list, but its file couldn't be removed: {e}")
+        })?;
+    }
+    Ok(())
 }
 
 fn xml(s: &str) -> String {

@@ -226,9 +226,10 @@ fn pairs_are_picked_answered_trained_on_and_search_switches_and_back() {
     );
     let folder = h.home().join("tune/adapters/similar-1");
     assert!(folder.join("adapter.safetensors").is_file());
-    let about: Value =
-        serde_json::from_str(&std::fs::read_to_string(folder.join("adapter.json")).unwrap())
-            .unwrap();
+    let about: Value = serde_json::from_str(
+        &fusion_crypt::door::read_to_string(folder.join("adapter.json")).unwrap(),
+    )
+    .unwrap();
     assert_eq!(about["format"], "fusion-embed-adapter/1");
     // training changes nothing until the owner switches
     let (_, v) = call(&h.api, "GET /api/tune", &[], &[], "");

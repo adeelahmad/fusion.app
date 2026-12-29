@@ -42,7 +42,7 @@ pub const SCHEMA: Schema = Schema {
 
 /// Every table whose rows point at a person, with the column that does. A table a catalogue doesn't have yet is
 /// skipped.
-pub const LINKS: [(&str, &str); 12] = [
+pub const LINKS: [(&str, &str); 14] = [
     ("face_prints", "voice_id"),
     ("face_rejects", "voice_id"),
     ("tagged_people", "voice_id"),
@@ -56,18 +56,83 @@ pub const LINKS: [(&str, &str); 12] = [
     // who a file is about, and whose document it seems to be (ADR-148)
     ("resource_people", "voice_id"),
     ("paper_people", "voice_id"),
+    // their birthday and other days, and the ones said no to (ADR-193)
+    ("person_dates", "voice_id"),
+    ("person_date_answers", "voice_id"),
 ];
 
 /// Tables that point at a person another way: from two columns, or as text (`v12`, as homes and links name things).
 /// `(table, column, whether it's text)`; written down as `table.column`.
-const MORE: [(&str, &str, bool); 6] = [
+const MORE: [(&str, &str, bool); 9] = [
     ("tie_answers", "src", false),
     ("tie_answers", "dst", false),
     ("onto_links", "src", true),
     ("onto_links", "dst", true),
     ("onto_classing", "target", true),
     ("filings", "target", true),
+    // links to them: from pages of notes, and made by hand (ADR-197)
+    ("page_links", "ref", true),
+    ("thing_links", "a", true),
+    ("thing_links", "b", true),
 ];
+
+/// Where the owner's words can mention a person, `[@Anna Lee](/graph/node/v5)`: the table, and the column of words. A
+/// merge writes the kept person's address in them (ADR-197), so a mention never opens nobody.
+const SAID: [(&str, &str); 11] = [
+    ("notes", "text"),
+    ("media", "notes"),
+    ("media", "description"),
+    // (captions of pictures, inside JSON, where a link is written the same)
+    ("resource_facts", "data"),
+    ("resource_comments", "text"),
+    ("todos", "text"),
+    ("homes", "note"),
+    ("collections", "description"),
+    ("papers", "note"),
+    ("catchup_items", "text"),
+    ("person_dates", "note"),
+];
+
+/// How a mention of a person ends.
+fn mention(id: &Py) -> String {
+    format!("](/graph/node/v{})", id.to_str())
+}
+
+/// Before a person is forgotten: what mentions them keeps the name and loses the link, or it would open whoever is
+/// given that number next.
+pub(crate) fn unsay(db: &mut Db, id: &Py) -> Result<()> {
+    let end = mention(id);
+    for (tbl, col) in SAID {
+        for (row, mut said) in saying(db, tbl, col, id)? {
+            while let Some(at) = said.find(&end) {
+                said.replace_range(at..at + end.len(), "");
+                if let Some(open) = said[..at].rfind("[@") {
+                    said.remove(open);
+                }
+            }
+            db.execute(
+                &format!("UPDATE {tbl} SET {col} = ? WHERE rowid = ?"),
+                &[text(&said), row],
+            )?;
+        }
+    }
+    Ok(())
+}
+
+/// The rows whose words mention this person, with those words.
+fn saying(db: &Db, tbl: &str, col: &str, id: &Py) -> Result<Vec<(Py, String)>> {
+    if !has_table(db, tbl)? {
+        return Ok(Vec::new());
+    }
+    Ok(db
+        .dicts(
+            &format!("SELECT rowid AS _rowid_, {col} AS said FROM {tbl} WHERE instr({col}, ?) > 0"),
+            &[text(&mention(id))],
+        )?
+        .iter()
+        .map(|r| (at(r, "_rowid_").clone(), at(r, "said").to_str()))
+        .collect())
+}
 
 /// One column that points at a person.
 struct Link {
@@ -108,8 +173,9 @@ fn links() -> Vec<Link> {
     out
 }
 
-/// Whether the owner said something of a person that isn't in a recording: whose document it is, who they're related
-/// to. Such a person stays when their last recording goes to someone else.
+/// Whether the owner said something of a person that isn't in a recording: whose document it is, their birthday, who
+/// they're related to, what they're linked with, where they're mentioned. Such a person stays when their last recording
+/// goes to someone else.
 pub(crate) fn held(db: &Db, id: &Py) -> Result<bool> {
     let v = text(&format!("v{}", id.to_str()));
     for (tbl, sql, args) in [
@@ -119,12 +185,27 @@ pub(crate) fn held(db: &Db, id: &Py) -> Result<bool> {
             vec![id.clone()],
         ),
         (
+            "person_dates",
+            "SELECT 1 AS x FROM person_dates WHERE voice_id = ? LIMIT 1",
+            vec![id.clone()],
+        ),
+        (
             "onto_links",
             "SELECT 1 AS x FROM onto_links WHERE src = ? OR dst = ? LIMIT 1",
+            vec![v.clone(), v.clone()],
+        ),
+        (
+            "thing_links",
+            "SELECT 1 AS x FROM thing_links WHERE a = ? OR b = ? LIMIT 1",
             vec![v.clone(), v],
         ),
     ] {
         if has_table(db, tbl)? && db.one(sql, &args)?.is_some() {
+            return Ok(true);
+        }
+    }
+    for (tbl, col) in SAID {
+        if !saying(db, tbl, col, id)?.is_empty() {
             return Ok(true);
         }
     }
@@ -199,6 +280,11 @@ pub fn prepare(st: &Store, old: &str, new: &str) -> Result<()> {
                 return Ok(true);
             }
         }
+        for (tbl, col) in SAID {
+            if !saying(db, tbl, col, at(&src, "id"))?.is_empty() {
+                return Ok(true);
+            }
+        }
         Ok(false)
     })?;
     if wanted { ensure(st) } else { Ok(()) }
@@ -257,7 +343,59 @@ pub(crate) fn move_links(db: &mut Db, merge_id: i64, gone: &Py, into: &Py) -> Re
             n += 1;
         }
     }
+    // what the owner wrote about them, kept as it was too: only words not changed since go back
+    for (tbl, col) in SAID {
+        for (rid, was) in saying(db, tbl, col, gone)? {
+            db.execute(
+                &format!("UPDATE {tbl} SET {col} = ? WHERE rowid = ?"),
+                &[
+                    text(&was.replace(&mention(gone), &mention(into))),
+                    rid.clone(),
+                ],
+            )?;
+            let mut d = pycompat::Dict::new();
+            d.insert(text("gone"), gone.clone());
+            d.insert(text("said"), text(&was));
+            note(
+                db,
+                merge_id,
+                &format!("{SAYS}{tbl}.{col}"),
+                rid,
+                j(&Py::Dict(d))?,
+            )?;
+            n += 1;
+        }
+    }
     Ok(n)
+}
+
+/// Before the table and column, for words a merge changed.
+const SAYS: &str = "said:";
+
+/// On Unmerge: words the merge changed, and nobody since, mention the person brought back.
+fn say_back(db: &mut Db, key: &str, row: &Py, data: &Py, into: &Py, back: &Py) -> Result<i64> {
+    let Some((tbl, col)) = SAID
+        .iter()
+        .find(|(t, c)| key.strip_prefix(SAYS).and_then(|k| k.split_once('.')) == Some((*t, *c)))
+    else {
+        return Ok(0);
+    };
+    let Py::Dict(d) = loads(data)? else {
+        return Ok(0);
+    };
+    if !has_table(db, tbl)? {
+        return Ok(0);
+    }
+    let (gone, was) = (mention(at(&d, "gone")), at(&d, "said").to_str());
+    let done = db.execute(
+        &format!("UPDATE {tbl} SET {col} = ? WHERE rowid = ? AND {col} = ?"),
+        &[
+            text(&was.replace(&gone, &mention(back))),
+            row.clone(),
+            text(&was.replace(&gone, &mention(into))),
+        ],
+    )?;
+    Ok(done.rowcount.max(0))
 }
 
 /// What a merge moved that can still go back: rows still with the person it went into (or with nobody since), and
@@ -271,7 +409,12 @@ pub(crate) fn restorable(db: &Db, merge_id: &Py, into: &Py) -> Result<i64> {
         "SELECT tbl, row_id, data FROM person_merge_links WHERE merge_id = ? AND tbl != ?",
         &[merge_id.clone(), text(GRAPH)],
     )? {
-        let Some(l) = link_of(&at(&r, "tbl").to_str()) else {
+        let key = at(&r, "tbl").to_str();
+        if key.starts_with(SAYS) {
+            n += 1;
+            continue;
+        }
+        let Some(l) = link_of(&key) else {
             continue;
         };
         let (tbl, col) = (l.tbl, l.col);
@@ -321,7 +464,12 @@ pub(crate) fn move_back(db: &mut Db, merge_id: &Py, into: &Py, back: &Py) -> Res
         "SELECT tbl, row_id, data FROM person_merge_links WHERE merge_id = ? AND tbl != ? ORDER BY id",
         &[merge_id.clone(), text(GRAPH)],
     )? {
-        let Some(l) = link_of(&at(&r, "tbl").to_str()) else {
+        let key = at(&r, "tbl").to_str();
+        if key.starts_with(SAYS) {
+            n += say_back(db, &key, at(&r, "row_id"), at(&r, "data"), into, back)?;
+            continue;
+        }
+        let Some(l) = link_of(&key) else {
             continue;
         };
         let (tbl, col) = (l.tbl, l.col);

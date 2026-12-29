@@ -1,0 +1,49 @@
+/* The floating player (floating.tsx): over the page, where you put it; on a phone, over the tabs. */
+.fu-floating { position: fixed; right: 16px; bottom: 16px; z-index: 39; width: min(420px, calc(100vw - var(--fu-rail, 0px) - 32px)); box-sizing: border-box;
+  border: 1px solid var(--fu-line); border-radius: 16px; background: var(--fu-surface); color: var(--fu-ink); box-shadow: var(--fu-pop); overflow: hidden; }
+.fu-floating *, .fu-floatroom { box-sizing: border-box; }
+.fu-floating[data-small] { width: min(340px, calc(100vw - var(--fu-rail, 0px) - 32px)); }
+.fu-floating[data-dragging] { cursor: grabbing; user-select: none; -webkit-user-select: none; }
+.fu-floating[data-dragging] * { cursor: grabbing !important; }
+/* until it's moved: beside the assistant, and over a document's Ask button */
+body:has(.fu-doc-ask) .fu-floating[data-home] { bottom: 80px; }
+@media (min-width: 1040px) { body:has(.fu-assist) .fu-floating[data-home] { right: 512px; } }
+/* so the end of a page can be scrolled out from under it */
+.fu-floatroom { flex: none; height: 176px; }
+.fu-floatroom[data-small] { height: 88px; }
+
+.fu-player { display: flex; flex-direction: column; gap: 4px; padding: 8px 12px 10px; font-size: 1rem; }
+.fu-prow { display: flex; align-items: center; gap: 4px; min-width: 0; flex-wrap: wrap; }
+.fu-prow:first-child { flex-wrap: nowrap; }
+.fu-prow .fu-play { margin: 0 4px; }
+.fu-floating .fu-iconbtn { width: 36px; height: 36px; border-radius: 10px; }
+.fu-pgrip { cursor: grab; touch-action: none; margin-left: -6px; color: var(--fu-ink-2); }
+.fu-pname { flex: 1; min-width: 0; display: flex; flex-direction: column; padding: 0 4px; }
+.fu-ptitle { font-weight: 700; color: var(--fu-ink); text-decoration: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fu-ptitle:hover { text-decoration: underline; }
+.fu-pstate { color: var(--fu-ink-2); font-size: .875rem; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.fu-player input[type="range"] { flex: 1; width: 100%; min-width: 80px; accent-color: var(--fu-accent); }
+.fu-player .fu-pwave { flex: none; width: 100%; }
+.fu-perror { color: var(--fu-negative); padding: 0 4px; }
+.fu-floating .fu-prate { width: auto; min-width: 44px; padding: 0 6px; font-weight: 700; font-variant-numeric: tabular-nums; }
+
+.fu-shell[data-phone] .fu-floating { left: 8px; right: 8px; bottom: calc(var(--fu-tabbar) + 8px); width: auto; z-index: 31; }
+
+/* the picture */
+.fu-corner { position: relative; width: 100%; aspect-ratio: 16 / 9; background: #000; }
+.fu-shell[data-phone] .fu-corner { width: auto; max-height: 30vh; margin: 0 auto; }
+.fu-corner-slot { position: absolute; inset: 0; }
+.fu-corner-open { position: absolute; inset: 0; margin: 0; padding: 0; border: 0; background: transparent; cursor: pointer; touch-action: none; }
+.fu-corner-open:focus-visible { outline: 2px solid var(--fu-accent); outline-offset: -2px; }
+.fu-corner-close { position: absolute; top: 6px; right: 6px; width: 28px; height: 28px; display: grid; place-items: center;
+  border: 0; border-radius: 50%; background: rgba(19, 19, 19, .72); color: #fff; cursor: pointer; }
+.fu-corner-close:hover { background: rgba(19, 19, 19, .9); }
+
+/* a page's own player for a file that isn't a recording (components/PlayHere.tsx) */
+.fu-playhere { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.fu-playhere .fu-screen { max-height: 560px; }
+.fu-playhere video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #000; }
+.fu-playhere .fu-screen-play { z-index: 1; }
+.fu-playbar { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.fu-playbar input[type="range"] { flex: 1; min-width: 60px; accent-color: var(--fu-accent); }
+.fu-playbar > span { color: var(--fu-ink-2); white-space: nowrap; font-variant-numeric: tabular-nums; }

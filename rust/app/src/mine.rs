@@ -213,7 +213,7 @@ fn folder(home: &Path, id: &str) -> Result<PathBuf, String> {
 }
 
 fn read<T: serde::de::DeserializeOwned>(p: &Path) -> Result<T, String> {
-    let b = std::fs::read(p).map_err(|e| format!("{}: {e}", p.display()))?;
+    let b = fusion_crypt::door::read(p).map_err(|e| format!("{}: {e}", p.display()))?;
     serde_json::from_slice(&b).map_err(|e| format!("{}: {e}", p.display()))
 }
 
@@ -295,6 +295,7 @@ pub fn start(home: PathBuf) {
         ready()
             .into_iter()
             .map(|(name, title)| (name.replace('/', "-"), title, name))
+            .chain(crate::ask_model::larger())
             .collect()
     });
     fusion_ask::service::set_own_notes(notes);
@@ -705,6 +706,23 @@ impl Writer {
         more.retain(|q| still_asks(q, question, answer));
         Ok(first.into_iter().chain(more).collect())
     }
+}
+
+/// Other ways to ask Fusion for the same thing, by the AI in Settings › AI when `may` (its provider and address) says
+/// so, else by Fusion's own model.
+pub fn ways_to_ask(
+    api: &Arc<Api>,
+    request: &str,
+    may: fn(&str, &str) -> bool,
+) -> Result<Vec<String>, String> {
+    let mut w = Writer::new(api)?;
+    w.0 = w.0.filter(|c| may(&c.provider, &c.base_url));
+    let prompt = format!(
+        "A person asked their computer: {request}\n\nWrite {WAYS} other ways to ask for exactly the same thing: some \
+         short, some casual, some with different words. Keep every name, number, date and title just as it is, and \
+         add nothing. Write one a line and nothing else."
+    );
+    Ok(lines_of(&w.write(prompt, 260)?, &[request.to_string()]))
 }
 
 /// Reads the files and writes what's to be known from them, each fact kept as it comes.
@@ -1253,7 +1271,7 @@ fn zip(home: &Path, m: &Made) -> Result<Vec<u8>, String> {
         z.write_all(bytes).map_err(|e| e.to_string())
     };
     for name in ["adapter_model.safetensors", "adapter_config.json"] {
-        let b = std::fs::read(dir.join(name)).map_err(|e| format!("{name}: {e}"))?;
+        let b = fusion_crypt::door::read(dir.join(name)).map_err(|e| format!("{name}: {e}"))?;
         put(name, &b)?;
     }
     let mut lines = String::new();

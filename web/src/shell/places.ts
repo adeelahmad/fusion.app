@@ -19,7 +19,7 @@ export interface PlaceSection {
 }
 export interface SectionGroup {label?: string; sections: PlaceSection[]}
 export interface Place {
-  id: 'home' | 'library' | 'graph' | 'people' | 'capture' | 'teach' | 'automate' | 'settings';
+  id: 'home' | 'email' | 'library' | 'notes' | 'graph' | 'people' | 'capture' | 'teach' | 'automate' | 'settings';
   href: string;
   label: string;
   icon: LineIcon;
@@ -31,20 +31,33 @@ export const PLACES: Place[] = [
   {id: 'home', href: '/', label: 'Home', icon: 'home', about: 'Search and ask', groups: [
     {sections: [
       {href: '/review', label: 'To review', about: 'Names, homes, email and approvals waiting on you', can: ['Name voices and faces', 'File things into homes and kinds', 'Keep or leave out email', 'Approve a workflow\'s step', 'Merge doubles']},
+      {href: '/briefing', label: 'Briefing', about: 'What matters this morning, or how the day went and what’s next, to read or hear', can: ['Listen to it at once', 'Have it ready as a podcast every morning or evening', 'Choose what goes in, how long it is and who reads it', 'Tick off to-dos in it']},
+      {href: '/calendar', label: 'Calendar', about: 'Your calendars together, your own events, and invitations from email', can: ['Add a Google, Apple or Outlook calendar by its address', 'Add an .ics file', 'Write an event of your own', 'Say yes or no to an invitation']},
       {href: '/noticed', label: 'Worth knowing', about: 'What your files say together: clashes, papers that run out, bills above the price', can: ['See each step it rests on, and the file it’s from', 'Say a step isn’t right', 'Draft a message', 'Add it to Catch up']},
       {href: '/find', label: 'Search', about: 'Every file, by words and by meaning', can: ['Search everything at once', 'AI answers with their sources', 'Results from the web', 'Search by voice']},
       {href: '/find/advanced', label: 'Advanced search', about: 'A form for exact searches'},
-      {href: '/ask', label: 'Ask', about: 'A conversation about your files', was: 'Find › Ask', can: ['Quick or deep research', 'Write a report', 'Build a collection', 'Talk by voice', 'Attach files', 'Export a chat']},
-      {href: '/make', label: 'Make', about: 'Texts, podcast episodes, videos, translations and pictures from your files', can: ['Write a summary, letter or article', 'Proofread or shorten a text you paste', 'Turn files into a podcast episode', 'Read a text aloud', 'Voice studio: a script with a voice for each line', 'Make a video from your pictures', 'Translate a file', 'Draw a picture with ComfyUI', 'Email it to yourself', 'Follow your episodes in a podcast app']},
+      {href: '/find/folders', label: 'Search a folder', about: 'Notes and code in a folder on this computer, by words and by meaning', can: ['Find a function by what it does', 'Search by a pattern']},
+      {href: '/ask', label: 'Ask', about: 'A conversation about your files', was: 'Find › Ask', can: ['Quick or deep research', 'Write a report', 'Build a collection', 'Talk by voice, hands-free', 'Talk about one file or person', 'Attach files', 'Export a chat']},
+      {href: '/make', label: 'Make', about: 'Spoken summaries, podcasts with several hosts, texts, videos, translations and pictures from your files', can: ['Hear a summary of files, a collection, a person or a topic', 'Make a podcast with up to four hosts', 'Listen to a text from any sentence', 'Write a summary, letter or article', 'Proofread or shorten a text you paste', 'Read a text aloud', 'Voice studio: a script with a voice for each line', 'Make a video from your pictures', 'Translate a file', 'Draw a picture with ComfyUI', 'Email it to yourself', 'Follow your episodes in a podcast app']},
       {href: '/check', label: 'Check', about: 'Questions about a text, picture or sound, how alike two things are, and passport photos', can: ['Ask yes or no, pick one or score', 'Compare two texts, pictures or sounds', 'Check a passport or badge photo with the camera', 'Say how a text reads: positive or negative', 'Draw and let it guess']},
       {href: '/scenes', label: 'Scenes', about: 'Moments in videos, by what is in them', was: 'Find › Scene search'},
       {href: '/dashboard', label: 'Dashboard', about: 'What is in the archive and how it is used', was: 'The front page', can: ['What was transcribed, viewed and edited, day by day', 'How fast recordings are written down', 'Past runs', 'The activity log']},
       {href: '/try', label: 'Try everything', about: 'What Fusion does, step by step, on an invented family', can: ['Watch your computer read calls, email, photos and papers', 'Check the parts that need your hands', 'Mark what works and copy a report']}
     ]}
   ]},
+  {id: 'email', href: '/inbox', label: 'Email', icon: 'mail', about: 'Read, write and file your email', groups: [
+    {sections: [
+      {href: '/inbox', label: 'Inbox', icon: 'inbox', about: 'All your email: read it, answer it, and file what matters', was: 'Library › Inbox', can: ['Write, reply and forward', 'Take back what you just sent', 'Send later', 'Snooze', 'Archive, star, move, spam and bin', 'Search your email', 'Add an attachment or an email to documents', 'Tag anything with @ in an email', 'People a message is about', 'Unsubscribe']},
+      {href: '/inbox?view=starred', label: 'Starred email', icon: 'star'},
+      {href: '/inbox?view=snoozed', label: 'Snoozed email', icon: 'clock'},
+      {href: '/inbox?view=sent', label: 'Sent email', icon: 'send'},
+      {href: '/inbox?view=drafts', label: 'Email drafts', icon: 'pen', about: 'What you’re writing, and what waits to go'}
+    ]}
+  ]},
   {id: 'library', href: '/resources?tab=all', label: 'Library', icon: 'library', about: 'All your files', groups: [
     {sections: [
       {href: '/resources?tab=all', label: 'Everything', about: 'Every file', was: 'Library › Files › All files', can: ['List, grid, table or timeline', 'Look at my pictures', 'Look at my videos', 'Run a workflow on many files'], under: ['/resource/']},
+      {href: '/photos', label: 'Photos', icon: 'picture', about: 'Every photo and video by day, with people, places and albums', can: ['Go to any month with the slider', 'On this day, in other years', 'Favourites, albums, share and download', 'Crop, turn, straighten, light and colour, with the original kept', 'Search by what a photo shows', 'Bring them from Google Photos or Apple Photos']},
       {href: '/search', label: 'Recordings', about: 'Every recording, as a table with filters', was: 'Find › Search', can: ['Filter by speaker, language, year, type, namespace and more', 'Sort by any column', 'Word cloud', 'Save a search as a collection', 'Tick lines for a speech dataset', 'Edit, re-process, export or forget many at once', 'Transcribe the rest', 'Build a similarity set or Q&A'], under: ['/file/']},
       {href: '/resources?tab=all&kind=video', label: 'Videos'},
       {href: '/resources?tab=all&kind=image', label: 'Pictures'},
@@ -54,8 +67,9 @@ export const PLACES: Place[] = [
       {href: '/settings/music', label: 'Music', about: 'Songs, kept apart from what people say', was: 'Settings › Music', can: ['Move one back to the recordings']}
     ]},
     {label: 'Organised by you', sections: [
+      {href: '/files', label: 'Files', about: 'Your folders, as they are on this computer', can: ['Drop files or whole folders in', 'New folder, rename and move', 'Star what you use often', 'Earlier versions of a file', 'Trash, and putting things back for 30 days', 'Download a folder as a zip'], under: ['/files/']},
       {href: '/homes', label: 'Homes', about: 'Projects and areas of your life', was: 'Library › Homes', under: ['/homes/']},
-      {href: '/todos', label: 'To-dos', about: 'What there is to do, in your projects and areas', can: ['Checkboxes from your notes, promises from calls and asks from email, in one list', 'Add one by Siri, phone or Apple Watch', 'Tick off, with a due day']},
+      {href: '/todos', label: 'To-dos', about: 'What there is to do, in your projects and areas', can: ['Checkboxes from your notes, promises from calls and asks from email, in one list', 'Add one by Siri, phone or Apple Watch', 'Tick off, with a due day', 'Link one to anything with @'], under: ['/todos/']},
       {href: '/collections', label: 'Collections', was: 'Library › Collections, and the bar down the side', can: ['Anything in one collection: recordings, videos, pictures, documents, emails, people', 'List, gallery, table and board', 'Your own order, columns and saved views', 'Rules that keep a collection up to date', 'Voice rules', 'Star and sort'], under: ['/collections/']},
       {href: '/tags', label: 'Tags', was: 'Find › Tags', under: ['/tags/']},
       {href: '/share', label: 'Share', about: 'Who may have a file, and packages of only that', can: ['Label files private, for people you choose, or for anyone', 'A zip that opens in any browser', 'Cover phone numbers, addresses and names', 'Take out where pictures were taken']}
@@ -63,6 +77,7 @@ export const PLACES: Place[] = [
     {label: 'Organised by Fusion', sections: [
       {href: '/kinds', label: 'Kinds', about: 'Bills, contracts, meetings and more', was: 'Library › Kinds', can: ['Relations between kinds'], under: ['/kinds/']},
       {href: '/day', label: 'Days', about: 'What happened on a day', was: 'Library › Day', under: ['/day/']},
+      {href: '/data', label: 'Data', about: 'Your library, spreadsheets, databases and GitHub as tables', can: ['Sort, filter and count any table', 'Ask in SQL, and save the query', 'Bring in GitHub repositories, issues and stars', 'Save as CSV, JSON, SQLite or a page anyone can open']},
       {href: '/resources', label: 'Found inside', about: 'What the nodes read, saw and heard in your files', was: 'Library › Files › What the nodes found'}
     ]},
     {label: 'Tidy up', sections: [
@@ -72,9 +87,16 @@ export const PLACES: Place[] = [
       {href: '/search?f.kind=failed', label: 'Files that failed', was: 'Find › Search › Status', can: ['Try them again']}
     ]}
   ]},
+  {id: 'notes', href: '/notes', label: 'Notes', icon: 'note', about: 'Pages of your own, one inside another', groups: [
+    {sections: [
+      {href: '/notes', label: 'All notes', about: 'Write anything, and link it to everything else', can: ['Pages inside pages', 'Today’s note', 'Type @ to link a person, a file or an email', 'Go back to an older version', 'Summarise or proofread a note', 'Download as Markdown', 'Make examples for a dataset from a note'], under: ['/notes/']},
+      {href: '/notes/templates', label: 'Templates', about: 'Notes that start with their headings in place', can: ['Meeting, project, weekly plan, trip and more', 'Make a note of yours a template', 'Start each day’s note the same way']},
+      {href: '/notes/trash', label: 'Trash', about: 'Deleted notes, kept for 30 days'}
+    ]}
+  ]},
   {id: 'graph', href: '/graph', label: 'Graph', icon: 'graph', about: 'How it all connects', groups: [
     {sections: [
-      {href: '/graph', label: 'Graph map', about: 'People, places and topics, and how they connect', was: 'Library › Map', can: ['Turn it in 3D', 'Walk from one thing to the next', 'Groups and trees', 'Find the path between two', 'Refine with AI', 'Build again', 'Export it'], under: ['/graph/', '/notes/']},
+      {href: '/graph', label: 'Graph map', about: 'People, places and topics, and how they connect', was: 'Library › Map', can: ['Turn it in 3D', 'Walk from one thing to the next', 'Groups and trees', 'Find the path between two', 'Refine with AI', 'Build again', 'Export it'], under: ['/graph/']},
       {href: '/graph?tab=groups', label: 'Groups', about: 'People and names that come up together', was: 'People › Groups'},
       {href: '/graph?tab=claims', label: 'Claims', about: 'Who said what', was: 'Library › Claims'},
       {href: '/graph?tab=ask', label: 'Ask the graph', about: 'A question about how people and things connect', was: 'Find › Graph › Ask'},
@@ -87,7 +109,8 @@ export const PLACES: Place[] = [
       {href: '/people', label: 'Everyone', was: 'People › People', can: ['Rename, merge and take apart', 'Forget a voice', 'Group voices again', 'Rank and group'], under: ['/people/']},
       {href: '/catch-up', label: 'Catch up', about: 'What you said you would do, and what to ask about', under: ['/catch-up/']},
       {href: '/family', label: 'Family', about: 'Who is what to whom', can: ['Say who is whose mother, brother or friend', 'Accept what seems to follow']},
-      {href: '/papers', label: 'Documents', about: 'Passports, reports and other papers, under the people they belong to', can: ['File what was suggested', 'See what expires soon', 'Show a hidden number', 'Look through my files']},
+      {href: '/papers', label: 'Documents', about: 'Passports, reports and other papers, under the people they belong to', can: ['Drop files or a folder', 'File what was suggested', 'See what expires soon', 'Show a hidden number', 'Look through my files', 'Change the sections and kinds'], under: ['/papers/']},
+      {href: '/birthdays', label: 'Birthdays', about: 'Whose is next, and a reminder in time', can: ['Add a birthday or another day', 'Say yes to one a document says', 'Keep a note of what they would like'], under: ['/birthdays/']},
       {href: '/people?show=unnamed', label: 'To name', about: 'Voices without a name', was: 'People › People, marked to name', can: ['Group voices again']}
     ]},
     {label: 'How Fusion knows them', sections: [
@@ -109,13 +132,13 @@ export const PLACES: Place[] = [
     ]},
     {label: 'Comes in by itself', sections: [
       {href: '/watch', label: 'Watched folders', about: 'Folders Fusion reads, and what is waiting', was: 'Library › Watched folders', can: ['What failed, and trying it again', 'Broken files', 'Rules for a folder']},
-      {href: '/inbox', label: 'Email', about: 'What your mail accounts took in', was: 'Library › Inbox', can: ['Keep or leave out', 'People a message is about']},
-      {href: '/capture/email', label: 'Email accounts', was: 'Settings › Email accounts'},
+      {href: '/capture/email', label: 'Email accounts', about: 'Connect your email, sign in, your name and signature', was: 'Settings › Email accounts'},
       {href: '/capture/phone', label: 'Phone', about: 'Your iPhone or iPad', was: 'Settings › iPhone and iPad'},
       {href: '/clipboard', label: 'Clipboard', about: 'What you copied', was: 'Library › Clipboard'},
       {href: '/capture/screen', label: 'Screen', about: 'Record what you do', was: 'Settings › Screen capture'}
     ]},
     {label: 'Move in', sections: [
+      {href: '/capture/google-photos', label: 'Photos from Google', about: 'Everything in Google Photos into folders of your own', can: ['Dates, places, captions, albums and favourites come too', 'See if anything is missing', 'Stop, and go on later']},
       {href: '/capture/photos', label: 'Photos from Apple', about: 'Your iCloud library into folders of your own'},
       {href: '/capture/notes', label: 'Notes from other apps', about: 'Out of Notion, Trilium, Apple Notes or Obsidian'}
     ]},
@@ -176,7 +199,7 @@ export const PLACES: Place[] = [
 export const sectionsOf = (p: Place) => p.groups.flatMap(g => g.sections);
 
 /** Pages that take the whole width: no sections beside them (a file, a canvas, the front page). */
-const WHOLE = [/^\/$/, /^\/graph$/, /^\/file\//, /^\/resource\//, /^\/(workflows|flows)\/[^/]+\/edit$/, /^\/flows\/(?!runs)[^/]+$/, /^\/find(\/|$)/, /^\/review$/, /^\/more$/];
+const WHOLE = [/^\/$/, /^\/graph$/, /^\/file\//, /^\/resource\//, /^\/(workflows|flows)\/[^/]+\/edit$/, /^\/flows\/(?!runs)[^/]+$/, /^\/find(\/|$)/, /^\/review$/, /^\/more$/, /^\/inbox$/];
 
 /** How well an address fits a section: 0 not at all; its own page with more of its parameters beats a page under it. */
 function fit(s: PlaceSection, pathname: string, params: URLSearchParams) {

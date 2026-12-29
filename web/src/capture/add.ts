@@ -2,10 +2,15 @@
 // while you move around the app.
 import {useSyncExternalStore} from 'react';
 import {ToastQueue} from '@react-spectrum/s2/Toast';
-import {post} from '../api';
+import {post, qs} from '../api';
 import {plural} from '../format';
 
-export interface Adding {id: number; name: string; size: number; sent: number; state: 'waiting' | 'sending' | 'done' | 'failed'; error?: string; file?: File; then?: (name: string) => void}
+export interface Adding {id: number; name: string; size: number; sent: number; state: 'waiting' | 'sending' | 'done' | 'failed'; error?: string; file?: File; then?: Then; to?: Into}
+/** Told the name each file is kept under, and where, once it's in. */
+export type Then = (name: string, path: string) => void;
+/** Where files go: a folder of the person's own (the folders they were dropped in are made in it), and whether one with
+ * the same name there is replaced and kept as an earlier version. Without it: My files, all beside each other. */
+export interface Into {folder: string; same?: 'replace'}
 
 let list: Adding[] = [];
 let going = false;
@@ -22,12 +27,16 @@ export const useAdding = () => useSyncExternalStore(f => {
   return () => watchers.delete(f);
 }, () => list);
 
-function send(a: Adding): Promise<{already: boolean; names: string[]}> {
+/** The folders a dropped file was in, by file (`Trip/Day 1`). */
+const inside = new WeakMap<File, string>();
+export const insideOf = (f: File) => inside.get(f) ?? f.webkitRelativePath.split('/').slice(0, -1).join('/');
+
+function send(a: Adding): Promise<{already: boolean; kept: {name: string; path: string}[]}> {
   return new Promise((ok, no) => {
     let x = new XMLHttpRequest();
     let body = new FormData();
     body.append('file', a.file!, a.file!.name);
-    x.open('POST', `/api/added?modified=${a.file!.lastModified}`);
+    x.open('POST', `/api/added${qs({modified: a.file!.lastModified, ...(a.to && {...a.to, below: insideOf(a.file!)})})}`);
     x.setRequestHeader('X-Fusion', '1');
     x.upload.onprogress = e => change(a.id, {sent: e.loaded});
     x.onerror = () => no(new Error('Fusion didn’t answer. Try again.'));
@@ -37,7 +46,7 @@ function send(a: Adding): Promise<{already: boolean; names: string[]}> {
         got = JSON.parse(x.responseText);
       } catch { /* (said below) */ }
       if (x.status < 300 && got?.added) {
-        ok({already: got.added.every((f: any) => f.already), names: got.added.map((f: any) => f.name)});
+        ok({already: got.added.every((f: any) => f.already), kept: got.added});
       } else {
         no(new Error(got?.error || got?.detail || `Fusion answered ${x.status}.`));
       }
@@ -59,7 +68,7 @@ async function run() {
     try {
       let r = await send(a);
       r.already ? already++ : added++;
-      r.names.forEach(n => a.then?.(n));
+      r.kept.forEach(k => a.then?.(k.name, k.path));
       change(a.id, {state: 'done', file: undefined});
     } catch (e: any) {
       failed++;
@@ -75,9 +84,8 @@ async function run() {
   }
 }
 
-/** `then` is told the name each is kept under, once it's in. */
-export function addFiles(files: Iterable<File>, then?: (name: string) => void) {
-  set([...list, ...[...files].map(file => ({id: next++, name: file.name, size: file.size, sent: 0, state: 'waiting' as const, file, then}))]);
+export function addFiles(files: Iterable<File>, then?: Then, to?: Into) {
+  set([...list, ...[...files].map(file => ({id: next++, name: file.name, size: file.size, sent: 0, state: 'waiting' as const, file, then, to}))]);
   return run();
 }
 
@@ -96,12 +104,14 @@ export async function filesOf(d: DataTransfer): Promise<File[]> {
   if (!entries.length) {
     return [...d.files];
   }
-  let walk = async (e: FileSystemEntry): Promise<void> => {
+  let walk = async (e: FileSystemEntry, below = ''): Promise<void> => {
     if (e.name.startsWith('.')) {
       return;
     }
     if (e.isFile) {
-      out.push(await new Promise<File>((ok, no) => (e as FileSystemFileEntry).file(ok, no)));
+      let f = await new Promise<File>((ok, no) => (e as FileSystemFileEntry).file(ok, no));
+      inside.set(f, below);
+      out.push(f);
       return;
     }
     let reader = (e as FileSystemDirectoryEntry).createReader();
@@ -112,7 +122,7 @@ export async function filesOf(d: DataTransfer): Promise<File[]> {
         return;
       }
       for (let x of some) {
-        await walk(x);
+        await walk(x, below ? `${below}/${e.name}` : e.name);
       }
     }
   };
@@ -122,11 +132,12 @@ export async function filesOf(d: DataTransfer): Promise<File[]> {
   return out;
 }
 
-/** The system's own file picker. */
-export function pickFiles(then: (files: File[]) => unknown = f => addFiles(f)) {
+/** The system's own file picker, or its folder picker. */
+export function pickFiles(then: (files: File[]) => unknown = f => addFiles(f), folder = false) {
   let input = document.createElement('input');
   input.type = 'file';
   input.multiple = true;
+  input.webkitdirectory = folder;
   input.onchange = () => input.files?.length && then([...input.files]);
   input.click();
 }

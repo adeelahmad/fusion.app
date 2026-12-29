@@ -8,6 +8,7 @@ publish = false
 description = "Fusion's recorder: several cameras, microphones, screens and windows at once, each its own track, kept in time"
 
 [dependencies]
+fusion-crypt = { path = "../crypt" }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
 

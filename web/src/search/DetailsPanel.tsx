@@ -7,6 +7,7 @@ import {DialogContainer, DialogTrigger} from '@react-spectrum/s2/Dialog';
 import {Menu, MenuItem, MenuTrigger} from '@react-spectrum/s2/Menu';
 import {Text} from '@react-spectrum/s2/Text';
 import {useApi, FileDoc} from '../api';
+import {Linked} from '../mention/Linked';
 import {useInfo} from '../App';
 import {useBatch} from '../components/Batch';
 import {JobProgress} from '../components/bits';
@@ -29,7 +30,8 @@ import {ShareDialog} from '../pages/file/Share';
 import {EntitiesPanel, FilesPanel, NotesPanel, SimilarPanel, SpeakersPanel, SummaryPanel} from '../pages/file/Side';
 import {DatasetsPanel, FacesPanel} from '../pages/file/UsedBy';
 import {PlayerWave} from '../pages/file/Wave';
-import {BOOSTS, usePlayer} from '../player';
+import {PlayHere} from '../components/PlayHere';
+import {BOOSTS, fileTrack, usePlayer} from '../player';
 import {AnalysisView} from '../resources/AnalysisView';
 import {AssignPeople} from '../resources/AssignPeople';
 import {PaperOf} from '../people/PaperCard';
@@ -158,6 +160,7 @@ function RecordingDetails({c, id}: {c: Card; id: number}) {
           {!!m.has_video && <Fold id="faces" title="Faces">{() => <FacesPanel fileId={id} tick={tick} onSeek={seek} />}</Fold>}
           <Fold id="similar" title="Similar">{() => <SimilarPanel fileId={id} />}</Fold>
           <Fold id="tags" title="Tags">{() => <><TagsEditor target={`m${id}`} /><TagsPanel fileId={id} onChanged={changed} /></>}</Fold>
+          <Fold id="links" title="Links">{() => <Linked of={`m${id}`} heading={false} />}</Fold>
           <Fold id="collections" title="Collections" note={doc.collections.length ? doc.collections.map(x => x.name).slice(0, 2).join(', ') : 'none'}>
             {() => (
               <ul className="fu-plainlist">
@@ -220,7 +223,7 @@ function OtherDetails({c}: {c: Card}) {
         {r?.path && <Act icon="share" onPress={() => download(file, r!.name || c.name)}>Download</Act>}
       </Head>
       {c.type === 'picture' && <a className="fu-detpicture" href={c.href} onClick={e => go(e, c.href)}><img onError={e => { e.currentTarget.parentElement!.hidden = true; }} src={c.image || file} alt={c.description || c.title} loading="lazy" /></a>}
-      {c.type === 'video' && r?.path && <video className="fu-detvideo" src={file} controls preload="metadata" />}
+      {c.type === 'video' && r?.path && <PlayHere track={fileTrack(c.ref, c.title, file, true, c.href)} />}
       {(c.type === 'video' || c.type === 'recording') && <Recorded target={c.ref} />}
       {r && (
         <div className="fu-folds">
@@ -238,6 +241,7 @@ function OtherDetails({c}: {c: Card}) {
           )}
           {r.texts > 0 && <Fold id="facts" title="Facts">{() => <FactsPanel target={c.ref} kind="facts" />}</Fold>}
           {r.texts > 0 && <Fold id="questions" title="Questions it answers">{() => <FactsPanel target={c.ref} kind="questions" />}</Fold>}
+          <Fold id="links" title="Links">{() => <Linked of={c.ref} heading={false} />}</Fold>
           <Fold id="tags" title="Tags">{() => <TagsEditor target={c.ref} />}</Fold>
           {(c.type === 'picture' || c.type === 'video') && <Fold id="similar" title="Similar">{() => <LikeThis resource={c.ref} />}</Fold>}
           {found > 0 && <Fold id="analysis" title="What was found in it" note={found}>{() => <AnalysisView target={c.ref} />}</Fold>}

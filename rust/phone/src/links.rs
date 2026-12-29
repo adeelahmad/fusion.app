@@ -316,6 +316,8 @@ fn screen(given: &Given) -> Result<Go, String> {
         "people" => Go::people(Who::Everyone, ""),
         "capture" => Go::Capture,
         "review" => Go::Review,
+        "todos" => Go::Todos { done: false },
+        "catch-up" => Go::CatchUp,
         "alerts" => Go::Alerts,
         "dictionary" => Go::Dictionary,
         other => return Err(format!("Fusion has no screen called {other}.")),

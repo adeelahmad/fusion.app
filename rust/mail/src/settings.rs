@@ -89,6 +89,13 @@ pub struct Account {
     /// someone or something you know in it; the rest is held back in the Inbox) or `all`. Every message is kept on
     /// disk and backed up either way.
     pub filter: String,
+    /// The whole mailbox is here (ADR-196): every folder, older mail too, brought in newest first and kept in step
+    /// with the server. Off: only `mailbox` and `folders`, from when they were first watched.
+    pub whole: bool,
+    /// The name others see on what's written from here; empty: only the address.
+    pub from_name: String,
+    /// Put under what's written from here, plain words.
+    pub signature: String,
 }
 
 impl Default for Account {
@@ -117,6 +124,9 @@ impl Default for Account {
             flows: BTreeMap::new(),
             smtp: String::new(),
             filter: FILTER_RELEVANT.into(),
+            whole: false,
+            from_name: String::new(),
+            signature: String::new(),
         }
     }
 }

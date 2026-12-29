@@ -3,14 +3,18 @@
 import {useState} from 'react';
 import {useApi} from '../api';
 import {plural} from '../format';
+import {BriefingOnHome} from '../briefing/BriefingOnHome';
+import {NightLine} from '../components/Night';
 import {Welcome, welcomeDismissed} from '../components/Welcome';
 import {NoticedOnHome} from '../noticed/Noticed';
+import {BirthdaysOnHome} from '../people/BirthdaysOnHome';
 import {useReview} from '../review/model';
 import {findHref, Suggestion} from '../search/model';
 import {SearchBox} from '../search/SearchBox';
 import {TodosOnHome} from './TodoLines';
 import {go, PHONE, useMedia} from '../shell/Shell';
 import {FusionMark} from '../ui/FusionMark';
+import {talkAbout} from '../listen/HearMenu';
 
 const IDEAS: [string, string][] = [
   ['Pictures from this month', findHref('', {type: 'picture', when: 'month'})],
@@ -28,7 +32,7 @@ export default function HomePage() {
   let empty = !!kinds.data && !kinds.data.kinds.some(k => k.count);
   let last = (recent.data?.suggestions || []).filter(s => s.kind === 'recent').slice(0, 3);
   let chips: [string, string][] = last.length ? last.map(s => [s.text, findHref(s.q)]) : IDEAS;
-  let links: [string, string][] = [['Ask', '/ask'], ['Graph', '/graph'], ['Scenes', '/scenes'], ['Advanced search', '/find/advanced'], ['Dashboard', '/dashboard'], ['All features', '/more']];
+  let links: [string, string][] = [['Ask', '/ask'], ['Talk', '/ask#talk'], ['Graph', '/graph'], ['Scenes', '/scenes'], ['Advanced search', '/find/advanced'], ['Dashboard', '/dashboard'], ['All features', '/more']];
   return (
     <div className="fu-home">
       <h1 className="fu-homelogo"><FusionMark size={phone ? 64 : 96} /><span>Fusion</span></h1>
@@ -39,11 +43,21 @@ export default function HomePage() {
         </div>
       )}
       <nav className="fu-homelinks" aria-label="More ways to find things">
-        {links.map(([label, href]) => <a key={href} href={href} onClick={e => go(e, href)}>{label}</a>)}
+        {links.map(([label, href]) => <a key={href} href={href} onClick={e => {
+          if (label === 'Talk' && !e.metaKey && !e.ctrlKey) {
+            e.preventDefault();
+            talkAbout();
+          } else {
+            go(e, href);
+          }
+        }}>{label}</a>)}
       </nav>
       {waiting > 0 && (
         <a className="fu-homewaiting" href="/review" onClick={e => go(e, '/review')}>{`${plural(waiting, 'thing')} to review`}</a>
       )}
+      <BriefingOnHome />
+      <BirthdaysOnHome />
+      <NightLine />
       <TodosOnHome />
       {!empty && <NoticedOnHome />}
       {empty && !hideWelcome && <div className="fu-homewelcome"><Welcome onDismiss={() => setHideWelcome(true)} /></div>}

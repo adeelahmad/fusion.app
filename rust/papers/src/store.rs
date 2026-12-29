@@ -7,7 +7,8 @@ use fusion_resources::model::Ref;
 use pycompat::Py;
 use serde_json::{Map, Value, json};
 
-use crate::cues::{self, field_of, section_name, type_of};
+use crate::cues::{self, field_of};
+use crate::setup::{self, Setup};
 use crate::{dates, hidden, look, schema};
 
 pub type Obj = Map<String, Value>;
@@ -117,14 +118,6 @@ pub struct Filter {
     pub id: Option<i64>,
 }
 
-/// How long before it expires a paper is worth bringing up: many countries want six months left on a passport.
-fn notice(kind: &str) -> i64 {
-    match kind {
-        "passport" | "visa" => 180,
-        _ => 60,
-    }
-}
-
 fn value_of<'a>(p: &'a Obj, key: &str) -> Option<&'a str> {
     p.get("fields")?
         .as_array()?
@@ -169,12 +162,14 @@ pub fn list(st: &Store, f: &Filter) -> Result<Vec<Obj>> {
     if !schema::here(st)? {
         return Ok(Vec::new());
     }
+    let own = Setup::read(st)?;
     let mut rows = all(
         st,
         "SELECT p.resource_id AS id, 'x' || p.resource_id AS ref, r.name, r.kind, r.mime, r.media_id, r.dated, r.pages, \
          p.state, p.section, p.type, COALESCE(p.title, r.title, r.name) AS title, p.title AS own_title, p.note, p.old, \
          p.seen, p.by, p.score, p.why, p.created, p.updated \
-         FROM papers p JOIN resources r ON r.id = p.resource_id ORDER BY p.updated DESC, p.resource_id DESC",
+         FROM papers p JOIN resources r ON r.id = p.resource_id AND r.state != 'trashed' \
+         ORDER BY p.updated DESC, p.resource_id DESC",
         &[],
     )?;
     let mut fields: std::collections::HashMap<i64, Vec<Value>> = std::collections::HashMap::new();
@@ -221,17 +216,17 @@ pub fn list(st: &Store, f: &Filter) -> Result<Vec<Obj>> {
             "fields".into(),
             Value::Array(fields.remove(&id).unwrap_or_default()),
         );
-        let kind = type_of(text(p, "type"));
-        p.insert("type_name".into(), json!(kind.map(|k| k.name)));
+        let kind = own.kind(text(p, "type"));
+        p.insert("type_name".into(), json!(kind.map(|k| &k.name)));
         p.insert(
             "section_name".into(),
-            json!(section_name(text(p, "section"))),
+            json!(own.section_name(text(p, "section"))),
         );
         let expires = value_of(p, "expires").map(str::to_string);
         let left = expires.as_deref().and_then(dates::number).map(|d| d - now);
         let status = match left {
             Some(d) if d < 0 => "expired",
-            Some(d) if d <= notice(text(p, "type")) => "soon",
+            Some(d) if d <= kind.map_or(60, |k| k.notice) => "soon",
             Some(_) => "good",
             None => "",
         };
@@ -249,7 +244,7 @@ pub fn list(st: &Store, f: &Filter) -> Result<Vec<Obj>> {
             match num(a, "old") {
                 Some(0) => return None,
                 Some(_) => return Some((true, Value::Null)),
-                None if !type_of(text(a, "type")).is_some_and(|k| k.renews) => return None,
+                None if !own.kind(text(a, "type")).is_some_and(|k| k.renews) => return None,
                 None => {}
             }
             rows.iter()
@@ -264,7 +259,7 @@ pub fn list(st: &Store, f: &Filter) -> Result<Vec<Obj>> {
     let takes: Vec<Value> = rows
         .iter()
         .map(|b| {
-            if text(b, "state") != "waiting" || !type_of(text(b, "type")).is_some_and(|k| k.renews)
+            if text(b, "state") != "waiting" || !own.kind(text(b, "type")).is_some_and(|k| k.renews)
             {
                 return Value::Null;
             }
@@ -343,25 +338,18 @@ pub fn get(st: &Store, id: i64) -> Result<Option<Obj>> {
     .next())
 }
 
-/// Each section with something in it, and how many: the usual ones in their order, then the owner's.
-pub fn sections(papers: &[Obj]) -> Vec<Value> {
-    let count = |id: &str| papers.iter().filter(|p| text(p, "section") == id).count();
-    let mut out: Vec<Value> = cues::SECTIONS
-        .iter()
-        .map(|(id, name)| json!({"id": id, "name": name, "count": count(id)}))
-        .collect();
-    let mut own: Vec<&str> = papers
-        .iter()
-        .map(|p| text(p, "section"))
-        .filter(|s| !cues::SECTIONS.iter().any(|(id, _)| id == s))
-        .collect();
-    own.sort_by_key(|s| s.to_lowercase());
-    own.dedup();
-    out.extend(
-        own.iter()
-            .map(|s| json!({"id": s, "name": s, "count": count(s), "own": true})),
-    );
-    out
+/// Each section, in the owner's order, and how many are in it.
+pub fn sections(own: &Setup, papers: &[Obj]) -> Vec<Value> {
+    own.shown()
+        .map(|s| {
+            let n = papers.iter().filter(|p| text(p, "section") == s.id).count();
+            let mut v = json!({"id": s.id, "name": s.name, "count": n});
+            if s.own {
+                v["own"] = json!(true);
+            }
+            v
+        })
+        .collect()
 }
 
 /// A field as the owner gives it. No value for a hidden one: the one kept stays as it is.
@@ -389,7 +377,7 @@ pub struct Put {
 
 const LONGEST: usize = 2000;
 
-fn line(what: &str, s: &str, most: usize) -> Result<String> {
+pub(crate) fn line(what: &str, s: &str, most: usize) -> Result<String> {
     let s = s.split_whitespace().collect::<Vec<_>>().join(" ");
     if s.chars().count() > most {
         return Err(value_error(format!(
@@ -399,20 +387,8 @@ fn line(what: &str, s: &str, most: usize) -> Result<String> {
     Ok(s)
 }
 
-/// A section by its id or its name; anything else is the owner's own.
-pub fn section(text: &str) -> Result<String> {
-    let s = line("section", text, 60)?;
-    if s.is_empty() {
-        return Err(value_error("which section does it go in?"));
-    }
-    Ok(cues::SECTIONS
-        .iter()
-        .find(|(id, name)| s.eq_ignore_ascii_case(id) || s.eq_ignore_ascii_case(name))
-        .map_or(s, |(id, _)| (*id).to_string()))
-}
-
 /// A key for a field the owner named themselves.
-fn key_of(label: &str) -> String {
+pub(crate) fn key_of(label: &str) -> String {
     let k: String = label
         .to_lowercase()
         .chars()
@@ -563,6 +539,7 @@ fn remember(st: &Store, id: i64) -> Result<()> {
 /// A document filed, or a filed one changed. What isn't given stays as it is, or as it was read.
 pub fn save(st: &Store, id: i64, p: &Put, me: &[i64]) -> Result<()> {
     schema::ensure(st)?;
+    let own = Setup::read(st)?;
     let was = get(st, id)?;
     let read = if was.is_none() {
         look::guess(st, id, me)?
@@ -570,7 +547,7 @@ pub fn save(st: &Store, id: i64, p: &Put, me: &[i64]) -> Result<()> {
         None
     };
     let kind = match &p.kind {
-        Some(k) if k.is_empty() || type_of(k).is_some() => k.clone(),
+        Some(k) if k.is_empty() || own.kind(k).is_some() => k.clone(),
         Some(k) => {
             return Err(value_error(format!(
                 "{k} isn't a type of document Fusion knows"
@@ -579,15 +556,15 @@ pub fn save(st: &Store, id: i64, p: &Put, me: &[i64]) -> Result<()> {
         None => was
             .as_ref()
             .map(|w| text(w, "type").to_string())
-            .or_else(|| read.as_ref().map(|r| r.kind.into()))
+            .or_else(|| read.as_ref().map(|r| r.kind.clone()))
             .unwrap_or_default(),
     };
     let sect = match &p.section {
-        Some(s) => section(s)?,
+        Some(s) => own.section(s)?,
         None => was
             .as_ref()
             .map(|w| text(w, "section").to_string())
-            .or_else(|| type_of(&kind).map(|k| k.section.into()))
+            .or_else(|| own.kind(&kind).map(|k| k.section.clone()))
             .unwrap_or_else(|| "other".into()),
     };
     let title = p
@@ -620,12 +597,8 @@ pub fn save(st: &Store, id: i64, p: &Put, me: &[i64]) -> Result<()> {
             None => about(st, id)?,
         },
     };
-    if people.is_empty() {
-        return Err(value_error(
-            "whose document is it? Pick at least one person",
-        ));
-    }
     in_txn(st, |db| {
+        setup::keep_section(db, &own, &sect)?;
         let at = Py::Float(now());
         db.execute(
             "INSERT INTO papers(resource_id, state, section, type, by, created, updated) VALUES (?, 'filed', ?, ?, 'you', ?, ?) \
@@ -682,7 +655,8 @@ pub fn set_state(st: &Store, id: i64, state: &str) -> Result<()> {
         .map(|r| text(r, "name").to_string())
         .collect::<Vec<_>>();
         names.extend(about(st, id)?);
-        if names.is_empty() {
+        // (the owner may file one that's nobody's; a suggestion that doesn't know whose it is asks)
+        if names.is_empty() && text(&p, "by") != "you" {
             return Err(value_error(
                 "whose document is it? Pick at least one person",
             ));
@@ -716,21 +690,5 @@ pub fn seen(st: &Store, id: i64, yes: bool) -> Result<()> {
             &[if yes { t(&told(&p)) } else { Py::None }, i(id)],
         )?;
         Ok(())
-    })
-}
-
-/// A section of the owner's called something else (or joined into another). How many documents moved.
-pub fn rename_section(st: &Store, from: &str, to: &str) -> Result<i64> {
-    let (from, to) = (section(from)?, section(to)?);
-    if !schema::here(st)? {
-        return Ok(0);
-    }
-    in_txn(st, |db| {
-        Ok(db
-            .execute(
-                "UPDATE papers SET section = ? WHERE section = ?",
-                &[t(&to), t(&from)],
-            )?
-            .rowcount)
     })
 }

@@ -15,6 +15,7 @@ import {NumberField} from '@react-spectrum/s2/NumberField';
 import {Picker, PickerItem} from '@react-spectrum/s2/Picker';
 import {StatusLight} from '@react-spectrum/s2/StatusLight';
 import {Switch} from '@react-spectrum/s2/Switch';
+import {TextArea} from '@react-spectrum/s2/TextArea';
 import {TextField} from '@react-spectrum/s2/TextField';
 import {SignedIn, SignInForm, startSignIn} from './MailSignIn';
 import {ToastQueue} from '@react-spectrum/s2/Toast';
@@ -37,8 +38,14 @@ interface MailAccount {
   title: string;
   label: string;
   host: string;
-  /** Where mail is sent through, for "Email it to me". Empty: worked out from the server above. */
+  /** Where mail is sent through. Empty: worked out from the server above. */
   smtp?: string;
+  /** The whole mailbox is here: every folder, older mail too, in step with the server (ADR-196). */
+  whole?: boolean;
+  /** Your name on what you send. */
+  from_name?: string;
+  /** Words under what you write. */
+  signature?: string;
   port: number;
   tls: 'implicit' | 'starttls' | 'none';
   user: string;
@@ -146,7 +153,7 @@ function AddAccount({onAdded}: {onAdded: () => void}) {
     setBusy(true);
     setTest(null);
     try {
-      let r = await post<{account: MailAccount; test: TestResult | null}>('/api/mail/accounts', {user: user.trim(), host: shownHost.trim(), secret});
+      let r = await post<{account: MailAccount; test: TestResult | null}>('/api/mail/accounts', {user: user.trim(), host: shownHost.trim(), secret, whole: true});
       setTest(r.test);
       if (r.test?.ok !== false) {
         ToastQueue.positive(`Watching ${r.account.label}`, {timeout: 2500});
@@ -170,7 +177,7 @@ function AddAccount({onAdded}: {onAdded: () => void}) {
         <TextField label="Server" value={shownHost} onChange={v => { setHost(v); setHostTouched(true); }} styles={style({width: 220})} />
         <Button type="submit" variant="accent" isPending={busy} isDisabled={!user.includes('@') || !secret || !shownHost}>Watch this inbox</Button>
       </div>
-      <span className="fu-muted">Gmail, iCloud, Outlook and Yahoo need an app password (made in the account’s security settings), not your usual one. Only new mail is taken; turn on “Take the mail already there” below to take the rest.</span>
+      <span className="fu-muted">Gmail, iCloud, Outlook and Yahoo need an app password (made in the account’s security settings), not your usual one. Every folder comes in, newest first. Your mail stays on the server too.</span>
       {test && !test.ok && <InlineAlert variant="negative"><Heading>Saved, but it can’t log in yet</Heading><Content>{test.error}</Content></InlineAlert>}
     </form>
   );
@@ -241,9 +248,12 @@ function Account({a, kinds, flows, reload}: {a: MailAccount; kinds: string[]; fl
           <Button type="submit" variant="accent" isDisabled={!secret}>Save</Button>
         </form>
       )}
+      <Switch isSelected={a.whole || false} onChange={v => save({whole: v})}>Every folder, older mail too, in step with the server</Switch>
+      {!a.whole && <span className="fu-muted">{`Only new mail in ${a.mailbox} is taken. Turn this on to use this account in Email like in any mail app.`}</span>}
+      <You a={a} save={save} />
       <Picker label="Which mail becomes part of your library" value={a.filter || 'relevant'} onChange={k => save({filter: k as MailAccount['filter']})}
         styles={style({width: 360})}>
-        <PickerItem id="relevant">Only relevant mail (the rest waits in the Inbox)</PickerItem>
+        <PickerItem id="relevant">Only relevant mail (the rest stays in Email)</PickerItem>
         <PickerItem id="all">All mail</PickerItem>
       </Picker>
       <CheckboxGroup label="Take these attachments (none ticked: all)" orientation="horizontal" value={a.kinds} onChange={v => save({kinds: v})}>
@@ -271,7 +281,7 @@ function Account({a, kinds, flows, reload}: {a: MailAccount; kinds: string[]; fl
               {allow !== a.allow_from.join(', ') && <Button type="submit" variant="secondary">Save</Button>}
             </form>
             <MoreFolders a={a} save={save} />
-            <TextField label="Server to send through (empty: worked out)" description="Only for sending yourself what Fusion made" placeholder="smtp.example.com:465" defaultValue={a.smtp || ''} styles={style({width: 420})}
+            <TextField label="Server to send through (empty: worked out)" description="For what you write, and for sending yourself what Fusion made" placeholder="smtp.example.com:465" defaultValue={a.smtp || ''} styles={style({width: 420})}
               onBlur={e => { let v = (e.target as HTMLInputElement).value.trim(); if (v !== (a.smtp || '')) { save({smtp: v}); } }} />
             <div className={style({display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'end'})}>
               <TextField label="Folder" defaultValue={a.mailbox} onBlur={e => { let v = (e.target as HTMLInputElement).value.trim(); if (v && v !== a.mailbox) { save({mailbox: v}); } }} />
@@ -323,6 +333,20 @@ export function MailSettings() {
       <SignInForm />
       <span className="fu-muted">{v.secret_store ? 'Passwords are kept in this computer’s own password store.' : 'Passwords are kept in mail-secrets.json in Fusion’s folder, readable by you only.'}</span>
     </div>
+  );
+}
+
+// Your name and signature, on what you send from this account.
+function You({a, save}: {a: MailAccount; save: (patch: Partial<MailAccount>) => void}) {
+  let [name, setName] = useState(a.from_name || '');
+  let [words, setWords] = useState(a.signature || '');
+  let changed = name !== (a.from_name || '') || words !== (a.signature || '');
+  return (
+    <form onSubmit={e => { e.preventDefault(); save({from_name: name.trim(), signature: words.trim()}); }} className={style({display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'end'})}>
+      <TextField label="Your name on what you send" value={name} onChange={setName} styles={style({width: 260})} />
+      <TextArea label="Signature" value={words} onChange={setWords} styles={style({width: 360})} />
+      {changed && <Button type="submit" variant="secondary">Save</Button>}
+    </form>
   );
 }
 

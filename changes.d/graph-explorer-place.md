@@ -1,0 +1,1 @@
+- **The graph explorer has a place of its own.** Graph is in the bar down the left, and the map fills the window. Groups, Claims, Ask, Possible doubles and Changes to undo are its tabs. Docs: `docs/user/graph.md`.

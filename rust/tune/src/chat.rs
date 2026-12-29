@@ -103,7 +103,8 @@ fn work(home: &Path, name: &str) -> PathBuf {
 
 /// A run as kept (`run.json`).
 pub fn read(home: &Path, name: &str) -> Option<Value> {
-    serde_json::from_slice(&std::fs::read(run_dir(home, name).join("run.json")).ok()?).ok()
+    serde_json::from_slice(&fusion_crypt::door::read(run_dir(home, name).join("run.json")).ok()?)
+        .ok()
 }
 
 fn write(home: &Path, name: &str, v: &Value) -> Result<()> {
@@ -289,6 +290,9 @@ pub fn start(st: &Store, home: &Path, ask: &Ask, only_quote: bool) -> Result<Val
     } else {
         work(home, &name)
     };
+    // (a plugin sends them, so they're readable until the run is over)
+    fusion_crypt::door::leave_open(&w)
+        .map_err(|e| fusion_config::path::os_error(&e, &w.to_string_lossy()))?;
     let (train, validation, tokens, digest) =
         write_files(st, home, &ask.dataset, ask.version, &ask.system, &w)?;
     if train < 10 {
@@ -397,12 +401,20 @@ fn follow(home: &Path, name: &str, call: Call) {
                     r["message"] = json!(e);
                 }
             });
+            close_up(&h, &n);
         });
     if let Err(e) = spawned {
         let _ = update(home, name, |r| {
             r["state"] = json!("failed");
             r["message"] = json!(format!("couldn't start: {e}"));
         });
+    }
+}
+
+/// A run is over: what's left of its files is locked again, in a locked archive.
+fn close_up(home: &Path, name: &str) {
+    if let Err(e) = fusion_crypt::door::lock_up(&work(home, name)) {
+        log::warn!("chat run {name}: its files couldn't be locked: {e}");
     }
 }
 
@@ -437,9 +449,11 @@ fn keep_checkpoint(home: &Path, name: &str, ck: &Value) {
 }
 
 fn checkpoint(home: &Path, name: &str) -> Option<Value> {
-    serde_json::from_slice::<Value>(&std::fs::read(work(home, name).join("checkpoint.json")).ok()?)
-        .ok()
-        .filter(|v| !v.is_null())
+    serde_json::from_slice::<Value>(
+        &fusion_crypt::door::read(work(home, name).join("checkpoint.json")).ok()?,
+    )
+    .ok()
+    .filter(|v| !v.is_null())
 }
 
 /// Ok(Some(model)): made; Ok(None): stopped.
@@ -492,9 +506,10 @@ fn run(
             .as_str()
             .ok_or_else(|| format!("{plugin} answered without a result"))?;
         let file = in_work(&w, result).ok_or("the result isn't in the run's folder")?;
-        let made: Value =
-            serde_json::from_slice(&std::fs::read(&file).map_err(|e| format!("the result: {e}"))?)
-                .map_err(|e| format!("the result: {e}"))?;
+        let made: Value = serde_json::from_slice(
+            &fusion_crypt::door::read(&file).map_err(|e| format!("the result: {e}"))?,
+        )
+        .map_err(|e| format!("the result: {e}"))?;
         if let Some(warn) = reply["facts"]["warning"].as_str() {
             log::warn!("chat run {name}: {warn}");
         }
@@ -555,6 +570,7 @@ pub fn stop(home: &Path, name: &str) -> Result<Value> {
         &work(home, name),
     );
     keep_checkpoint(home, name, &Value::Null);
+    close_up(home, name);
     update(home, name, |r| match s.map(|v| reply_error(&v)) {
         Ok(None) => {
             r["state"] = json!("stopped");

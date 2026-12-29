@@ -497,6 +497,12 @@ impl Recorder {
         }
     }
 
+    /// Whether something is being recorded now (paused doesn't count).
+    pub fn recording(&self) -> bool {
+        let take = lock(&self.inner).take.clone();
+        take.is_some_and(|t| !t.paused())
+    }
+
     /// `{state, seconds, tracks, looks, saving, said, warning}`; `state` is off, starting, recording or paused.
     pub fn status(&self) -> Value {
         let i = lock(&self.inner);

@@ -26,7 +26,7 @@
 .fu-rectime { font-variant-numeric: tabular-nums; min-width: 3.2em; }
 .fu-feedset {display: grid; gap: 16px; margin-block: 16px;}
 
-/* Photos from Apple (ApplePhotos.tsx) */
+/* Photos from Apple and Google (PhotosFrom.tsx) */
 .fu-photos { display: flex; flex-direction: column; align-items: flex-start; gap: 18px; max-width: 760px; } .fu-photos > * { margin: 0; } .fu-photos > .fu-capwork, .fu-photos > .fu-detfacts { width: 100%; }
 .fu-photohead { font: 700 1.5rem/1.25 var(--fu-font); }
 .fu-photopath { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; } .fu-photoopts { display: flex; flex-direction: column; gap: 12px; }

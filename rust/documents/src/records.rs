@@ -6,7 +6,7 @@
 
 use std::path::Path;
 
-use calamine::{Reader, open_workbook_auto};
+use calamine::{Reader, open_workbook_auto_from_rs};
 use fusion_flow::step::{
     Class, Inputs, NewDerivative, NewResource, Step, StepCtx, StepOutputs, StepSpec,
 };
@@ -186,7 +186,7 @@ pub fn tables(path: &Path, most: usize) -> Result<Vec<Table>, ReadError> {
         .extension()
         .map(|e| e.to_string_lossy().to_ascii_lowercase())
         .unwrap_or_default();
-    let raw = || std::fs::read(path).map_err(|e| ReadError::io(path, &e));
+    let raw = || fusion_crypt::door::read(path).map_err(|e| ReadError::io(path, &e));
     if matches!(ext.as_str(), "json" | "jsonl" | "ndjson") {
         return Ok(vec![json_table(&crate::plain::decode(&raw()?).0, most)?]);
     }
@@ -199,7 +199,7 @@ pub fn tables(path: &Path, most: usize) -> Result<Vec<Table>, ReadError> {
             Ok(vec![table(None, rows, most)])
         }
         Format::Xlsx | Format::Ods => {
-            let mut wb = open_workbook_auto(path)
+            let mut wb = open_workbook_auto_from_rs(std::io::Cursor::new(raw()?))
                 .map_err(|e| ReadError::broken(format!("the spreadsheet doesn't read: {e}")))?;
             let mut out = Vec::new();
             for name in wb.sheet_names() {

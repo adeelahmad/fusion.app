@@ -284,7 +284,8 @@ pub fn dossier(st: &Store, nid: &str, page: i64, per: i64, qpage: i64, qper: i64
              m.duration, m.has_video, m.ext, (SELECT COUNT(DISTINCT label) FROM speakers sp WHERE sp.media_id = \
              v.media_id) AS speakers, (SELECT COUNT(*) FROM segments sg WHERE sg.media_id = v.media_id) AS lines, \
              MIN(v.t) AS first_t FROM kg_evidence v JOIN media m ON m.id = v.media_id WHERE v.entity_id = ? AND \
-             v.idx >= 0 GROUP BY v.media_id ORDER BY mentions DESC, m.dated DESC",
+             v.idx >= 0 AND v.media_id NOT IN (SELECT media_id FROM media_class WHERE COALESCE(chosen, auto) = 'trashed') \
+             GROUP BY v.media_id ORDER BY mentions DESC, m.dated DESC",
             &[int(id)],
         )? {
             let kind = media_kind(at(&r, "has_video"), at(&r, "ext"));
@@ -307,7 +308,7 @@ pub fn dossier(st: &Store, nid: &str, page: i64, per: i64, qpage: i64, qper: i64
                 st,
                 "SELECT x.resource_id, COUNT(*) AS mentions, COALESCE(rs.name, rs.uid) AS title, rs.kind, MIN(x.page) AS \
                  first_page, MAX(x.page) AS last_page FROM kg_resource_evidence x JOIN resources rs ON rs.id = \
-                 x.resource_id JOIN kg_entities e ON e.key = x.entity_key WHERE e.id = ? AND rs.media_id IS NULL GROUP \
+                 x.resource_id JOIN kg_entities e ON e.key = x.entity_key WHERE e.id = ? AND rs.media_id IS NULL AND rs.state != 'trashed' GROUP \
                  BY x.resource_id ORDER BY mentions DESC",
                 &[int(id)],
             )? {

@@ -11,7 +11,6 @@ import {ActionButton} from '@react-spectrum/s2/ActionButton';
 import {Button} from '@react-spectrum/s2/Button';
 import {Text} from '@react-spectrum/s2/Text';
 import {TextField} from '@react-spectrum/s2/TextField';
-import {TextArea} from '@react-spectrum/s2/TextArea';
 import {Form} from '@react-spectrum/s2/Form';
 import {ToastQueue} from '@react-spectrum/s2/Toast';
 import {AlertDialog} from '@react-spectrum/s2/AlertDialog';
@@ -24,6 +23,8 @@ import Download from '@react-spectrum/s2/icons/Download';
 import Duplicate from '@react-spectrum/s2/icons/Duplicate';
 import {CopiesDialog} from '../components/CopiesDialog';
 import {del, patch, post, qs, useApi, Collection, SearchResponse} from '../api';
+import {MentionArea} from '../mention/MentionArea';
+import {Said} from '../mention/Said';
 import {date, hours, plural} from '../format';
 import {navigate, setParams, useLocation} from '../router';
 import {useInfo, collectionsChanged} from '../App';
@@ -47,6 +48,7 @@ import {download} from '../download';
 import {NotifyMenu} from '../notify/NotifyMenu';
 import {RulesPickFiles, Things} from '../collections/Things';
 import {countWords, Things as Held} from '../collections/model';
+import {HearMenu} from '../listen/HearMenu';
 
 export default function CollectionPage({id}: {id: string}) {
   let [fromIndex, setFromIndex] = useState(false);
@@ -87,6 +89,8 @@ export default function CollectionPage({id}: {id: string}) {
   if (!c) {
     return <Loading />;
   }
+  // (from what it is now: the rules answer a moment later, when the description may have been typed on)
+  let change = (part: Partial<NonNullable<typeof edit>>) => setEdit(e => ({...(e ?? {name: c!.name, description: c!.description || '', text: c!.text || ''}), ...part}));
   let reload = () => {
     res.reload();
     list.reload();
@@ -99,10 +103,11 @@ export default function CollectionPage({id}: {id: string}) {
         before={<Breadcrumbs><Breadcrumb href="/collections">Collections</Breadcrumb><Breadcrumb>{c.name}</Breadcrumb></Breadcrumbs>}
         title={c.name}
         description={<>
-          {c.description && <div>{c.description}</div>}
+          {c.description && <div><Said text={c.description} /></div>}
           <div>{(holds.data && countWords(holds.data.counts)) || (holds.data ? 'Nothing in it yet' : plural(c.members, 'recording'))}{c.seconds ? `, ${hours(c.seconds)}` : ''}{c.first ? `, ${date(c.first)} to ${date(c.last)}` : ''}{c.excluded ? `; ${c.excluded} left out` : ''}</div>
         </>}
         actions={<>
+          <HearMenu target={`c${c.id}`} name={c.name} />
           <NotifyMenu scope="collections" id={String(c.id)} kind="collection_new" what={c.name} />
           <ActionButton onPress={() => navigate(`/duplicates?scope=collections&c=${c!.id}`)}><Text>Find duplicates</Text></ActionButton>
           <DialogTrigger>
@@ -190,13 +195,13 @@ export default function CollectionPage({id}: {id: string}) {
         <TabPanel id="rules">
           <div className={style({paddingTop: 16, display: 'grid', gridTemplateColumns: {default: ['1fr'], lg: ['2fr', '1fr']}, gap: 32})}>
             <Section title="Rules" description="What matches joins by itself (and leaves when it stops matching); what you add by hand stays, what you leave out stays out.">
-              <RuleBuilder text={c.text || ''} onChange={(text) => setEdit({name: edit?.name ?? c!.name, description: edit?.description ?? (c!.description || ''), text})} />
+              <RuleBuilder text={c.text || ''} onChange={text => change({text})} />
               {!!c.text && <RulesPickFiles id={c.id} onChanged={reload} />}
             </Section>
             <Section title="Details">
               <Form onSubmit={e => e.preventDefault()}>
-                <TextField label="Name" value={edit?.name ?? c.name} onChange={v => setEdit({name: v, description: edit?.description ?? (c!.description || ''), text: edit?.text ?? (c!.text || '')})} />
-                <TextArea label="What it's for" value={edit?.description ?? (c.description || '')} onChange={v => setEdit({name: edit?.name ?? c!.name, description: v, text: edit?.text ?? (c!.text || '')})} />
+                <TextField label="Name" value={edit?.name ?? c.name} onChange={name => change({name})} />
+                <MentionArea label="What it's for" value={edit?.description ?? (c.description || '')} onChange={description => change({description})} />
               </Form>
               <div className={style({display: 'flex', gap: 8})}>
                 <Button variant="accent" isDisabled={!edit} onPress={async () => {

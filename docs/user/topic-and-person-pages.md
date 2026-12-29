@@ -27,7 +27,7 @@ Click a source or a quote and it opens in the reader on the right.
 - **Summary**: a few paragraphs written by AI from the quotes, each sentence linking the line it comes from.
   **Write a summary with AI** writes it the first time (it needs AI: Settings › AI); **Write it again** updates it.
 - **Your page**: your own notes, kept as you type. Type **/** for a heading, list, table or board, **@** to link to
-  anything Fusion knows or show a file here; what you link to lists this page under "Mentioned in". **Page** and **Canvas**
+  anything Fusion knows or show a file here; what you link to lists this page under [**Links**](links.md). **Page** and **Canvas**
   switch between a page and an endless canvas. A person's page is the same page as before, so nothing you wrote is
   lost.
 - Under it: on a topic, **Datasets about it** and **Generate dataset** at the top

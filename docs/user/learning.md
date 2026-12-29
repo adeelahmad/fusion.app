@@ -8,6 +8,7 @@ Fusion learns from your corrections. Open **Teach › Models in use**. There is 
 | **Search by meaning** | "Similar?" answers on Same or not? › Passages, and your similarity sets | An embedding adapter, on this computer | Pairs AUC |
 | **Reranking** | Picks on **Which passage answers?** | An embedding adapter, on this computer, from your picks and passage answers | How often your picked passage comes first |
 | **Speech model** | Lines you corrected or picked for the speech dataset | A Whisper LoRA, in Fusion's VM (or a node's, or a compute plugin's) | Word accuracy (1 − WER) on recordings it never saw |
+| **Ask** | Requests you pick from your own conversations | Fusion's own chat model, on this computer, to do what you ask for in one go | Requests done right that it never saw |
 | **Cheap model** | Picks on **Better answer?** | A fine-tune of the cheap model, on a fine-tuning plugin | Overlap with your chosen answers it never saw (F1) |
 
 ![The Learning page after a turn: the new faces model scores 1.000 on held-out answers against 0.889 for the one in use (the demo's invented faces)](../screenshots/brochure/learning.jpg)
@@ -32,6 +33,31 @@ Every turn of a loop does the same five things:
 
 **Roll back** puts back the model that was in use before the last switch. When a new model scores worse, Fusion
 keeps what is in use and says so; the run stays in the history, and you can still pick it with **Use this one**.
+
+## Ask's own model
+
+Ask can do things in Fusion for you. With Fusion's own model, that works for one simple thing at a time. This loop teaches
+that model to turn what you say into the right actions, several in one request too.
+
+1. Open **Teach › Models in use** and find **Ask**. Press **Pick requests**.
+2. Tick the requests that Ask got right, and press **Teach with …**. Each shows what Ask did. They go in the dataset
+   **Requests to Ask** on the Datasets page, where you can put one right or drop it.
+3. Press **Run now**, or leave it to the loop. The first training reads several hundred practice requests too, which
+   Fusion makes from its own actions. It can take an hour or more, and you can keep working. When you pause Fusion, it puts
+   the training away and carries on later.
+4. The new model is judged on requests that it never saw. Press **Use it** when it does better.
+
+Good to know:
+
+- The teaching happens on your computer. The learning at night may have other ways to ask your requests written by the AI in
+  Settings › AI. With an online AI, those requests go to it, as with everything else that AI does.
+- Requests that an online AI answered aren't listed when its terms may not allow teaching another model with its
+  answers.
+- What you didn't say is never made up: Ask asks for what's missing. Steps that need your OK still ask.
+- A model is taught for the one Ask uses. When you pick another model for Ask, that one works as it did before, until it's
+  taught too.
+- On a computer with 12 GB of memory or more, the models you can pick in Ask include **Fusion's larger model**. It's a
+  2.5 GB download, made once, and it is slower.
 
 ## Running by itself
 
@@ -59,6 +85,54 @@ The cheap model's loop needs the cheap model to be on a server that can fine-tun
 server, the same one your fine-tuning plugin uses). DeepSeek and Ollama can't fine-tune, so the loop says so and does
 nothing.
 
+## Learning at night
+
+Turn on **Learn by itself at night** at the top of the page (it's off until you do). Then the loops no longer start by
+day. Once a night, when the computer is free, Fusion:
+
+1. writes questions about your newest files that have none (up to 40 a night), each with the passage that answers it;
+2. looks at each model: are there at least 10 new corrections or examples since it last learned, or fewer but it's been
+   a week? If not, it leaves that model alone and says why;
+3. teaches the models that have something to learn, and scores each on examples it never saw;
+4. uses a new model only if it does better and that isn't luck. **Roll back** goes back in one press. Choose **Wait for
+   my OK** if you'd rather decide each time.
+
+The computer is free when nobody has used it for 30 minutes, nothing else needs it, it's on mains power and cool, no
+backup is running and at least 5 GB of the disk is free. If any of that changes, learning stops within seconds and goes
+on later the same night. A computer that slept through the night learns the next time nobody has used it for an hour.
+On a Mac, Fusion keeps the computer from falling asleep only while it's learning.
+
+In the morning the page says what each model learned or why it didn't, Home has one line when something changed, and
+there's a notification when a model got better, waits for you or couldn't be taught.
+
+**What each model learns from at night**
+
+| Model | Besides your corrections |
+|---|---|
+| Search by meaning | The questions Fusion wrote about your files. Your own answers count for more, and once there are enough of them they are what a new model is judged by |
+| Faces | The faces you named, when you haven't answered enough pairs. Judged on other pictures |
+| Reranking, voices, pictures, speech | Nothing: only your own answers and corrected lines teach these. Fusion put most voices' names on recordings itself, and learning from its own guesses would only make it surer of them |
+| Cheap model | Only if you turned its loop on: it costs money |
+
+Search by meaning and reranking share one adapter. A new one that is better at one but worse at the other waits for
+your OK.
+
+**Where.** On this computer. The speech model needs Fusion's VM and hours of work; when this computer can't run it, one
+of your own nodes does. A rented machine is used only if you set that loop's **Trains on** to it yourself. A speech
+training this computer had no time to finish stops when you come back, and starts again another night; after two such
+nights Fusion says so and asks for another computer.
+
+**Who writes the examples.** Models on this computer, for free; the first night downloads them. Or **Your connected
+AI**, the one in Settings › AI. That sends it passages of your files (hidden numbers left out), so it needs your yes to
+that provider by name, and a yes doesn't carry over when you change provider. It also has a limit a month in USD
+(1 by default); once it's reached, or if the model's price isn't known, the models here write instead. A model on this
+computer checks every question either way. The page shows what the provider's terms say about teaching a model with its
+answers. In short, as read on 29 December 2026: OpenAI and Anthropic limit it, Google's rule against competing models has
+no exception, DeepSeek allows it, Mistral has no rule against it for text, and OpenRouter leaves it to each model's own
+terms. Check them yourself before you rely on this.
+
+**Learn now** does the same at once, whether or not nights are on.
+
 ## In a workflow
 
 The **Workflows** page has `learning-faces`, `learning-voices`, `learning-pictures`, `learning-meaning`,
@@ -75,6 +149,8 @@ Do this in an empty home only, such as the demo.
 ## For agents
 
 - MCP: `learning_status` shows every loop: the model in use, its score, corrections, the last runs.
+- API: `GET|POST /api/ask/teach` (your requests that Ask's model can learn from, and `{"runs": [...]}` to pick some).
 - API: `GET /api/learning`, `GET|PUT /api/learning/{kind}` (`kind`: face, voice, picture, meaning, rerank, speech,
-  cheap), `POST /api/learning/{kind}/run`, `POST /api/learning/runs/{id}/switch`,
-  `POST /api/learning/runs/{id}/keep`, `POST /api/learning/{kind}/rollback`.
+  cheap, ask), `POST /api/learning/{kind}/run`, `POST /api/learning/runs/{id}/switch`,
+  `POST /api/learning/runs/{id}/keep`, `POST /api/learning/{kind}/rollback`, `GET|PUT /api/learning/night`
+  (`on`, `from`, `to`, `away`, `switch`, `writer`, `agree`, `budget`), `POST /api/learning/night/run`.

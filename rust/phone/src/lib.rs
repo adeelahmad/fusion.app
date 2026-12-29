@@ -11,30 +11,39 @@
 //! - [`kept`]: what Fusion answered before, for when the computer is away; [`changes`]: what's to be told once it's
 //!   back (ADR-156).
 //! - [`quick`]: what Siri, Shortcuts and the Watch ask in one go; [`links`]: what other apps' links may (ADR-149).
+//! - [`outside`]: widgets, notices and the device's own search; [`apart`]: searching without the computer (ADR-187).
+//! - [`roll`]: the camera roll that sends itself (ADR-195).
 //! - [`talk`]: a conversation, out loud or typed (ADR-155).
 //! - [`when`]: days, times and lengths in words.
 //!
 //! The iOS code (`ios/`) draws these and brings two things in: a way to send an HTTP call ([`client::Http`]) and the
 //! keychain ([`store::Secrets`]).
 
+pub mod apart;
 pub mod changes;
 pub mod client;
+mod days;
 pub mod dictate;
 mod fields;
+mod files;
 pub mod kept;
 pub mod keyboard;
 pub mod link;
 pub mod links;
 pub mod mix;
 pub mod narrow;
+pub mod offline;
 mod organise;
 pub mod outbox;
+pub mod outside;
 pub mod page;
 mod papers;
+mod photos;
 mod places;
 pub mod quick;
 pub mod recording;
 pub mod review;
+pub mod roll;
 pub mod screens;
 pub mod sent;
 pub mod smart;

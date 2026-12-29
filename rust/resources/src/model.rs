@@ -1156,6 +1156,124 @@ pub fn is_telegram(head: &[u8]) -> bool {
             || (h.contains("\"about\"") && h.contains("Telegram")))
 }
 
+/// How many of a file's first bytes [`ending_inside`] looks at.
+pub const HEAD: usize = 64 * 1024;
+
+/// The ending a file's name should have by its first bytes, for one whose name doesn't say what it is (`Scan 12`, a
+/// download called `file`). None: it isn't sure, and the name stays as it is.
+pub fn ending_inside(head: &[u8]) -> Option<&'static str> {
+    let at = |i: usize, b: &[u8]| head.get(i..).is_some_and(|r| r.starts_with(b));
+    let has = |b: &[u8]| head.windows(b.len()).any(|w| w == b);
+    let known: [(usize, &[u8], &'static str); 21] = [
+        (0, b"%PDF-", "pdf"),
+        (0, b"\x89PNG\r\n\x1a\n", "png"),
+        (0, b"\xff\xd8\xff", "jpg"),
+        (0, b"GIF8", "gif"),
+        (0, b"II*\0", "tif"),
+        (0, b"MM\0*", "tif"),
+        (8, b"WEBP", "webp"),
+        (8, b"WAVE", "wav"),
+        (8, b"AVI ", "avi"),
+        (8, b"AIFF", "aiff"),
+        (0, b"fLaC", "flac"),
+        (0, b"ID3", "mp3"),
+        (0, b"OggS", "ogg"),
+        (0, b"caff", "caf"),
+        (0, b"#!AMR", "amr"),
+        (0, b"{\\rtf", "rtf"),
+        (0, b"7z\xbc\xaf\x27\x1c", "7z"),
+        (0, b"Rar!\x1a\x07", "rar"),
+        (0, b"\x1f\x8b\x08", "gz"),
+        (0, b"\xfd7zXZ\0", "xz"),
+        (257, b"ustar", "tar"),
+    ];
+    if let Some((.., ending)) = known.iter().find(|(i, b, _)| at(*i, b)) {
+        return Some(ending);
+    }
+    if at(4, b"ftyp") {
+        return Some(match head.get(8..12) {
+            Some(b"heic" | b"heix" | b"mif1" | b"msf1") => "heic",
+            Some(b"avif" | b"avis") => "avif",
+            Some(b"M4A " | b"M4B ") => "m4a",
+            Some(b"qt  ") => "mov",
+            Some(b"3gp4" | b"3gp5" | b"3gp6") => "3gp",
+            _ => "mp4",
+        });
+    }
+    if at(0, b"\x1a\x45\xdf\xa3") {
+        return Some(if has(b"webm") { "webm" } else { "mkv" });
+    }
+    if at(0, b"PK\x03\x04") {
+        // (Office and book files are zips that say so in their first names)
+        let of: [(&[u8], &'static str); 7] = [
+            (b"mimetypeapplication/epub+zip", "epub"),
+            (b"opendocument.text", "odt"),
+            (b"opendocument.spreadsheet", "ods"),
+            (b"opendocument.presentation", "odp"),
+            (b"word/", "docx"),
+            (b"xl/", "xlsx"),
+            (b"ppt/", "pptx"),
+        ];
+        return Some(of.iter().find(|(b, _)| has(b)).map_or("zip", |(_, e)| e));
+    }
+    // (words: a letter cut in two at the end of what was read is fine, a zero byte isn't)
+    let text = match std::str::from_utf8(head) {
+        Ok(t) => t,
+        Err(e) if e.error_len().is_none() => {
+            std::str::from_utf8(head.get(..e.valid_up_to())?).ok()?
+        }
+        Err(_) => return None,
+    };
+    let text = text.trim_start_matches('\u{feff}').trim_start();
+    if text.is_empty()
+        || text
+            .chars()
+            .any(|c| c.is_control() && !matches!(c, '\n' | '\r' | '\t' | '\x0c'))
+    {
+        return None;
+    }
+    let start: String = text
+        .chars()
+        .take(200)
+        .collect::<String>()
+        .to_ascii_lowercase();
+    if start.starts_with("<!doctype html") || start.starts_with("<html") {
+        return Some("html");
+    }
+    let headers = text
+        .lines()
+        .take_while(|l| !l.is_empty())
+        .filter(|l| {
+            [
+                "from:",
+                "to:",
+                "subject:",
+                "date:",
+                "message-id:",
+                "received:",
+                "mime-version:",
+            ]
+            .iter()
+            .any(|h| l.to_ascii_lowercase().starts_with(h))
+        })
+        .count();
+    if text.starts_with("From ") && headers >= 2 {
+        return Some("mbox");
+    }
+    if headers >= 3
+        && text
+            .lines()
+            .any(|l| l.to_ascii_lowercase().starts_with("from:"))
+    {
+        return Some("eml");
+    }
+    // (a program's or a settings file's own format isn't something to read as a letter)
+    if start.starts_with(['{', '[', '<']) || start.starts_with("#!") {
+        return None;
+    }
+    Some("txt")
+}
+
 /// A file's kind, looking inside where its name doesn't say ([`is_telegram`]).
 pub fn kind_of_path(path: &std::path::Path) -> Kind {
     use std::io::Read;

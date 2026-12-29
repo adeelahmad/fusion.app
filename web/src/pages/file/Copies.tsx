@@ -28,6 +28,8 @@ import {del, get, post, useApi} from '../../api';
 import {download} from '../../download';
 import {clock, plural, size} from '../../format';
 import type {ItemInfo, RunInfo} from '../../flows/model';
+import type {Segment} from '../../api';
+import {CutLines, cutParams, NO_CUT, nothingCut, type CutChoice} from './Cut';
 import {NO_SPOT, Press, type Spot} from './Press';
 
 const muted = style({font: 'body-sm', color: 'neutral-subdued', margin: 0});
@@ -35,7 +37,7 @@ const card = style({display: 'flex', flexDirection: 'column', gap: 8, padding: 1
 const column = style({display: 'flex', flexDirection: 'column', gap: 16});
 const row = style({display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap'});
 
-export type CopyKind = 'subtitles' | 'blur' | 'spotlight' | 'split' | 'convert' | 'larger' | 'repair' | 'script' | 'call';
+export type CopyKind = 'subtitles' | 'blur' | 'spotlight' | 'cut' | 'split' | 'convert' | 'larger' | 'repair' | 'script' | 'call';
 type Choice = Record<string, string | number | boolean>;
 /** What a run is told, by its nodes. */
 type Told = Record<string, object>;
@@ -45,6 +47,7 @@ const RUNS: Record<CopyKind, {flow: string; title: string; working: string}> = {
   subtitles: {flow: 'video-subtitles', title: 'A copy with subtitles', working: 'Adding subtitles'},
   blur: {flow: 'video-blur', title: 'A copy to share, with faces and private text blurred', working: 'Blurring'},
   spotlight: {flow: 'video-spotlight', title: 'A copy with something in it blurred, or on its own', working: 'Following it through the video'},
+  cut: {flow: 'cut-by-words', title: 'A copy without some of its words', working: 'Cutting'},
   split: {flow: 'split-recording', title: 'Split into parts', working: 'Splitting'},
   convert: {flow: 'video-convert', title: 'A smaller copy, or another format', working: 'Converting'},
   larger: {flow: 'video-larger', title: 'A larger, sharper copy', working: 'Enlarging'},
@@ -54,7 +57,7 @@ const RUNS: Record<CopyKind, {flow: string; title: string; working: string}> = {
 };
 
 /** The kinds of copy the panel lists (rust/resources/src/read.rs COPIES). */
-const KINDS = 'call,converted,enlarged,part,redacted,restored,sound,spotlight,subtitled';
+const KINDS = 'call,converted,cut,enlarged,part,redacted,restored,sound,spotlight,subtitled';
 
 interface Made {
   id: number;
@@ -181,6 +184,7 @@ export function CopyProgress({copies}: {copies: Copies}) {
 export function CopyMenu({video, stereo, busy, onPick}: {video: boolean; stereo: boolean; busy: boolean; onPick: (k: CopyKind) => void}) {
   let items: [CopyKind, string][] = [
     ...(video ? [['subtitles', 'With subtitles…'], ['blur', 'With faces and private text blurred…'], ['spotlight', 'With something blurred, or on its own…']] as [CopyKind, string][] : []),
+    ['cut', 'Without some of its words…'],
     ['split', 'Split into parts…'],
     ...(video ? [['convert', 'Smaller, or another format…'], ['larger', 'Larger and sharper…']] as [CopyKind, string][] : []),
     ['repair', 'With its sound repaired…'],
@@ -207,10 +211,11 @@ function Pick({label, value, onChange, options, description}: {
 }
 
 /** What a copy needs to know, asked before it's made. */
-export function CopyDialog({kind, translated, original, onCreate}: {
-  kind: CopyKind; translated: boolean; original?: string; onCreate: (params: Told, kind: CopyKind) => void;
+export function CopyDialog({kind, translated, original, lines, onCreate}: {
+  kind: CopyKind; translated: boolean; original?: string; lines: Segment[]; onCreate: (params: Told, kind: CopyKind) => void;
 }) {
   let [spot, setSpot] = useState<Spot>(NO_SPOT);
+  let [cut, setCut] = useState<CutChoice>(NO_CUT);
   let [v, setV] = useState<Choice>({
     how: 'picture', words: 'said', size: 'medium', place: 'bottom', names: false, boxed: true,
     faces: true, text: 'private', sound: 'private', hide: 'blur',
@@ -230,6 +235,8 @@ export function CopyDialog({kind, translated, original, onCreate}: {
         return {blur: {faces: v.faces, text: v.text, sound: v.sound, how: v.hide}};
       case 'spotlight':
         return {spotlight: spot};
+      case 'cut':
+        return cutParams(cut, lines);
       case 'split':
         return {where: {minutes: v.minutes, break_minutes: v.breaks}};
       case 'convert':
@@ -246,6 +253,7 @@ export function CopyDialog({kind, translated, original, onCreate}: {
   };
   let nothing = kind === 'blur' ? !v.faces && v.text === 'none' && v.sound === 'none'
     : kind === 'spotlight' ? !spot.marks.length
+    : kind === 'cut' ? !lines.length || nothingCut(cut)
     : kind === 'subtitles' ? v.words === 'script' && !s('script').trim()
       : kind === 'call' && (!s('left').trim() || s('left').trim() === s('right').trim());
   let body: ReactNode = null;
@@ -286,6 +294,8 @@ export function CopyDialog({kind, translated, original, onCreate}: {
     );
   } else if (kind === 'spotlight') {
     body = original ? <Press src={original} value={spot} onChange={setSpot} /> : <p className={muted}>This recording has no picture.</p>;
+  } else if (kind === 'cut') {
+    body = <CutLines lines={lines} value={cut} onChange={setCut} />;
   } else if (kind === 'split') {
     body = (
       <>
@@ -331,7 +341,7 @@ export function CopyDialog({kind, translated, original, onCreate}: {
     body = <p className={muted}>Background noise, echo and clipping are cleaned with a local model, and the voices are kept at the same level.</p>;
   }
   return (
-    <Dialog size={kind === 'spotlight' ? 'L' : 'M'}>
+    <Dialog size={kind === 'spotlight' || kind === 'cut' ? 'L' : 'M'}>
       {({close}) => (
         <>
           <Heading slot="title">{RUNS[kind].title}</Heading>
@@ -356,7 +366,7 @@ export function CopyDialog({kind, translated, original, onCreate}: {
 
 const TITLE: Record<string, string> = {
   subtitled: 'With subtitles', redacted: 'Blurred, to share', spotlight: 'What you pressed on', converted: 'Converted', sound: 'Only the sound',
-  restored: 'Its sound repaired', call: 'Who said what', enlarged: 'Enlarged',
+  restored: 'Its sound repaired', call: 'Who said what', enlarged: 'Enlarged', cut: 'Cut by its words',
 };
 const EXT: Record<string, string> = {
   'video/mp4': 'mp4', 'video/webm': 'webm', 'video/quicktime': 'mov', 'video/x-matroska': 'mkv', 'audio/mp4': 'm4a', 'audio/mpeg': 'mp3',
@@ -379,6 +389,9 @@ function about(m: Made): string {
   }
   if (m.kind === 'enlarged') {
     return `${d.width} by ${d.height}${d.how === 'detail' ? `, ${clock(d.start || 0)} to ${clock(d.end || 0)}` : ''}`;
+  }
+  if (m.kind === 'cut') {
+    return `${clock(d.seconds || 0)} of ${clock(d.of || 0)}`;
   }
   if (m.kind === 'part') {
     return `${clock(d.start || 0)} to ${d.end == null ? 'the end' : clock(d.end)}`;

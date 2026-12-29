@@ -1,0 +1,1 @@
+- **Pressing Allow for ChatGPT connects it, behind Cloudflare too.** With Cloudflare's Rocket Loader on, the page an app opens to sign in to Fusion never noticed that you pressed **Allow** in Settings. It does now, a **Continue** button on that page does the same, a reload no longer asks you a second time, and Settings shows an app you allowed while it finishes connecting.

@@ -82,7 +82,7 @@ class Server:
             (HOME / "cache").mkdir()
             (HOME / "cache/chat").symlink_to(cache)
         self.port = free_port()
-        self.env = {k: v for k, v in os.environ.items() if not k.startswith(("PYTTS_", "FUSION_"))}
+        self.env = {k: v for k, v in os.environ.items() if not k.startswith(("PYTTS_", "FUSION_"))} | {"FUSION_EASE": "off"}
         self.env.update(FUSION_HOME=str(HOME / "home"), FUSION_CACHE=str(HOME / "cache"), HOME=str(HOME), TZ="UTC",
                         NO_PROXY="127.0.0.1,localhost", FUSION_SETTINGS_STORE="file", FUSION_SECRETS_STORE="file")
         self.log = open(HOME / "server.log", "w")

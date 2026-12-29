@@ -64,6 +64,19 @@ impl Written {
 #[derive(Clone, PartialEq)]
 struct ClientKey(usize, usize, u32, bool, u64, u64);
 
+/// A question that made Ask do something ([`Ask::did`]).
+#[derive(Debug, Clone)]
+pub struct Did {
+    pub run: String,
+    pub asked: String,
+    pub at: f64,
+    /// Whose model answered it, and where (empty: it was removed since).
+    pub provider: String,
+    pub base_url: String,
+    /// Every tool it used, with its arguments.
+    pub calls: Vec<(String, Value)>,
+}
+
 /// The models you taught Fusion yourself (ADR-146): the endpoint's id, its title, the model's name.
 type OwnModels = fn() -> Vec<(String, String, String)>;
 static OWN_MODELS: OnceLock<OwnModels> = OnceLock::new();
@@ -852,6 +865,48 @@ impl Ask {
                 .map(|(id, title, updated, n)| json!({"id": id, "title": title, "updated": updated, "questions": n}))
                 .collect(),
         ))
+    }
+
+    /// The newest questions that made Ask do something, each with what it did, in order (ADR-183: a person picks some of
+    /// them to teach Ask's own model with).
+    pub fn did(&self, most: usize) -> Result<Vec<Did>, String> {
+        let ai = self.ai()?;
+        let (s, _) = self.files.load();
+        // (no key is needed to know where a model is)
+        let eps = self.endpoints(&ai, &s, &Secrets::default());
+        let mut out = Vec::new();
+        for r in self.db.list(None, 1000)? {
+            if out.len() >= most {
+                break;
+            }
+            if r.status != "done" {
+                continue;
+            }
+            let calls: Vec<(String, Value)> = self
+                .db
+                .events_after(&r.id, 0)?
+                .into_iter()
+                .filter(|(_, e)| e["type"] == "tool")
+                .filter_map(|(_, e)| Some((e["name"].as_str()?.to_string(), e["args"].clone())))
+                .collect();
+            if calls.is_empty() {
+                continue;
+            }
+            let id = r.result["endpoint"]
+                .as_str()
+                .or(r.options["endpoint"].as_str())
+                .unwrap_or("main");
+            let ep = eps.iter().find(|e| e.id == id);
+            out.push(Did {
+                run: r.id,
+                asked: r.question,
+                at: r.created,
+                provider: ep.map(|e| e.provider.clone()).unwrap_or_default(),
+                base_url: ep.map(|e| e.base_url.clone()).unwrap_or_default(),
+                calls,
+            });
+        }
+        Ok(out)
     }
 
     /// Conversations exported (ADR-116): one file, or a zip of one file each when there are several and they

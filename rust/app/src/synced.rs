@@ -51,8 +51,7 @@ const TOLD: i64 = 365 * DAY;
 const BLOCK: i64 = 64;
 /// About how long a passage is (characters).
 const PASSAGE: usize = 500;
-/// A passage less close to the words than this has nothing to do with them, and how close to the best one the rest are.
-const FAR: f32 = 0.2;
+/// How close to the best passage the rest are.
 const NEAR_ENOUGH: f32 = 0.85;
 
 /// The kinds of files, as search calls them.
@@ -1036,7 +1035,8 @@ fn by_meaning(
             continue;
         };
         if let Some(v) = v.first() {
-            out.extend(kept.near(model, v, FAR, NEAR_ENOUGH, limit)?);
+            let far = fusion_reads::rag::close_enough(model).any as f32;
+            out.extend(kept.near(model, v, far, NEAR_ENOUGH, limit)?);
         }
     }
     Ok(out)

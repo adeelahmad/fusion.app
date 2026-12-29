@@ -19,11 +19,13 @@ pycompat = { path = "../pycompat" }
 fusion-config = { path = "../config" }
 fusion-ask = { path = "../ask" }
 fusion-actions = { path = "../actions" }
+# Ask's own model: what it practises on and is judged by (ADR-183)
+fusion-calls = { path = "../calls" }
 # the assistant calls the app's own routes in-process (ServiceExt::oneshot)
 tower = { version = "0.5", default-features = false, features = ["util"] }
 # Ask's tools for the MCP server (rust/app/src/mcp.rs): its trait, and the stop token its tools take
 async-trait = "0.1"
-tokio-util = "0.7"
+tokio-util = { version = "0.7", features = ["io"] }
 futures-util = { version = "0.3", default-features = false, features = ["std"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
@@ -34,6 +36,7 @@ fusion-reads = { path = "../reads" }
 fusion-db = { path = "../db" }
 # what earlier use left in ask.db, flows.db, clips.db and spend.db, read-only (ADR-165): the catalogue's own rusqlite
 rusqlite = { version = "=0.43.0", default-features = false }
+regex = "1"
 fusion-stores = { path = "../stores" }
 fusion-server = { path = "../server" }
 fusion-cli = { path = "../cli" }
@@ -99,13 +102,27 @@ fusion-facts = { path = "../facts" }
 # Catch up: what people said they would do for each other (ADR-144)
 fusion-catchup = { path = "../catchup" }
 fusion-noticed = { path = "../noticed" }
+# calendars read into Fusion, and morning and evening briefings (ADR-200, ADR-201)
+fusion-calendar = { path = "../calendar" }
+fusion-briefing = { path = "../briefing" }
+chrono = { version = "0.4", default-features = false, features = ["std", "clock"] }
 # everything there is to do, from notes, calls and email too (ADR-180)
 fusion-todos = { path = "../todos" }
+# notes of your own (ADR-198)
+fusion-pages = { path = "../pages" }
+# the person's own folders (ADR-194)
+fusion-files = { path = "../files" }
 # documents filed under people, and how people are related (ADR-148)
 fusion-papers = { path = "../papers" }
 fusion-photos = { path = "../photos" }
+# the Photos page
+fusion-gallery = { path = "../gallery" }
 fusion-watch = { path = "../watch" }
 fusion-notes = { path = "../notes" }
+# tables to look through: the library, spreadsheets, SQLite files, GitHub (ADR-189)
+fusion-cypher = { path = "../cypher" }
+indexmap = "2"
+fusion-tables = { path = "../tables" }
 fusion-recorder = { path = "../recorder" }
 # refining datasets (ADR-054): OpenRefine in a microVM, Python fixes, the data.openrefine and data.python nodes
 fusion-refine = { path = "../refine" }

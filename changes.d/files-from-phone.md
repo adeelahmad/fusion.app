@@ -1,0 +1,2 @@
+- Add photos, files and scans from your iPhone or iPad straight into a folder you choose: Add here, in any folder under Files (docs/user/files.md).
+- What your phone and other devices sent now shows as a folder, From your devices, so you can move it where it belongs.

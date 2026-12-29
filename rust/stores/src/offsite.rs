@@ -625,7 +625,7 @@ fn d(pairs: Vec<(&str, Py)>) -> Dict {
 }
 
 /// How a snapshot taken by itself gives way: it stands still while Fusion is paused, and ends when a person asks for one
-/// meanwhile. One a person asked for goes ahead, paused or not.
+/// meanwhile. On a busy computer it goes on slowly (ADR-185). One a person asked for goes ahead, paused or not.
 struct ByItself<'a> {
     work: fusion_reads::rest::Work,
     wanted: &'a AtomicBool,
@@ -634,7 +634,8 @@ struct ByItself<'a> {
 impl ByItself<'_> {
     fn hold(&self) -> Result<()> {
         let asked = || self.wanted.load(Ordering::SeqCst);
-        if fusion_reads::rest::state().is_none() || self.work.hold_unless(&asked) {
+        let waits = self.work.held();
+        if self.work.hold_unless(&asked) || !waits {
             return Ok(());
         }
         Err(PyError::new(
@@ -1873,7 +1874,10 @@ impl Snapshotter {
         progress: Option<Arc<dyn Fn(u64, u64) + Send + Sync>>,
     ) -> Result<Dict> {
         self.wanted.store(true, Ordering::SeqCst);
-        while self.by_itself.load(Ordering::SeqCst) && fusion_reads::rest::state().is_some() {
+        let waits = || fusion_reads::rest::ease() == fusion_reads::rest::Ease::Stop;
+        while self.by_itself.load(Ordering::SeqCst)
+            && (fusion_reads::rest::state().is_some() || waits())
+        {
             tokio::time::sleep(Duration::from_millis(100)).await;
         }
         self.wanted.store(false, Ordering::SeqCst);
@@ -1904,7 +1908,7 @@ impl Snapshotter {
             let own = by_itself.then(|| {
                 me.by_itself.store(true, Ordering::SeqCst);
                 ByItself {
-                    work: fusion_reads::rest::start("a snapshot of the catalogue"),
+                    work: fusion_reads::rest::steady("a snapshot of the catalogue"),
                     wanted: &me.wanted,
                 }
             });
@@ -2082,7 +2086,7 @@ mod tests {
         let name = "a snapshot, tested";
         let run = |wanted: &AtomicBool| {
             let own = ByItself {
-                work: rest::start(name),
+                work: rest::steady(name),
                 wanted,
             };
             take_as(&a, &|_| {}, None, None, true, Some(&own))

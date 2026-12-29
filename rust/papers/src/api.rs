@@ -10,7 +10,13 @@
 //! - `POST /api/papers/state` (`{ids, state}`): the same for several at once; those that couldn't be are listed.
 //! - `POST /api/papers/{id}/show`: its hidden values, for the owner only (never an agent, never a connected app).
 //! - `POST /api/papers/look`: every file not looked at yet is: a job (`{wait}`: at once; `{id}`: one file).
-//! - `POST /api/papers/sections` (`{from, to}`): a section called something else.
+//! - `POST /api/papers/sections` (`{from, to}`): every document of one section put in another.
+//! - `GET /api/papers/setup`: the sections and kinds of document there are, the owner's and those taken away too.
+//! - `PUT /api/papers/sections` (`{id?, name}` adds, renames or puts back; `{order: [ids]}`), `DELETE …?id=&to=`.
+//! - `PUT /api/papers/types` (`{id?, name, section, words, fields, renews, notice}`), `DELETE …?id=`.
+//! - `GET /api/dates` (`person`, `q`, `days`): birthdays and other days, and those a document says.
+//! - `POST /api/dates`, `PUT /api/dates/{id}` (`{person, kind, name, date, note, remind}`, or `{line}`: "Omar, 3 April"), `GET`/`DELETE /api/dates/{id}`;
+//!   `POST /api/dates/no` (`{person, date}`): not asked again.
 //! - `GET /api/family` (`person`): who is related to whom, and what might follow.
 //! - `POST /api/family/ties` (`{person, other, word}`): `other` is `person`'s `word`.
 //! - `DELETE /api/family/ties/{id}`; `POST /api/family/no` (`{person, other, relation}`): not asked again.
@@ -23,10 +29,11 @@ use fusion_reads::api::{Api, Reply, Request};
 use fusion_resources::model::py_of_json;
 use serde_json::{Map, Value, json};
 
+use crate::setup::{self, PutKind, Setup};
 use crate::store::{self, Field, Filter, Put, lookup_error, text, value_error};
-use crate::{cues, family, hidden, look};
+use crate::{days, family, hidden, look};
 
-pub const ROUTES: [&str; 12] = [
+pub const ROUTES: [&str; 23] = [
     "GET /api/papers",
     "GET /api/papers/{id}",
     "PUT /api/papers/{id}",
@@ -35,6 +42,17 @@ pub const ROUTES: [&str; 12] = [
     "POST /api/papers/{id}/show",
     "POST /api/papers/look",
     "POST /api/papers/sections",
+    "GET /api/papers/setup",
+    "PUT /api/papers/sections",
+    "DELETE /api/papers/sections",
+    "PUT /api/papers/types",
+    "DELETE /api/papers/types",
+    "GET /api/dates",
+    "POST /api/dates",
+    "GET /api/dates/{id}",
+    "PUT /api/dates/{id}",
+    "DELETE /api/dates/{id}",
+    "POST /api/dates/no",
     "GET /api/family",
     "POST /api/family/ties",
     "DELETE /api/family/ties/{id}",
@@ -83,6 +101,51 @@ fn yes(b: &Map<String, Value>, k: &str) -> Result<Option<bool>> {
     }
 }
 
+fn number(b: &Map<String, Value>, k: &str) -> Result<Option<i64>> {
+    match b.get(k) {
+        None | Some(Value::Null) => Ok(None),
+        Some(v) => v
+            .as_i64()
+            .map(Some)
+            .ok_or_else(|| value_error(format!("{k}: a number"))),
+    }
+}
+
+/// A list of words.
+fn several(b: &Map<String, Value>, k: &str) -> Result<Option<Vec<String>>> {
+    match b.get(k) {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::Array(v)) => v
+            .iter()
+            .map(|x| x.as_str().map(str::to_string))
+            .collect::<Option<Vec<_>>>()
+            .map(Some)
+            .ok_or_else(|| value_error(format!("{k}: a list of words"))),
+        Some(_) => Err(value_error(format!("{k}: a list of words"))),
+    }
+}
+
+fn date(b: &Map<String, Value>) -> Result<days::Put> {
+    if let Some(l) = words(b, "line")? {
+        let (person, date) =
+            days::said(&l).ok_or_else(|| value_error("write it as: Omar Rivers, 3 April 1990"))?;
+        return Ok(days::Put {
+            person: Some(person),
+            date: Some(date),
+            ..days::Put::default()
+        });
+    }
+    Ok(days::Put {
+        person: words(b, "person")?,
+        kind: words(b, "kind")?,
+        name: words(b, "name")?,
+        date: words(b, "date")?,
+        note: words(b, "note")?,
+        remind: number(b, "remind")?,
+        paper: yes(b, "read")?.unwrap_or(false),
+    })
+}
+
 /// The owner's own voices, as Settings names them.
 pub fn me(api: &Arc<Api>, st: &Store) -> Result<Vec<i64>> {
     let names = fusion_datasets::source::owner_names(&*api.cfg()?);
@@ -104,18 +167,10 @@ fn one(st: &Store, id: i64, me: &[i64]) -> Result<Value> {
             }
         },
     };
-    v["sections"] = json!(
-        cues::SECTIONS
-            .iter()
-            .map(|(id, name)| json!({"id": id, "name": name}))
-            .collect::<Vec<_>>()
-    );
-    v["types"] = json!(
-        cues::TYPES
-            .iter()
-            .map(|k| json!({"id": k.id, "name": k.name, "section": k.section, "fields": look::blank(k.id)}))
-            .collect::<Vec<_>>()
-    );
+    let own = Setup::read(st)?;
+    let kind = v["type"].as_str().unwrap_or("").to_string();
+    v["sections"] = own.sections_json();
+    v["types"] = own.types_json(&kind);
     Ok(v)
 }
 
@@ -215,7 +270,7 @@ fn answer(api: &Arc<Api>, route: &str, req: &Request) -> Result<Reply> {
                 },
             )?;
             Ok(ok(&json!({
-                "items": items, "sections": store::sections(&filed), "filed": filed.len(),
+                "items": items, "sections": store::sections(&Setup::read(&st)?, &filed), "filed": filed.len(),
                 "waiting": of("waiting"), "due": filed.iter().filter(|p| p["due"] == json!(true)).count(),
                 "today": store::today(&st)?,
             })))
@@ -309,13 +364,97 @@ fn answer(api: &Arc<Api>, route: &str, req: &Request) -> Result<Reply> {
         }
         "POST /api/papers/sections" => {
             let b = body(req)?;
-            let n = store::rename_section(
+            let n = setup::join_sections(
                 &st,
                 &words(&b, "from")?.unwrap_or_default(),
                 &words(&b, "to")?.unwrap_or_default(),
             )?;
             told(api, "papers");
             Ok(ok(&json!({"moved": n})))
+        }
+        "GET /api/papers/setup" => Ok(ok(&setup::all_of(&st)?)),
+        "PUT /api/papers/sections" => {
+            let b = body(req)?;
+            let id = match several(&b, "order")? {
+                Some(ids) => {
+                    setup::order(&st, &ids)?;
+                    None
+                }
+                None => Some(setup::put_section(
+                    &st,
+                    words(&b, "id")?.as_deref(),
+                    words(&b, "name")?.as_deref(),
+                )?),
+            };
+            changed(api, &st, id.map(|id| json!({"id": id})))
+        }
+        "DELETE /api/papers/sections" => {
+            let n = setup::drop_section(&st, req.q("id").unwrap_or(""), req.q("to"))?;
+            changed(api, &st, Some(json!({"moved": n})))
+        }
+        "PUT /api/papers/types" => {
+            let b = body(req)?;
+            let fields = match b.get("fields") {
+                None | Some(Value::Null) => None,
+                Some(v) => Some(
+                    v.as_array()
+                        .and_then(|v| v.iter().map(|x| x.as_object().cloned()).collect())
+                        .ok_or_else(|| value_error("fields: a list of {label, kind, hidden}"))?,
+                ),
+            };
+            let id = setup::put_kind(
+                &st,
+                &PutKind {
+                    id: words(&b, "id")?,
+                    name: words(&b, "name")?,
+                    section: words(&b, "section")?,
+                    words: several(&b, "words")?,
+                    fields,
+                    renews: yes(&b, "renews")?,
+                    notice: number(&b, "notice")?,
+                },
+            )?;
+            changed(api, &st, Some(json!({"id": id})))
+        }
+        "DELETE /api/papers/types" => {
+            let n = setup::drop_kind(&st, req.q("id").unwrap_or(""))?;
+            changed(api, &st, Some(json!({"documents": n})))
+        }
+        "GET /api/dates" => {
+            let person = req.q("person").map(str::to_string);
+            let within = req.q("days").map(str::parse).transpose();
+            let f = days::Filter {
+                person: person.clone(),
+                q: req.q("q").map(str::to_string),
+                days: within.map_err(|_| value_error("days: a number"))?,
+            };
+            Ok(ok(&json!({
+                "items": days::list(&st, &f)?, "suggested": days::suggested(&st, person.as_deref())?,
+                "today": store::today(&st)?,
+            })))
+        }
+        "POST /api/dates" => {
+            let id = days::save(&st, None, &date(&body(req)?)?)?;
+            told(api, "dates");
+            Ok(ok(&days::get(&st, id)?))
+        }
+        "GET /api/dates/{id}" => Ok(ok(&days::get(&st, req.int_param("id")?)?)),
+        "PUT /api/dates/{id}" => {
+            let id = days::save(&st, Some(req.int_param("id")?), &date(&body(req)?)?)?;
+            told(api, "dates");
+            Ok(ok(&days::get(&st, id)?))
+        }
+        "DELETE /api/dates/{id}" => {
+            let was = days::drop(&st, req.int_param("id")?)?;
+            told(api, "dates");
+            Ok(ok(&was))
+        }
+        "POST /api/dates/no" => {
+            let b = body(req)?;
+            let need = |k: &str| words(&b, k).map(Option::unwrap_or_default);
+            days::never(&st, &need("person")?, &need("date")?)?;
+            told(api, "dates");
+            Ok(ok(&json!({"ok": true})))
         }
         "GET /api/family" => Ok(ok(&family::read(&st, &me(api, &st)?, req.q("person"))?)),
         "POST /api/family/ties" => {
@@ -339,6 +478,18 @@ fn answer(api: &Arc<Api>, route: &str, req: &Request) -> Result<Reply> {
         }
         _ => Err(lookup_error(route.to_string())),
     }
+}
+
+/// Sections or kinds changed: everything there is now, with what was done.
+fn changed(api: &Arc<Api>, st: &Store, did: Option<Value>) -> Result<Reply> {
+    told(api, "papers");
+    let mut all = setup::all_of(st)?;
+    if let Some(Value::Object(d)) = did {
+        for (k, v) in d {
+            all[k.as_str()] = v;
+        }
+    }
+    Ok(ok(&all))
 }
 
 /// The app gives the mask the catalogue in use, as it starts.

@@ -81,7 +81,7 @@ def main():
         s.bind(("127.0.0.1", 0))
         port = s.getsockname()[1]
     tmp = os.environ.get("TMPDIR") or str(base)
-    env = {k: v for k, v in os.environ.items() if not k.startswith(("PYTTS_", "FUSION_"))}
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("PYTTS_", "FUSION_"))} | {"FUSION_EASE": "off"}
     env.update(PYTTS_HOME=str(home), PYTTS_CACHE=str(base / "cache"), HOME=str(base), TZ="UTC", LANG="C.UTF-8", TMPDIR=tmp,
                NO_PROXY="127.0.0.1,localhost", FUSION_SETTINGS_STORE="file", FUSION_SECRET_STORE="file", FUSION_MODEL_DOWNLOAD="0")
     log = open(base / "log.txt", "w")

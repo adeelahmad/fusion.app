@@ -1,0 +1,34 @@
+/* The Calendar page (CalendarPage.tsx): a month, the day that's picked, and the calendars it's read from. */
+.fu-cal { --c-blue: #2f6fed; --c-green: #1f8a4c; --c-orange: #c25e00; --c-purple: #7a4fd0; --c-red: #cc3340; --c-teal: #0d8080; --c-pink: #c2387f; --c-grey: #6b7280; }
+.fu-calhead { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 4px 0 12px; }
+.fu-calhead h2 { margin: 0 auto 0 0; font: 800 1.375rem/1.3 var(--fu-font); letter-spacing: -.01em; }
+.fu-calhead .fu-btn { min-height: 44px; }
+.fu-calhead .fu-calback svg { transform: rotate(180deg); }
+.fu-month { width: 100%; border-collapse: collapse; table-layout: fixed; }
+.fu-month th { padding: 6px 4px; font: 600 .875rem/1.3 var(--fu-font); color: var(--fu-ink-2); text-align: left; }
+.fu-month td { padding: 0; border: 1px solid var(--fu-line); vertical-align: top; }
+.fu-month button { box-sizing: border-box; display: flex; flex-direction: column; gap: 3px; width: 100%; height: 104px; padding: 6px; border: 0; background: none; color: var(--fu-ink); font: 400 .8125rem/1.3 var(--fu-font); text-align: left; cursor: pointer; overflow: hidden; }
+.fu-month button:hover { background: var(--fu-hover); }
+.fu-month button[aria-pressed="true"] { box-shadow: inset 0 0 0 2px var(--fu-accent); }
+.fu-month button > b { flex: none; min-width: 26px; height: 26px; display: inline-grid; place-items: center; align-self: flex-start; border-radius: 999px; font: 600 .9375rem/1 var(--fu-font); }
+.fu-month td[data-other] button > b { color: var(--fu-ink-2); font-weight: 400; }
+.fu-month td[data-today] button > b { background: var(--fu-ink); color: var(--fu-surface); }
+.fu-month button > span { flex: none; display: block; padding-left: 7px; border-left: 3px solid var(--fu-ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fu-month button > i { font-style: normal; color: var(--fu-ink-2); }
+.fu-cal [data-colour="blue"] { border-color: var(--c-blue); --dot: var(--c-blue); } .fu-cal [data-colour="green"] { border-color: var(--c-green); --dot: var(--c-green); }
+.fu-cal [data-colour="orange"] { border-color: var(--c-orange); --dot: var(--c-orange); } .fu-cal [data-colour="purple"] { border-color: var(--c-purple); --dot: var(--c-purple); }
+.fu-cal [data-colour="red"] { border-color: var(--c-red); --dot: var(--c-red); } .fu-cal [data-colour="teal"] { border-color: var(--c-teal); --dot: var(--c-teal); }
+.fu-cal [data-colour="pink"] { border-color: var(--c-pink); --dot: var(--c-pink); } .fu-cal [data-colour="grey"] { border-color: var(--c-grey); --dot: var(--c-grey); }
+.fu-caldot { width: 14px; height: 14px; margin: 0 auto; border-radius: 50%; background: var(--dot, var(--fu-ink-3)); }
+.fu-calnotes { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.5; }
+.fu-calsteps { margin: 0; padding-left: 20px; line-height: 1.6; } .fu-calform details summary { min-height: 32px; font-weight: 600; cursor: pointer; }
+.fu-paperform label.fu-calcheck { flex-direction: row; align-items: center; min-height: 44px; font-weight: 400; } .fu-paperform label.fu-calcheck input { width: 20px; min-height: 20px; height: 20px; margin: 0; }
+@media (max-width: 760px) {
+  .fu-month button { height: 60px; padding: 4px; align-items: center; } .fu-month button > b { align-self: center; }
+  .fu-month th { text-align: center; }
+  .fu-month button > span { display: inline-block; width: 22px; height: 4px; padding: 0; border: 0; border-radius: 2px; background: var(--dot, var(--fu-ink-3)); text-indent: -999px; }
+  .fu-month button > i { display: none; }
+}
+/* the box with @ has a frame of its own */
+.fu-calform textarea { min-height: 0; width: auto; padding: 8px 0; border: 0; border-radius: 0; background: none; }
+.fu-cal .fu-muted a, .fu-brief p a { color: var(--fu-link); }

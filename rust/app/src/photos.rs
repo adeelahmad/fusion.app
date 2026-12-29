@@ -1,4 +1,5 @@
-//! Photos from Apple (`/api/photos…`, `fusion photos …`, ADR-151): the way out of iCloud Photos. `fusion_photos` does
+//! Photos from Apple and Google (`/api/photos…`, `fusion photos …`, ADR-151, ADR-195): the way out of iCloud Photos and
+//! Google Photos. `fusion_photos` does
 //! the work; here are the folder it goes to, the job that can be stopped and goes on after a restart, the watched
 //! folder that takes the pictures in like any others, and the albums made into collections.
 
@@ -35,11 +36,12 @@ const USAGE: &str = "usage: fusion photos PATH... [--to FOLDER] [--hidden] [--de
        fusion photos --from-photos-app [--to FOLDER] [--hidden]
        fusion photos check [--to FOLDER]
 
-Brings your photo library out of iCloud Photos into plain folders on this computer, and says whether anything is
-missing. PATH is what Apple sent (privacy.apple.com, Request a copy of your data): its zip files, or the folder they're
-in. It can be stopped, and goes on from there the next time. Nothing at Apple is changed or deleted.
+Brings your photo library out of iCloud Photos or Google Photos into plain folders on this computer, and says whether
+anything is missing. PATH is what Apple sent (privacy.apple.com, Request a copy of your data) or Google did
+(takeout.google.com): its zip files, or the folder they're in. It can be stopped, and goes on from there the next time.
+Nothing at Apple or Google is changed or deleted.
 
-  --to FOLDER   where they go (Pictures/Photos from Apple)
+  --to FOLDER   where they go (Pictures/Photos from Apple, or from Google)
   --hidden      bring the hidden ones too, in a folder of their own
   --deleted     bring the recently deleted ones too, in a folder of their own
   check         read every file again and compare it with the list made when it came";
@@ -48,6 +50,44 @@ in. It can be stopped, and goes on from there the next time. Nothing at Apple is
 pub const HELPER: &str = "photos-app";
 
 // ---------------------------------------------------------------------------------------------- what's kept
+
+/// Whose photos: each has its own import, folder and albums.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Whose {
+    Apple,
+    Google,
+}
+
+impl Whose {
+    const ALL: [Whose; 2] = [Whose::Apple, Whose::Google];
+
+    /// As a page asks for it: `from: "google"`; Apple's when it doesn't say.
+    fn asked(from: Option<&str>) -> Whose {
+        if from == Some("google") {
+            Whose::Google
+        } else {
+            Whose::Apple
+        }
+    }
+    fn name(self) -> &'static str {
+        match self {
+            Whose::Apple => "Apple",
+            Whose::Google => "Google",
+        }
+    }
+    fn state(self) -> &'static str {
+        match self {
+            Whose::Apple => "photos.json",
+            Whose::Google => "photos-google.json",
+        }
+    }
+    fn filed(self) -> &'static str {
+        match self {
+            Whose::Apple => "photos-albums.json",
+            Whose::Google => "photos-google-albums.json",
+        }
+    }
+}
 
 /// `<home>/photos.json`: the last import, so it can go on after a restart and its numbers stay.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -88,6 +128,7 @@ struct Check {
 static FILES: Mutex<()> = Mutex::new(());
 
 struct Work {
+    whose: Whose,
     job: Arc<Job>,
     checking: bool,
     /// Looking through the library still.
@@ -101,8 +142,8 @@ fn held<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-fn kept(home: &Path) -> Saved {
-    std::fs::read(home.join("photos.json"))
+fn kept(home: &Path, whose: Whose) -> Saved {
+    std::fs::read(home.join(whose.state()))
         .ok()
         .and_then(|b| serde_json::from_slice(&b).ok())
         .unwrap_or_default()
@@ -116,11 +157,11 @@ fn write(path: &Path, v: &impl Serialize) -> Result<(), String> {
         .map_err(|e| format!("{} couldn't be saved: {e}", path.display()))
 }
 
-fn change(home: &Path, f: impl FnOnce(&mut Saved)) -> Result<Saved, String> {
+fn change(home: &Path, whose: Whose, f: impl FnOnce(&mut Saved)) -> Result<Saved, String> {
     let _one = held(&FILES);
-    let mut v = kept(home);
+    let mut v = kept(home, whose);
     f(&mut v);
-    write(&home.join("photos.json"), &v)?;
+    write(&home.join(whose.state()), &v)?;
     Ok(v)
 }
 
@@ -130,8 +171,10 @@ fn person() -> PathBuf {
     std::env::home_dir().unwrap_or_default()
 }
 
-fn usual() -> PathBuf {
-    person().join("Pictures").join("Photos from Apple")
+fn usual(whose: Whose) -> PathBuf {
+    person()
+        .join("Pictures")
+        .join(format!("Photos from {}", whose.name()))
 }
 
 /// A path as a person types or drags it.
@@ -143,8 +186,8 @@ fn typed(text: &str) -> PathBuf {
     }
 }
 
-/// What looks like Apple's in Downloads: only looked for when asked, since macOS asks the person about that folder.
-fn in_downloads() -> Vec<PathBuf> {
+/// What looks like Apple's or Google's in Downloads: only looked for when asked, since macOS asks the person about that folder.
+fn in_downloads(whose: Whose) -> Vec<PathBuf> {
     let mut found: Vec<PathBuf> = std::fs::read_dir(person().join("Downloads"))
         .into_iter()
         .flatten()
@@ -155,7 +198,11 @@ fn in_downloads() -> Vec<PathBuf> {
                 .file_name()
                 .map(|n| n.to_string_lossy().to_lowercase())
                 .unwrap_or_default();
-            n.starts_with("icloud photos") && (n.ends_with(".zip") || p.is_dir())
+            let begins = match whose {
+                Whose::Apple => "icloud photos",
+                Whose::Google => "takeout",
+            };
+            n.starts_with(begins) && (n.ends_with(".zip") || p.is_dir())
         })
         .collect();
     found.sort();
@@ -198,8 +245,7 @@ fn right_places(paths: &[PathBuf], to: &Path) -> Result<(), String> {
         }
         if within(to, p) || within(p, to) {
             return Err(
-                "Put them in a folder that isn't the one Apple's files are in, or inside it."
-                    .into(),
+                "Put them in a folder that isn't the one the download is in, or inside it.".into(),
             );
         }
     }
@@ -247,9 +293,14 @@ fn bring(v: &mut Saved, going: &mut dyn FnMut(bool, &Going) -> bool) -> Result<R
                 size(f)
             )))
         }
+        // (photos in Fusion's own folder count towards its limit; anywhere else they don't)
+        _ if to.starts_with(fusion_reads::api::home(&crate::added::api())) => {
+            crate::added::room(need).map_err(Trouble::End)
+        }
         _ => Ok(()),
     };
     if v.app {
+        room(0, &v.to)?;
         let mut from = photos();
         let things = from.list(&mut |n| {
             going(
@@ -293,6 +344,7 @@ fn size(b: u64) -> String {
 /// Work in the Jobs list: one at a time.
 fn work_on(
     api: &Arc<Api>,
+    whose: Whose,
     title: &str,
     checking: bool,
     f: impl Fn(&Arc<Api>, &Arc<Job>) -> Result<(), String> + Send + Sync + 'static,
@@ -314,6 +366,7 @@ fn work_on(
         }),
     );
     *at = Some(Work {
+        whose,
         job,
         checking,
         looking: false,
@@ -344,14 +397,15 @@ fn teller(job: &Arc<Job>) -> impl FnMut(bool, &Going) -> bool + use<> {
     }
 }
 
-fn go(api: &Arc<Api>, home: &Path) -> Result<(), String> {
+fn go(api: &Arc<Api>, home: &Path, whose: Whose) -> Result<(), String> {
     let h = home.to_path_buf();
     work_on(
         api,
-        "Bringing your photos from Apple",
+        whose,
+        &format!("Bringing your photos from {}", whose.name()),
         false,
         move |api, job| {
-            let mut v = kept(&h);
+            let mut v = kept(&h, whose);
             let _ = std::fs::create_dir_all(&v.to);
             if v.library
                 && let Err(e) = take_in(api, &v.to)
@@ -363,7 +417,7 @@ fn go(api: &Arc<Api>, home: &Path) -> Result<(), String> {
                 Ok(_) => String::new(),
                 Err(e) => e.to_string(),
             };
-            change(&h, |s| {
+            change(&h, whose, |s| {
                 (s.going, s.ended) = (false, Some(now()));
                 (s.parts_missing, s.undated_rows, s.unsure, s.some) =
                     (v.parts_missing, v.undated_rows, v.unsure, v.some);
@@ -406,15 +460,24 @@ pub fn start(api: &Arc<Api>) {
             {
                 eprintln!("fusion: pictures' own dates weren't read: {}", e.message);
             }
-            if kept(&home).going
-                && let Err(e) = go(&api, &home)
-            {
-                eprintln!("fusion: bringing your photos: {e}");
-            }
-            let mut albums = Albums::default();
+            // (one at a time: the other goes on once the first is done)
+            let mut stopped: Vec<Whose> = Whose::ALL
+                .into_iter()
+                .filter(|w| kept(&home, *w).going)
+                .collect();
+            let mut albums = Whose::ALL.map(|w| (w, Albums::default()));
             loop {
-                if let Err(e) = albums.file(&api, &home) {
-                    eprintln!("fusion: albums from Apple: {e}");
+                if held(&WORK).is_none()
+                    && let Some(w) = stopped.pop()
+                    && kept(&home, w).going
+                    && let Err(e) = go(&api, &home, w)
+                {
+                    eprintln!("fusion: bringing your photos: {e}");
+                }
+                for (w, albums) in &mut albums {
+                    if let Err(e) = albums.file(&api, &home, *w) {
+                        eprintln!("fusion: albums from {}: {e}", w.name());
+                    }
                 }
                 std::thread::sleep(Duration::from_secs(20));
             }
@@ -424,7 +487,12 @@ pub fn start(api: &Arc<Api>) {
     }
 }
 
-/// Apple's albums as collections. A picture is put in once: taken out by the person, it stays out.
+/// Two that aren't albums, kept with them so that they too are done once: no album's name starts like this.
+const FAVOURITE: &str = "\u{1}favourite";
+const ARCHIVED: &str = "\u{1}archived";
+
+/// Apple's and Google's albums as collections, favourites starred, and Google's archived ones put away. Each is done
+/// once: what the person changes afterwards stays as they made it.
 #[derive(Default)]
 struct Albums {
     /// The list as last read: its length, and what's still to file (path in the library, albums).
@@ -436,14 +504,14 @@ struct Albums {
 type Filed = HashMap<String, HashSet<String>>;
 
 impl Albums {
-    fn file(&mut self, api: &Arc<Api>, home: &Path) -> Result<(), String> {
-        let v = kept(home);
+    fn file(&mut self, api: &Arc<Api>, home: &Path, whose: Whose) -> Result<(), String> {
+        let v = kept(home, whose);
         if !v.library || v.to.as_os_str().is_empty() {
             return Ok(());
         }
         let len = std::fs::metadata(v.to.join(LIST)).map_or(0, |m| m.len());
         let now = Some((v.to.clone(), len));
-        let done = home.join("photos-albums.json");
+        let done = home.join(whose.filed());
         let filed = || -> Filed {
             std::fs::read(&done)
                 .ok()
@@ -461,14 +529,17 @@ impl Albums {
                         return None;
                     }
                     let path = folder.path(k);
-                    let path = path.canonicalize().unwrap_or(path);
+                    let path = fusion_config::homeplace::real(&path).unwrap_or(path);
                     let path = path.to_string_lossy().into_owned();
                     let albums: Vec<String> = l
                         .note
                         .albums
                         .iter()
+                        .map(String::as_str)
+                        .chain(l.note.favourite.then_some(FAVOURITE))
+                        .chain(l.note.archived.then_some(ARCHIVED))
                         .filter(|a| !filed.get(*a).is_some_and(|f| f.contains(&path)))
-                        .cloned()
+                        .map(str::to_string)
                         .collect();
                     (!albums.is_empty()).then_some((path, albums))
                 })
@@ -504,8 +575,22 @@ impl Albums {
         let mut filed = filed();
         for (album, pictures) in into {
             let refs: Vec<Ref> = pictures.iter().map(|(r, _)| *r).collect();
+            if album.starts_with('\u{1}') {
+                if !marked(api, album, &refs) {
+                    // (tried again the next time)
+                    for (_, p) in &pictures {
+                        still.push(((*p).to_string(), vec![album.to_string()]));
+                    }
+                    continue;
+                }
+                filed
+                    .entry(album.to_string())
+                    .or_default()
+                    .extend(pictures.iter().map(|(_, p)| (*p).to_string()));
+                continue;
+            }
             // (one that can't be made isn't tried for ever; the album's name is in the picture's .xmp all the same)
-            if let Err(e) = collection(&st, album).and_then(|cid| {
+            if let Err(e) = collection(&st, album, whose).and_then(|cid| {
                 fusion_resources::read::collect(&st, cid, "add", &refs)
                     .map(|_| ())
                     .map_err(|e| e.message)
@@ -523,8 +608,32 @@ impl Albums {
     }
 }
 
+/// Starred, or put away, as Files and the Photos page do it.
+fn marked(api: &Arc<Api>, what: &str, refs: &[Ref]) -> bool {
+    let refs: Vec<String> = refs
+        .iter()
+        .map(|r| match r {
+            Ref::Media(i) => format!("m{i}"),
+            Ref::Resource(i) => format!("x{i}"),
+        })
+        .collect();
+    let route = if what == ARCHIVED {
+        "POST /api/gallery/archive"
+    } else {
+        "POST /api/files/star"
+    };
+    refs.chunks(500).all(|some| {
+        let req = Request {
+            method: "POST".into(),
+            body: json!({"refs": some, "on": true}).to_string().into_bytes(),
+            ..Request::default()
+        };
+        fusion_reads::api::handle(api, route, &req).is_ok()
+    })
+}
+
 /// The collection of that name, made when there's none.
-fn collection(st: &Arc<fusion_catalogue::Store>, album: &str) -> Result<i64, String> {
+fn collection(st: &Arc<fusion_catalogue::Store>, album: &str, whose: Whose) -> Result<i64, String> {
     let name: String = album.split_whitespace().collect::<Vec<_>>().join(" ");
     let name: String = name.chars().take(80).collect();
     let name = name.trim();
@@ -540,7 +649,7 @@ fn collection(st: &Arc<fusion_catalogue::Store>, album: &str) -> Result<i64, Str
     fusion_reads::collect::create(
         st,
         &s(name),
-        "An album from Apple Photos",
+        &format!("An album from {} Photos", whose.name()),
         &Py::None,
         None,
         &[],
@@ -577,16 +686,17 @@ fn answered(api: &Arc<Api>, home: &Path, route: &str, req: &Request) -> Result<R
     } else {
         serde_json::from_slice(&req.body).map_err(|_| "Send a JSON object.".to_string())?
     };
+    let whose = Whose::asked(req.q_given("from").or(body["from"].as_str()));
     let to = || match body["to"].as_str() {
         Some(t) if !t.trim().is_empty() => typed(t),
-        _ => usual(),
+        _ => usual(whose),
     };
     match route {
         "POST /api/photos/look" => {
             let mut paths = paths_in(&body);
             let found = paths.is_empty();
             if found {
-                paths = in_downloads();
+                paths = in_downloads(whose);
             }
             if paths.is_empty() {
                 return Ok(answer(&json!({"paths": []})));
@@ -597,7 +707,7 @@ fn answered(api: &Arc<Api>, home: &Path, route: &str, req: &Request) -> Result<R
             return Ok(answer(&seen(&paths, &plan, &to)));
         }
         "POST /api/photos/start" => {
-            let app = body["app"].as_bool().unwrap_or(false);
+            let app = body["app"].as_bool().unwrap_or(false) && whose == Whose::Apple;
             let (paths, to) = (paths_in(&body), to());
             if app && !library::here() {
                 return Err(
@@ -606,7 +716,7 @@ fn answered(api: &Arc<Api>, home: &Path, route: &str, req: &Request) -> Result<R
                 );
             }
             if !app && paths.is_empty() {
-                return Err("Say where Apple's files are.".into());
+                return Err(format!("Say where {}'s files are.", whose.name()));
             }
             right_places(if app { &[] } else { &paths }, &to)?;
             if held(&WORK).is_some() {
@@ -617,7 +727,7 @@ fn answered(api: &Arc<Api>, home: &Path, route: &str, req: &Request) -> Result<R
             std::fs::create_dir_all(&to)
                 .map_err(|e| format!("{} can't be made: {e}.", to.display()))?;
             let yes = |k: &str| body[k].as_bool().unwrap_or(false);
-            change(home, |s| {
+            change(home, whose, |s| {
                 let check = s.check.take().filter(|_| s.to == to);
                 *s = Saved {
                     to,
@@ -634,24 +744,25 @@ fn answered(api: &Arc<Api>, home: &Path, route: &str, req: &Request) -> Result<R
                     ..Saved::default()
                 };
             })?;
-            go(api, home)?;
+            go(api, home, whose)?;
         }
         "POST /api/photos/stop" => {
             let job = held(&WORK).as_ref().map(|w| w.job.clone());
             if let Some(j) = job {
-                change(home, |s| s.going = false)?;
+                change(home, whose, |s| s.going = false)?;
                 j.cancel(api);
             }
         }
         "POST /api/photos/check" => {
-            let v = kept(home);
+            let v = kept(home, whose);
             if v.report.is_none() {
                 return Err("Bring your photos over first.".into());
             }
             let h = home.to_path_buf();
             work_on(
                 api,
-                "Checking your photos from Apple",
+                whose,
+                &format!("Checking your photos from {}", whose.name()),
                 true,
                 move |_, job| {
                     let mut tell = teller(job);
@@ -659,7 +770,7 @@ fn answered(api: &Arc<Api>, home: &Path, route: &str, req: &Request) -> Result<R
                         .map_err(|e| e.to_string())?
                         .check(&mut |g| tell(false, g))
                         .map_err(|e| e.to_string())?;
-                    change(&h, |s| {
+                    change(&h, whose, |s| {
                         s.check = Some(Check {
                             at: now(),
                             right,
@@ -672,7 +783,7 @@ fn answered(api: &Arc<Api>, home: &Path, route: &str, req: &Request) -> Result<R
         }
         _ => {}
     }
-    Ok(answer(&shown(home)))
+    Ok(answer(&shown(home, whose)))
 }
 
 /// What's in Apple's files, before anything is copied.
@@ -703,6 +814,7 @@ fn seen(paths: &[PathBuf], plan: &Plan, to: &Path) -> Value {
         "hidden": plan.things.iter().filter(|t| t.hidden && !t.deleted).count(),
         "deleted": plan.things.iter().filter(|t| t.deleted).count(),
         "favourites": count(&|t| t.favourite),
+        "archived": count(&|t| t.archived),
         "albums": plan.albums,
         "listed": plan.listed,
         "missing": plan.missing.len(),
@@ -711,14 +823,15 @@ fn seen(paths: &[PathBuf], plan: &Plan, to: &Path) -> Value {
         "bytes_all": bytes(&|_| true),
         "free": free(to),
         // something of Apple's own in it: a list of theirs, or one of their file names
-        "apple": plan.listed > 0 || paths.iter().any(|p| p.to_string_lossy().to_lowercase().contains("icloud")),
+        "google": plan.google,
+        "apple": !plan.google && (plan.listed > 0 || paths.iter().any(|p| p.to_string_lossy().to_lowercase().contains("icloud"))),
     })
 }
 
-fn shown(home: &Path) -> Value {
-    let v = kept(home);
+fn shown(home: &Path, whose: Whose) -> Value {
+    let v = kept(home, whose);
     let work = held(&WORK).as_ref().map(|w| {
-        json!({"job": w.job.id, "checking": w.checking, "looking": w.looking, "since": w.job.created,
+        json!({"job": w.job.id, "from": w.whose.name().to_lowercase(), "checking": w.checking, "looking": w.looking, "since": w.job.created,
                "done": w.at.done, "of": w.at.of, "name": w.at.name, "bytes": w.at.bytes})
     });
     let last = (v.at > 0).then(|| {
@@ -726,7 +839,7 @@ fn shown(home: &Path) -> Value {
         l["whole"] = v.report.as_ref().is_some_and(Report::whole).into();
         l
     });
-    json!({"mac": library::here(), "usual": usual(), "apart": APART, "last": last, "work": work})
+    json!({"mac": library::here(), "usual": usual(whose), "apart": APART, "last": last, "work": work})
 }
 
 // ---------------------------------------------------------------------------------------------- the command
@@ -735,7 +848,7 @@ fn shown(home: &Path) -> Value {
 pub fn command(words: &[String]) -> ExitCode {
     let (mut v, mut check, mut rest) = (
         Saved {
-            to: usual(),
+            to: PathBuf::new(),
             ..Saved::default()
         },
         false,
@@ -761,6 +874,13 @@ pub fn command(words: &[String]) -> ExitCode {
     }
     if !check && v.app != v.paths.is_empty() {
         return usage();
+    }
+    if v.to.as_os_str().is_empty() {
+        let google = v
+            .paths
+            .iter()
+            .any(|p| p.to_string_lossy().to_lowercase().contains("takeout"));
+        v.to = usual(if google { Whose::Google } else { Whose::Apple });
     }
     // (a path given from here, as on any command line)
     if let Ok(here) = std::env::current_dir() {
@@ -843,14 +963,14 @@ fn said(v: &Saved, r: &Report) -> String {
     }
     if r.missing > 0 {
         out.push(format!(
-            "{} are in Apple's lists and weren't in its files: see “{}”.",
+            "{} are in the download's lists and weren't in its files: see “{}”.",
             r.missing,
             fusion_photos::bring::MISSING
         ));
     }
     if !v.parts_missing.is_empty() {
         out.push(format!(
-            "Not all of Apple's files are there: {}.",
+            "Not all of the download's files are there: {}.",
             v.parts_missing.join(", ")
         ));
     }

@@ -2364,6 +2364,8 @@ dependencies = [
  "candle-core",
  "candle-nn",
  "candle-transformers",
+ "fusion-crypt",
+ "realfft",
  "serde",
  "serde_json",
  "sha2 0.10.9",
@@ -2402,6 +2404,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "fusion-clips"
+version = "0.1.0"
+dependencies = [
+ "fusion-crypt",
+ "fusion-db",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+]
+
+[[package]]
 name = "fusion-config"
 version = "0.1.0"
 dependencies = [
@@ -2436,6 +2450,7 @@ dependencies = [
 name = "fusion-datasets"
 version = "0.1.0"
 dependencies = [
+ "bytes",
  "fastrand",
  "fusion-catalogue",
  "fusion-config",
@@ -2508,6 +2523,7 @@ name = "fusion-images"
 version = "0.1.0"
 dependencies = [
  "flate2",
+ "heif-oxide",
  "image",
  "kamadak-exif",
  "objc2-core-foundation",
@@ -2530,14 +2546,17 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "async-trait",
+ "base64 0.22.1",
  "cfb",
  "fusion-catalogue",
  "fusion-config",
+ "fusion-crypt",
  "fusion-flow",
  "fusion-reads",
  "fusion-resources",
  "fusion-steps",
  "getrandom 0.3.4",
+ "html5ever",
  "imap",
  "imap-proto",
  "lettre",
@@ -2607,6 +2626,7 @@ dependencies = [
  "sherpa-onnx-sys",
  "tokenizers",
  "ureq 3.5.2",
+ "zyphra-textnorm",
 ]
 
 [[package]]
@@ -2674,6 +2694,7 @@ dependencies = [
  "fusion-candle",
  "fusion-catalogue",
  "fusion-config",
+ "fusion-crypt",
  "fusion-memory",
  "fusion-ml",
  "fusion-prints",
@@ -2762,6 +2783,7 @@ dependencies = [
 name = "fusion-sandbox"
 version = "0.1.0"
 dependencies = [
+ "fusion-crypt",
  "serde",
  "serde_json",
  "sha2 0.10.9",
@@ -2786,6 +2808,7 @@ dependencies = [
  "fusion-audio",
  "fusion-catalogue",
  "fusion-config",
+ "fusion-crypt",
  "fusion-db",
  "fusion-memory",
  "fusion-ml",
@@ -2894,6 +2917,7 @@ dependencies = [
  "fastrand",
  "flate2",
  "fusion-catalogue",
+ "fusion-clips",
  "fusion-config",
  "fusion-crypt",
  "fusion-db",
@@ -2910,6 +2934,7 @@ dependencies = [
  "rusqlite",
  "rustic_backend",
  "rustic_core",
+ "rustix",
  "scrypt 0.11.0",
  "serde_json",
  "sha1 0.10.7",
@@ -3516,6 +3541,16 @@ name = "heck"
 version = "0.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "2304e00983f87ffb38b55b444b5e3b60a884b5d30c0fca7d82fe33449bbe55ea"
+
+[[package]]
+name = "heif-oxide"
+version = "0.4.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b4bd5f2f96e07f6e57be8775d10dd335c5edbd0691ab4f460c3d06c5294ef90e"
+dependencies = [
+ "rust_h265",
+ "thiserror 2.0.21",
+]
 
 [[package]]
 name = "hermit-abi"
@@ -6417,6 +6452,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "rust_h265"
+version = "0.5.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "136c8cbd70fc2e95b3d40a089a06f8af6a5d913aae29954ef26faf78369773f6"
+
+[[package]]
 name = "rustc-hash"
 version = "2.1.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -9202,3 +9243,9 @@ checksum = "27bc9d5b815bc103f142aa054f561d9187d191692ec7c2d1e2b4737f8dbd7296"
 dependencies = [
  "zune-core",
 ]
+
+[[package]]
+name = "zyphra-textnorm"
+version = "0.4.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "fdd1108178a937645543671399044e1dd1af8f8ddca4b9943535a603221e16c0"

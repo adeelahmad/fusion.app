@@ -145,6 +145,19 @@ fn unpack_into(
     }
 }
 
+fn home_away(headers: &axum::http::HeaderMap) -> Option<crate::home_place::Away> {
+    crate::home_place::away(&fusion_config::homeplace::home(
+        &fusion_config::Env::process(),
+    ))
+    .map(|a| {
+        a.for_asker(
+            headers
+                .iter()
+                .filter_map(|(k, v)| Some((k.as_str(), v.to_str().ok()?))),
+        )
+    })
+}
+
 pub fn built(dist: &Path) -> bool {
     dist.join("index.html").is_file()
 }
@@ -310,6 +323,12 @@ async fn forward(ui: &Ui, req: Request, host: &str) -> Response {
     }
     headers.push(("x-forwarded-host".into(), host.to_string()));
     headers.push(("x-forwarded-proto".into(), "http".into()));
+    if crate::home_place::PASSED_ON
+        .iter()
+        .any(|h| parts.headers.contains_key(*h))
+    {
+        headers.push(("forwarded".into(), "for=unknown".into()));
+    }
     let body = match axum::body::to_bytes(body, 80 * 1024 * 1024).await {
         Ok(b) => b,
         Err(_) => return http_error(413, "Request Entity Too Large", None),
@@ -350,6 +369,11 @@ async fn forward(ui: &Ui, req: Request, host: &str) -> Response {
         Api::Pipe(_) => Err(()),
     };
     let Ok((status, upstream, stream)) = answer else {
+        // (its drive isn't connected, or the last of a move is being done: ADR-188)
+        if let Some(a) = home_away(&parts.headers) {
+            let body = a.to_json().to_string();
+            return hardened(text(503, "application/json; charset=utf-8", body));
+        }
         let msg = format!(
             "the Fusion API isn't answering at {}: start it with `fusion serve` (or `fusion api`)",
             ui.shown
@@ -432,6 +456,9 @@ where
 /// The app's files; every other path (/, /file/12, /people/Ali, ...) is the app's page.
 async fn page(dist: &Path, req: Request) -> Response {
     if !built(dist) {
+        if let Some(a) = home_away(req.headers()) {
+            return hardened(text(503, "text/html; charset=utf-8", a.page()));
+        }
         return hardened(text(
             503,
             "text/html; charset=utf-8",

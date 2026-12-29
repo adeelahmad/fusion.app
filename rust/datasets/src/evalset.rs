@@ -71,7 +71,7 @@ impl EvalSet {
 }
 
 pub fn read_rows(file: &Path) -> Result<Vec<Value>> {
-    let text = std::fs::read_to_string(file)
+    let text = fusion_crypt::door::read_to_string(file)
         .map_err(|e| PyError::new("OSError", format!("can't read {}: {e}", file.display())))?;
     text.lines()
         .filter(|l| !l.trim().is_empty())
@@ -159,7 +159,7 @@ pub fn build(st: &Store, home: &Path, d: &Dataset, v: &Version, o: &Options) -> 
         &sha(&format!("{digest}:{}:{}:{}", o.split, o.size, o.seed))[..10]
     );
     let to = dir(home).join(&id);
-    if let Ok(m) = std::fs::read(to.join("manifest.json"))
+    if let Ok(m) = fusion_crypt::door::read(to.join("manifest.json"))
         && let Ok(manifest) = serde_json::from_slice::<Value>(&m)
         && to.join("set.jsonl").is_file()
     {
@@ -220,7 +220,7 @@ pub fn build(st: &Store, home: &Path, d: &Dataset, v: &Version, o: &Options) -> 
         ),
     ] {
         let part = to.join(format!("{name}.part"));
-        std::fs::write(&part, body)
+        fusion_crypt::door::put(&part, body)
             .and_then(|()| std::fs::rename(&part, to.join(name)))
             .map_err(|e| PyError::new("OSError", format!("can't write {name}: {e}")))?;
     }

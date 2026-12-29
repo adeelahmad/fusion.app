@@ -246,7 +246,7 @@ def main():
     (WORK / "bin").mkdir(parents=True)
     (WORK / "home").mkdir()
     os.symlink(FAKE, WORK / "bin/cloudflared")
-    env = {k: v for k, v in os.environ.items() if not k.startswith(("FUSION_", "PYTTS_")) and "proxy" not in k.lower()}
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("FUSION_", "PYTTS_")) and "proxy" not in k.lower()} | {"FUSION_EASE": "off"}
     env.update(HOME=str(WORK / "home"), FUSION_HOME=str(WORK / "home"), FUSION_CACHE=str(WORK / "cache"),
                PATH=f"{WORK / 'bin'}:{env.get('PATH', '')}")
     log = open(WORK / "app.log", "a")

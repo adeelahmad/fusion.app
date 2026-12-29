@@ -2472,6 +2472,10 @@ no other service.
   the resource metadata. Tools carry `_meta.securitySchemes` `[{"type": "oauth2", "scopes": ["fusion.read"]}]`.
 - **The app's API:** `GET /api/mcp` adds `oauth` (requests, apps); `POST /api/mcp/oauth/answer`,
   `POST /api/mcp/oauth/disconnect`.
+- **Amended 2026-12-29:** the page can't count on its script (Cloudflare's Rocket Loader stopped it on the first
+  try with the real ChatGPT): Continue on it posts `action=continue`, the same request again (same client, `state` and
+  challenge) is the one already waiting, and the code is made when the page picks the answer up. `oauth` in
+  `GET /api/mcp` adds `finishing`: allowed, and not picked up yet.
 
 **Consequences:** additive: the MCP token and every client using it work as before; a new file appears once an app
 registers or connects. A quick tunnel's address changes each start, so apps connected through it connect again.
@@ -5748,6 +5752,19 @@ Signal Desktop does it, with SQLCipher and rclone's crypt. Measurements and trap
     the key signed itself, wasn't revoked or expired, and has a part that encrypts. A version that doesn't know `openpgp`
     still takes the recovery key it gives. It's a restic password too, `fusion GPG key <last 16>`.
 
+13. **The files that were left out (2026-12-29).** The owner picked closing them over an encrypted disk (ADR-188). In a locked
+    archive `made`, `shared`, `datasets`, `evals`, `tune`, archived messages (`mail/*/{spool,failed}`), the cache's `web` and
+    `tracks`, and logs nobody writes on go through the same door with the same key. (This replaces the last lines of 10 about
+    `made`.) What the person downloads from a page is readable. A folder other programs work in is left readable with a
+    `.left-open` file while they do (`door::leave_open`, `door::lock_up`): a training's run. Label Studio's data, trainers'
+    environments and public models aren't touched. A locked Whisper model is read by whisper.cpp through the door, and goes to
+    another machine as its contents.
+    `databases-asked.json` says with `all` that one full pass is done, so an archive locked by an older Fusion gets one at
+    its next start, and with `swept` when Fusion last looked: a file that came since (a restore, a stopped Fusion) is locked
+    at the next start. In a backup these files are their contents with the time they had, so locking sends nothing again,
+    and what's put back is locked in the home and readable elsewhere. An older Fusion can't read the locked ones
+    of these folders; going back (`fusion encryption unlock`) comes first.
+
 **One-way doors:** the two formats; the purposes' names (`databases`, `snapshot`, `files`); `databases-locked.json`;
 `more`, its kind `recovery` and that kind's `openpgp`; that the backups' key is the key
 for everything; `locked/` and `locked-keys.json` in a default store, and its two purposes; the vault's folder, its names and `about.json`.
@@ -6763,6 +6780,71 @@ MusicGen and YuE 2 (non-commercial weights).
 
 **One-way doors:** the names `make.music`, `make-music` and the param `music`, which saved flows carry.
 
+## ADR-183: Ask's own model learns to turn a request into actions
+
+**Date:** 2026-12-29. **Status:** accepted for the engine, the measure and the teaching. Which model Ask starts with is the
+owner's choice and hasn't changed.
+
+**Context.** The owner asked for a small model (about 4 billion parameters, 4-bit) fine-tuned with Fusion itself and used for
+Ask, because Ask "really is like tool calls". Until now Ask's own model answered in two rounds: which one action, then its
+details. It could never do two things asked at once.
+
+**Decision.**
+1. **Measured first.** `rust/calls` has 149 held-out requests written by hand (one action, several, none, something missing)
+   and one way to mark them. Nothing is taught from them or tuned to them.
+2. **One format.** The model sees up to ten of the nearest actions, one line each, and writes one call a line, or `none`. What a
+   request didn't say is dropped, and a missing part is asked for, as before. `calls::WORDING` numbers the format: a model
+   taught on another number isn't used.
+3. **What it learns from.** Invented practice requests made from the actions' own descriptions, and requests of their own that
+   the person picks (the dataset `ask-requests`). Requests answered by OpenAI, Anthropic or Google models aren't offered:
+   their terms limit teaching another model with them (`learn/terms.rs`).
+4. **It's one of the learning loops** (ADR-184): `ask_model.rs` is its `Teacher`. There's no second scheduler.
+5. **The larger model** is Qwen3 4B (Apache-2.0), run by Fusion's own engine, offered on computers with 12 GB of memory or more. It isn't
+   anyone's default.
+6. **Without a taught model Ask works as it did**, two rounds and all.
+
+**Measured** (149 requests, a 4-core server with no graphics card):
+
+| | All 149 | One call (105) | Several (17) | No call (22) | Something missing (5) | Changes not asked for | Each |
+|---|---|---|---|---|---|---|---|
+| Ask as it is: 1.5B, two rounds | 77 | 57 | 0 | 16 | 4 | 18 | 2.7 s |
+| 1.5B, one round, not taught | 31 | 13 | 2 | 15 | 1 | 10 | 11.4 s, with other work running |
+| **1.5B, one round, taught** | **100** | 68 | 6 | 21 | 5 | 20 | 6.5 s |
+| Qwen3 4B, one round, not taught | 76 | 56 | 5 | 11 | 4 | 18 | 16.8 s, with other work running |
+
+The 1.5B model was taught on 531 practice requests (two rounds, 3.6 hours on that server). It gets 34 requests right that Ask as it is gets wrong,
+and 11 the other way round: more than luck would give. It's slower, because it reads ten actions before it answers. The taught 4B
+model is still being measured; its row comes next.
+
+**One-way doors:** the dataset's name `ask-requests` and its rows (`tool_call` with `run` or `way_of`, and `days`), and the folder
+`tune/ask/<name>/` in Fusion's home.
+
+## ADR-186: Summaries and podcasts to listen to, and talking to the AI
+
+**Date:** 2026-12-29. **Status:** accepted (the owner: "use AI to summarize things or maybe create summaries or podcasts by using
+multiple hosts, or uh, talk to AI even"; the shape and names picked by the thread). Amends ADR-167; builds on ADR-131 and ADR-137.
+
+**Context.** Making an episode took files one by one, had two fixed hosts, and cut long material off at what the model could read.
+A summary could be read but not heard, and voice chat was a button inside Ask.
+
+**Decision.**
+1. **No new step or service.** A spoken summary is a style (`spoken`) of `make.text`, read by `make.speech` in the `make-episode`
+   workflow, as an episode is. `hosts` is a list of `{name, voice}`, one to four; without it, two for a conversation.
+2. **What it's made from** may be a file, a collection (`c4`), a person or a topic (`v5`, `e6`), the last days, or what a search
+   for its subject finds (`find`).
+3. **Long scripts are written in parts, long material is read into notes first.** Fusion's own model has room for 8,192 tokens.
+   The length is held to what the material can fill, and the result says when it's shorter than asked (`shorter`).
+4. **Each host gets their own voice** in the script's language. With no voice for the language it fails and says so.
+5. **When each sentence is said is kept** with the sound (`how.script`), so the words can follow it. `GET /api/made/{id}/script`.
+6. **Listening makes nothing:** the page asks for a sentence at a time from `POST /api/voice/speak`. A file is made only by asking.
+7. **What one page asks another to do is handed over in memory**, never in an address, so no link can start a run or a microphone.
+
+**One-way doors:** the style `spoken`, the params `hosts` and `find`, the inputs `title` and `sources` of `make.speech`, and
+`make-episode` at version 2. Older saved workflows keep working: each is optional.
+
+**Consequences:** the small free model writes about three minutes of talk at a time and can get details wrong; the page and the docs
+say so.
+
 ## ADR-184: Every local model learns by itself, at night, when the person says so
 
 **Date:** 2026-12-29. **Status:** accepted (the owner asked for it; the shape and the names picked by the thread). Builds on
@@ -6779,5 +6861,458 @@ middle of the day, and a new model (the one behind Ask) couldn't join it.
    switched. The loop keeps the rest. Without a teacher the loop isn't there.
 2. **Luck isn't used by itself.** Before a loop switches without asking, the held-out examples are drawn again a thousand times.
    The new model must come out ahead in nine draws of ten. Otherwise it waits for the person.
+3. **One pass a night, off until turned on** (`learn/night.rs`, `<home>/tune/night.json`). A pass is owed from the night's
+   start and runs at the first moment the computer is free: nobody there, nothing else busy, on mains power, cool
+   (`fusion_vitals::busy::idle`, ADR-185), 5 GB free, no backup running, Fusion not paused. It is checked every five seconds and
+   the pass ends when it stops being so, to go on later. While nights are on, the loops start nothing by day; while they're
+   off, everything is as it was. No scheduler was added: it is the learning thread's own look every ten minutes.
+4. **Examples Fusion makes itself** (`learn/made.rs`), only where they aren't its own guesses: the questions written about files
+   and checked by a reader (ADR-118) teach search by meaning; faces the person named teach the face model. Voices, pictures,
+   reranking and speech learn from the person's answers alone: most voice names were put there by the model that would learn.
+   Whole files, and whole pictures, are kept aside to judge by.
+5. **Stored vectors are never rewritten in place.** What is taught for search by meaning, faces, voices and pictures is an
+   adapter over a fixed base model. The base vectors stay, a switch applies the adapter to them, and going back is another
+   switch: nothing is embedded again, and no switch can leave an index half old and half new. A switch writes one
+   more copy of the index, so it happens only for a model that is surely better, never every night for its own sake.
+6. **Two models on one adapter.** Search by meaning and reranking share theirs, so a new one that is worse at the other's
+   held-out examples by more than 0.01 waits for the person.
+7. **Where.** This computer; for speech, one of the person's own nodes when this one can't. Never a rented machine or a
+   plugin unless the person set the loop to it. Two nights cut short on this computer, and it asks for another.
+8. **The connected AI writes examples only by its own choice**: a yes to that provider by name, which doesn't carry over to another;
+   a monthly limit in USD counted by ADR-065's ledger; refused when the model's price isn't known. The page says what the
+   provider's terms say about teaching a model with its answers (`learn/terms.rs`, read 2026-12-29). A local reader checks every
+   question either way.
 
-**One-way doors:** the loop's name `ask` in `learn_runs`, `learn_loops` and the routes.
+**Not done:** a night that rents a machine; examples for the cheap model; questions for reranking.
+
+**One-way doors:** the loop's name `ask` in `learn_runs`, `learn_loops` and the routes; `why = 'night'` in `learn_runs`; the
+table `learn_nights` (fusion_tune schema step 8); the routes `/api/learning/night…`; the notification kind `learned`; the
+fields of `night.json`.
+
+## ADR-185: Background work gives way when the computer is busy
+
+**Date:** 2026-12-29. **Status:** accepted (the owner asked that Fusion pause by itself, adaptively, when the computer is heavily
+used, "by load averages and all that", and that it be intelligent about it). Builds on ADR-159 and the Monitor.
+
+**Context.** Fusion works for hours in the background: transcription, workflows, indexing. The owner had to pause it by hand
+to use the computer for anything else, and remember to resume it. A load average alone can't decide: Fusion's own work is
+most of it, so a pause at a number would stop Fusion for being Fusion, start it again, and so on.
+
+**Decision.**
+1. **One judge, on the Monitor's readings** (`fusion_vitals::busy`): what other programs use of the processor, the load average
+   shared out the same way, graphics while Fusion is at rest, memory pressure, heat, battery. Fusion's own programs are taken off
+   first, and a local model server's while it answers Fusion. No new sampler, service or dependency.
+2. **Steps, not a switch.** Half as much at once, one thing at a time, nothing. A step down needs 10 s, a step up a minute of
+   calm at 10 points under the limit, and that minute doubles (up to 15) each time it turned back too soon. Only heat, a battery
+   under 20% and memory nearly gone stop everything at once.
+3. **It holds what Fusion began, never what a person waits for.** `rest::begin` gives way; `rest::start` and jobs don't;
+   `rest::steady` (backups, their checks, snapshots) goes on slowly. A workflow's run gives way when its priority is at most a
+   live run's, which backfills and sub-flows of such runs are too. The watcher still takes files a person added or tried again.
+4. **It's a second hold beside the person's pause.** `rest::state()`, `paused.json` and `/api/pause` still mean the person's
+   pause only. This one has `/api/ease`, ends by itself, and never resumes what a person paused.
+5. **Nothing waits for ever.** After 2 hours held, the work gets 15 minutes, one thing at a time.
+6. **On by default,** said on every page while work waits, with "Go on anyway" for an hour and a switch in Settings.
+7. **"Is the computer idle?" has one answer,** `fusion_vitals::busy::idle(time)`, for work that waits for the night.
+
+**Looked at and not taken:** a pause at a load average (above); running everything at a low priority of the system's (`nice`): it
+helps the processor but not memory, graphics or heat, and on Unix a program can't take it back without being root.
+
+**One-way doors:** none. `ease.json` (`{"on": true}`) and the three routes are new; no saved flow or manifest names them.
+
+**Consequences:** no system here says whose work the graphics do, so another program's use of them counts only while Fusion
+does next to nothing. A computer that builds all day gets its transcriptions later than before, unless the switch is off.
+
+## ADR-187: Fusion's doors outside the app on Apple's devices are extras, and each reads what the app left
+
+**Date:** 2026-12-29. **Status:** accepted (the owner asked for everything Apple offers that Fusion can use; the names picked by
+the thread). Builds on ADR-149, ADR-156, ADR-157 and ADR-163.
+
+**Context.** The app could be asked by Siri and recorded from the lock screen, and nothing else of Fusion showed outside it.
+A free Apple account has no notices from a server and no iCloud. Nothing in Fusion may depend on Apple.
+
+**Decision.**
+1. **What each door holds is Rust, tested anywhere** (`rust/phone/src/outside.rs`, `apart.rs`); `ios/src/outside.rs` hands it to
+   iOS, and Swift has only what Apple offers to Swift alone: widgets, the Focus filter, the on-device model.
+2. **The widgets never ask the network.** The app writes `glance.json` (at most eight lines of each kind) in the folder they
+   share, and tells iOS to draw them again. A tick runs in the app, which has the pairing.
+3. **The device makes its own notices.** It asks Fusion when the app is open, is left, or iOS gives it a moment in the background,
+   which can be hours apart. A thing is told once. They're off until the person turns them on. Approve and Reject on a notice
+   need an unlocked device.
+4. **The device's search** gets the title, the kind and the short description of the 1,000 newest files, and people's names: not
+   their text. It's locked while the device is, filled at most every three hours, emptied when it's switched off or unpaired.
+5. **While the computer is away**, a question is looked up in the pages kept on the device (ADR-156), and Apple's model on the
+   device may word the answer from them. It gets nothing else, says so when they don't hold the answer, and is never asked
+   while the computer answers. Without that model the matching pages are shown.
+6. **The Watch face has buttons only.** Numbers there would need a folder shared on the Watch and a push from the iPhone.
+7. **No widget of its own on the Mac:** it shows the iPhone's.
+
+**One-way doors:** names that placed widgets, shortcuts and Focuses keep. Widget kinds `todos`, `waiting`, `ask`; controls
+`ask-control`, `talk-control`, `todos-control`; Watch face kinds `ask`, `record`, `add`, `todos`; the intents `OpenAskInFusion`,
+`TalkInFusion`, `OpenTodosInFusion`, `TickInFusion` and `QuietInFocus` with their parameters.
+
+**Consequences:** two new needs in signing: the widgets have the app group, and the Watch's buttons are one more app id of the few
+a free account may make in a week. Siri doing any app action stays unbuilt until the owner says yes.
+
+## ADR-188: Where Fusion's home lives, moving it, and one limit on all of it
+
+**Date:** 2026-12-29. **Status:** accepted (the owner asked for the place, the move and the limit, and picked the lock over an encrypted disk). Builds on ADR-039, ADR-147, ADR-150 and ADR-164.
+
+**Context.** The owner wants to choose where Fusion's folder is, move it later, cap everything it takes, and have the data be of
+no use to anyone while Fusion is closed. The path of the home is written in many places: stored paths, Keychain accounts, the
+phone link, services, backups' ids.
+
+**Decision.**
+1. **The home keeps its address; a link there points to where it lives** (a symlink; on Windows a link or a junction). Nothing that
+   names the home changes, so keys, phones, services and backups go on as before: a backup finds its earlier snapshots and
+   sends only what changed. Paths that come back resolved are turned back to the address (`homeplace::back`).
+2. **A note beside the address, `<home>.place.json`,** says which folder it is, by an id that's also in the folder (`place.json`). A
+   drive mounted under another name is found by it, and a folder that only looks like the home is never taken for it.
+3. **The move copies while Fusion runs,** all but the databases; then the API restarts and, with nothing open, copies the
+   databases and what changed, and switches. Every file is written, flushed, read back past the cache and compared by
+   SHA-256. Each step is noted first, so a start after a crash finishes it or takes it back (`homeplace::settle`). On the same disk it's a rename.
+4. **The old folder is kept,** renamed, until the person deletes it.
+5. **A home that isn't there is waited for.** Servers answer 503 with why; other commands stop. No new home is ever made in its
+   place. A running Fusion stops when the drive goes.
+6. **Not on network drives, folders a cloud drive syncs, or FAT and exFAT:** they lose locks, links or permissions, and SQLite with them.
+7. **`total_gb` in storage.json** counts everything. Room is made only from what can be made or fetched again, then what a
+   default store takes; then new things are refused (`StorageFull`). A recording that's going, the databases and the copy before an update are never cut short, so
+   it can go over by those.
+
+**An encrypted disk image, looked at for the third wish.** On a Mac an encrypted sparse bundle hides everything, names and sizes
+too, and has a size of its own. Against it: only a Mac has it (Windows' is in Pro, Linux' needs root), and nothing in Fusion
+may depend on Apple; while it's open every program of that user reads it; after a crash it stays open; one damaged band can
+lose the file system; and it needs a key of its own. The lock Fusion has (ADR-150) works on every system, holds while Fusion
+runs, and is in the backups. It leaves some folders out. The owner was asked, and picked closing
+those over a second kind of encryption (2026-12-29): they follow, for archives that are locked.
+
+**One-way doors:** the names `<home>.place.json` and `place.json`, and the link. Going back is `fusion home back`. An older Fusion
+follows the link, but doesn't know to wait for a drive: without it, it would make a new home if the link were gone, and stop with an error while the link is there.
+
+**Consequences:** the Mac's Share and Finder extensions can't follow the link out of their sandbox to another drive; the
+right-click services can.
+
+## ADR-189: Data as tables: one page and one guarded door for reading the library, files and GitHub in SQL
+
+**Date:** 2026-12-29. **Status:** accepted (the owner asked for what fits from datasette and github-to-sqlite; the shape and
+the names picked by the thread).
+
+**Context.** Fusion could list what it has, search it and draw it, but not answer "how many hours did I record each month" or
+"which of these rows cost more than 100". The raw SQL tab (System) reads the catalogue as it's stored: names nobody should have
+to know, which change between versions, and off by default. Spreadsheets were read as text only. What people keep on GitHub
+could only come in as a zip.
+
+**Decision.**
+1. **The library as 20 named tables** (`rust/tables/src/library.rs`): recordings, lines, notes, recording_notes, pages, files, people, emails, topics,
+   links, claims, tags, collections, projects, todos, and five that join them (speakers, mentions, collection_files, file_people, email_people). They're temporary views over the open catalogue. Nothing is stored, and
+   a change to the catalogue's schema is a change to a view, not to anyone's query.
+2. **Reading is kept to by SQLite, not by looking at the words.** The file is opened read only; an authorizer lets a query
+   read only through those views, refuses every write, `ATTACH` and `PRAGMA`; one statement; 20 seconds; and limits on size.
+   A test asks for every real table by name, also behind a query that calls itself after a view.
+3. **Files are looked at where they are.** A spreadsheet is read into a database in memory; a SQLite file is opened read only.
+   Nothing goes into the catalogue. A file sent from another device is Fusion's copy in `data/`.
+4. **GitHub comes in twice from one look:** as rows (`github.db`, opened by `fusion_db` and so locked and backed up with the
+   rest), and as Markdown in `added/GitHub`, which the ordinary document flow reads. So search, Ask and the graph need nothing
+   new. Issues, comments and commits are asked for only since the last look (`since`); at GitHub's limit it waits until the time GitHub gives.
+   The token is the Marketplace's.
+5. **Giving away is a file, not a server.** datasette's `publish` puts a server on the internet; here a table is one HTML file
+   with its rows, a search box and its licence, which asks nobody for anything.
+
+**A second database file,** `github.db`, is outside "one catalogue" on purpose: it is a copy of something kept elsewhere, can be
+deleted and fetched again, and would triple the catalogue's tables.
+
+**Looked at and not taken:** datasette's plugins, its own accounts and its write API (Fusion has all three); its server for
+others to query (a page to give away covers it with nothing left running); apple-notes-to-sqlite (ADR-176 brings Apple Notes in,
+with folders, pictures and links); GitHub's events and emoji tables; following a repository's code (the nodes read files, and
+a clone in a watched folder does it).
+
+**One-way doors:** the names of the tables and their columns (saved queries carry them), `data.json`, `github.db`, and
+`added/GitHub/<owner>/<name>/`.
+
+## ADR-190: Asking the graph in Cypher, with a small reader of our own
+
+**Date:** 2026-12-29. **Status:** accepted (the owner asked for what fits from graphqlite; the shape and the names picked by
+the thread).
+
+**Context.** SQL over the Data page's tables answers "how many". "How are these two people connected" or "who is heard with
+people who know Ash" is a pattern and a path, which SQL can only say with long recursive queries that an AI model gets wrong.
+graphqlite adds Cypher to SQLite as an extension written in C, over tables of its own that hold a second copy of the graph.
+
+**Decision.**
+1. **`rust/cypher`: a parser and a runner for the part of Cypher that reads,** over a graph in memory. MATCH, OPTIONAL MATCH, WHERE,
+   WITH, RETURN, UNWIND, UNION, paths of any length, shortestPath, EXISTS and COUNT, CASE, lists and sums. A word that writes
+   is refused by name. 20 seconds, a limit on rows, and a limit on a query's length. No C, no extension to load, no second copy on disk.
+2. **The graph is the Data page's tables, joined up** (`rust/app/src/data_graph.rs`), so it shows nothing they don't. It's read
+   when it's asked for and kept until the library changes, for at least 30 seconds.
+3. **People are the hub:** a topic that is a person is one thing with them.
+4. **The same page, routes, saved queries and files as SQL:** its source is `graph`. `CALL pagerank()` and the others are the sums
+   the map already uses.
+
+**Looked at and not taken from graphqlite:** writing (the graph is made from the library, and changed there), its tables, and
+the rest of its 15 algorithms (the five that answer a question people ask are here; adding one is a line in `call`).
+
+**One-way doors:** the names of things and links (saved queries carry them): Person, Topic, Recording, File, Collection, Project,
+Todo, Tag, Claim, SPOKE_IN, MENTIONED_IN, IN, SENT, RECEIVED, ABOUT, TAGGED, PART_OF, FOR, SAID_IN; the five `CALL` names; and `graph` as
+a source.
+
+## ADR-191: A folder is searched where it is, by words and by meaning
+
+**Date:** 2026-12-29. **Status:** accepted (the owner asked for what fits from ck; the shape and the names picked by the thread).
+
+**Context.** Search and Ask cover the library. Ask can also run a pattern over the folders its owner allows, but a pattern finds
+only what's spelled the same, and nobody but the model could use it. ck searches code by meaning with an index in each folder.
+
+**Decision.**
+1. **`rust/app/src/folder_search.rs` puts together what's there:** the allowlist, git's ignore rules and the names of key files from
+   `fusion_ask::folders`; sections from `fusion_steps::chunk` (a function, a heading's text); the embedding model search uses.
+   Words are ranked by BM25 over sections, meaning by closeness, and the two lists are joined by rank, as the search box does.
+2. **Nothing is written in the folder, and no text is kept.** `<home>/lancedb/folders.db` has each file's path, its time and size, and
+   for each section its lines and its vector. A result's text is read from the file. The database is locked like the others.
+3. **Only a model on this computer reads by meaning.** At most 60,000 sections are kept. The app reads in the background, and gives way like
+   other background work; `fusion grep` reads for 8 seconds, or everything with `--meaning`.
+4. **For an agent it is `Local`:** it reaches files outside Fusion's own data, so it is asked for as reading a file is.
+
+**Looked at and not taken from ck:** an index in every folder, a watcher, a TUI, and its own MCP server (Fusion's has the action).
+
+**One-way doors:** the command `fusion grep` with its options and exit codes, and `folders.db` (it can be deleted; it's made again).
+
+## ADR-192: A recording is cut by its words, a line at a time
+
+**Date:** 2026-12-29. **Status:** accepted (the owner asked for what fits from audapolis; the shape and the names picked by the thread).
+
+**Context.** audapolis edits speech by editing its text. Fusion has the transcript and "Make a copy" (ADR-166), but no way to leave
+something said out of a copy.
+
+**Decision.**
+1. **`media.cut` is one more step, and `cut-by-words` one more flow of "Make a copy".** It takes the times of lines, to leave out or to
+   keep alone, and the longest silence to leave. The original never changes, so there is no edit list to save and nothing to undo.
+2. **Whole lines, not single words.** The transcript has a time for each line, not each word. A cut inside a line would be a guess.
+3. **The copy is encoded once, in one run.** Each moment that stays gets its time from the original's own clock, so sound and picture
+   don't drift apart however many cuts there are.
+4. **Each choice of lines is a copy of its own** (`cut=<hash of what stays>`), so a second clip doesn't replace the first.
+
+**Looked at and not taken from audapolis:** its document format, its editor, and its models (Fusion has its own).
+
+**One-way doors:** the step `media.cut` with `lines`, `keep` and `quiet_s`, the flow `cut-by-words`, and the kind of copy `cut`.
+
+## ADR-193: Sections and kinds of document are the owner's, and birthdays are kept beside people
+
+**Date:** 2026-12-29. **Status:** accepted (the owner asked for "everything … manageable, including the categories of the documents", for
+birthdays "like a personal CRM", and for adding documents from the phone and the desktop; the shape and the names picked by the thread).
+
+**Context.** ADR-148 fixed eleven sections and thirty kinds in code. A section of the owner's own was only a name on a document. Every
+document needed a person. The phone could only scan. The desktop app's window kept dropped files from the page: Tauri's own drop handler takes them.
+
+**Decision.**
+1. **What the owner changes is stored, what Fusion ships isn't.** `paper_sections` and `paper_kinds` hold only differences: a name, a place, an
+   order, "taken away", and whole kinds of the owner's own (`own_<slug>`). A better rule in a new Fusion still reaches everyone, and anything
+   Fusion came with can be put back.
+2. **Nothing done to a section or a kind deletes a document.** A section taken away moves its documents and kinds where the owner says. A kind
+   taken away stops being suggested; documents filed as it stay. *Other* (`other`) can be renamed, not removed, so there's always somewhere to go.
+3. **A kind of the owner's is rules too:** words that are on it, and fields found by their names. No model is taught or asked.
+4. **A document may be nobody's**, when the owner files it so. A suggestion with nobody still asks whose.
+5. **Birthdays are rows of their own (`person_dates`), on the person's voice.** Kind (`birthday`, `anniversary`, `other`), month and day, a
+   year if it's known, a note, and how many days before to be reminded. Merging people carries them along. `date:<id>` is how @ refers to one.
+6. **One that a document says is asked about once** (`person_date_answers`), as relationships are. Nothing comes from a face or a voice.
+7. **The reminder is one notification of the kind `birthday`**, before and on the day, checked by the running app; a phone sets its own notices from
+   the list, so they come with the computer off.
+
+**Looked at and not taken:** tags as sections (a document would be in several places, and moving one would mean two edits); reading calendars (ADR-201's).
+
+**One-way doors:** catalogue extension `fusion_papers` step 2 with the four tables above, ids `own_<slug>`, references `date:<id>`, the page
+`/birthdays/<id>`, the notification kind `birthday`, and the phone's calls `papersetup`, `papersection`, `papertype`, `dates`, `date` and `notdate`.
+
+## ADR-194: Files: your folders as they are on disk, with stars, a trash and earlier versions
+
+**Date:** 2026-12-29. **Status:** accepted (the owner asked for Fusion to replace Google Drive; the shape and the names picked by the thread).
+
+**Context.** The Library shows every file by its day and kind. Nobody could see the folder a file is in, make a folder, rename or move
+anything, or get a deleted file back, which is what people open Drive for every day.
+
+**Decision.**
+1. **A folder in Fusion is a folder on disk.** `rust/files` (fusion-files) lists what is there, so Finder, Explorer and Fusion always
+   agree, and leaving Fusion leaves an ordinary folder. The roots are `<home>/added` (My files), `<home>/from-devices` and each watched
+   folder on this computer. Nothing outside them is shown or changed; links and hidden names are refused.
+2. **A file keeps its id.** Rename, move, a new version, the trash and back again all change `path` in one transaction with the rename
+   on disk, after a line in `files_moving`; a stop halfway is undone at the next start. Transcripts, faces, tags and links stay.
+3. **The trash is a folder beside the files** (`.fusion-trash` in each root, the same disk, so nothing is copied). `resources.state` is
+   `trashed`, and a recording's `media_class.chosen` is `trashed`, which every list and search already leaves out. After 30 days the
+   file is deleted; the row stays as a missing file's does.
+4. **A replaced file is an earlier version**, kept in `.fusion-versions`. Going back keeps what was there as a version too.
+5. **Six small tables in the catalogue** (`files_star`, `files_folders`, `files_trash_entries`, `files_trash`, `files_versions`,
+   `files_moving`), made when first needed. A folder has a number only once something needs to name it: a star, or an @ link.
+6. **Deleting for good is the person's alone.** An AI can put things in the trash and take them out; `POST /api/files/empty` and
+   `DELETE /api/files/versions/{version}` are out of its reach.
+7. **A link opens one file or folder for whoever has it** (`files_links`). `/s/<link>` is 32 random bytes, needs no sign-in, and is
+   answered here and at the tunnel before the app's own sign-in. It ends on a day (a week unless said) or when it's stopped, may have a
+   password (Argon2id; ten wrong ones a minute at most, all of a link's together), follows the file when it moves and opens nothing
+   while it's in the trash. A visitor reads what's in the folder and nothing beside it: hidden names, links on disk and `..` are
+   refused, a web page or an SVG is only ever saved, and no page tells where the file is on the computer. There is no way in until the
+   person opens one (their own tunnel, or Cloudflare's quick one from the Files page), and making a link is a step an AI asks about
+   first, as sending something is.
+8. **A phone keeps only the files the person picks**, in its own storage and out of its own backups. Nothing is fetched again by itself.
+   Pairing with another Fusion, unpairing, or being unpaired from the computer removes them all.
+
+**One-way doors:** the reference `folder:<id>`, the state `trashed`, the two hidden folders' names, and the tables above. (`/s/<link>`
+isn't one: links end, so another form can be answered beside it.)
+
+## ADR-195: Photos by day, edits beside the file, and Google's own download
+
+**Date:** 2026-12-29. **Status:** accepted (the owner asked for photos good enough to replace Google Photos; the shape and the names picked
+by the thread).
+
+**Context.** Faces, picture search, duplicates and the way out of iCloud (ADR-151) were there, but no page to look at one's photos: a list of
+files in the order they came. Pictures are resources (`x12`) and videos are media (`m3`), in two tables. Most people's photos are at Google.
+
+**Decision.**
+1. **One crate, `rust/gallery`, one table, `gallery_items`.** It has what only this page needs: when a photo was put away, and how it's shown.
+   Everything else is read from where it is: albums are collections, people come from faces, favourites from the shared star, places from GPS facts.
+2. **The order is kept in memory, not in the database.** Every photo's day, size and place is read once and again when the library changes. The
+   page asks for the days first, then only for what's on the screen.
+3. **A photo's day is when it was taken by the clock there.** From its own facts, else the time in its file's name, else the file's date, which
+   is shown as unsure and never used for memories.
+4. **An edit is a line of JSON beside the file** (`turn, flip, angle, crop, auto, light, contrast, colour, warmth, grey`), drawn when the photo is
+   shown. The file never changes, there is no second copy, and "as it was taken" is always one press away. Only this page draws it so far.
+5. **HEIC is read by heif-oxide** (Rust, MIT or Apache-2.0) on Linux and Windows. A Mac keeps its own reader. FFmpeg stays for AVIF.
+6. **Google's download is one more export of `rust/photos`.** The same folders, list, checks and page; its own state file, so the two imports
+   don't mix. What Google knew and the file doesn't say goes in the `.xmp` beside it, with names as `PersonInImage`, never as a face.
+
+7. **The iPhone's camera roll goes by itself, once it's turned on.** The app asks for each photo's own files, checks by content that Fusion
+   doesn't have it, and hands it to the outbox. It only reads the camera roll. Wi-Fi only until mobile data is allowed.
+
+**Looked at and not taken:** Immich and PhotoPrism as a server beside Fusion (another database and service), and writing edits into the files.
+
+**One-way doors:** the table `gallery_items` and its edit JSON, `/api/gallery…`, `photos-google.json`, `photos-google-albums.json`, the folder names
+"Photos from Google" and "Live Photo videos", a Live Photo's film sent as `<photo>.live.mov`.
+
+## ADR-196: Email is a whole mail app, and only the person sends
+
+**Date:** 2026-12-29. **Status:** accepted (the owner asked for a redesign to "match it with the Gmail or something", so it "could be
+user's primary email client as well", with "add to documents" on what an email holds; the shape and the names picked by the thread).
+
+**Context.** ADR-122's Inbox showed what the library took and what it held back. It could not be anyone's mail app: no folders, no
+sending, nothing told to the server.
+
+**Decision.**
+1. **The server stays the truth.** Each account's folders are read (`mail_folders`, `mail_places`: which message is where), the newest
+   first, and kept in step. What a person does shows at once and waits in `mail_ops` until the server has been told, so it works with no
+   connection. When the server refuses, it's put back and said.
+2. **One message, one row.** `mail_inbox` stays the table of messages; a message in two folders is one row with two places. Bringing in
+   the whole mailbox (`whole` on an account; new ones have it) fills Email. The library still takes only what ADR-122 says is worth keeping,
+   and nothing from spam, the bin or drafts.
+3. **A message is shown as a page that can do nothing.** Its HTML is read with html5ever and written again from a list of what's allowed,
+   shown in a frame with no scripts, under a policy that lets it load nothing. Pictures from the web are left out until asked for.
+4. **Only the person sends.** Sending is a press on the page. `POST /api/mail/drafts/{id}/send` is in the actions' `never()`: the assistant,
+   Ask, MCP and workflows can make a draft, not send one. `out.email` still writes only to the account's own address (ADR-167).
+5. **Sending can't happen twice.** A message waits 10 seconds (Undo), gets its Message-ID before it goes, and one that was with the server
+   when Fusion closed is marked `unsure` and never sent again by itself. Bcc is never in the message.
+6. **A draft is here only.** It isn't put on the server, so a half-written one isn't in two places.
+7. **Add to documents is Documents' own form** (ADR-148, ADR-193), on the attachment's own file or the email's.
+
+**One-way doors:** the tables `mail_folders`, `mail_places`, `mail_ops`, `mail_drafts` and `mail_words` and the columns added to `mail_inbox`
+(schema steps 6 and 7), the account settings `whole`, `from_name` and `signature`, and the views' names in `/inbox?view=`.
+
+## ADR-197: One @ that links anything to anything, and links read both ways
+
+**Date:** 2026-12-29. **Status:** accepted (the owner asked: anything, anywhere, connects to anything with @; the shape and the names
+picked by the thread).
+
+**Context.** @ worked in notes, in two kinds of comment and in Ask. A to-do, a home, a collection or a paper had plain boxes, only
+some things said what mentioned them, and the tables of what can be linked were kept in four places.
+
+**Decision.**
+1. **`rust/reads/src/links.rs` is the one place that knows what can be linked** (`KINDS`: how it's written, the page it opens) **and
+   where people write** (`WRITTEN`). A new kind, or a new place, is a line there. `web/src/mention/refs.ts` has the same table of kinds.
+2. **A mention stays in the words, and nowhere else.** It's a Markdown link in the text, as in comments since PR 328. What links to
+   a thing is read out of what was written when it's asked for, so there is no index to go out of step. Looking is a `LIKE` per place,
+   over tables one person writes by hand.
+3. **A pair linked by hand is a row in `thing_links`** (catalogue extension `fusion_links`, made with the first one). It has no direction.
+4. **A kind that isn't there yet reads as nothing.** `date:` looks for a table of birthdays; without it, none is offered, so that feature
+   can arrive before or after this. A folder of Files gets its lasting id (ADR-194) when @ offers it or its details are opened.
+5. **Links follow a merge.** Merging two people rewrites the mentions in what was written, and keeps the words as they were
+   (`SAYS` in `catalogue/src/people.rs`). Unmerge puts them back, unless they were changed since. Someone who is mentioned or linked
+   stays when their last recording goes to someone else, and forgetting a person takes the link off their name in what was written.
+6. **They don't leave Fusion.** Text for an email, an export or a model is `pages::plain`: the name, without the link.
+7. **One part in the web app:** `useAt` for any box, `MentionArea` for a text box, `Said` to show it, `Linked` for what a thing is
+   linked with. No page has its own.
+
+**One-way doors:** the references `todo:<id>`, `date:<id>`, `mail:<id>`, `folder:<id>` and their pages (`/todos/<id>`, `/birthdays/<id>`,
+`/inbox?id=<id>`, `/files?folder=<id>`), written into people's text; the table `thing_links`. The rest were already in use.
+
+**Not decided:** links between two people's Fusions (families, Mastodon, Matrix). A reference is only this library's number, so one from
+elsewhere needs a prefix that says whose it is; nothing here is in the way of that.
+
+## ADR-198: A note of your own is a Markdown file with a page beside it
+
+**Date:** 2026-12-29. **Status:** accepted (the owner asked for "Gmail, Notion, Drive, all in one"; the shape and the names picked by the thread).
+
+**Context.** Every thing had a page of notes (`pages`, by target), but there was no note that is only a note: nothing to press "New" on, no
+pages inside pages, no versions, no trash. Notes brought from other apps (ADR-176) were files to read, not to write in.
+
+**Decision.**
+1. **A note is an ordinary resource,** `x<id>`: a Markdown file in `<home>/added/Notes/My notes`. Search,
+   Ask, collections, homes, tags, @, datasets and backups take it as they take any document. Its page is the one `x<id>` already had in
+   `pages`, at `/notes/x<id>`. There is no second kind of page and no new store of words.
+2. **The page is what's edited, the file is what's kept for everyone else.** `rust/pages` writes the file from the page's blocks a few
+   seconds after the last change. A note whose words are only in its file (brought in, or made with text) opens from the file, and its
+   page begins with the first change. Opening one changes nothing.
+3. **Where notes are is a table,** `note_tree` (parent, place, icon, star, template, day, where it came from), in `fusion_pages`' own schema
+   beside the catalogue's. Moving one changes the table, not the file. Folders are rows with no file (`n<id>`). The imported tree is read into it once.
+4. **Saves are merged, not replaced.** `PUT /api/pages/{target}` merges the Yjs state it's sent with what's kept, says what others wrote
+   since, and refuses a page that isn't the kept one (409, open it again), as after an older version is put back.
+5. **Versions are Yjs states,** at most one every ten minutes, thinned as they age (`page_versions`).
+6. **There is one trash,** Files' (ADR-194). A note put there from either page is in both, and a note's file renamed in Files is
+   the note renamed.
+7. **A row of a collection that opens as a page is a note in the collection.** No new kind of row; its columns show on the note.
+
+**Looked at and not taken:** blocks as rows of a database (what Notion and AFFiNE do): nothing else could read the notes. The file as the
+only copy: canvases, tables' columns and two windows at once don't fit in Markdown.
+
+**One-way doors:** the addresses `/notes`, `/notes/x<id>`, `/notes/n<id>`; the routes under `/api/my-notes`; the tables `note_tree` and
+`page_versions`; the folder `added/Notes/My notes`; and how blocks are written as Markdown (a thing in a page is a line `[title](address)`).
+
+## ADR-200: The morning and evening briefing is put together by rules, and a podcast episode is the same words read aloud
+
+**Date:** 2026-12-29. **Status:** accepted (the owner asked for a podcast in the morning of what matters today and one in the evening of
+what happened and what's coming; the shape and the names picked by the thread).
+
+**Context.** Fusion knows the to-dos, who wrote, birthdays, papers that run out, what sites brought and the day itself, each on a page of its
+own. ADR-186 can read a text aloud or talk it through. A summary written by a small local model gets times and names wrong, and needs a model.
+
+**Decision.**
+1. **Rules gather and rules word it** (`rust/briefing`: `gather`, `words`). A time or a name is always the one that was gathered. It's
+   instant, free, works with no model, and is made anew each time it's opened, so nothing about the day is stored to say it.
+2. **It works with nothing chosen:** Home has a card with Listen. Nothing is made or told by itself until the owner turns that on, for the morning
+   and the evening apart (time, days). The rest is optional: parts, length, voices, speed, how long episodes are kept.
+3. **An episode is the flow `make-briefing`:** the step `make.briefing` gives the text and a script, and ADR-186's `make.speech` reads it. It's
+   in Make and in the private podcast feed like any other. A conversation written by the owner's AI is `make-episode` with the briefing as its
+   source; if that fails, the plain one is made.
+4. **The clock is a thread in the app,** as birthdays and feeds have. It starts early enough to be ready on time, catches up for six hours after sleep,
+   makes one a day at most, and tells with one notification of the kind `briefing`.
+5. **Old episodes are deleted after two weeks by default,** only those this made by itself, never anything else.
+6. **What strangers wrote is hardly read out:** titles and names in one line, without addresses; never the notes of an event.
+
+**Looked at and not taken:** a node in the default flows of files (a briefing has no file); a model that writes it by default.
+
+**One-way doors:** the step `make.briefing`, the flow `make-briefing`, the notification kind `briefing`, `<home>/briefings.json` and
+`briefings-made.json`, the page `/briefing`.
+
+## ADR-201: Other calendars are read by their iCal address, and never written
+
+**Date:** 2026-12-29. **Status:** accepted (the owner asked for events and calendars in the briefings; the shape and the names picked by the thread).
+
+**Context.** Fusion couldn't read a calendar. Google, Apple and Outlook each have their own API with an app to register and a sign-in. All three
+also give a calendar's address in iCalendar format (RFC 5545), and invitations in email are the same format.
+
+**Decision.**
+1. **One reader for all of them** (`rust/calendar/src/read.rs`): an address or an `.ics` file. No app to register, no sign-in.
+2. **Only read.** A change is made where the event lives. The owner's own events are Fusion's, in files, and can be taken out as `.ics`.
+3. **The address is a secret.** It stays in `<home>/calendars/calendars.json`, readable by the owner alone, and is never given back by the
+   API, never in an error or a log.
+4. **Invitations come from email already read.** From somebody linked in People they go on the calendar; from anybody else they wait for a yes, since
+   a stranger's invitation on the calendar is a known way to send junk. Nobody is answered.
+5. **Files, not the catalogue:** calendars are read again whenever needed, so there's nothing to migrate.
+
+**Looked at and not taken:** CalDAV (a password for each service), Google's and Microsoft's calendar APIs (an app to register), EventKit on a Mac
+(Apple only, and asks for a permission); each can come later behind the same `Book`.
+
+**One-way doors:** the files in `<home>/calendars/`, the page `/calendar`, `/api/calendar`.

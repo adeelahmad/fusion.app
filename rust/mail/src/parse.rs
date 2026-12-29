@@ -132,6 +132,73 @@ pub(crate) fn parse_eml(raw: &[u8]) -> Result<Email, NotEmail> {
     })
 }
 
+/// What a message looks like, for showing it as it was written.
+#[derive(Default)]
+pub struct Look {
+    /// Its HTML as it came (untrusted: [`crate::html::clean`] before it's shown); None: it's plain words.
+    pub html: Option<String>,
+    /// The pictures the HTML shows by Content-ID.
+    pub inline: Vec<crate::html::Inline>,
+    /// Where a mailing list says to go to leave it: a web page, or an address to write to.
+    pub leave_page: Option<String>,
+    pub leave_address: Option<String>,
+}
+
+/// A message's HTML and what it shows; nothing for Outlook's `.msg`, whose words are plain here.
+pub fn look(raw: &[u8]) -> Look {
+    if crate::msg::is_msg(raw) {
+        return Look::default();
+    }
+    let Some(m) = MessageParser::default().parse(raw) else {
+        return Look::default();
+    };
+    let html = m
+        .html_bodies()
+        .any(|p| matches!(p.body, mail_parser::PartType::Html(_)))
+        .then(|| {
+            // (a message can have several HTML parts, one after the other, with pictures between)
+            (0..m.html_body_count().min(32))
+                .filter_map(|i| m.body_html(i))
+                .collect::<Vec<_>>()
+                .join("\n")
+        })
+        .filter(|h| !h.trim().is_empty());
+    let inline = m
+        .attachments()
+        .filter_map(|p| {
+            let id = p.content_id()?.trim().trim_matches(['<', '>']).to_string();
+            Some(crate::html::Inline {
+                id,
+                mime: p
+                    .content_type()
+                    .map(|c| format!("{}/{}", c.ctype(), c.subtype().unwrap_or_default()))
+                    .unwrap_or_default()
+                    .to_ascii_lowercase(),
+                data: p.contents().to_vec(),
+            })
+        })
+        .collect();
+    let mut look = Look {
+        html,
+        inline,
+        ..Look::default()
+    };
+    for one in m
+        .header_raw("List-Unsubscribe")
+        .unwrap_or_default()
+        .split(',')
+    {
+        let one = one.trim().trim_matches(['<', '>']).to_string();
+        let low = one.to_ascii_lowercase();
+        if low.starts_with("https://") && look.leave_page.is_none() {
+            look.leave_page = Some(one);
+        } else if low.starts_with("mailto:") && look.leave_address.is_none() {
+            look.leave_address = Some(one);
+        }
+    }
+    look
+}
+
 fn is_bulk(m: &Message<'_>) -> bool {
     let has = |h: &str| m.header_raw(h).is_some_and(|v| !v.trim().is_empty());
     let precedence = m

@@ -290,7 +290,7 @@ pub fn dpo_files(
         }
         for (suffix, body) in [("trl", &trl), ("openai", &oai)] {
             let p = e.dir.join(format!("{}.{suffix}.jsonl", f.split));
-            std::fs::write(&p, body)
+            fusion_crypt::door::put(&p, body)
                 .map_err(|x| fusion_config::path::os_error(&x, &p.to_string_lossy()))?;
             files.push(
                 json!({"split": f.split, "format": suffix, "path": p.to_string_lossy(), "rows": n}),

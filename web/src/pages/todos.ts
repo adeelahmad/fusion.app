@@ -11,7 +11,7 @@ export interface Source {
   recording?: number; t?: number | null; duration?: number | null;
 }
 export interface Line {
-  ref: string; from: 'list' | 'notes' | 'talk' | 'email'; text: string; due: string | null; done: number | null;
+  ref: string; from: 'list' | 'notes' | 'talk' | 'email'; text: string; written?: string; due: string | null; done: number | null;
   person?: string | null; quote?: string | null; source?: Source | null;
   /** On the to-do list itself. */
   id?: number; home?: string | null; home_id?: number | null;

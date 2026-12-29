@@ -372,7 +372,10 @@ async fn an_account_takes_new_mail_once_and_the_email_nodes_read_it() {
         path.starts_with(&home.join("mail/user").to_string_lossy().into_owned()),
         "{path}"
     );
-    assert_eq!(std::fs::read(&path).unwrap(), WITH_ATTACHMENTS.as_bytes());
+    assert_eq!(
+        fusion_crypt::door::read(std::path::Path::new(&path)).unwrap(),
+        WITH_ATTACHMENTS.as_bytes()
+    );
 
     // the email nodes over the first message
     let resources = CatalogueResources::new(engine::open(&api.db_path()).unwrap());

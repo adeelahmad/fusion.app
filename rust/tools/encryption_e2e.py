@@ -9,6 +9,7 @@ again, and everything is made readable. Where gpg is installed, a key of its own
 is looked at along the way, and a recording goes into the vault and out. Every row that was there before is compared with what's
 there after. Its work is rust/app/target/encryption-e2e; KEEP=1 keeps it."""
 import hashlib
+import io
 import json
 import os
 import pty
@@ -88,6 +89,49 @@ def a_page():
     return at, f"/api/resources/x{rid}/derivatives/{did}/file"
 
 
+def everywhere():
+    """A file with the name in it wherever Fusion keeps what it made; where each is, and what's in it."""
+    lines = b"".join(json.dumps({"text": f"{NAME} {n} {os.urandom(40).hex()}"}).encode() + b"\n" for n in range(9000))
+    zipped = fe.WORK / "letters.zip"
+    with zipfile.ZipFile(zipped, "w") as z:  # (not packed smaller: the name can be looked for)
+        z.writestr("words/letter.txt", f"{NAME} wrote this.")
+    letter = f"From: {NAME} <q@example.com>\r\nSubject: Hello\r\n\r\nA letter.\r\n".encode()
+    files = {
+        "mail/home/spool/7.eml": letter,
+        "shared/Letters.zip": zipped.read_bytes(),
+        "datasets/letters/v1/train.jsonl": lines,
+        "evals/sets/letters-1.jsonl": lines[:5000],
+        "tune/adapters/letters/adapter.safetensors": lines[:200_000],
+        "tune/speech/runs/one/job/data/said.txt": lines[:3000],
+        "cache/web/media/900001-1.jpg": lines[:70_000],
+        "cache/tracks/900001/1.m4a": lines[:66_000],
+        "logs/run.log.1": lines[:9000],
+        "logs/runs/900001.log": lines[:900],
+        f"made/{'cd'}/{'cd' * 32}/song.txt": lines[:1000],
+    }
+    for name, data in files.items():
+        at = HOME / name
+        at.parent.mkdir(parents=True, exist_ok=True)
+        at.write_bytes(data)
+        os.utime(at, (time.time() - 3 * 86400,) * 2)
+    # what other programs work on stays as it is
+    (HOME / "tune/speech/base").mkdir(parents=True, exist_ok=True)
+    (HOME / "tune/speech/base/model.txt").write_bytes(b"a public model")
+    return files
+
+
+def unlocked(files):
+    """The ones that aren't locked."""
+    return [n for n in files if (HOME / n).read_bytes()[:8] != b"RCLONE\0\0"]
+
+
+def package(app, name="Letters.zip"):
+    """A package as it's saved from the page."""
+    req = urllib.request.Request(f"http://127.0.0.1:{app.port}/api/share/packages/{name}", headers={"Authorization": f"Bearer {app.token}", "X-Fusion": "1"})
+    with urllib.request.urlopen(req, timeout=30) as r:
+        return r.read()
+
+
 def shown(app, url):
     """The file whole, and a part of it that crosses two blocks."""
     def get(**more):
@@ -129,7 +173,7 @@ def gpg(*words, text=""):
     return p.stdout
 
 
-def replaced(env, place, recovery, mid, sound):
+def replaced(env, place, recovery, mid, sound, files):
     """A locked archive's backup on an empty computer, with the recovery key (the GPG key's, where there's one): locked
     there too, and it opens."""
     app = fe.App(env)
@@ -161,6 +205,10 @@ def replaced(env, place, recovery, mid, sound):
         fe.check(NAME in json.dumps(app.api("GET", "/api/voices")[1]), "and the next start opens it, with the name there")
         fe.check(heard(app, mid)[0] == sound, "and what's in the vault plays")
         fe.check(state(app)["databases"]["on"], f"locked as it was {state(app)['databases']}")
+        # (the cache and the logs aren't in a backup, nor is the email: this place has the catalogue and the settings)
+        back = [n for n in files if n.split("/")[0] in ("shared", "datasets", "evals", "tune", "made") and not n.startswith("made/")]
+        fe.check(not unlocked(back), f"and so is what Fusion had made {unlocked(back)}")
+        fe.check(package(app) == files["shared/Letters.zip"], "a package made to share is saved readable from there")
         app.stop()
     finally:
         if app.proc.poll() is None:
@@ -185,6 +233,7 @@ def main():
         con.execute("UPDATE voices SET name = ? WHERE rowid = (SELECT min(rowid) FROM voices)", (NAME,))
     con.close()
     page, url = a_page()
+    files = everywhere()
     con = sqlite3.connect(HOME / "pytts.db")
     mid, own = con.execute("SELECT m.id, m.path FROM media m JOIN results r ON r.media_id = m.id WHERE r.kind = 'ok' AND m.path LIKE '%.wav' LIMIT 1").fetchone()
     con.close()
@@ -245,6 +294,9 @@ def main():
     fe.check(status == 200 and not r["readable_copies"]["count"], f"the readable copies are deleted ({status})")
     fe.until("the files locked", lambda: state(app)["files"], lambda f: f["state"] == "locked", 30)
     fe.check(page.read_bytes()[:8] == b"RCLONE\0\0" and shown(app, url), "then the file is locked, and shown as before")
+    fe.check(not unlocked(files), f"and so is everything else Fusion made: {len(files)} kinds {unlocked(files)}")
+    fe.check(package(app) == files["shared/Letters.zip"], "a package made to share is saved readable")
+    fe.check((HOME / "tune/speech/base/model.txt").read_bytes() == b"a public model", "a model other programs work on isn't touched")
     # one recording into the vault: it plays, nothing readable of it is left, and it's there after everything below
     own = Path(own)
     sound = own.read_bytes()
@@ -259,12 +311,14 @@ def main():
         app.api("POST", "/api/share/label", {"files": [f"m{mid}"], "level": "shareable"})
         status, r = app.api("POST", "/api/share/packages", {"level": "shareable", "title": "One of the vault's", "words": False})
         made = HOME / "shared" / r.get("name", "none")
-        with zipfile.ZipFile(made) as z:
+        with zipfile.ZipFile(io.BytesIO(package(app, urllib.parse.quote(made.name)))) as z:
             inside = [z.read(n) for n in z.namelist() if n.startswith("files/")]
         fe.check(status == 200 and len(inside) == 1 and piece in inside[0], f"a package made to share holds it readable ({r})")
         fe.check(app.api("DELETE", f"/api/share/packages/{urllib.parse.quote(made.name)}")[0] == 200, "and is removed again")
     time.sleep(2)
     app.stop()
+    logs = [p.name for p in (HOME / "logs").rglob("*") if p.is_file() and p.read_bytes()[:8] != b"RCLONE\0\0"]
+    fe.check(not logs, f"Fusion closed, its logs are locked too {logs}")
     fe.check(not holding(piece), f"nothing readable of it is left at home {holding(piece)}")
     fe.check(not up.dbs(), f"no readable database is left anywhere {up.dbs()}")
     fe.check(not holding(NAME.encode()), f"and no file holds the name {holding(NAME.encode())}")
@@ -275,7 +329,12 @@ def main():
     short, long = f"{NAME} copied".encode(), f"{NAME} wrote a long letter. ".encode() * 4000  # (the long one is a file of its own)
     fe.check(copied(env, short)[0] and copied(env, long)[0], "what's copied while Fusion is closed goes into the locked history")
     fe.check(not holding(NAME.encode()), f"and lies nowhere readable {holding(NAME.encode())}")
-    replaced(env, place, recovery, mid, sound)
+    # one put there readable while Fusion was closed (out of a backup, or by a Fusion that was stopped)
+    late = HOME / "datasets/letters/v2/train.jsonl"
+    late.parent.mkdir(parents=True)
+    late.write_bytes(files["datasets/letters/v1/train.jsonl"][:4000])
+    os.utime(late, (time.time() - 9 * 86400,) * 2)
+    replaced(env, place, recovery, mid, sound, files)
     key = HOME / "backup-key.json"
     lost = key.read_bytes()
     key.unlink()
@@ -299,6 +358,7 @@ def main():
         req = urllib.request.Request(f"http://127.0.0.1:{app.port}/api/clips/{c['id']}/content", headers={"Authorization": f"Bearer {app.token}", "X-Fusion": "1"})
         with urllib.request.urlopen(req, timeout=30) as r:
             whole.append(r.read())
+    fe.until("the late file locked", lambda: late.read_bytes()[:8], lambda b: b == b"RCLONE\0\0", 30)
     fe.check(whole == [long, short], f"both are there, whole, when Fusion opens ({len(clips)})")
     status, _ = app.api("POST", "/api/encryption/databases", {"lock": False})
     fe.check(status == 200 and not bad, "going back is asked for")
@@ -307,6 +367,8 @@ def main():
     app, bad = up.run(fe.RUST, env, 2)
     fe.until("the files readable", lambda: state(app)["files"], lambda f: f["state"] == "opened", 30)
     fe.check(page.read_bytes() == PAGE and shown(app, url), "going back, the file is readable again")
+    other = [n for n, data in files.items() if (HOME / n).read_bytes() != data]
+    fe.check(not other, f"and so is everything else, byte for byte {other}")
     fe.check(heard(app, mid)[0] == sound, "what's in the vault still plays")
     job = vault(app, "out", f"m{mid}")
     fe.check(job.get("status") == "done" and own.read_bytes() == sound, f"and comes out as it went in ({job.get('error')})")

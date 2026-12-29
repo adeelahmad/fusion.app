@@ -455,6 +455,43 @@ pub fn effective(
     Ok(p)
 }
 
+/// Set for a transcription run Fusion started by itself: the file that says how far it slows down ([`ease_file`]).
+pub const EASE_ENV: &str = "FUSION_EASE";
+
+static EASE_FILE: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+
+/// Where this computer says how far background work slows down (ADR-185): `half` or `one`; no file, not at all.
+pub fn set_ease_file(p: PathBuf) {
+    let _ = EASE_FILE.set(p);
+}
+
+pub fn ease_file() -> Option<&'static PathBuf> {
+    EASE_FILE.get()
+}
+
+/// What a run uses ([`effective`]) while the computer is busy with something else: half of it, or one at a time.
+pub fn eased(mut p: Dict, env: &Env) -> Dict {
+    let how = env.get(EASE_ENV).filter(|f| !f.is_empty());
+    let how = how.and_then(|f| std::fs::read_to_string(f).ok());
+    let less = |n: i64| match how.as_deref().map(str::trim) {
+        Some("half") => (n + 1) / 2,
+        Some("one") => n.min(1),
+        _ => n,
+    };
+    let mut changed = false;
+    for k in ["workers", "cpu_workers", "translate_workers", "lanes"] {
+        let n = crate::db::i(at(&p, k)).unwrap_or(0);
+        if less(n) != n {
+            p.insert(s(k), int(less(n)));
+            changed = true;
+        }
+    }
+    if changed {
+        p.insert(s("why"), s("this computer is busy with something else"));
+    }
+    p
+}
+
 /// Everything the app shows about this node's workers.
 pub fn view(cfg: &Settings, env: &Env) -> Result<Dict> {
     let d = load(cfg, env);

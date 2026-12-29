@@ -113,7 +113,7 @@ fn excerpt(me: &Runtime, path: &str, log: Option<String>) -> Result<(Option<Stri
         .map(|n| n.to_string_lossy().into_owned())
         .unwrap_or_default();
     for n in names {
-        let Ok(raw) = std::fs::read(folder.join(&n)) else {
+        let Ok(raw) = fusion_crypt::door::read(folder.join(&n)) else {
             continue;
         };
         let text = String::from_utf8_lossy(&raw);

@@ -310,7 +310,7 @@ pub fn make_sample(
         let peak = if peak == 0.0 { 1.0 } else { peak };
         let scale = (0.9 / peak).min(1.0) as f32;
         let samples: Vec<i16> = y.iter().map(|v| pcm16(v * scale)).collect();
-        std::fs::write(out_wav, wav16(&samples, SAMPLE_RATE as u32))
+        fusion_crypt::door::put(out_wav, wav16(&samples, SAMPLE_RATE as u32))
             .map_err(|e| fusion_config::path::os_error(&e, &out_wav.to_string_lossy()))?;
         Ok(y.len() as f64 / SAMPLE_RATE as f64)
     })();

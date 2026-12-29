@@ -72,7 +72,7 @@ class Node:
             f.write(f"node_enabled: true\nnode_port: {self.node_port}\nnode_name: {name}\ngraph_dbpedia: names\n")
             for k, v in extra.items():
                 f.write(f"{k}: {json.dumps(v)}\n")
-        self.env = {k: v for k, v in os.environ.items() if not k.startswith(("PYTTS_", "FUSION_"))}
+        self.env = {k: v for k, v in os.environ.items() if not k.startswith(("PYTTS_", "FUSION_"))} | {"FUSION_EASE": "off"}
         self.env.update(PYTTS_HOME=str(self.home), TZ="UTC", LANG="C.UTF-8", NO_PROXY="127.0.0.1,localhost")
         self.proc, self.token = None, ""
 

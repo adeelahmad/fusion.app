@@ -101,3 +101,6 @@
 .fu-shell[data-phone] .fu-board > section { flex-basis: 82%; } .fu-shell[data-phone] .fu-filters > [role="group"] { grid-template-columns: minmax(0, 1fr) auto; } .fu-shell[data-phone] .fu-filters > [role="group"] > .fu-input { grid-column: 1; }
 .fu-colshow { display: flex; align-items: center; gap: 10px; min-height: 36px; cursor: pointer; }
 .fu-holds { display: inline-flex; flex-wrap: wrap; gap: 4px 14px; font-variant-numeric: tabular-nums; } .fu-holds > span { display: inline-flex; align-items: center; gap: 5px; } .fu-holds svg { color: var(--fu-ink-2); }
+
+.fu-lanenew { display: flex; align-items: center; gap: 6px; width: 100%; min-height: 40px; padding: 0 10px; border: 0; border-radius: 10px; background: none; color: var(--fu-ink-2); font: 500 .9375rem/1 var(--fu-font); cursor: pointer; }
+.fu-lanenew:hover { background: var(--fu-hover); color: var(--fu-ink); }

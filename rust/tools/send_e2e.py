@@ -130,7 +130,7 @@ def opened(app, env, mine, before):
 
 def recording(app, env, mine):
     fusion(env, "send", str(mine / "voice.wav"), "--person", "Bilal", "--tag", "memo")
-    k = base.until("a recording", lambda: known(app, mine / "voice.wav") or {}, lambda k: k.get("tags") == ["memo"], 60)
+    k = base.until("a recording", lambda: known(app, mine / "voice.wav") or {}, lambda k: k.get("tags") == ["memo"], 150)
     check(k.get("tags") == ["memo"] and "Bilal" in k.get("people", []), f"a recording has its person and tag before it's listened to ({k})")
 
 

@@ -265,7 +265,7 @@ def make_home(name, model_port):
         f.write(f"\ngraph_owner_names: [Ali]\nai_provider: ollama\nai_base_url: http://127.0.0.1:{model_port}/v1\n"
                 "ai_model: fake-1\nai_concurrent: 2\nai_timeout: 10\nai_call_timeout: 60\n")
     (home / "flows.json").write_text(json.dumps({"classes": {"remote": {"llm:main": 2}}}) + "\n")
-    env = {k: v for k, v in os.environ.items() if not k.startswith(("PYTTS_", "FUSION_"))}
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("PYTTS_", "FUSION_"))} | {"FUSION_EASE": "off"}
     tmp = os.environ.get("TMPDIR") or "/home/claude/scratch/tmp"
     env.update(PYTTS_HOME=str(home), PYTTS_CACHE=str(WORK / f"{name}-cache"), HOME=str(WORK), TZ="UTC", LANG="C.UTF-8",
                NO_PROXY="127.0.0.1,localhost", TMPDIR=tmp, TMP=tmp, TEMP=tmp)

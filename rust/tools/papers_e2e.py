@@ -6,8 +6,10 @@ person has to press for each job, and fails when one takes more than it should:
 - a folder of six dropped on Documents: 1 for all of them
 - a newer passport, with the old one marked as replaced: 1
 - an expiry coming up: 1
+- a birthday a document says: 1
 
-It also tries: family said once and read both ways, a document of two people, an email's attachment, a hidden number
+It also tries: a section and a kind of the person's own, renamed, moved, taken away and put back (ADR-193); files chosen rather
+than dropped, and one that's nobody's; birthdays added, changed, linked and told about; family said once and read both ways, a document of two people, an email's attachment, a hidden number
 (not in lists, not to a connected app, not to an AI model elsewhere, not in the log), what's left out staying out, Undo,
 and the pages at a desktop's and a phone's size, with screenshots.
 
@@ -131,6 +133,91 @@ class Hand:
         self.n = 0
 
 
+def your_own(app, page, hand, site, shot, work):
+    """Sections and kinds of the person's own, a file chosen rather than dropped, and birthdays (ADR-193)."""
+    setup = lambda: app.api("GET", "/api/papers/setup")[1]  # noqa: E731
+    names = lambda: [s["name"] for s in setup()["sections"] if not s["removed"]]  # noqa: E731
+    box = lambda: page.get_by_role("dialog")  # noqa: E731
+    page.goto(f"{site}/papers/setup", wait_until="networkidle")
+    page.get_by_role("button", name="Add a section").click()
+    box().get_by_label("Name").fill("Pets")
+    box().get_by_role("button", name="Save").click()
+    until("the section is there", names, lambda n: "Pets" in n, 10)
+    page.get_by_role("button", name="Add one to Pets").click()
+    box().get_by_label("Name", exact=True).fill("Vet record")
+    box().get_by_label("Words on it").fill("vet record\nmicrochip")
+    box().get_by_role("button", name="Add a field").click()
+    box().get_by_role("textbox", name="Name of the field").or_(box().get_by_role("combobox", name="Name of the field")).fill("Animal")
+    shot(page, "14-new-kind")
+    box().get_by_role("button", name="Add", exact=True).click()
+    until("the kind is there", lambda: [k["name"] for k in setup()["types"] if k["own"]], lambda k: k == ["Vet record"], 10)
+    page.get_by_role("button", name="Move Pets up").click()
+    until("moved up", names, lambda n: n.index("Pets") == len(n) - 2 or n[-1] != "Pets", 10)
+    page.get_by_role("button", name="Rename Health").click()
+    box().get_by_label("Name").fill("Doctors")
+    box().get_by_role("button", name="Save").click()
+    until("renamed", names, lambda n: "Doctors" in n and "Health" not in n, 10)
+    check(any(p["section_name"] == "Doctors" for p in papers(app, person="Hana Rivers")["items"]), "a renamed section keeps its documents")
+    page.get_by_role("button", name="Take away Doctors").click()
+    box().get_by_label("Move them to").select_option(label="Other")
+    shot(page, "15-take-away")
+    box().get_by_role("button", name="Take it away").click()
+    until("taken away", names, lambda n: "Doctors" not in n, 10)
+    check(any(p["type_name"] == "Vaccination record" and p["section_name"] == "Other" for p in papers(app, person="Hana Rivers")["items"]), "its documents move where the person said; none is lost")
+    page.get_by_role("button", name="Put back Doctors").click()
+    until("put back", names, lambda n: "Doctors" in n, 10)
+    shot(page, "16-setup")
+
+    # chosen, not dropped; recognised by the person's own words, and nobody's
+    vet = pdf(work / "files" / "milo.pdf", ["Northtown Vets", "Vet record", "Animal: Milo", "Microchip 900 000 000"])
+    page.goto(f"{site}/papers", wait_until="networkidle")
+    with page.expect_file_chooser() as fc:
+        page.locator(".fu-droparea button").first.click()
+    fc.value.set_files(str(vet))
+    got = until("the vet record is recognised", lambda: papers(app, state="waiting")["items"], lambda i: [p["type_name"] for p in i] == ["Vet record"], 90)
+    check([(p["section_name"], [(f["label"], f["value"]) for f in p["fields"]]) for p in got] == [("Pets", [("Animal", "Milo")])], f"a kind of your own is recognised, read and put in its section ({got})")
+    page.get_by_role("button", name="Say whose: Vet record").click()
+    box().get_by_role("button", name="File it").click()
+    page.get_by_text("Filed in Pets").wait_for()
+    until("filed under nobody", lambda: [p["people"] for p in papers(app, q="milo")["items"]], lambda p: p == [[]], 10)
+
+    # birthdays: one a passport says, one written down, a change, a link, the line on Home
+    dates = lambda: app.api("GET", "/api/dates")[1]  # noqa: E731
+    hand.n = 0
+    page.goto(f"{site}/birthdays", wait_until="networkidle")
+    shot(page, "17-birthdays-asked")
+    hand.press(page.get_by_role("button", name="Yes: Omar Rivers’ birthday is 4 March 2015"))
+    until("it's written down", lambda: [(d["person"], d["date"]) for d in dates()["items"]], lambda d: d == [("Omar Rivers", "2015-03-04")], 10)
+    hand.job("a birthday a document says", 1)
+    soon = NOW + datetime.timedelta(days=3)
+    page.get_by_role("button", name="Add a birthday").click()
+    box().get_by_label("Who").fill("Noor Rivers")
+    box().get_by_role("combobox", name="Day", exact=True).select_option(str(soon.day))
+    box().get_by_role("combobox", name="Month").select_option(str(soon.month))
+    note = box().get_by_role("textbox", name="Note")
+    note.click()
+    note.press_sequentially("Likes roses. Ask @Lina", delay=40)
+    page.get_by_role("listbox", name="Things to link").get_by_role("option").first.click()
+    shot(page, "18-add-birthday")
+    box().get_by_role("button", name="Add", exact=True).click()
+    until("Noor's is there", lambda: [d["person"] for d in dates()["items"]], lambda d: d[0] == "Noor Rivers", 10)
+    noor = dates()["items"][0]
+    check(noor["in_days"] == 3 and noor["year"] is None and "[@Lina Rivers](/" in noor["note"], f"in 3 days, no year needed, with a link in the note ({noor})")
+    page.goto(f"{site}/birthdays/{noor['id']}", wait_until="networkidle")
+    page.get_by_role("complementary").get_by_role("link", name="@Lina Rivers").wait_for()
+    shot(page, "19-birthdays")
+    page.goto(f"{site}/people/Omar%20Rivers", wait_until="networkidle")
+    page.get_by_role("region", name="Omar Rivers’ birthday and other days").get_by_text("4 March 2015").wait_for()
+    page.goto(f"{site}/", wait_until="networkidle")
+    page.get_by_text("Noor Rivers’ birthday is in 3 days").wait_for()
+    shot(page, "20-home")
+    page.goto(f"{site}/birthdays/{noor['id']}", wait_until="networkidle")
+    page.get_by_role("button", name="Remove", exact=True).click()
+    until("removed", lambda: len(dates()["items"]), lambda n: n == 1, 10)
+    page.get_by_role("button", name="Undo").first.click()
+    until("Undo brings it back, note and all", lambda: dates()["items"], lambda d: len(d) == 2 and d[0]["note"] == noor["note"], 10)
+
+
 def the_pages(app, env, work, files):
     from playwright.sync_api import sync_playwright
     port = base.free_port()
@@ -189,10 +276,10 @@ def the_pages(app, env, work, files):
 
             # one file on a person's page
             page.goto(f"{site}/people/Omar%20Rivers", wait_until="networkidle")
-            hand.drop(page.locator(".fu-paperdrop"), files["passport"])  # anywhere on the page: it opens their documents
+            hand.drop(page.locator(".fu-droppage"), files["passport"])  # anywhere on the page: it opens their documents
             tab = page.locator(".fu-papertab")
             hand.press(tab.get_by_role("button", name="File it: Passport"))
-            page.get_by_text("Filed under Omar Rivers").wait_for()
+            page.get_by_text("Filed under Omar Rivers", exact=True).wait_for()
             hand.job("one file on a person's page", 1)
             until("it's filed", lambda: types(papers(app, person="Omar Rivers")["items"]), lambda t: t == ["Passport: Omar Rivers"], 15)
             shot(page, "3-person-documents")
@@ -204,7 +291,7 @@ def the_pages(app, env, work, files):
 
             # a folder on Documents, folders in it too
             page.goto(f"{site}/papers", wait_until="networkidle")
-            hand.drop(page.locator(".fu-paperdrop"), files["folder"])
+            hand.drop(page.locator(".fu-droppage"), files["folder"])
             until("all six are read", lambda: types(papers(app, state="waiting")["items"]), lambda t: len(t) == 6, 120)
             every = page.get_by_role("button", name="File all 6")
             every.wait_for()
@@ -217,7 +304,7 @@ def the_pages(app, env, work, files):
                           "School report: Omar Rivers", "Vaccination record: Hana Rivers"], f"each is under whose it is, the lease under both ({got})")
 
             # a newer passport takes the old one's place
-            hand.drop(page.locator(".fu-paperdrop"), files["newer"])
+            hand.drop(page.locator(".fu-droppage"), files["newer"])
             page.get_by_text("takes the place of “scan0001.pdf”").first.wait_for(timeout=60000)
             shot(page, "5-newer-passport")
             hand.press(page.get_by_role("button", name="File it: Passport"))
@@ -243,7 +330,7 @@ def the_pages(app, env, work, files):
 
             # an email's attachment
             page.goto(f"{site}/papers", wait_until="networkidle")
-            hand.drop(page.locator(".fu-paperdrop"), files["email"])
+            hand.drop(page.locator(".fu-droppage"), files["email"])
             got = until("the attachment is suggested", lambda: types(papers(app, state="waiting")["items"]), lambda t: t == ["Certificate or degree: Hana Rivers"], 90)
             check(got == ["Certificate or degree: Hana Rivers"], f"an email's attachment is suggested, not the email ({got})")
             page.get_by_role("button", name="No: Certificate").click()
@@ -254,7 +341,7 @@ def the_pages(app, env, work, files):
             # what Fusion can't place, dropped on a person's page, isn't lost
             hand.n = 0
             page.goto(f"{site}/people/Omar%20Rivers?tab=papers", wait_until="networkidle")
-            hand.drop(page.locator(".fu-paperdrop"), files["form"])
+            hand.drop(page.locator(".fu-droppage"), files["form"])
             hand.press(page.get_by_role("button", name="File it: consent form.pdf"))
             until("it's filed", lambda: papers(app, person="Omar Rivers", q="consent")["items"], lambda i: len(i) == 1, 15)
             hand.job("a file Fusion doesn't recognise, on a person's page", 1)
@@ -277,12 +364,14 @@ def the_pages(app, env, work, files):
             page.goto(f"{site}/people/Omar%20Rivers", wait_until="networkidle")
             page.get_by_role("region", name="Omar Rivers’s family").wait_for()
             shot(page, "9-person-page")
+            your_own(app, page, hand, site, shot, work)
 
             phone = b.new_context(viewport={"width": 390, "height": 844}, device_scale_factor=3, is_mobile=True, has_touch=True, storage_state=page.context.storage_state())
             q = phone.new_page()
             q.on("pageerror", lambda e: errors.append(str(e)))
             q.goto(f"{site}/?token={app.token}", wait_until="networkidle")
-            for n, where in (("10-phone-family", "/family"), ("11-phone-documents", "/papers"), ("12-phone-person", "/people/Omar%20Rivers?tab=papers")):
+            for n, where in (("10-phone-family", "/family"), ("11-phone-documents", "/papers"), ("12-phone-person", "/people/Omar%20Rivers?tab=papers"),
+                             ("21-phone-setup", "/papers/setup"), ("22-phone-birthdays", "/birthdays")):
                 q.goto(site + where, wait_until="networkidle")
                 if "tab" in where:
                     q.locator(".fu-papertab").scroll_into_view_if_needed()

@@ -382,11 +382,14 @@ fn item_json(o: &Obj, side: Option<Side>, name: &str, today: Day) -> Value {
     } else {
         phrase(o, side, name)
     };
-    json!({
+    // (what mentions something reads plainly everywhere; the page has its links, ADR-197)
+    let plain = fusion_reads::pages::plain(&words);
+    let written = (plain != words).then_some(words);
+    let mut out = json!({
         "id": o.get("id"),
         "kind": text(o, "kind"),
         "side": side.map(|s| if s == Side::Mine { "mine" } else { "theirs" }),
-        "text": words,
+        "text": plain,
         "quote": o.get("quote"),
         "due": due.map(Day::text),
         "late": due.is_some_and(|d| d < today) && text(o, "kind") == "promise",
@@ -398,7 +401,11 @@ fn item_json(o: &Obj, side: Option<Side>, name: &str, today: Day) -> Value {
         "said": o.get("said_at").filter(|v| !v.is_null()).or_else(|| o.get("created")),
         "source": o.get("source"),
         "state": o.get("state"),
-    })
+    });
+    if let Some(w) = written {
+        out["written"] = w.into();
+    }
+    out
 }
 
 /// Soonest first, what has no day after what has, newest said first.

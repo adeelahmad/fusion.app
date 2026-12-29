@@ -364,6 +364,55 @@ async fn chats_collection(
     }
 }
 
+/// The newest questions looked at for ones Ask's own model could learn from.
+const LOOKED_AT: usize = 400;
+
+/// The person's own requests that could teach Ask's model, and what each came to (ADR-183).
+async fn teachable(State(s): State<AskState>, m: Method, h: HeaderMap) -> Response {
+    guarded!(s, m, h);
+    let ask = s.ask.clone();
+    let got = tokio::task::spawn_blocking(move || {
+        let st = crate::added::api().store().map_err(|e| e.message)?;
+        crate::ask_model::requests(&st, &ask.did(LOOKED_AT)?)
+    });
+    match got.await {
+        Ok(Ok(v)) => ok(v),
+        Ok(Err(e)) => fail(StatusCode::BAD_REQUEST, &e),
+        Err(_) => fail(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "couldn't list your requests: try again",
+        ),
+    }
+}
+
+/// Some of them picked: `{runs: [...]}`.
+async fn teach_with(State(s): State<AskState>, m: Method, h: HeaderMap, b: Bytes) -> Response {
+    guarded!(s, m, h);
+    let v = match body(&b) {
+        Ok(v) => v,
+        Err(r) => return r.into_response(),
+    };
+    let ids: Vec<String> = v["runs"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|r| r.as_str().map(str::to_string))
+        .collect();
+    let ask = s.ask.clone();
+    let got = tokio::task::spawn_blocking(move || {
+        let st = crate::added::api().store().map_err(|e| e.message)?;
+        crate::ask_model::pick(&st, &ask.did(LOOKED_AT)?, &ids)
+    });
+    match got.await {
+        Ok(Ok(v)) => ok(v),
+        Ok(Err(e)) => fail(StatusCode::BAD_REQUEST, &e),
+        Err(_) => fail(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "your requests weren't kept: try again",
+        ),
+    }
+}
+
 /// The whole archive's index of meanings: how much is indexed, and its build.
 async fn meaning(State(s): State<AskState>, m: Method, h: HeaderMap) -> Response {
     guarded!(s, m, h);
@@ -590,7 +639,7 @@ pub(crate) fn sse(
 
 /// The Ask routes; every other request still goes to the original.
 /// Ask's routes (for the 405 answers' Allow when the front door runs without the original).
-pub const ROUTES: [&str; 25] = [
+pub const ROUTES: [&str; 27] = [
     "POST /api/ask",
     "GET /api/ask/options",
     "GET /api/ask/models",
@@ -614,6 +663,8 @@ pub const ROUTES: [&str; 25] = [
     "GET /api/ask/export",
     "POST /api/ask/export",
     "GET /api/ask/read",
+    "GET /api/ask/teach",
+    "POST /api/ask/teach",
     "POST /api/ask/collection",
     "GET /api/events",
 ];
@@ -651,5 +702,6 @@ pub fn router(state: AskState) -> Router<Original> {
         .route("/api/ask/export", get(export).post(export))
         .route("/api/ask/read", get(chats_read))
         .route("/api/ask/collection", post(chats_collection))
+        .route("/api/ask/teach", get(teachable).post(teach_with))
         .with_state(state)
 }

@@ -123,6 +123,65 @@ pub fn merge(st: &Arc<Store>, into: &str, names: &[String]) -> Result<(Vec<Py>, 
 mod tests {
     use super::*;
 
+    /// A mention of someone merged into another person opens that person, and theirs again after Unmerge (ADR-197).
+    #[test]
+    fn mentions_and_links_follow_the_person() {
+        let st = fixture("mentions");
+        let id = |name: &str| {
+            voice_id(&st, name)
+                .unwrap_or_else(|e| panic!("{}", e.message))
+                .unwrap_or_else(|| panic!("no {name}"))
+        };
+        let (ali, hina) = (id("Ali"), id("Hina"));
+        let run = |sql: &str, args: &[Py]| {
+            db::exec(&st, sql, args).unwrap_or_else(|e| panic!("{}", e.message));
+            db::commit(&st).unwrap_or_else(|e| panic!("{}", e.message));
+        };
+        let said =
+            |v: i64| format!("Ask [@Ali](/graph/node/v{v}) and [@Hina](/graph/node/v{hina})");
+        run(
+            "INSERT INTO notes(id, media_id, text) VALUES (901, 1, ?), (902, 1, ?)",
+            &[s(said(ali)), s(said(ali))],
+        );
+        run(
+            "INSERT INTO page_links(target, ref, how) VALUES ('m2', ?, 'link')",
+            &[s(format!("v{ali}"))],
+        );
+        let text = |n: i64| {
+            db::one(&st, "SELECT text FROM notes WHERE id = ?", &[int(n)])
+                .unwrap_or_else(|e| panic!("{}", e.message))
+                .map(|r| at(&r, "text").to_str())
+                .unwrap_or_default()
+        };
+        let linked = || {
+            db::one(
+                &st,
+                "SELECT ref FROM page_links WHERE target = 'm2' AND how = 'link'",
+                &[],
+            )
+            .unwrap_or_else(|e| panic!("{}", e.message))
+            .map(|r| at(&r, "ref").to_str())
+            .unwrap_or_default()
+        };
+        let (_, merges) =
+            merge(&st, "Hina", &["Ali".into()]).unwrap_or_else(|e| panic!("{}", e.message));
+        assert_eq!((text(901), linked()), (said(hina), format!("v{hina}")));
+        // changed since: it stays as the owner left it
+        run("UPDATE notes SET text = 'Asked' WHERE id = 902", &[]);
+        st.unmerge(&int(merges[0]), &Py::None)
+            .unwrap_or_else(|e| panic!("{}", e.message));
+        let back = id("Ali");
+        assert_eq!((text(901), linked()), (said(back), format!("v{back}")));
+        assert_eq!(text(902), "Asked");
+        // forgotten: the name stays in the words, and leads to nobody
+        st.delete_voice("Ali")
+            .unwrap_or_else(|e| panic!("{}", e.message));
+        assert_eq!(
+            text(901),
+            format!("Ask @Ali and [@Hina](/graph/node/v{hina})")
+        );
+    }
+
     /// A copy of the HTTP fixture's catalogue (invented people: Hina, Ali, Sara, Unknown 1), never the fixture itself.
     fn fixture(name: &str) -> Arc<Store> {
         let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../fixture/home");

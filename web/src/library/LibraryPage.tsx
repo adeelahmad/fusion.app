@@ -19,7 +19,8 @@ import {Act, List, PlacePage, usePicked} from '../place/parts';
 import {setParams, useLocation} from '../router';
 import {DetailsPanel} from '../search/DetailsPanel';
 import {Card, Found, mediaId, TYPE} from '../search/model';
-import {ResultRow, RowAction, Thumb} from '../search/ResultRow';
+import {ResultRow, RowAction, Thumb, tracksOf} from '../search/ResultRow';
+import {usePlayList} from '../player';
 import {RunOnFiles} from '../search/RunOnFiles';
 import {AddTo} from '../collections/AddTo';
 import {TagFiles} from '../search/TagFiles';
@@ -165,6 +166,7 @@ export default function LibraryPage({added}: {added?: boolean}) {
     }
   }, [res.data]);
   let d = res.data || (res.loading ? shown : null);
+  usePlayList(tracksOf(d?.results || []));
   let cards = d?.results || [];
   let picked = usePicked(cards, c => c.ref);
   let [run, setRun] = useState<Card | null>(null);

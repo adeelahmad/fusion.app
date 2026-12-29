@@ -159,7 +159,7 @@ def setup():
     probe.write_text(f"#!/bin/sh\n# flows_e2e's stand-in: waits as long as delay says, then the real ffprobe\n"
                      f"sleep \"$(cat '{shim}/delay' 2>/dev/null || echo 0)\"\nexec '{real}' \"$@\"\n")
     probe.chmod(0o755)
-    env = {k: v for k, v in os.environ.items() if not k.startswith(("PYTTS_", "FUSION_"))}
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("PYTTS_", "FUSION_"))} | {"FUSION_EASE": "off"}
     env.update(PYTTS_HOME=str(home), TZ="UTC", LANG="C.UTF-8", NO_PROXY="127.0.0.1,localhost",
                PATH=f"{shim}:{os.environ.get('PATH', '')}")
     return env

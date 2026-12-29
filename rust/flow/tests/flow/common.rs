@@ -219,6 +219,7 @@ impl OutputStore for FakeStore {
 pub struct FakeHost {
     pub pause: Mutex<Option<Pause>>,
     pub transcribing: AtomicBool,
+    pub own: Mutex<Option<usize>>,
     pub events: Mutex<Vec<Value>>,
     /// (flow, resource) pairs a source keeps a flow off (ADR-060).
     pub refused: Mutex<Vec<(String, i64)>>,
@@ -251,6 +252,10 @@ impl Host for FakeHost {
 
     fn transcribing(&self) -> bool {
         self.transcribing.load(Ordering::SeqCst)
+    }
+
+    fn own_limit(&self) -> Option<usize> {
+        *self.own.lock().unwrap()
     }
 
     fn publish(&self, event: &Value) {

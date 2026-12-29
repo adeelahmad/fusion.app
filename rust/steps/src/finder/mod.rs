@@ -16,6 +16,7 @@
 pub mod complete;
 pub mod files;
 pub mod language;
+pub mod plain;
 mod show;
 pub use show::type_of;
 pub mod sources;
@@ -43,10 +44,17 @@ const FUSION: f64 = 60.0;
 const MEANING: f64 = 0.5;
 /// How much closer the best passage may be than the last one shown (its score times this).
 const NEAR_ENOUGH: f64 = 0.85;
-/// A passage less close to the words than this has nothing to do with them.
-const FAR: f64 = 0.2;
 /// The most files each kind of meaning adds.
 const BY_MEANING: usize = 20;
+
+/// Orders by what a file is: (name, column, largest first).
+const BY: [(&str, &str, bool); 5] = [
+    ("largest", "size", true),
+    ("smallest", "size", false),
+    ("longest", "duration", true),
+    ("shortest", "duration", false),
+    ("name", "name", false),
+];
 
 /// One file found, whichever half of the catalogue it's in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -101,7 +109,9 @@ pub struct Ask {
     pub exact: bool,
     pub words: bool,
     pub meaning: bool,
-    /// relevance (''), newest, oldest, or added (what came in last, first).
+    /// "big videos from last month" read as what it asks for ([`plain`]), not as five words.
+    pub plain: bool,
+    /// relevance (''), newest, oldest, added (what came in last, first), or one of [`BY`].
     pub sort: String,
     /// With nothing asked, everything (a library to look through), not nothing.
     pub every: bool,
@@ -137,9 +147,11 @@ impl Ask {
         let sort = match q("sort").as_str() {
             "" | "relevance" => String::new(),
             t @ ("newest" | "oldest" | "added") => t.to_string(),
+            t if BY.iter().any(|b| b.0 == t) => t.to_string(),
             t => {
                 return Err(bad(format!(
-                    "sort can't be {t}: pick relevance, newest, oldest or added"
+                    "sort can't be {t}: pick relevance, newest, oldest, added, {}",
+                    BY.map(|b| b.0).join(", ")
                 )));
             }
         };
@@ -171,6 +183,7 @@ impl Ask {
             exact: matches!(q("exact").as_str(), "1" | "true"),
             words: by != "meaning",
             meaning: by != "words",
+            plain: q("plain") != "0",
             sort,
             every: matches!(q("every").as_str(), "1" | "true"),
             page: req.int_query("page", 1)?.clamp(1, 1000) as usize,
@@ -627,7 +640,12 @@ fn found_recordings(st: &Arc<Store>, a: &Ask, r: &Read) -> Result<(Vec<catalog::
     let mut q = Query::new(
         &a.q,
         catalog::Ask {
-            sort: a.sort.clone(),
+            // (an order of BY is made once everything is found)
+            sort: if BY.iter().any(|b| b.0 == a.sort) {
+                "newest".into()
+            } else {
+                a.sort.clone()
+            },
             exact: a.exact,
             ..catalog::Ask::default()
         },
@@ -719,6 +737,8 @@ fn found_files(st: &Store, a: &Ask, r: &Read, rule: &Py) -> Result<Vec<FileRow>>
 struct ByMeaning {
     state: &'static str,
     problem: String,
+    /// The passages found are only the closest there is: none is close enough to be surely about the words.
+    closest: bool,
 }
 
 struct Reach {
@@ -767,13 +787,13 @@ fn reach(st: &Arc<Store>, a: &Ask, r: &Read) -> Result<Reach> {
     })
 }
 
-/// Keep what is nearly as close as the closest, once for each file. `best`: how close the closest of all is, when these
+/// Keep what is close (`far` or more) and nearly as close as the closest, once for each file. `best`: how close the closest of all is, when these
 /// are only some of them (else the only email would do for any words).
-fn close(hits: Vec<(Doc, f64, Moment)>, best: f64) -> Vec<(Doc, Moment)> {
+fn close(hits: Vec<(Doc, f64, Moment)>, best: f64, far: f64) -> Vec<(Doc, Moment)> {
     let best = hits.first().map_or(best, |h| h.1.max(best));
     let mut seen = HashSet::new();
     hits.into_iter()
-        .filter(|h| h.1 > 0.0 && h.1 >= best * NEAR_ENOUGH)
+        .filter(|h| h.1 > 0.0 && h.1 >= far && h.1 >= best * NEAR_ENOUGH)
         .filter(|h| seen.insert(h.0))
         .take(BY_MEANING)
         .map(|(d, _, m)| (d, m))
@@ -785,6 +805,7 @@ fn by_meaning(api: &Api, st: &Arc<Store>, a: &Ask, r: &Read, out: &mut Lists) ->
         Ok(ByMeaning {
             state,
             problem: String::new(),
+            closest: false,
         })
     };
     let asked = r.words.join(" ");
@@ -816,15 +837,17 @@ fn by_meaning(api: &Api, st: &Arc<Store>, a: &Ask, r: &Read, out: &mut Lists) ->
     let first = |v: Vec<Vec<f32>>| v.into_iter().next().unwrap_or_default();
     let reach = reach(st, a, r)?;
     let doc = |resource: i64, media: Option<i64>| media.map_or(Doc::File(resource), Doc::Recording);
+    let enough = rag::close_enough(&emb.id);
+    let mut nearest = 0.0_f64;
     let mut as_text = Vec::new();
     if texts {
         as_text = first(emb.embed_query(&text)?);
         let narrowed = reach.files.is_some();
         let best = if narrowed {
             let all = rag_texts::search_vec(st, &home, &emb.id, &as_text, None, 1, 1)?;
-            all.first().map_or(FAR, |h| h.score.max(FAR))
+            all.first().map_or(0.0, |h| h.score)
         } else {
-            FAR
+            0.0
         };
         let hits = rag_texts::search_vec(
             st,
@@ -835,6 +858,7 @@ fn by_meaning(api: &Api, st: &Arc<Store>, a: &Ask, r: &Read, out: &mut Lists) ->
             BY_MEANING * 2,
             1,
         )?;
+        nearest = nearest.max(hits.first().map_or(0.0, |h| h.score));
         out.push((
             close(
                 hits.into_iter()
@@ -852,6 +876,7 @@ fn by_meaning(api: &Api, st: &Arc<Store>, a: &Ask, r: &Read, out: &mut Lists) ->
                     })
                     .collect(),
                 best,
+                enough.any,
             ),
             MEANING,
         ));
@@ -860,11 +885,11 @@ fn by_meaning(api: &Api, st: &Arc<Store>, a: &Ask, r: &Read, out: &mut Lists) ->
                 Py::List(l) => l
                     .first()
                     .and_then(|h| number(get_or_none(h, "score")))
-                    .map_or(FAR, |x| x.max(FAR)),
-                _ => FAR,
+                    .unwrap_or(0.0),
+                _ => 0.0,
             }
         } else {
-            FAR
+            0.0
         };
         // (more ids than SQLite binds at once: found among all of them, then kept)
         let few = reach.recordings.as_ref().filter(|r| r.len() < 30_000);
@@ -881,7 +906,7 @@ fn by_meaning(api: &Api, st: &Arc<Store>, a: &Ask, r: &Read, out: &mut Lists) ->
             return state("used");
         };
         let allowed: Option<HashSet<i64>> = reach.recordings.map(|r| r.into_iter().collect());
-        let hits = found
+        let hits: Vec<(Doc, f64, Moment)> = found
             .iter()
             .filter_map(|h| {
                 let id = db::i(get_or_none(h, "media_id"))?;
@@ -898,7 +923,8 @@ fn by_meaning(api: &Api, st: &Arc<Store>, a: &Ask, r: &Read, out: &mut Lists) ->
                 })
             })
             .collect();
-        out.push((close(hits, best), MEANING));
+        nearest = nearest.max(hits.first().map_or(0.0, |h| h.1));
+        out.push((close(hits, best, enough.any), MEANING));
     }
     if pictures {
         let v = if media == emb.id && !as_text.is_empty() {
@@ -939,10 +965,14 @@ fn by_meaning(api: &Api, st: &Arc<Store>, a: &Ask, r: &Read, out: &mut Lists) ->
                     )
                 })
                 .collect();
-            out.push((close(hits, best), MEANING * 0.7));
+            out.push((close(hits, best, 0.0), MEANING * 0.7));
         }
     }
-    state("used")
+    Ok(ByMeaning {
+        state: "used",
+        problem: String::new(),
+        closest: nearest >= enough.any && nearest < enough.sure,
+    })
 }
 
 /// What's known of files found by meaning alone.
@@ -1060,13 +1090,20 @@ fn like(api: &Api, st: &Arc<Store>, one: Doc) -> Result<Lists> {
                 })
             })
             .collect();
-        out.push((close(hits, 0.0), MEANING));
+        out.push((close(hits, 0.0, 0.0), MEANING));
     }
     Ok(out)
 }
 
 /// The results for the page: files with every word, or, when there are none, files with any of them (`any` says so).
 pub fn page(api: &Api, st: &Arc<Store>, a: &Ask) -> Result<Value> {
+    if a.plain
+        && !a.exact
+        && !rl::has_operators(&a.q)
+        && let Some(found) = in_plain_words(api, st, a)?
+    {
+        return Ok(found);
+    }
     let found = find(api, st, a)?;
     if found["tabs"][0]["count"] != 0 || a.exact || rl::has_operators(&a.q) {
         return Ok(found);
@@ -1090,6 +1127,78 @@ pub fn page(api: &Api, st: &Arc<Store>, a: &Ask) -> Result<Value> {
         out[k] = found[k].clone();
     }
     out["any"] = json!(true);
+    Ok(out)
+}
+
+/// A search in plain words, read as what it asks for. None: there's nothing in it but words, or nothing was found that
+/// way (then it's looked for as typed).
+fn in_plain_words(api: &Api, st: &Arc<Store>, a: &Ask) -> Result<Option<Value>> {
+    let people: Vec<String> = db::rows(
+        st,
+        "SELECT name FROM voices WHERE COALESCE(auto, 0) = 0",
+        &[],
+    )?
+    .into_iter()
+    .filter_map(|r| r.into_iter().next())
+    .map(|v| v.to_str())
+    .collect();
+    let Some(p) = plain::read(&a.q, chrono::Local::now().date_naive(), &people) else {
+        return Ok(None);
+    };
+    let read = Ask {
+        q: p.query(),
+        plain: false,
+        sort: if a.sort.is_empty() {
+            p.sort.to_string()
+        } else {
+            a.sort.clone()
+        },
+        every: a.every || p.words.is_empty(),
+        ..a.clone()
+    };
+    let mut out = find(api, st, &read)?;
+    if out["tabs"][0]["count"] == 0 {
+        return Ok(None);
+    }
+    let mut chips: Vec<Value> = out["chips"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|c| c["param"].is_string())
+        .cloned()
+        .collect();
+    chips.extend(p.pieces.iter().enumerate().map(|(i, piece)| {
+        json!({
+            "text": piece.said, "label": piece.label, "without": p.but(i),
+            "sort": if piece.operator.is_empty() { "" } else { p.sort },
+        })
+    }));
+    out["chips"] = json!(chips);
+    out["read"] = json!(read.q);
+    out["q"] = json!(a.q);
+    Ok(Some(out))
+}
+
+/// How big, how long or what each file is called, for an order of [`BY`].
+fn by_column(st: &Store, column: &str) -> Result<HashMap<Doc, Py>> {
+    let mut out = HashMap::new();
+    for (sql, doc) in [
+        (
+            format!("SELECT id, {column} FROM media"),
+            Doc::Recording as fn(i64) -> Doc,
+        ),
+        (
+            format!("SELECT id, {column} FROM resources WHERE media_id IS NULL"),
+            Doc::File,
+        ),
+    ] {
+        for row in db::rows(st, &sql, &[])? {
+            let mut row = row.into_iter();
+            if let (Some(id), Some(v)) = (row.next().as_ref().and_then(db::i), row.next()) {
+                out.insert(doc(id), v);
+            }
+        }
+    }
     Ok(out)
 }
 
@@ -1131,6 +1240,7 @@ pub fn find(api: &Api, st: &Arc<Store>, a: &Ask) -> Result<Value> {
         ByMeaning {
             state: "used",
             problem: String::new(),
+            closest: false,
         }
     } else {
         // (nothing typed and nothing picked: nothing to look for; an order alone, or `every`, asks for everything in it)
@@ -1174,6 +1284,7 @@ pub fn find(api: &Api, st: &Arc<Store>, a: &Ask) -> Result<Value> {
             ByMeaning {
                 state: "not_asked",
                 problem: String::new(),
+                closest: false,
             }
         } else {
             by_meaning(api, st, a, &r, &mut lists).unwrap_or_else(|e| {
@@ -1181,6 +1292,7 @@ pub fn find(api: &Api, st: &Arc<Store>, a: &Ask) -> Result<Value> {
                 ByMeaning {
                     state: "failed",
                     problem: format!("Searching by meaning didn't work: {}", e.message),
+                    closest: false,
                 }
             })
         }
@@ -1228,18 +1340,39 @@ pub fn find(api: &Api, st: &Arc<Store>, a: &Ask) -> Result<Value> {
     } else {
         HashMap::new()
     };
-    order.sort_by(|x, y| match (by_date, a.sort.as_str()) {
-        (true, "added") => {
-            let key = |d: &Doc| added.get(d).copied().unwrap_or(f64::NEG_INFINITY);
-            key(&y.0).total_cmp(&key(&x.0)).then_with(|| y.0.cmp(&x.0))
-        }
-        (true, "oldest") => {
-            let key = |d: &Doc| dated(d).unwrap_or(f64::INFINITY);
-            key(&x.0).total_cmp(&key(&y.0)).then_with(|| x.0.cmp(&y.0))
-        }
-        (true, _) => newest_first(&x.0, &y.0),
-        _ => y.1.total_cmp(&x.1).then_with(|| newest_first(&x.0, &y.0)),
-    });
+    if let Some((_, column, down)) = BY.iter().find(|b| b.0 == a.sort) {
+        let of = by_column(st, column)?;
+        let name = |d: &Doc| {
+            of.get(d)
+                .map(|v| v.to_str().to_lowercase())
+                .unwrap_or_default()
+        };
+        let size = |d: &Doc| of.get(d).and_then(number);
+        order.sort_by(|x, y| {
+            let (a, b) = (size(&x.0), size(&y.0));
+            match (a, b) {
+                _ if *column == "name" => name(&x.0).cmp(&name(&y.0)),
+                (Some(a), Some(b)) if *down => b.total_cmp(&a),
+                (Some(a), Some(b)) => a.total_cmp(&b),
+                // (one that has none, such as a picture's length, comes last either way)
+                _ => b.is_some().cmp(&a.is_some()),
+            }
+            .then_with(|| newest_first(&x.0, &y.0))
+        });
+    } else {
+        order.sort_by(|x, y| match (by_date, a.sort.as_str()) {
+            (true, "added") => {
+                let key = |d: &Doc| added.get(d).copied().unwrap_or(f64::NEG_INFINITY);
+                key(&y.0).total_cmp(&key(&x.0)).then_with(|| y.0.cmp(&x.0))
+            }
+            (true, "oldest") => {
+                let key = |d: &Doc| dated(d).unwrap_or(f64::INFINITY);
+                key(&x.0).total_cmp(&key(&y.0)).then_with(|| x.0.cmp(&y.0))
+            }
+            (true, _) => newest_first(&x.0, &y.0),
+            _ => y.1.total_cmp(&x.1).then_with(|| newest_first(&x.0, &y.0)),
+        });
+    }
     let people = show::people(st, a, &terms)?;
     let mut counts: BTreeMap<&str, usize> = BTreeMap::new();
     for (d, _) in &order {
@@ -1291,7 +1424,7 @@ pub fn find(api: &Api, st: &Arc<Store>, a: &Ask) -> Result<Value> {
         "dropped": r.dropped,
         "variants": variants,
         "warning": r.warning,
-        "meaning": {"state": meaning.state, "problem": meaning.problem},
+        "meaning": {"state": meaning.state, "problem": meaning.problem, "closest": meaning.closest && found.by_words.is_empty() && total > 0},
     }))
 }
 

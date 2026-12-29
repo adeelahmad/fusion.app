@@ -173,7 +173,7 @@ impl Step for Node {
             ctx.node.replace(['/', '\\'], "_")
         ));
         let _one = BENCHING.lock().await;
-        let done: Option<Value> = std::fs::read(&marker)
+        let done: Option<Value> = fusion_crypt::door::read(&marker)
             .ok()
             .and_then(|x| serde_json::from_slice(&x).ok());
         let (summary, fresh) = match done {

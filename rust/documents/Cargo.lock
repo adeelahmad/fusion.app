@@ -2530,6 +2530,7 @@ dependencies = [
  "candle-core",
  "candle-nn",
  "candle-transformers",
+ "fusion-crypt",
  "realfft",
  "serde",
  "serde_json",
@@ -2615,6 +2616,7 @@ dependencies = [
 name = "fusion-datasets"
 version = "0.1.0"
 dependencies = [
+ "bytes",
  "fastrand",
  "fusion-catalogue",
  "fusion-config",
@@ -2653,6 +2655,7 @@ dependencies = [
  "encoding_rs",
  "flate2",
  "fusion-config",
+ "fusion-crypt",
  "fusion-flow",
  "fusion-reads",
  "fusion-resources",
@@ -2724,6 +2727,7 @@ name = "fusion-images"
 version = "0.1.0"
 dependencies = [
  "flate2",
+ "heif-oxide",
  "image",
  "kamadak-exif",
  "objc2-core-foundation",
@@ -2861,6 +2865,7 @@ dependencies = [
  "fusion-candle",
  "fusion-catalogue",
  "fusion-config",
+ "fusion-crypt",
  "fusion-memory",
  "fusion-ml",
  "fusion-prints",
@@ -2949,6 +2954,7 @@ dependencies = [
 name = "fusion-sandbox"
 version = "0.1.0"
 dependencies = [
+ "fusion-crypt",
  "serde",
  "serde_json",
  "sha2 0.10.9",
@@ -2973,6 +2979,7 @@ dependencies = [
  "fusion-audio",
  "fusion-catalogue",
  "fusion-config",
+ "fusion-crypt",
  "fusion-db",
  "fusion-memory",
  "fusion-ml",
@@ -3098,6 +3105,7 @@ dependencies = [
  "rusqlite",
  "rustic_backend",
  "rustic_core",
+ "rustix",
  "scrypt 0.11.0",
  "serde_json",
  "sha1 0.10.7",
@@ -3824,6 +3832,16 @@ name = "heck"
 version = "0.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "2304e00983f87ffb38b55b444b5e3b60a884b5d30c0fca7d82fe33449bbe55ea"
+
+[[package]]
+name = "heif-oxide"
+version = "0.4.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b4bd5f2f96e07f6e57be8775d10dd335c5edbd0691ab4f460c3d06c5294ef90e"
+dependencies = [
+ "rust_h265",
+ "thiserror 2.0.21",
+]
 
 [[package]]
 name = "hermit-abi"
@@ -6844,6 +6862,12 @@ dependencies = [
  "libsqlite3-sys",
  "smallvec",
 ]
+
+[[package]]
+name = "rust_h265"
+version = "0.5.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "136c8cbd70fc2e95b3d40a089a06f8af6a5d913aae29954ef26faf78369773f6"
 
 [[package]]
 name = "rustc-hash"

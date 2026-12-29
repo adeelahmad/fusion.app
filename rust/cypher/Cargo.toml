@@ -1,0 +1,18 @@
+[package]
+name = "fusion-cypher"
+version = "0.1.0"
+license = "MIT"
+edition = "2024"
+rust-version = "1.97"
+publish = false
+description = "Cypher that reads (ADR-190): openCypher's MATCH, WHERE, WITH and RETURN over a graph held in memory, with paths, counting and the graph's own algorithms, and nothing that changes anything"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+regex = "1"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+
+[workspace]

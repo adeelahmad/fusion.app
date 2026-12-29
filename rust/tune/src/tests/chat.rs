@@ -260,7 +260,7 @@ fn the_demo_dataset_is_ready_for_a_chat_fine_tune() -> fusion_config::Result<()>
         crate::chat::write_files(&st, &home, fusion_datasets::demo::SLUG, 1, "", &to)?;
     assert_eq!((train, validation), (42, 9));
     assert!(tokens > 0 && !digest.is_empty());
-    let lines = std::fs::read_to_string(to.join("train.jsonl")).unwrap_or_default();
+    let lines = fusion_crypt::door::read_to_string(to.join("train.jsonl")).unwrap_or_default();
     let first: Value =
         serde_json::from_str(lines.lines().next().unwrap_or("{}")).unwrap_or_default();
     assert_eq!(first["messages"][0]["role"], "user");

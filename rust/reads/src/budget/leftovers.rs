@@ -184,7 +184,7 @@ fn wanted(st: &Store, part: &Part, rel: &str) -> Result<bool> {
     match part.name {
         // the row says whether the recording is still in the catalogue; the file here is gone either way
         "inbox" => {
-            let real = part.dir.canonicalize().map(|d| d.join(rel));
+            let real = fusion_config::homeplace::real(&part.dir).map(|d| d.join(rel));
             Ok(has_row(st, &path, rel)?
                 || match real {
                     Ok(r) => has_row(st, &r, rel)?,

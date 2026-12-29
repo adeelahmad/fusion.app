@@ -536,7 +536,7 @@ def main():
     for n in ("pytts.db-shm", "pytts.db-wal"):
         (WORK / "home" / n).unlink(missing_ok=True)
     bot, llm = FakeBot(), FakeLLM()
-    env = {k: v for k, v in os.environ.items() if not k.startswith(("PYTTS_", "FUSION_", "WFT_"))}
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("PYTTS_", "FUSION_", "WFT_"))} | {"FUSION_EASE": "off"}
     env.update(PYTTS_HOME=str(WORK / "home"), LANG="C.UTF-8", TZ="UTC", TMPDIR=str(WORK / "tmp"),
                FUSION_BUILTIN_AI="0",  # "no AI" below means none at all, not Fusion's own model getting ready
                PYTTS_TELEGRAM_API=bot.url)

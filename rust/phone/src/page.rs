@@ -33,6 +33,13 @@ pub enum Go {
         #[serde(default)]
         with: String,
     },
+    /// Photos and videos by the day they were taken; `with`: the call's own filter (`starred=1`, `person=Sana`).
+    Photos {
+        with: String,
+        /// How many came before these, and the day those ended in.
+        from: usize,
+        day: String,
+    },
     /// One file, by its reference (`m12` a recording, `x7` anything else).
     Item {
         id: String,
@@ -96,6 +103,18 @@ pub enum Go {
     Todos {
         done: bool,
     },
+    /// The folders on the computer (ADR-194), one of them, what's starred and the trash.
+    Folders,
+    Folder {
+        path: String,
+        name: String,
+        /// The first of its things to show.
+        from: usize,
+    },
+    Starred,
+    Trash,
+    /// The files kept on this device.
+    Offline,
     Collections,
     Collection {
         id: i64,
@@ -132,8 +151,12 @@ pub enum Go {
     Paper {
         id: String,
     },
+    /// The sections and kinds of document, to change them.
+    PaperSetup,
     /// Who is what to whom.
     Family,
+    /// Birthdays and other days of people.
+    Birthdays,
     /// Files by one of the search's own filters (`collection=Trips`), for a page about it.
     Files {
         with: String,
@@ -201,6 +224,15 @@ pub enum Act {
         call: String,
         name: String,
     },
+    /// Fetch what a call answers and keep it on this device, to open without the computer.
+    Keep {
+        call: String,
+        name: String,
+    },
+    /// Take what's kept for this call off this device.
+    LetGo(String),
+    /// Show what's kept for this call, without asking the computer.
+    Kept(String),
     /// Pick one of these.
     Menu {
         title: String,
@@ -290,6 +322,7 @@ pub enum Among {
     Homes,
     Kinds,
     Collections,
+    Folders,
     Tags,
     /// What the search knows for one of its words (`person:`).
     Search(String),

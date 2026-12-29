@@ -142,8 +142,8 @@ pub fn account(home: &Path, id: Option<&str>) -> Result<Account, String> {
     }
 }
 
-/// Sends `l` from `a` to `a`'s own address, and says which that is.
-pub fn to_yourself(home: &Path, a: &Account, l: &Letter) -> Result<String, String> {
+/// Where an account's mail is handed over: the connection to use, and the server's name.
+pub fn transport(home: &Path, a: &Account) -> Result<(SmtpTransport, String), String> {
     let secret = settings::secret(home, &a.id).ok_or_else(|| {
         format!(
             "{} has no password kept. Add it in Settings › Email accounts.",
@@ -154,7 +154,6 @@ pub fn to_yourself(home: &Path, a: &Account, l: &Letter) -> Result<String, Strin
         Some((home, id)) => crate::signin::token(&home, &id)?,
         None => secret,
     };
-    let email = message(a, l)?;
     let (host, port, secure) = server(a);
     let tls = |host: &str| -> Result<TlsParameters, String> {
         let mut p = TlsParameters::builder(host.to_string());
@@ -177,23 +176,30 @@ pub fn to_yourself(home: &Path, a: &Account, l: &Letter) -> Result<String, Strin
     } else {
         vec![Mechanism::Plain, Mechanism::Login]
     };
-    SmtpTransport::builder_dangerous(&host)
+    let t = SmtpTransport::builder_dangerous(&host)
         .port(port)
         .tls(how)
         .timeout(Some(Duration::from_secs(60)))
         .credentials(Credentials::new(a.user.trim().to_string(), secret))
         .authentication(by)
-        .build()
-        .send(&email)
-        .map_err(|e| {
-            if e.is_permanent() {
-                format!(
-                    "{host} refused the email: {e}. Gmail, iCloud and Yahoo need an app password."
-                )
-            } else {
-                format!("{host} can't be reached to send: {e}")
-            }
-        })?;
+        .build();
+    Ok((t, host))
+}
+
+/// What the server said, in words.
+pub fn refusal(host: &str, e: &lettre::transport::smtp::Error) -> String {
+    if e.is_permanent() {
+        format!("{host} refused the email: {e}. Gmail, iCloud and Yahoo need an app password.")
+    } else {
+        format!("{host} can't be reached to send: {e}")
+    }
+}
+
+/// Sends `l` from `a` to `a`'s own address, and says which that is.
+pub fn to_yourself(home: &Path, a: &Account, l: &Letter) -> Result<String, String> {
+    let email = message(a, l)?;
+    let (t, host) = transport(home, a)?;
+    t.send(&email).map_err(|e| refusal(&host, &e))?;
     Ok(a.user.trim().to_string())
 }
 

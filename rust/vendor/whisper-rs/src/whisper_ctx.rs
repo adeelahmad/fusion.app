@@ -24,6 +24,74 @@ fn path_to_bytes(path: &Path) -> Result<Cow<'_, [u8]>, WhisperError> {
         })
 }
 
+/// What [`WhisperInnerContext::new_from_reader_with_params`] reads: one byte ahead, as whisper.cpp asks whether it's at
+/// the end before it reads on.
+struct Source<'a> {
+    reader: &'a mut dyn std::io::Read,
+    next: Option<u8>,
+    ended: bool,
+}
+
+impl Source<'_> {
+    fn fill(&mut self, out: &mut [u8]) -> usize {
+        let mut n = 0;
+        while n < out.len() {
+            match self.reader.read(&mut out[n..]) {
+                Ok(0) => break,
+                Ok(more) => n += more,
+                Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
+                Err(_) => break,
+            }
+        }
+        n
+    }
+
+    fn ahead(&mut self) {
+        let mut one = [0u8];
+        self.next = (self.fill(&mut one) == 1).then_some(one[0]);
+        self.ended = self.next.is_none();
+    }
+
+    fn give(&mut self, out: &mut [u8]) -> usize {
+        let Some((first, rest)) = out.split_first_mut() else {
+            return 0;
+        };
+        let Some(b) = self.next.take() else {
+            return 0;
+        };
+        *first = b;
+        let n = 1 + self.fill(rest);
+        self.ahead();
+        n
+    }
+}
+
+unsafe extern "C" fn source_read(
+    ctx: *mut std::ffi::c_void,
+    output: *mut std::ffi::c_void,
+    size: usize,
+) -> usize {
+    if output.is_null() || size == 0 {
+        return 0;
+    }
+    // SAFETY: `ctx` is the Source of `new_from_reader_with_params`, alive and used by nothing else during the call.
+    let source = unsafe { &mut *ctx.cast::<Source<'_>>() };
+    // SAFETY: whisper.cpp gives room for `size` bytes at `output`. It's zeroed first, as it may not be initialised, and
+    // so that a file cut short gives zeros.
+    let out = unsafe {
+        std::ptr::write_bytes(output.cast::<u8>(), 0, size);
+        std::slice::from_raw_parts_mut(output.cast::<u8>(), size)
+    };
+    source.give(out)
+}
+
+unsafe extern "C" fn source_eof(ctx: *mut std::ffi::c_void) -> bool {
+    // SAFETY: as in `source_read`.
+    unsafe { (*ctx.cast::<Source<'_>>()).ended }
+}
+
+unsafe extern "C" fn source_close(_: *mut std::ffi::c_void) {}
+
 /// Safe Rust wrapper around a Whisper context.
 ///
 /// You likely want to create this with [WhisperInnerContext::new_with_params],
@@ -84,6 +152,39 @@ impl WhisperInnerContext {
                 buffer.len(),
                 parameters.to_c_struct(),
             )
+        };
+        if ctx.is_null() {
+            Err(WhisperError::InitError)
+        } else {
+            Ok(Self { ctx })
+        }
+    }
+
+    /// Create a new WhisperContext from anything that can be read, a piece at a time.
+    /// (Fusion's own, see ../README.md of the vendored crates.)
+    ///
+    /// # C++ equivalent
+    /// `struct whisper_context * whisper_init_with_params_no_state(struct whisper_model_loader * loader, struct whisper_context_params params);`
+    pub fn new_from_reader_with_params(
+        reader: &mut dyn std::io::Read,
+        parameters: WhisperContextParameters,
+    ) -> Result<Self, WhisperError> {
+        let mut source = Source {
+            reader,
+            next: None,
+            ended: false,
+        };
+        source.ahead();
+        let mut loader = whisper_rs_sys::whisper_model_loader {
+            context: (&mut source as *mut Source<'_>).cast(),
+            read: Some(source_read),
+            eof: Some(source_eof),
+            close: Some(source_close),
+        };
+        // SAFETY: whisper.cpp calls the three functions only during this call, one at a time, with `context`, which
+        // points to `source`; both it and `loader` live until after the call.
+        let ctx = unsafe {
+            whisper_rs_sys::whisper_init_with_params_no_state(&mut loader, parameters.to_c_struct())
         };
         if ctx.is_null() {
             Err(WhisperError::InitError)

@@ -1,3 +1,4 @@
+use pycompat::Py;
 use serde_json::{Value, json};
 
 use super::{Home, call, file, home, person, run};
@@ -179,6 +180,44 @@ fn hidden_values_come_only_when_asked() {
 }
 
 #[test]
+fn a_file_in_the_trash_is_no_document_until_it_is_back() {
+    let h = home("");
+    people(&h);
+    let st = h.api.store().unwrap();
+    let id = file(
+        &st,
+        "document",
+        "a.pdf",
+        &passport("XA1111111", "1 Jan 2027"),
+    )
+    .to_string();
+    let (s, v) = call(
+        &h,
+        "PUT /api/papers/{id}",
+        &[("id", id.as_str())],
+        r#"{"people": ["Ann Rivers"]}"#,
+    );
+    assert_eq!(s, 200, "{v}");
+    let shown = || {
+        crate::store::list(&st, &crate::store::Filter::default())
+            .unwrap()
+            .len()
+    };
+    let state = |to: &str| {
+        run(
+            &st,
+            "UPDATE resources SET state = ? WHERE id = ?",
+            &[Py::Str(to.into()), Py::Str(id.clone())],
+        );
+    };
+    assert_eq!(shown(), 1);
+    state("trashed");
+    assert_eq!(shown(), 0);
+    state("ok");
+    assert_eq!(shown(), 1);
+}
+
+#[test]
 fn a_new_passport_takes_the_old_ones_place() {
     let h = home("");
     people(&h);
@@ -329,8 +368,14 @@ fn sections_are_the_owners_to_name() {
         r#"{"from": "Utopia", "to": "Education"}"#,
     );
     assert!(own(&papers(&h, &[])).is_empty());
+    // whose it is may be left out: a manual is nobody's
     let (s, v) = call(&h, "PUT /api/papers/{id}", &p, r#"{"people": []}"#);
-    assert_eq!(s, 400, "{v}");
+    assert_eq!((s, &v["people"]), (200, &json!([])), "{v}");
+    for state in ["no", "filed"] {
+        let body = json!({"state": state}).to_string();
+        let (s, v) = call(&h, "POST /api/papers/{id}/state", &p, &body);
+        assert_eq!((s, v["state"].as_str()), (200, Some(state)), "{v}");
+    }
     let (s, _) = call(
         &h,
         "PUT /api/papers/{id}",

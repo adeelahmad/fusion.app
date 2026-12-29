@@ -26,7 +26,7 @@ import {style} from '@react-spectrum/s2/style' with {type: 'macro'};
 import Add from '@react-spectrum/s2/icons/Add';
 import ChevronLeft from '@react-spectrum/s2/icons/ChevronLeft';
 import History from '@react-spectrum/s2/icons/History';
-import {Asked, AT, completions, plainly, question} from '../mention/ask';
+import {Asked, AT, completions, plainly, question, tagged} from '../mention/ask';
 import {get, useApi, ChatSummary, ChatMessage} from '../api';
 import {ago, plural} from '../format';
 import {describe, JobEvent, toolLabel} from '../jobs';
@@ -333,7 +333,7 @@ function spokenQuestion(q: Question): string {
   return `${what} ${needsPress(q) ? 'Choose on the screen.' : 'Yes, or no?'}`;
 }
 
-export function AskPanel({suggestions = [], initial, chat, height = 640, onAnswered, scope, placeholder, assistant, onChat, with: with_, now}: {
+export function AskPanel({suggestions = [], initial, chat, height = 640, onAnswered, scope, placeholder, assistant, onChat, with: with_, now, talk}: {
   suggestions?: string[]; initial?: string; onAnswered?: (r: AskResult | null) => void;
   /** A CSS height, or 'fit': the window's height less the header (as the chat panel's). */
   height?: number | string;
@@ -351,6 +351,8 @@ export function AskPanel({suggestions = [], initial, chat, height = 640, onAnswe
   with?: string;
   /** A question asked elsewhere in the app, to ask as soon as it can be (each `n` once). */
   now?: {text: string; n: number};
+  /** A conversation by voice to begin (each `n` once): hands-free, about these things if there are any. */
+  talk?: {n: number; about: {ref: string; name: string}[]};
 }) {
   let opts = useApi<AskOptions>('/api/ask/options');
   let chats = useApi<ChatSummary[]>(scope?.collection_id != null ? `/api/chats?collection=${scope.collection_id}`
@@ -369,6 +371,15 @@ export function AskPanel({suggestions = [], initial, chat, height = 640, onAnswe
   let [dialog, setDialog] = useState<{kind: 'export' | 'collect'; chats: ChatPick} | {kind: 'changes'} | null>(null);
   let [run, setRun] = useState<{id: string; events: JobEvent[]; text: string; label: string} | null>(null);
   let [files, setFiles] = useState<AskAttachment[]>([]);
+  // what a conversation by voice is about: its first question says so
+  let [about, setAbout] = useState<{ref: string; name: string}[]>([]);
+  useEffect(() => {
+    if (talk) {
+      startNew();
+      setAbout(talk.about);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [talk?.n]);
   let [newDir, setNewDir] = useState('');
   let [dirProblem, setDirProblem] = useState('');
   let picker = useRef<HTMLInputElement>(null);
@@ -580,6 +591,10 @@ export function AskPanel({suggestions = [], initial, chat, height = 640, onAnswe
   let ask = async (question: string) => {
     if (!question.trim() || running || !choice) {
       return;
+    }
+    if (about.length) {
+      question = `About ${about.map(tagged).join(' and ')}: ${question}`;
+      setAbout([]);
     }
     let attached = files;
     let base: Message[] = [...messages, {id: `u${Date.now()}`, role: 'user', text: question,
@@ -1016,6 +1031,12 @@ export function AskPanel({suggestions = [], initial, chat, height = 640, onAnswe
               )}
               {acts && <ModeWarning mode={mode} />}
               {questions.map(q => <QuestionCard key={q.id} q={q} />)}
+              {about.length > 0 && (
+                <div className="fu-about">
+                  <div className="fu-mic-text"><span>{`Your next question is about ${about.map(a => a.name).join(', ')}.`}</span></div>
+                  <ActionButton size="S" isQuiet onPress={() => setAbout([])}><Text>About anything</Text></ActionButton>
+                </div>
+              )}
               <VoiceLive />
               <PromptField
                 value={value}
@@ -1048,7 +1069,7 @@ export function AskPanel({suggestions = [], initial, chat, height = 640, onAnswe
                     </ActionButton>
                   ))}
                   {/* voice: talk to ask, the answer spoken back (ADR-131) */}
-                  <VoiceControls busy={running} disabled={!!problem || !choice}
+                  <VoiceControls busy={running} disabled={!!problem || !choice} start={talk?.n}
                     reply={lastAnswer ? {id: lastAnswer.id, text: lastAnswer.text} : null}
                     writing={run?.text}
                     question={asking && {id: asking.id, text: spokenQuestion(asking)}}

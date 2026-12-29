@@ -33,9 +33,10 @@ export interface Found {
   results: Card[];
   people: {name: string; href: string; recordings: number; files: number; search: string}[];
   things: {name: string; type: string; description: string | null; href: string}[];
-  chips: {param?: string; label?: string; text?: string; without?: string}[];
+  chips: {param?: string; label?: string; text?: string; without?: string; /** The order that stays when it goes. */ sort?: string}[];
+  /** Plain words, as the operators they were read as. */ read?: string;
   words: string[]; dropped: string[]; /** No file has every word: these have some. */ any?: boolean; variants: string[]; warning: string;
-  meaning: {state: string; problem: string};
+  meaning: {state: string; problem: string; /** Nothing found is surely about it: these are only the closest. */ closest?: boolean};
   seconds: number;
 }
 export interface Choice {id: string; label: string; params?: string[]; set?: Record<string, string>}

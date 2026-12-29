@@ -33,7 +33,7 @@ use fusion_reads::api::{Api, Reply, Request};
 use serde_json::{Map, Value, json};
 
 use crate::settings::{self, Account, MailSettings};
-use crate::{inbox, people, signin, watch};
+use crate::{client_api, inbox, people, signin, watch};
 
 pub const ROUTES: [&str; 16] = [
     "GET /api/mail",
@@ -61,21 +61,21 @@ pub struct Failure {
 }
 
 impl Failure {
-    fn bad(m: impl Into<String>) -> Failure {
+    pub(crate) fn bad(m: impl Into<String>) -> Failure {
         Failure {
             status: 400,
             message: m.into(),
         }
     }
 
-    fn missing(m: impl Into<String>) -> Failure {
+    pub(crate) fn missing(m: impl Into<String>) -> Failure {
         Failure {
             status: 404,
             message: m.into(),
         }
     }
 
-    fn server(m: impl Into<String>) -> Failure {
+    pub(crate) fn server(m: impl Into<String>) -> Failure {
         Failure {
             status: 500,
             message: m.into(),
@@ -83,10 +83,14 @@ impl Failure {
     }
 }
 
-type Done<T> = std::result::Result<T, Failure>;
+pub(crate) type Done<T> = std::result::Result<T, Failure>;
 
 /// A route of these, answered; None for any other (`fusion_reads::api::Extra`).
 pub fn route(api: &Arc<Api>, route: &str, req: &Request) -> Option<Result<Reply>> {
+    if client_api::ROUTES.contains(&route) {
+        return Some(Ok(client_api::answer(api, route, req)
+            .unwrap_or_else(|f| fusion_reads::api::fail(&f.message, f.status))));
+    }
     if !ROUTES.contains(&route) {
         return None;
     }
@@ -96,7 +100,7 @@ pub fn route(api: &Arc<Api>, route: &str, req: &Request) -> Option<Result<Reply>
     }))
 }
 
-fn body(req: &Request) -> Done<Map<String, Value>> {
+pub(crate) fn body(req: &Request) -> Done<Map<String, Value>> {
     if req.body.iter().all(u8::is_ascii_whitespace) {
         return Ok(Map::new());
     }
@@ -175,7 +179,7 @@ fn the_account(s: &MailSettings, id: &str) -> Done<Account> {
         .ok_or_else(|| Failure::missing(format!("no email account {id:?}")))
 }
 
-fn inbox_id(id: &str) -> Done<i64> {
+pub(crate) fn inbox_id(id: &str) -> Done<i64> {
     id.trim()
         .parse::<i64>()
         .ok()
@@ -274,6 +278,8 @@ fn answer(api: &Arc<Api>, route: &str, req: &Request) -> Done<Value> {
                 s.accounts.push(Account {
                     id: settings::new_id(&done.user, done.provider.imap, &taken),
                     user: done.user.clone(),
+                    // (someone who signs in here means to read their mail here)
+                    whole: true,
                     ..Account::default()
                 });
                 s.accounts.len() - 1

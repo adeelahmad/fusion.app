@@ -13,9 +13,9 @@ they sign in with OAuth. Fusion is its own sign-in server for this, inside the a
    itself.
 4. ChatGPT opens a Fusion page that says who asks. Either:
    - press **Allow** on the request that appears in Fusion's **Settings › MCP and remote access** (the page then
-     goes on by itself), or
+     goes on by itself; if it doesn't, press **Continue** on it), or
    - paste your MCP token on that page and press **Allow**.
-5. ChatGPT is connected. It appears under **Apps signed in with OAuth**, with when it was last used.
+5. Until the page goes on, Settings says that ChatGPT is allowed and not connected yet. Then it's connected. It appears under **Apps signed in with OAuth**, with when it was last used.
 
 Other apps that sign in with OAuth (MCP Inspector, Claude's custom connectors, Cursor) connect the same way.
 

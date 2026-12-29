@@ -3,7 +3,8 @@
 //! - what the `image` crate reads (JPEG, PNG, WebP, BMP), turned upright by its EXIF orientation;
 //! - every page of a TIFF and every frame of a GIF (up to a limit);
 //! - a camera RAW's embedded preview ([`crate::raw`]);
-//! - HEIC, HEIF and AVIF through FFmpeg (the pinned one, fetched on first use; HEIC wants FFmpeg 7.1 or newer).
+//! - HEIC and HEIF in-process ([`crate::heif`]; ImageIO on a Mac), and AVIF through FFmpeg (the pinned one, fetched
+//!   on first use).
 
 use std::io::{BufReader, Read};
 use std::path::{Path, PathBuf};
@@ -21,7 +22,9 @@ pub enum How {
     Image,
     /// A camera RAW's embedded preview.
     RawPreview,
-    /// Converted by FFmpeg (HEIC, HEIF, AVIF).
+    /// Read in-process by [`crate::heif`] (HEIC and HEIF anywhere but on a Mac).
+    Heif,
+    /// Converted by FFmpeg (AVIF, and a HEIC the reader above couldn't take).
     Ffmpeg,
     /// Read by macOS's ImageIO (HEIC, HEIF, AVIF on a Mac).
     ImageIo,
@@ -32,6 +35,7 @@ impl How {
         match self {
             How::Image => "image",
             How::RawPreview => "raw-preview",
+            How::Heif => "heif",
             How::Ffmpeg => "ffmpeg",
             How::ImageIo => "imageio",
         }
@@ -52,7 +56,7 @@ pub struct Frames {
 pub struct Options {
     /// Most frames kept (at least 1).
     pub max_frames: usize,
-    /// FFmpeg, for HEIC, HEIF and AVIF (None: those can't be opened).
+    /// FFmpeg, for AVIF (None: those can't be opened).
     pub ffmpeg: Option<PathBuf>,
 }
 
@@ -91,9 +95,14 @@ pub fn is_heif(head: &[u8]) -> bool {
             .is_some_and(|brand| HEIF_BRANDS.iter().any(|b| b.as_slice() == brand))
 }
 
-/// Whether a picture needs FFmpeg to be opened (never on macOS, whose ImageIO reads HEIF).
+/// Whether the bytes start an AVIF picture, which only macOS and FFmpeg read here.
+fn is_avif(head: &[u8]) -> bool {
+    is_heif(head) && matches!(head.get(8..12), Some(b"avif" | b"avis"))
+}
+
+/// Whether a picture needs FFmpeg to be opened (never on macOS, whose ImageIO reads HEIC and AVIF).
 pub fn needs_ffmpeg(path: &Path) -> bool {
-    !cfg!(target_os = "macos") && read_head(path).is_ok_and(|h| is_heif(&h))
+    !cfg!(target_os = "macos") && read_head(path).is_ok_and(|h| is_avif(&h))
 }
 
 /// The picture's first frame.
@@ -115,24 +124,25 @@ pub fn open(path: &Path, opts: &Options) -> Result<Frames> {
     let head = read_head(path)?;
     if is_heif(&head) {
         #[cfg(target_os = "macos")]
-        let tried = match crate::imageio::read(path) {
-            Ok(img) => {
+        let read = Some((crate::imageio::read(path), How::ImageIo));
+        #[cfg(not(target_os = "macos"))]
+        let read = (!is_avif(&head)).then(|| (crate::heif::read(path), How::Heif));
+        let tried = match read {
+            Some((Ok(img), how)) => {
                 return Ok(Frames {
                     frames: vec![img],
                     total: 1,
-                    how: How::ImageIo,
+                    how,
                     format: "heif",
                 });
             }
-            Err(e) => e,
+            Some((Err(e), _)) => Some(e),
+            None => None,
         };
         let Some(exe) = opts.ffmpeg.as_deref() else {
-            #[cfg(target_os = "macos")]
-            return Err(tried);
-            #[cfg(not(target_os = "macos"))]
-            return Err(Error::needs(
-                "HEIC, HEIF and AVIF pictures are opened with FFmpeg, which isn't here yet",
-            ));
+            return Err(tried.unwrap_or_else(|| {
+                Error::needs("AVIF pictures are opened with FFmpeg, which isn't here yet")
+            }));
         };
         let img = through_ffmpeg(exe, path)?;
         return Ok(Frames {
@@ -411,28 +421,69 @@ pub fn save_viewable(img: &DynamicImage, to: &Path) -> Result<&'static str> {
 }
 
 /// A picture's bytes as a small JPEG, upright, at most `side` pixels a side. None: it isn't a kind read here without
-/// help (HEIC anywhere but on a Mac), so whoever asked shows the picture as it is.
+/// help (AVIF anywhere but on a Mac), so whoever asked shows the picture as it is.
 pub fn small(bytes: &[u8], side: u32) -> Option<Vec<u8>> {
-    let img = small_image(bytes, side)?;
-    // (what's see-through stands on white)
-    let mut flat = image::RgbImage::from_pixel(img.width(), img.height(), image::Rgb([255; 3]));
-    for (to, from) in flat.pixels_mut().zip(img.to_rgba8().pixels()) {
-        let a = u32::from(from.0[3]);
-        for (t, f) in to.0.iter_mut().zip(from.0) {
-            *t = ((u32::from(f) * a + 255 * (255 - a)) / 255) as u8;
+    let (img, icc) = shown(bytes, side)?;
+    jpeg(&img, 80, icc)
+}
+
+/// A picture as a JPEG with the colour profile it was made with; what's see-through stands on white.
+pub fn jpeg(img: &DynamicImage, quality: u8, icc: Option<Vec<u8>>) -> Option<Vec<u8>> {
+    use image::ImageEncoder as _;
+    let flat = if img.color().has_alpha() {
+        let mut flat = image::RgbImage::from_pixel(img.width(), img.height(), image::Rgb([255; 3]));
+        for (to, from) in flat.pixels_mut().zip(img.to_rgba8().pixels()) {
+            let a = u32::from(from.0[3]);
+            for (t, f) in to.0.iter_mut().zip(from.0) {
+                *t = ((u32::from(f) * a + 255 * (255 - a)) / 255) as u8;
+            }
         }
-    }
+        flat
+    } else {
+        img.to_rgb8()
+    };
     let mut out = Vec::new();
-    let enc = image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, 80);
+    let mut enc = image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, quality);
+    if let Some(icc) = icc.filter(|p| rgb_profile(p)) {
+        // (a profile that can't be kept costs a little colour, not the picture)
+        let _ = enc.set_icc_profile(icc);
+    }
     flat.write_with_encoder(enc).ok()?;
     Some(out)
 }
 
-fn small_image(bytes: &[u8], side: u32) -> Option<DynamicImage> {
+/// Whether a colour profile is for RGB pixels, which is all that's written here (not a scanner's grey or a printer's
+/// CMYK).
+fn rgb_profile(icc: &[u8]) -> bool {
+    icc.get(16..20) == Some(b"RGB ")
+}
+
+/// A picture upright and at most `side` pixels a side, with the colour profile its pixels are in (None: sRGB).
+pub type Shown = (DynamicImage, Option<Vec<u8>>);
+
+/// Scaled down to `side` pixels a side; never up.
+pub fn fit(img: DynamicImage, side: u32) -> DynamicImage {
+    if img.width().max(img.height()) > side {
+        img.thumbnail(side, side)
+    } else {
+        img
+    }
+}
+
+/// A picture's bytes, upright and at most `side` pixels a side. None: it isn't a kind read here without help (camera
+/// RAW, AVIF anywhere but on a Mac), or it's damaged; [`first`] says which.
+pub fn shown(bytes: &[u8], side: u32) -> Option<Shown> {
     use image::ImageDecoder as _;
-    #[cfg(target_os = "macos")]
     if is_heif(bytes) {
-        return crate::imageio::shown(bytes, i64::from(side));
+        #[cfg(target_os = "macos")]
+        return crate::imageio::shown(bytes, i64::from(side).min(crate::imageio::MAX_SIDE))
+            .map(|img| (img, None));
+        #[cfg(not(target_os = "macos"))]
+        return if is_avif(bytes) {
+            None
+        } else {
+            crate::heif::shown(bytes, side)
+        };
     }
     let mut decoder = image::ImageReader::new(std::io::Cursor::new(bytes))
         .with_guessed_format()
@@ -440,12 +491,10 @@ fn small_image(bytes: &[u8], side: u32) -> Option<DynamicImage> {
         .into_decoder()
         .ok()?;
     let turned = decoder.orientation().ok()?;
-    let mut img = DynamicImage::from_decoder(decoder).ok()?;
-    if img.width().max(img.height()) > side {
-        img = img.thumbnail(side, side);
-    }
+    let icc = decoder.icc_profile().ok().flatten();
+    let mut img = fit(DynamicImage::from_decoder(decoder).ok()?, side);
     img.apply_orientation(turned);
-    Some(img)
+    Some((img, icc))
 }
 
 fn has_transparency(img: &DynamicImage) -> bool {
@@ -575,44 +624,44 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn heif_is_told_by_its_brand_and_needs_ffmpeg() {
+    fn heif_is_told_by_its_brand_and_only_avif_needs_ffmpeg() {
         let dir = scratch("heif");
         let p = dir.join("IMG_0001.HEIC");
         let mut bytes = vec![0, 0, 0, 24];
         bytes.extend(b"ftypheic\0\0\0\0mif1heic");
         bytes.extend([0u8; 64]);
         std::fs::write(&p, &bytes).unwrap();
-        assert_eq!(needs_ffmpeg(&p), !cfg!(target_os = "macos"));
+        assert!(!needs_ffmpeg(&p));
+        // it was tried here and has no picture in it
         let e = open(&p, &Options::default()).err().unwrap();
-        // macOS's ImageIO tried it and found no picture; elsewhere FFmpeg is needed
-        let want = if cfg!(target_os = "macos") {
-            crate::ErrorKind::Unreadable
-        } else {
-            crate::ErrorKind::Needs
-        };
-        assert_eq!(e.kind, want);
-        // FFmpeg that fails on it says so in words
-        if let Some(ffmpeg) = [
-            "/usr/bin/ffmpeg",
-            "/opt/homebrew/bin/ffmpeg",
-            "/usr/local/bin/ffmpeg",
-        ]
-        .iter()
-        .map(PathBuf::from)
-        .find(|p| p.exists())
-        {
-            let e = open(
-                &p,
-                &Options {
-                    max_frames: 1,
-                    ffmpeg: Some(ffmpeg),
-                },
-            )
-            .err()
-            .unwrap();
-            assert!(e.message.contains("HEIC"), "{e}");
-        }
+        assert_eq!(e.kind, crate::ErrorKind::Unreadable);
+        let q = dir.join("a.avif");
+        bytes.splice(8..12, *b"avif");
+        std::fs::write(&q, &bytes).unwrap();
+        assert_eq!(needs_ffmpeg(&q), !cfg!(target_os = "macos"));
         std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn a_small_copy_keeps_the_colour_profile_it_was_made_with() {
+        use image::{ImageDecoder as _, ImageEncoder as _};
+        let mut icc = vec![0u8; 128];
+        icc[16..20].copy_from_slice(b"RGB ");
+        let mut wide = Vec::new();
+        let mut enc = image::codecs::jpeg::JpegEncoder::new_with_quality(&mut wide, 90);
+        enc.set_icc_profile(icc.clone()).unwrap();
+        solid(64, 32, [250, 20, 20])
+            .to_rgb8()
+            .write_with_encoder(enc)
+            .unwrap();
+        let out = small(&wide, 16).unwrap();
+        let mut d = image::ImageReader::new(std::io::Cursor::new(out))
+            .with_guessed_format()
+            .unwrap()
+            .into_decoder()
+            .unwrap();
+        assert_eq!(d.dimensions(), (16, 8));
+        assert_eq!(d.icc_profile().unwrap(), Some(icc));
     }
 
     #[test]

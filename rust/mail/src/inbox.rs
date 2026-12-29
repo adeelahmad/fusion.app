@@ -10,6 +10,7 @@ use fusion_reads::db;
 use pycompat::Py;
 use serde_json::{Value, json};
 
+use crate::boxes;
 use crate::parse::{self, Email};
 use crate::people;
 use crate::relevance::{self, Known, Verdict};
@@ -86,7 +87,7 @@ pub fn record(st: &Store, r: &Row<'_>) -> Result<i64> {
     db::exec(
         st,
         "INSERT INTO mail_inbox(account, path, url, size, message_id, subject, from_address, from_name, dated, \
-         attachments, bulk, relevant, reasons, resource_id, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) \
+         attachments, bulk, relevant, reasons, resource_id, at, seen) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) \
          ON CONFLICT(path) DO UPDATE SET relevant = excluded.relevant, reasons = excluded.reasons, \
          resource_id = COALESCE(excluded.resource_id, resource_id)",
         &[
@@ -106,6 +107,8 @@ pub fn record(st: &Store, r: &Row<'_>) -> Result<i64> {
             text(&serde_json::to_string(&r.verdict.reasons).unwrap_or_default()),
             r.resource_id.map_or(Py::None, int),
             Py::Float(now()),
+            // (new from a server: not read yet, as far as is known here; the server's own mark comes next)
+            int(i64::from(!r.url.is_some_and(|u| u.starts_with("imap://")))),
         ],
     )?;
     let id = db::i(&db::scalar(
@@ -115,6 +118,10 @@ pub fn record(st: &Store, r: &Row<'_>) -> Result<i64> {
     )?)
     .ok_or_else(|| PyError::new("RuntimeError", "the message wasn't kept"))?;
     threads::place(st, id, e)?;
+    boxes::index(st, id, e)?;
+    if let Some((folder, v, u)) = r.url.and_then(boxes::of_url) {
+        boxes::place(st, id, r.account, &folder, v, u)?;
+    }
     db::commit(st)?;
     Ok(id)
 }
@@ -187,7 +194,7 @@ pub fn backfill(st: &Store, limit: i64) -> Result<usize> {
             .strip_prefix("imap:")
             .unwrap_or_default()
             .to_string();
-        let email = std::fs::read(&path)
+        let email = fusion_crypt::door::read(std::path::Path::new(&path))
             .ok()
             .and_then(|b| parse::parse(&b).ok());
         let verdict = match &email {
@@ -385,7 +392,10 @@ pub fn get(st: &Store, id: i64) -> Result<Value> {
     let r = row(st, id)?;
     let mut out = row_json(st, &r)?;
     let path = db::at(&r, "path").to_str();
-    let message = match std::fs::read(&path).ok().map(|b| parse::parse(&b)) {
+    let message = match fusion_crypt::door::read(std::path::Path::new(&path))
+        .ok()
+        .map(|b| parse::parse(&b))
+    {
         Some(Ok(e)) => {
             let who = |l: &[parse::Who]| l.iter().map(parse::Who::display).collect::<Vec<_>>();
             let body: String = e.body.chars().take(BODY_SHOWN).collect();
@@ -413,9 +423,10 @@ pub fn thread(st: &Store, id: i64) -> Result<Value> {
     let t = match db::i(db::at(&r, "thread")) {
         Some(t) => t,
         None => {
-            let email = std::fs::read(db::at(&r, "path").to_str())
-                .ok()
-                .and_then(|b| parse::parse(&b).ok());
+            let email =
+                fusion_crypt::door::read(std::path::Path::new(&db::at(&r, "path").to_str()))
+                    .ok()
+                    .and_then(|b| parse::parse(&b).ok());
             let t = threads::place(st, id, email.as_ref())?;
             db::commit(st)?;
             t
@@ -451,11 +462,27 @@ pub fn thread(st: &Store, id: i64) -> Result<Value> {
         let mut m = row_json(st, r)?;
         let this = db::i(db::at(r, "id")) == Some(id)
             || (!asked.is_empty() && db::at(r, "message_id").to_str() == asked);
-        let email = std::fs::read(db::at(r, "path").to_str())
-            .ok()
-            .and_then(|b| parse::parse(&b).ok());
+        let raw = fusion_crypt::door::read(db::at(r, "path").to_str()).ok();
+        let email = raw.as_ref().and_then(|b| parse::parse(b).ok());
+        let look = raw.as_deref().map(parse::look).unwrap_or_default();
+        let places = boxes::places(st, db::i(db::at(r, "id")).unwrap_or(0))?;
         if let Some(o) = m.as_object_mut() {
             o.insert("this".into(), json!(this));
+            o.insert("unread".into(), json!(db::i(db::at(r, "seen")) == Some(0)));
+            o.insert(
+                "starred".into(),
+                json!(db::i(db::at(r, "starred")) == Some(1)),
+            );
+            o.insert(
+                "snoozed".into(),
+                json!(fusion_reads::py::number(db::at(r, "snoozed"))),
+            );
+            o.insert("snippet".into(), json!(db::at(r, "snippet").to_str()));
+            o.insert("places".into(), places);
+            o.insert("gone".into(), json!(!matches!(db::at(r, "gone"), Py::None)));
+            o.insert("html".into(), json!(look.html.is_some()));
+            o.insert("leave_page".into(), json!(look.leave_page));
+            o.insert("leave_address".into(), json!(look.leave_address));
             match &email {
                 Some(e) => {
                     for w in e.from.iter().chain(&e.to).chain(&e.cc) {
@@ -466,7 +493,11 @@ pub fn thread(st: &Store, id: i64) -> Result<Value> {
                     }
                     let own = threads::without_quotes(&e.body);
                     let to: Vec<String> = e.to.iter().map(parse::Who::display).collect();
+                    let cc: Vec<String> = e.cc.iter().map(parse::Who::display).collect();
+                    let bcc: Vec<String> = e.bcc.iter().map(parse::Who::display).collect();
                     o.insert("to".into(), json!(to));
+                    o.insert("cc".into(), json!(cc));
+                    o.insert("bcc".into(), json!(bcc));
                     o.insert("quoted".into(), json!(own.len() < e.body.trim().len()));
                     let body: String = own.chars().take(BODY_SHOWN).collect();
                     o.insert("body".into(), json!(body));

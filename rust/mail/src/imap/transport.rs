@@ -487,6 +487,204 @@ impl ImapMailbox {
             .context("IMAP APPEND")?;
         Ok(())
     }
+
+    /// `put` a message in `folder`, making the folder when it isn't there.
+    fn put_in_folder(
+        &mut self,
+        folder: &str,
+        put: impl Fn(&mut imap::Session<ImapStream>) -> imap::Result<()>,
+    ) -> Result<()> {
+        if let Err(e) = put(&mut self.session) {
+            let text = e.to_string();
+            if !(text.contains("TRYCREATE") || text.contains("exist")) {
+                return Err(e.into());
+            }
+            self.session
+                .create(folder)
+                .with_context(|| format!("make the folder {folder:?}"))?;
+            put(&mut self.session)?;
+        }
+        Ok(())
+    }
+}
+
+/// A folder as it's opened.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Opened {
+    pub uid_validity: u32,
+    pub uid_next: Option<u32>,
+    pub messages: u32,
+    pub unseen: Option<u32>,
+}
+
+/// A message's marks on the server.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Seen {
+    pub uid: u32,
+    pub read: bool,
+    pub starred: bool,
+    /// Marked to be removed: as good as gone.
+    pub deleted: bool,
+}
+
+/// Enough of a message to know whether it's here already.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Head {
+    pub uid: u32,
+    pub size: u64,
+    /// Its From, Subject and Message-ID headers.
+    pub headers: Vec<u8>,
+}
+
+/// What a mail client asks of the server beyond watching one folder ([`Mailbox`]): any folder opened, its messages'
+/// marks read and changed, messages moved and put there. Folders are named as the server names them. Tests have an
+/// account in memory.
+pub trait Server {
+    fn list(&mut self) -> Result<Vec<Folder>>;
+    /// How a folder stands, without opening it.
+    fn look(&mut self, folder: &str) -> Result<Opened>;
+    fn open(&mut self, folder: &str) -> Result<Opened>;
+    /// The open folder's messages from `first` on, and their marks.
+    fn marks(&mut self, first: u32) -> Result<Vec<Seen>>;
+    fn heads(&mut self, uids: &[u32]) -> Result<Vec<Head>>;
+    /// The whole message, without marking it read.
+    fn message(&mut self, uid: u32) -> Result<Option<Vec<u8>>>;
+    /// Where the open folder has the message with this Message-ID (the newest, when it's there twice).
+    fn find(&mut self, message_id: &str) -> Result<Option<u32>>;
+    /// `mark` (`\\Seen`, `\\Flagged`) set or taken off.
+    fn mark(&mut self, uid: u32, mark: &str, on: bool) -> Result<()>;
+    fn put_in(&mut self, uid: u32, folder: &str) -> Result<()>;
+    /// Removed from the open folder for good.
+    fn remove(&mut self, uid: u32) -> Result<()>;
+    /// A sent message kept in `folder`, read.
+    fn keep(&mut self, folder: &str, raw: &[u8]) -> Result<()>;
+}
+
+impl Server for ImapMailbox {
+    fn list(&mut self) -> Result<Vec<Folder>> {
+        self.folders()
+    }
+
+    fn look(&mut self, folder: &str) -> Result<Opened> {
+        let m = self
+            .session
+            .status(folder, "(MESSAGES UIDNEXT UIDVALIDITY UNSEEN)")
+            .with_context(|| format!("look at {folder:?}"))?;
+        Ok(Opened {
+            uid_validity: m.uid_validity.unwrap_or(0),
+            uid_next: m.uid_next,
+            messages: m.exists,
+            unseen: m.unseen,
+        })
+    }
+
+    fn open(&mut self, folder: &str) -> Result<Opened> {
+        let m = self
+            .session
+            .select(folder)
+            .with_context(|| format!("open {folder:?}"))?;
+        Ok(Opened {
+            uid_validity: m
+                .uid_validity
+                .context("server did not report UIDVALIDITY")?,
+            uid_next: m.uid_next,
+            messages: m.exists,
+            unseen: None,
+        })
+    }
+
+    fn marks(&mut self, first: u32) -> Result<Vec<Seen>> {
+        let got = self
+            .session
+            .uid_fetch(format!("{}:*", first.max(1)), "FLAGS")
+            .context("read the messages' marks")?;
+        Ok(got
+            .iter()
+            .filter_map(|f| {
+                let uid = f.uid.filter(|u| *u >= first)?;
+                let has = |x: &imap::types::Flag<'_>| f.flags().contains(x);
+                Some(Seen {
+                    uid,
+                    read: has(&imap::types::Flag::Seen),
+                    starred: has(&imap::types::Flag::Flagged),
+                    deleted: has(&imap::types::Flag::Deleted),
+                })
+            })
+            .collect())
+    }
+
+    fn heads(&mut self, uids: &[u32]) -> Result<Vec<Head>> {
+        if uids.is_empty() {
+            return Ok(Vec::new());
+        }
+        let set: Vec<String> = uids.iter().map(u32::to_string).collect();
+        let got = self
+            .session
+            .uid_fetch(
+                set.join(","),
+                "(RFC822.SIZE BODY.PEEK[HEADER.FIELDS (MESSAGE-ID FROM SUBJECT)])",
+            )
+            .context("read the messages' headers")?;
+        Ok(got
+            .iter()
+            .filter_map(|f| {
+                Some(Head {
+                    uid: f.uid?,
+                    size: f.size.map_or(0, u64::from),
+                    headers: f.header().unwrap_or_default().to_vec(),
+                })
+            })
+            .collect())
+    }
+
+    fn message(&mut self, uid: u32) -> Result<Option<Vec<u8>>> {
+        Mailbox::fetch(self, uid)
+    }
+
+    fn find(&mut self, message_id: &str) -> Result<Option<u32>> {
+        let id: String = message_id
+            .chars()
+            .filter(|c| c.is_ascii_graphic() && !matches!(c, '"' | '\\' | '<' | '>'))
+            .collect();
+        if id.is_empty() {
+            return Ok(None);
+        }
+        let got = self
+            .session
+            .uid_search(format!("HEADER MESSAGE-ID \"<{id}>\""))
+            .context("find a message by its Message-ID")?;
+        Ok(got.into_iter().max())
+    }
+
+    fn mark(&mut self, uid: u32, mark: &str, on: bool) -> Result<()> {
+        let sign = if on { '+' } else { '-' };
+        self.session
+            .uid_store(uid.to_string(), format!("{sign}FLAGS.SILENT ({mark})"))?;
+        Ok(())
+    }
+
+    fn put_in(&mut self, uid: u32, folder: &str) -> Result<()> {
+        Mailbox::move_to(self, uid, folder)
+    }
+
+    fn remove(&mut self, uid: u32) -> Result<()> {
+        self.session
+            .uid_store(uid.to_string(), "+FLAGS.SILENT (\\Deleted)")?;
+        if self.uidplus {
+            self.session.uid_expunge(uid.to_string())?;
+        }
+        Ok(())
+    }
+
+    fn keep(&mut self, folder: &str, raw: &[u8]) -> Result<()> {
+        self.put_in_folder(folder, |s| {
+            s.append(folder, raw)
+                .flag(imap::types::Flag::Seen)
+                .finish()
+                .map(|_| ())
+        })
+        .with_context(|| format!("keep the sent message in {folder:?}"))
+    }
 }
 
 impl Mailbox for ImapMailbox {
@@ -552,23 +750,14 @@ impl Mailbox for ImapMailbox {
     fn move_to(&mut self, uid: u32, folder: &str) -> Result<()> {
         let set = uid.to_string();
         // a folder that isn't there yet is made, once (RFC 3501's [TRYCREATE]; found against Dovecot, 2026-12-08)
-        let put = |s: &mut imap::Session<ImapStream>, can_move: bool| {
+        let can_move = self.can_move;
+        self.put_in_folder(folder, |s| {
             if can_move {
                 s.uid_mv(&set, folder)
             } else {
                 s.uid_copy(&set, folder)
             }
-        };
-        if let Err(e) = put(&mut self.session, self.can_move) {
-            let text = e.to_string();
-            if !(text.contains("TRYCREATE") || text.contains("exist")) {
-                return Err(e.into());
-            }
-            self.session
-                .create(folder)
-                .with_context(|| format!("make the folder {folder:?}"))?;
-            put(&mut self.session, self.can_move)?;
-        }
+        })?;
         if self.can_move {
             return Ok(());
         }

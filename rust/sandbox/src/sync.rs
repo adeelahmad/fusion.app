@@ -8,6 +8,7 @@ use std::io::{Read, Write};
 use std::path::{Component, Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
+use fusion_crypt::door;
 use sha2::{Digest, Sha256};
 
 /// A file's size and modified time (ns), by its path under the folder (`/`-separated).
@@ -36,7 +37,7 @@ pub fn manifest(dir: &Path, only: &[String], skip: &[&str]) -> Manifest {
             if let Ok(m) = std::fs::symlink_metadata(dir.join(&rel))
                 && m.is_file()
             {
-                out.insert(rel, stamp(&m));
+                out.insert(rel.clone(), stamp(&dir.join(rel), &m));
             }
         }
         return out;
@@ -60,20 +61,26 @@ pub fn manifest(dir: &Path, only: &[String], skip: &[&str]) -> Manifest {
             } else if m.is_file()
                 && let Some(t) = rel_text(&rel)
             {
-                out.insert(t, stamp(&m));
+                out.insert(t, stamp(&e.path(), &m));
             }
         }
     }
     out
 }
 
-fn stamp(m: &std::fs::Metadata) -> (u64, u128) {
+/// (a file of Fusion's that's locked goes as its contents: the other machine has no key for it)
+fn stamp(p: &Path, m: &std::fs::Metadata) -> (u64, u128) {
     let t = m
         .modified()
         .ok()
         .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
         .map_or(0, |d| d.as_nanos());
-    (m.len(), t)
+    let size = if door::has_key() {
+        door::open(p).and_then(|c| c.len()).unwrap_or(m.len())
+    } else {
+        m.len()
+    };
+    (size, t)
 }
 
 /// A folder's fingerprint: its files' names, sizes and times (not their bytes: fast on big folders).
@@ -104,9 +111,16 @@ pub fn pack<'a, W: Write>(
     b.follow_symlinks(false);
     for rel in files {
         let p = dir.join(rel);
-        let mut f = std::fs::File::open(&p).map_err(|e| format!("{}: {e}", p.display()))?;
-        b.append_file(rel, &mut f)
-            .map_err(|e| format!("{}: {e}", p.display()))?;
+        let said = |e: std::io::Error| format!("{}: {e}", p.display());
+        match door::open(&p).map_err(said)? {
+            door::Contents::Plain(mut f) => b.append_file(rel, &mut f).map_err(said)?,
+            mut locked => {
+                let mut h = tar::Header::new_gnu();
+                h.set_metadata(&std::fs::metadata(&p).map_err(said)?);
+                h.set_size(locked.len().map_err(said)?);
+                b.append_data(&mut h, rel, &mut locked).map_err(said)?;
+            }
+        }
     }
     b.into_inner().map_err(|e| e.to_string())
 }

@@ -201,7 +201,8 @@ def look(app, at, shots, given, sync_playwright):
             page.get_by_role("button", name="Bring them over").wait_for(timeout=60000)
             page.screenshot(path=shots / f"look-{size}.png", full_page=True)
             wide = page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
-            check(not bad and wide and cut["n"] >= 3, f"the page at a {size}'s size: a file sent over a dropped connection, looked into, nothing cut off {bad}")
+            # (the phone's is the same file chosen again: it goes on from its end)
+            check(not bad and wide and cut["n"] >= (3 if size == "desktop" else 1), f"the page at a {size}'s size: a file sent over a dropped connection, looked into, nothing cut off ({bad}, {wide}, {cut['n']} parts)")
             if size == "phone":
                 page.get_by_role("button", name="Bring them over").click()
                 page.get_by_role("heading", name="from Notion").wait_for(timeout=60000)
@@ -209,8 +210,10 @@ def look(app, at, shots, given, sync_playwright):
                 rid = rows(app.home, "SELECT id FROM resources WHERE path LIKE '%/Notes/Notion/Travel/Page 7.md'")[0][0]
                 page.goto(f"{at}/resource/x{rid}")
                 page.get_by_text("Linked from").wait_for(timeout=30000)
+                link = page.locator(".fusion-notes").get_by_text("the next one", exact=True).first
+                link.wait_for(timeout=60000)
                 page.screenshot(path=shots / "note.png", full_page=True)
-                check(page.get_by_role("link", name="Page 8", exact=True).count() > 0, "a note's page has what it links to")
+                check(link.count() > 0, "a note opens on its page, with what it links to")
             c.close()
         b.close()
 

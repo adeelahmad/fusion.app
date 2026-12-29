@@ -1362,6 +1362,7 @@ dependencies = [
  "candle-core",
  "candle-nn",
  "candle-transformers",
+ "fusion-crypt",
  "realfft",
  "serde",
  "serde_json",
@@ -1551,6 +1552,7 @@ dependencies = [
  "fusion-candle",
  "fusion-catalogue",
  "fusion-config",
+ "fusion-crypt",
  "fusion-memory",
  "fusion-ml",
  "fusion-prints",
@@ -1639,6 +1641,7 @@ dependencies = [
 name = "fusion-sandbox"
 version = "0.1.0"
 dependencies = [
+ "fusion-crypt",
  "serde",
  "serde_json",
  "sha2 0.10.9",

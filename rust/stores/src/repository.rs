@@ -19,15 +19,16 @@
 
 use std::cmp::Ordering as Order;
 use std::collections::{BTreeMap, HashMap, HashSet};
-use std::io::{Read, Write as _};
+use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use bytes::Bytes;
 use fusion_catalogue::clock;
 use fusion_config::{PyError, Result};
+use fusion_crypt::door;
 use fusion_reads::py::{dict, float, get_or_none as at, int, list, number, py_int, s, set};
 use fusion_reads::storage as ST;
 use pycompat::{Dict, Py};
@@ -70,6 +71,9 @@ const CHECK_REMOTE: u64 = 10_000_000_000;
 const CHECK_HERE: u64 = 200_000_000_000;
 /// The most put back to try it.
 const TRY_BYTES: u64 = 1_000_000_000;
+/// Packs on their way to a remote at once: a cloud drive takes a while to answer for each, and the line stood idle
+/// meanwhile. (Each is in memory until it's there, 30 to 60 MB.)
+const AT_ONCE: usize = 4;
 const GC_EVERY: f64 = 7.0 * 86400.0;
 
 static QUITTING: AtomicBool = AtomicBool::new(false);
@@ -116,8 +120,10 @@ struct Gate {
     inner: Arc<dyn WriteBackend>,
     stop: AtomicBool,
     /// Something couldn't be written, after trying again: the rest isn't tried (each would take as long to fail).
-    broken: AtomicBool,
-    sent: AtomicU64,
+    broken: Arc<AtomicBool>,
+    sent: Arc<AtomicU64>,
+    /// Packs on their way, for a remote.
+    flight: Arc<Flight>,
     packs_read: AtomicU64,
     /// The folder, when it's on a disk here.
     here: Option<PathBuf>,
@@ -143,6 +149,118 @@ impl Gate {
         }
         Ok(())
     }
+
+    /// Waits until no more than `most` packs are on their way. An error when one of them didn't get there.
+    fn landed(&self, most: usize) -> RusticResult<()> {
+        self.wait(|a| a.failed.is_some() || a.ids.len() <= most)?;
+        match &self.flight.air().failed {
+            Some(why) => Err(RusticError::new(ErrorKind::Backend, why.clone())),
+            None => Ok(()),
+        }
+    }
+
+    /// Waits for one pack, if it's on its way.
+    fn landed_one(&self, tpe: FileType, id: &Id) -> RusticResult<()> {
+        if tpe == FileType::Pack {
+            self.wait(|a| !a.ids.contains(id))?;
+        }
+        Ok(())
+    }
+
+    fn wait(&self, enough: impl Fn(&Air) -> bool) -> RusticResult<()> {
+        let mut air = self.flight.air();
+        loop {
+            if enough(&air) {
+                return Ok(());
+            }
+            if self.stop.load(Ordering::Relaxed) {
+                return Err(stopped());
+            }
+            air = self
+                .flight
+                .landed
+                .wait_timeout(air, Duration::from_millis(300))
+                .unwrap_or_else(PoisonError::into_inner)
+                .0;
+        }
+    }
+
+    /// Sends a pack while the next one is made. Whether it got there is known at the next write: what says that a pack
+    /// is there (the index, a backup) is written only once all of them are.
+    fn send(&self, id: &Id, cacheable: bool, content: BytesList) -> RusticResult<()> {
+        self.landed(AT_ONCE - 1)?;
+        self.flight.air().ids.insert(*id);
+        // (made here, so that a thread that can't be started also counts as one that failed)
+        let landing = Landing {
+            flight: self.flight.clone(),
+            broken: self.broken.clone(),
+            id: *id,
+            failed: Some("a part of the backup couldn't be sent".into()),
+        };
+        let (inner, sent) = (self.inner.clone(), self.sent.clone());
+        let n = content.size() as u64;
+        let go = move || {
+            let done = inner.write_bytes(FileType::Pack, &landing.id, cacheable, content);
+            if done.is_ok() {
+                sent.fetch_add(n, Ordering::Relaxed);
+            }
+            landing.ended(done);
+        };
+        std::thread::Builder::new()
+            .name("backup-send".into())
+            .spawn(go)
+            .map_err(|e| {
+                RusticError::with_source(ErrorKind::Backend, "couldn't start sending", e)
+            })?;
+        Ok(())
+    }
+}
+
+/// The packs on their way to a remote.
+#[derive(Debug, Default)]
+struct Flight {
+    air: Mutex<Air>,
+    landed: Condvar,
+}
+
+#[derive(Debug, Default)]
+struct Air {
+    ids: HashSet<Id>,
+    /// Why the first that didn't get there didn't.
+    failed: Option<String>,
+}
+
+impl Flight {
+    fn air(&self) -> MutexGuard<'_, Air> {
+        self.air.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+/// One pack's end, however it ends.
+struct Landing {
+    flight: Arc<Flight>,
+    broken: Arc<AtomicBool>,
+    id: Id,
+    failed: Option<String>,
+}
+
+impl Landing {
+    fn ended(mut self, how: RusticResult<()>) {
+        self.failed = how.err().map(|e| e.display_log());
+    }
+}
+
+impl Drop for Landing {
+    fn drop(&mut self) {
+        let mut air = self.flight.air();
+        air.ids.remove(&self.id);
+        if let Some(why) = self.failed.take() {
+            self.broken.store(true, Ordering::Relaxed);
+            air.failed.get_or_insert(why);
+        }
+        drop(air);
+        self.flight.landed.notify_all();
+    }
 }
 
 fn stopped() -> Box<RusticError> {
@@ -154,10 +272,12 @@ impl ReadBackend for Gate {
         self.inner.location()
     }
     fn list_with_size(&self, tpe: FileType) -> RusticResult<Vec<(Id, u32)>> {
+        self.wait(|a| a.ids.is_empty())?;
         self.inner.list_with_size(tpe)
     }
     fn read_full(&self, tpe: FileType, id: &Id) -> RusticResult<Bytes> {
         self.pass()?;
+        self.landed_one(tpe, id)?;
         if tpe == FileType::Pack {
             self.packs_read.fetch_add(1, Ordering::Relaxed);
         }
@@ -172,6 +292,7 @@ impl ReadBackend for Gate {
         length: u32,
     ) -> RusticResult<Bytes> {
         self.pass()?;
+        self.landed_one(tpe, id)?;
         self.inner.read_partial(tpe, id, cacheable, offset, length)
     }
     fn warmup_path(&self, tpe: FileType, id: &Id) -> String {
@@ -191,6 +312,10 @@ impl WriteBackend for Gate {
         content: BytesList,
     ) -> RusticResult<()> {
         self.pass()?;
+        if self.here.is_none() && tpe == FileType::Pack {
+            return self.send(id, cacheable, content);
+        }
+        self.landed(0)?;
         if self.broken.load(Ordering::Relaxed) {
             return Err(RusticError::new(ErrorKind::Backend, "nothing gets through"));
         }
@@ -207,6 +332,7 @@ impl WriteBackend for Gate {
         Ok(())
     }
     fn remove(&self, tpe: FileType, id: &Id, cacheable: bool) -> RusticResult<()> {
+        self.wait(|a| a.ids.is_empty())?;
         self.inner.remove(tpe, id, cacheable)
     }
 }
@@ -371,9 +497,10 @@ impl<'a> Place<'a> {
             gate: Arc::new(Gate {
                 inner,
                 stop: AtomicBool::new(false),
-                broken: AtomicBool::new(false),
+                broken: Arc::default(),
                 work,
-                sent: AtomicU64::new(0),
+                sent: Arc::default(),
+                flight: Arc::default(),
                 packs_read: AtomicU64::new(0),
                 here: (!t.remote).then(|| PathBuf::from(&t.where_)),
             }),
@@ -546,8 +673,9 @@ fn plain(text: &str) -> String {
 #[derive(Debug, Clone)]
 enum Src {
     File(PathBuf),
-    /// An email with what Fusion knows about it at its top (ADR-122).
-    Mail(String, PathBuf),
+    /// A file of Fusion's own that may be locked: its contents go in. An email has what Fusion knows about it at its top
+    /// (ADR-122).
+    Ours(String, PathBuf),
 }
 
 /// One file for the backup, where it goes in it (`Users/me/a.wav`), and what it is.
@@ -665,7 +793,12 @@ fn made_again(rel: &str) -> bool {
         "sandbox-remote",
         "ask-sandbox",
     ];
-    const FILES: [&str; 15] = [
+    const FILES: [&str; 19] = [
+        // (where this home is and was, on this computer: ADR-188)
+        "place.json",
+        "moving.json",
+        "moved-to.json",
+        "old-homes.json",
         // (which key this home's databases have is about this computer: ADR-150)
         "databases-locked.json",
         "databases-asked.json",
@@ -853,12 +986,25 @@ fn copies(h: &Here, contents: &[String], work: &Path, log: Log) -> Result<Vec<It
     files
         .into_iter()
         .map(|(name, kind, src)| {
+            // (one Fusion locked goes in as itself, as made things do; what's in the vault goes as it is)
+            let contents = Some(&src)
+                .filter(|p| kind == "settings" && crate::locked::follows(h, p))
+                .and_then(|p| door::open(p).ok())
+                .filter(|c| c.is_locked())
+                .and_then(|c| c.len().ok());
             Ok(Item {
                 key: format!("{TOP}/{name}"),
                 kind,
                 path: None,
-                meta: meta_of(&src).map_err(|e| os(&e, &src))?,
-                src: Src::File(src),
+                meta: {
+                    let mut meta = meta_of(&src).map_err(|e| os(&e, &src))?;
+                    meta.size = contents.unwrap_or(meta.size);
+                    meta
+                },
+                src: match contents {
+                    Some(_) => Src::Ours(String::new(), src),
+                    None => Src::File(src),
+                },
             })
         })
         .collect()
@@ -907,6 +1053,10 @@ fn files(h: &Here, contents: &[String]) -> Result<Found> {
                 .map(|c| crate::mail_archive::known(c, &path))
                 .unwrap_or_default();
             let head = crate::mail_archive::headers(&account, &known);
+            // (a locked message goes in as itself: the backup is locked already, and any mail program opens what comes back)
+            if let Ok(n) = door::open(&f).and_then(|c| c.len()) {
+                meta.size = n;
+            }
             meta.size += head.len() as u64;
             // the time it changed says when Fusion's own lines at its top did too
             let mark = Sha256::digest(head.as_bytes());
@@ -919,7 +1069,7 @@ fn files(h: &Here, contents: &[String]) -> Result<Found> {
                 key: format!("{TOP}/email/{rel}"),
                 kind: "email",
                 path: Some(rel),
-                src: Src::Mail(head, f),
+                src: Src::Ours(head, f),
                 meta,
             });
         }
@@ -936,6 +1086,7 @@ fn files(h: &Here, contents: &[String]) -> Result<Found> {
         .is_ok()
     };
     let vault = crate::vault::root(&h.home);
+    let made = fusion_resources::DerivedStore::made(&h.home, &h.env).root;
     let mut wanted: Vec<(&'static str, String)> = Vec::new();
     let mut column = |kind: &'static str, q: &str, outputs: bool| -> Result<()> {
         let mut st = con.prepare(q).map_err(sql)?;
@@ -987,18 +1138,32 @@ fn files(h: &Here, contents: &[String]) -> Result<Found> {
         }
         let key = key_of(&path);
         match meta_of(p) {
-            Ok(meta) if p.is_file() => out.now.push(Item {
-                key,
-                kind,
-                path: Some(path.clone()),
-                src: Src::File(p.to_path_buf()),
-                meta,
-            }),
+            Ok(mut meta) if p.is_file() => {
+                let ours = Some(p).filter(|p| p.starts_with(&made));
+                let src = match ours.and_then(|p| door::open(p).ok()) {
+                    // (made here, and locked: it goes in as itself, so it comes back anywhere)
+                    Some(c) if c.is_locked() => {
+                        meta.size = c.len().unwrap_or(meta.size);
+                        Src::Ours(String::new(), p.to_path_buf())
+                    }
+                    _ => Src::File(p.to_path_buf()),
+                };
+                out.now.push(Item {
+                    key,
+                    kind,
+                    path: Some(path.clone()),
+                    src,
+                    meta,
+                });
+            }
             _ => out.away.push((key, kind, path)),
         }
     }
     Ok(out)
 }
+
+/// How many of its largest files a backup names.
+const LARGEST: usize = 10;
 
 /// Bytes read so far, and what couldn't be.
 #[derive(Debug, Default)]
@@ -1031,14 +1196,14 @@ impl ReadSourceOpen for Opening {
     type Reader = Counted;
     fn open(self) -> RusticResult<Counted> {
         let path = match &self.src {
-            Src::File(p) | Src::Mail(_, p) => p.clone(),
+            Src::File(p) | Src::Ours(_, p) => p.clone(),
         };
-        let f = std::fs::File::open(&path).map_err(|e| {
-            RusticError::with_source(ErrorKind::InputOutput, "it can't be opened", e)
-        })?;
+        let wrong = |e| RusticError::with_source(ErrorKind::InputOutput, "it can't be opened", e);
         let inner: Box<dyn Read + Send> = match self.src {
-            Src::File(_) => Box::new(f),
-            Src::Mail(head, _) => Box::new(std::io::Cursor::new(head.into_bytes()).chain(f)),
+            Src::File(_) => Box::new(std::fs::File::open(&path).map_err(wrong)?),
+            Src::Ours(head, _) => Box::new(
+                std::io::Cursor::new(head.into_bytes()).chain(door::open(&path).map_err(wrong)?),
+            ),
         };
         Ok(Counted {
             inner,
@@ -1226,7 +1391,7 @@ fn row(x: &Snap) -> Py {
         ("partial", Py::Bool(x.partial)),
         ("format", s("restic")),
     ]);
-    for k in ["bytes", "counts", "contents", "fusion"] {
+    for k in ["bytes", "counts", "sizes", "contents", "fusion"] {
         set(&mut out, k, at(&x.about, k).clone());
     }
     out
@@ -1403,7 +1568,7 @@ impl Run<'_> {
         let (mut fresh, mut same): (Vec<Item>, Vec<Item>) = found.now.into_iter().partition(is_new);
         let mut unread: Vec<String> = Vec::new();
         fresh.retain(|x| {
-            let (Src::File(p) | Src::Mail(_, p)) = &x.src;
+            let (Src::File(p) | Src::Ours(_, p)) = &x.src;
             let Err(e) = std::fs::File::open(p) else {
                 return true;
             };
@@ -1521,6 +1686,8 @@ impl Run<'_> {
                 i(snap.summary.as_ref().map_or(0, |x| x.total_files_processed)),
             ),
             ("counts", at(&about, "counts").clone()),
+            ("sizes", at(&about, "sizes").clone()),
+            ("largest", at(&about, "largest").clone()),
             ("away", at(&about, "away").clone()),
             ("unread", int(n64(unread.len() + failed.len()))),
             (
@@ -1568,7 +1735,8 @@ impl Run<'_> {
         tally: &Arc<Tally>,
     ) -> Result<(SnapshotFile, Py, String)> {
         let mut counts: BTreeMap<&str, i64> = BK::CONTENTS.iter().map(|k| (*k, 0)).collect();
-        let mut bytes = 0u64;
+        let mut sizes: BTreeMap<&str, u64> = BTreeMap::new();
+        let mut big: Vec<(u64, &str)> = Vec::new();
         let mut lines = String::new();
         let mut rows: Vec<(&str, Node, Option<Src>)> = Vec::new();
         let node = |key: &str, meta: &Metadata| {
@@ -1583,8 +1751,9 @@ impl Run<'_> {
         let mut away = 0i64;
         let mut listed: Vec<(&str, &str, &str)> = Vec::new();
         for x in p.fixed.iter().chain(p.files) {
-            bytes += x.meta.size;
+            *sizes.entry(x.kind).or_default() += x.meta.size;
             *counts.entry(x.kind).or_default() += 1;
+            big.push((x.meta.size, x.path.as_deref().unwrap_or(&x.key)));
             if let Some(path) = &x.path {
                 listed.push((x.key.as_str(), x.kind, path.as_str()));
             }
@@ -1592,8 +1761,9 @@ impl Run<'_> {
         }
         for (key, kind, path) in p.away {
             if let Some(n) = p.before.away.get(key) {
-                bytes += n.meta.size;
+                *sizes.entry(kind).or_default() += n.meta.size;
                 *counts.entry(kind).or_default() += 1;
+                big.push((n.meta.size, path.as_str()));
                 listed.push((key.as_str(), kind, path.as_str()));
                 rows.push((key.as_str(), n.clone(), None));
             } else {
@@ -1601,6 +1771,7 @@ impl Run<'_> {
             }
         }
         listed.sort_unstable();
+        big.sort_unstable_by(|a, b| b.cmp(a));
         for (_, kind, path) in listed {
             line(kind, path);
         }
@@ -1628,7 +1799,21 @@ impl Run<'_> {
                 list(p.contents.iter().map(|c| s(c.as_str())).collect()),
             ),
             ("counts", Py::Dict(c)),
-            ("bytes", i(bytes)),
+            ("bytes", i(sizes.values().sum())),
+            // (what takes the space: each kind of thing, and the largest files)
+            (
+                "sizes",
+                Py::Dict(Dict(sizes.iter().map(|(k, v)| (s(*k), i(*v))).collect())),
+            ),
+            (
+                "largest",
+                list(
+                    big.iter()
+                        .take(LARGEST)
+                        .map(|(n, path)| dict([("path", s(*path)), ("bytes", i(*n))]))
+                        .collect(),
+                ),
+            ),
             ("away", int(away)),
             ("unread", int(n64(p.unread))),
         ]);
@@ -1922,7 +2107,7 @@ fn try_back<S: rustic_core::IndexedFull>(
         let mut done = 0;
         if let Some(n) = db.filter(|n| n.meta.size <= TRY_BYTES && n.meta.size + SPARE < room) {
             let to = dir.join("catalog.db");
-            write_node(place, repo, &n, &to, "the catalogue")?;
+            write_node(place, repo, &n, &to, "the catalogue", None)?;
             let whole = fusion_db::open_with_flags(&to, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)
                 .and_then(|c| c.query_row("PRAGMA quick_check(1)", [], |r| r.get::<_, String>(0)));
             if !matches!(whole.as_deref(), Ok("ok")) {
@@ -1938,7 +2123,7 @@ fn try_back<S: rustic_core::IndexedFull>(
                 continue;
             }
             let to = dir.join("file");
-            write_node(place, repo, n, &to, k)?;
+            write_node(place, repo, n, &to, k, None)?;
             let here = PathBuf::from("/").join(k);
             if cfg!(unix)
                 && let Ok(m) = meta_of(&here)
@@ -2028,12 +2213,31 @@ pub fn verify(h: &Here, dest: &Py, full: bool, log: Log, whose: &For) -> Result<
 
 // ------------------------------------------------------------------------- putting back
 
+/// What was written, counted.
+struct Told {
+    to: door::Making,
+    bytes: u64,
+}
+
+impl std::io::Write for Told {
+    fn write(&mut self, b: &[u8]) -> std::io::Result<usize> {
+        let n = self.to.write(b)?;
+        self.bytes += n as u64;
+        Ok(n)
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        self.to.flush()
+    }
+}
+
 fn write_node<S: rustic_core::IndexedFull>(
     place: &Place,
     repo: &Repository<S>,
     node: &Node,
     dest: &Path,
     label: &str,
+    lock: Option<[u8; 32]>,
 ) -> Result<()> {
     if let Some(d) = dest.parent() {
         std::fs::create_dir_all(d).map_err(|e| os(&e, d))?;
@@ -2041,17 +2245,24 @@ fn write_node<S: rustic_core::IndexedFull>(
     let mut part = dest.as_os_str().to_owned();
     part.push(".restoring");
     let part = PathBuf::from(part);
-    let f = std::fs::File::create(&part).map_err(|e| os(&e, &part))?;
-    let mut out = std::io::BufWriter::with_capacity(1 << 20, f);
+    let out = match lock {
+        Some(key) => door::create_with(&part, key),
+        None => std::fs::File::create(&part)
+            .map(|f| door::Making::Plain(std::io::BufWriter::with_capacity(1 << 20, f))),
+    }
+    .map_err(|e| os(&e, &part))?;
+    let mut out = Told { to: out, bytes: 0 };
     let written = repo
         .dump(node, &mut out)
         .map_err(|e| {
             let e = place.say(&e);
             PyError::new(e.kind, format!("{label} can't be put back: {}", e.message))
         })
-        .and_then(|()| out.flush().map_err(|e| os(&e, &part)))
         .and_then(|()| {
-            let got = std::fs::metadata(&part).map_or(0, |m| m.len());
+            let got = out.bytes;
+            out.to.finish().map_err(|e| os(&e, &part)).map(|()| got)
+        })
+        .and_then(|got| {
             if got == node.meta.size {
                 Ok(())
             } else {
@@ -2061,7 +2272,6 @@ fn write_node<S: rustic_core::IndexedFull>(
                 )))
             }
         });
-    drop(out);
     if let Err(e) = written {
         let _ = std::fs::remove_file(&part);
         return Err(e);
@@ -2177,7 +2387,9 @@ pub fn restore(
             jobs.push((k, dest, false));
         }
     }
-    jobs.sort_by(|a, b| tree_order(&a.0, &b.0));
+    // (the databases first: they say whether the archive was locked)
+    let first = |j: &(String, PathBuf, bool)| !(j.2 && j.0.ends_with(".db"));
+    jobs.sort_by(|a, b| first(a).cmp(&first(b)).then_with(|| tree_order(&a.0, &b.0)));
     let size = |k: &str| found.get(k).map_or(0, |n| n.meta.size);
     let total: u64 = jobs.iter().map(|j| size(&j.0)).sum();
     let need: u64 = jobs
@@ -2203,6 +2415,13 @@ pub fn restore(
         let _ = std::fs::remove_dir_all(&staging);
         BK::private_dir(&staging)?;
     }
+    // the key of what Fusion locks: this computer's, or the archive's own where there's none yet
+    let secret = || {
+        BK::local_keys_of(h, crate::locked::FILES)
+            .or_else(|| key.old.for_use(crate::locked::FILES))
+            .map(|k| k.secret())
+    };
+    let mut lock_with = door::locking().then(secret).flatten();
     let (mut put, mut skipped, mut done) = (0i64, 0i64, 0u64);
     let mut failed: Vec<String> = Vec::new();
     for (k, dest, waits) in &jobs {
@@ -2215,16 +2434,28 @@ pub fn restore(
         let Some(n) = found.get(k) else { continue };
         if !waits && !r.overwrite && dest.exists() {
             skipped += 1;
-            if std::fs::metadata(dest).map_or(0, |m| m.len()) != n.meta.size {
+            if door::open(dest).and_then(|c| c.len()).unwrap_or(0) != n.meta.size {
                 log(&format!(
                     "restore: {} is there already, left as it is",
                     dest.display()
                 ));
             }
         } else {
-            match write_node(&place, &repo, n, dest, &dest.display().to_string()) {
+            // (what Fusion locks comes back locked; put back anywhere else, it's an ordinary file)
+            let follows = match k.strip_prefix(&format!("{TOP}/settings/")) {
+                Some(rel) if *waits => crate::locked::follows(h, &h.home.join(rel)),
+                _ => !waits && crate::locked::follows(h, dest),
+            };
+            let lock = lock_with.filter(|_| follows);
+            match write_node(&place, &repo, n, dest, &dest.display().to_string(), lock) {
                 Ok(()) => {
                     if *waits && dest.extension().is_some_and(|x| x == "db") {
+                        // (an archive that was locked: what Fusion made comes after, and is locked too)
+                        if lock_with.is_none()
+                            && matches!(fusion_db::kind(dest), Ok(fusion_db::Kind::Locked))
+                        {
+                            lock_with = secret();
+                        }
                         crate::locked::settle(h, dest, &key.old)?;
                     } else if *waits && k.starts_with(&format!("{TOP}/settings/vault/")) {
                         crate::locked::settle_file(h, dest, &key.old)?;
@@ -2435,6 +2666,20 @@ mod tests {
         let lab = Lab::new("new");
         let r = lab.take().unwrap();
         assert_eq!(Lab::n(at(&r, "counts"), "recordings"), 7);
+        // what takes the space adds up, and the largest files come first
+        let Py::Dict(sizes) = at(&r, "sizes") else {
+            panic!("no sizes: {r:?}");
+        };
+        let all: i64 = sizes
+            .iter()
+            .map(|(k, _)| Lab::n(at(&r, "sizes"), &k.to_str()))
+            .sum();
+        assert_eq!(all, Lab::n(&r, "bytes"));
+        let Py::List(largest) = at(&r, "largest") else {
+            panic!("no largest: {r:?}");
+        };
+        let of: Vec<i64> = largest.iter().map(|x| Lab::n(x, "bytes")).collect();
+        assert!(!of.is_empty() && of.is_sorted_by(|a, b| a >= b), "{of:?}");
         assert_eq!(lab.state(), "good");
         assert!(BK::last_good(&lab.h).is_some() && BK::on(&lab.h));
         // nothing changed: next to nothing is sent
@@ -2489,8 +2734,80 @@ mod tests {
         assert_eq!((Lab::n(&r, "files"), Lab::n(&r, "skipped")), (0, 8));
     }
 
+    /// Locking what Fusion made sends nothing again, and it comes back readable anywhere, and locked at home.
+    #[test]
+    fn what_is_locked_goes_in_as_itself() {
+        // (the files' key is the whole process's)
+        if crate::locked::tests::alone("repository::tests::what_is_locked_goes_in_as_itself")
+            .unwrap()
+        {
+            return;
+        }
+        door::forget_key();
+        let lab = Lab::new("locked");
+        let words = bytes(3_000_000, 5);
+        let there = [
+            "datasets/a/v1/train.jsonl",
+            "shared/One.zip",
+            "tune/mine/a/m.bin",
+        ];
+        for (n, f) in there.iter().enumerate() {
+            let p = lab.h.home.join(f);
+            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+            std::fs::write(p, &words[n * 1_000_000..][..1_000_000]).unwrap();
+        }
+        let mail = lab.h.home.join("mail/me@example.com/spool/1.eml");
+        lab.take().unwrap();
+        // locked where they are
+        door::use_key(BK::local_keys_of(&lab.h, "files").unwrap().secret(), true);
+        for f in there {
+            assert!(door::change(&lab.h.home.join(f), true).unwrap());
+        }
+        assert!(door::change(&mail, true).unwrap());
+        let r = lab.take().unwrap();
+        assert!(Lab::n(&r, "sent") < 60_000, "{}", Lab::n(&r, "sent"));
+        // one that changed is sent, and only that
+        let new = bytes(200_000, 6);
+        door::put(lab.h.home.join(there[0]), &new).unwrap();
+        let r = lab.take().unwrap();
+        let sent = Lab::n(&r, "sent");
+        assert!((200_000..300_000).contains(&sent), "{sent}");
+        // on a computer that locks nothing they're ordinary files
+        let what = ["settings", "email"];
+        door::use_key([1; 32], false);
+        let plain = home(&lab.dir, "plain");
+        lab.restore(&plain, &what, "").unwrap();
+        BK::apply_pending(&plain, &quiet).unwrap().unwrap();
+        assert_eq!(std::fs::read(plain.home.join(there[0])).unwrap(), new);
+        assert_eq!(
+            std::fs::read(plain.home.join(there[2])).unwrap(),
+            words[2_000_000..]
+        );
+        // on one that does, they're never readable on its disk; what's put elsewhere is
+        door::use_key(BK::local_keys_of(&lab.h, "files").unwrap().secret(), true);
+        let other = home(&lab.dir, "other");
+        lab.restore(&other, &what, "").unwrap();
+        BK::apply_pending(&other, &quiet).unwrap().unwrap();
+        let mails = other.home.join("mail/me@example.com/spool/1.eml");
+        for f in there.map(|f| other.home.join(f)).iter().chain([&mails]) {
+            assert!(door::is_ours(f), "{}", f.display());
+        }
+        assert_eq!(door::read(other.home.join(there[0])).unwrap(), new);
+        assert!(
+            door::read_to_string(&mails)
+                .unwrap()
+                .contains("Subject: hi")
+        );
+        let out = lab.dir.join("out");
+        lab.restore(&other, &["email"], &out.to_string_lossy())
+            .unwrap();
+        let mail = std::fs::read_to_string(out.join("email/me@example.com/spool/1.eml"));
+        assert!(mail.unwrap().contains("Subject: hi"));
+    }
+
     #[test]
     fn a_computer_in_use_stays_itself() {
+        use std::io::Write as _;
         let lab = Lab::new("other");
         let k = BK::local_keys_of(&lab.h, "files").unwrap().secret();
         let mut w = fusion_crypt::Writer::new(Vec::new(), &fusion_crypt::Key::new(k)).unwrap();
@@ -2728,6 +3045,120 @@ mod tests {
         let t = Target::new(&lab.h, &target);
         let keys = t.files(&format!("{folder}/{DIR}/keys")).unwrap();
         assert_eq!(keys.len(), 3);
+    }
+
+    /// A drive that takes a while to answer, and refuses one pack.
+    #[derive(Debug, Default)]
+    struct Slow {
+        kept: Memory,
+        now: AtomicU64,
+        most: AtomicU64,
+        refused: Option<Id>,
+    }
+
+    impl ReadBackend for Slow {
+        fn location(&self) -> String {
+            "slow".into()
+        }
+        fn list_with_size(&self, tpe: FileType) -> RusticResult<Vec<(Id, u32)>> {
+            self.kept.list_with_size(tpe)
+        }
+        fn read_full(&self, tpe: FileType, id: &Id) -> RusticResult<Bytes> {
+            self.kept.read_full(tpe, id)
+        }
+        fn read_partial(
+            &self,
+            tpe: FileType,
+            id: &Id,
+            cacheable: bool,
+            offset: u32,
+            length: u32,
+        ) -> RusticResult<Bytes> {
+            self.kept.read_partial(tpe, id, cacheable, offset, length)
+        }
+        fn warmup_path(&self, _tpe: FileType, _id: &Id) -> String {
+            String::new()
+        }
+    }
+
+    impl WriteBackend for Slow {
+        fn write_bytes(
+            &self,
+            tpe: FileType,
+            id: &Id,
+            cacheable: bool,
+            content: BytesList,
+        ) -> RusticResult<()> {
+            let now = self.now.fetch_add(1, Ordering::SeqCst) + 1;
+            self.most.fetch_max(now, Ordering::SeqCst);
+            std::thread::sleep(Duration::from_millis(100));
+            self.now.fetch_sub(1, Ordering::SeqCst);
+            if self.refused == Some(*id) {
+                return Err(RusticError::new(ErrorKind::Backend, "storageQuotaExceeded"));
+            }
+            self.kept.write_bytes(tpe, id, cacheable, content)
+        }
+        fn remove(&self, tpe: FileType, id: &Id, cacheable: bool) -> RusticResult<()> {
+            self.kept.remove(tpe, id, cacheable)
+        }
+    }
+
+    fn gate(inner: Arc<Slow>) -> Gate {
+        Gate {
+            inner,
+            stop: AtomicBool::new(false),
+            broken: Arc::default(),
+            sent: Arc::default(),
+            flight: Arc::default(),
+            packs_read: AtomicU64::new(0),
+            here: None,
+            work: None,
+        }
+    }
+
+    fn id(n: u8) -> Id {
+        Id::new([n; 32])
+    }
+
+    #[test]
+    fn a_remote_gets_several_packs_at_once() {
+        let slow = Arc::new(Slow::default());
+        let g = gate(slow.clone());
+        for n in 0..10 {
+            g.write_bytes(FileType::Pack, &id(n), false, vec![n; 100].into())
+                .unwrap();
+        }
+        // one still on its way is waited for
+        assert_eq!(g.read_full(FileType::Pack, &id(9)).unwrap().len(), 100);
+        g.write_bytes(FileType::Index, &id(99), false, vec![1].into())
+            .unwrap();
+        assert_eq!(slow.most.load(Ordering::SeqCst), AT_ONCE as u64);
+        assert_eq!(g.sent.load(Ordering::SeqCst), 1001);
+        // the index came after every pack it's about
+        let all = slow.kept.all();
+        assert_eq!(all.len(), 11);
+        assert_eq!(all.last().map(|x| x.0), Some(FileType::Index));
+    }
+
+    #[test]
+    fn a_pack_that_did_not_get_there_is_in_no_index() {
+        let slow = Arc::new(Slow {
+            refused: Some(id(2)),
+            ..Slow::default()
+        });
+        let g = gate(slow.clone());
+        for n in 0..3 {
+            g.write_bytes(FileType::Pack, &id(n), false, vec![n; 100].into())
+                .unwrap();
+        }
+        for tpe in [FileType::Index, FileType::Snapshot, FileType::Pack] {
+            let e = g
+                .write_bytes(tpe, &id(99), false, vec![1].into())
+                .unwrap_err();
+            assert!(no_room(&e.display_log()), "{e}");
+        }
+        assert!(slow.kept.all().iter().all(|x| x.0 == FileType::Pack));
+        assert_eq!(g.list_with_size(FileType::Pack).unwrap().len(), 2);
     }
 
     #[test]

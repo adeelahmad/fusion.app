@@ -529,7 +529,7 @@ Every recording, collection, person and name in the graph has a **Page**: AFFiNE
 of its own, as a page or as an endless **Canvas** (shapes, notes, connectors, a pen, frames). Type `/` for
 blocks (headings, lists, to-dos, quotes, code, tables, dividers), `@` to link to anything Fusion
 knows or to show a file in the page, and `#` for files and collections. What you link to lists the page under
-**Mentioned in**. More: [notes](notes.md).
+**Links**. More: [notes](notes.md) and [linking with @](links.md).
 Drop files or pictures in to attach them (kept in the catalogue, up to 64 MB each). A page is kept as you type;
 **Open full size** (or `/notes/m12`, `c3`, `v5`, `e7`) gives it the whole window, and Cmd-K finds pages by what
 they say. A checkbox (`[]` and a space) is also in your [to-dos](todos.md) and on Home; ticking it in one ticks it in the other.
@@ -832,6 +832,9 @@ that the memory was freed and how much Fusion still uses, with **Resume**. A pau
 Syncing with other nodes goes on while paused, so a paused node can be resumed from another. On **Nodes** each
 node has its own **Pause**; a node on an older Fusion can't be paused from here until it's updated.
 
+**By itself.** When other programs need the computer, or it's hot or on battery, Fusion slows its background work down, then
+waits, and goes on once things are calm: [When this computer is busy](busy-computer.md).
+
 ## System: workers and logs
 
 **Workers on a node** (Nodes > Workers on this node; another node's under its **Workers**): how many recordings
@@ -1030,6 +1033,7 @@ release's checksums), and keeps its own config (`rclone_config`, default `~/.con
   (`{year}/{month}/{name}`); never moved, the original stays. Copies happen every few minutes and after each
   watched run (`fusion store status|copy`); the app and other nodes play a recording from there when its
   original can't be reached.
+- **Where Fusion keeps everything**, moving it to another drive, and one limit on all of it: [Where Fusion keeps everything](home-folder.md).
 - **Leftover copies** (Storage > Local storage): when you delete something Fusion had moved to the default store to
   make room, its copy stays there. **Find leftover copies** lists them and **Delete** removes them once you confirm.
   Copies this computer has no record of making are counted and left alone, since another computer may use them.

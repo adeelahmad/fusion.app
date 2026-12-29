@@ -1,0 +1,1 @@
+- Backups to a cloud drive send four files at once instead of one after another, so more of your upload speed is used.

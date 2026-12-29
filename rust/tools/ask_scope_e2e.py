@@ -221,7 +221,7 @@ def main():
     mids = [r[0] for r in con.execute("SELECT id FROM media ORDER BY id LIMIT 3")]
     con.close()
     llm = FakeLLM()
-    env = {k: v for k, v in os.environ.items() if not k.startswith(("PYTTS_", "FUSION_"))}
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("PYTTS_", "FUSION_"))} | {"FUSION_EASE": "off"}
     env.update(PYTTS_HOME=str(WORK / "home"), TZ="UTC", LANG="C.UTF-8", NO_PROXY="127.0.0.1,localhost")
     app = App(env)
     app.start()

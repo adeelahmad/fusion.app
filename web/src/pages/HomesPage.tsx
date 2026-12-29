@@ -13,7 +13,8 @@ import {TextField} from '@react-spectrum/s2/TextField';
 import {ToastQueue} from '@react-spectrum/s2/Toast';
 import {style} from '@react-spectrum/s2/style' with {type: 'macro'};
 import Add from '@react-spectrum/s2/icons/Add';
-import {MentionedIn} from '../mention/Said';
+import {Linked} from '../mention/Linked';
+import {MentionArea} from '../mention/MentionArea';
 import {del, get, patch, post, put, qs, useApi} from '../api';
 import {ago, date, plural} from '../format';
 import {navigate} from '../router';
@@ -410,7 +411,7 @@ function HomeView({id, homes, onChanged}: {id: number; homes: Home[]; onChanged:
             onChange={v => { if (/^\d*$/.test(v)) { save({review_every_days: v ? Number(v) : null}); } }} styles={style({width: 160})} />
         )}
       </div>
-      <TextField label="Note" value={note} onChange={setNote} onBlur={() => note !== (h!.note || '') && save({note})} styles={style({width: 'full'})} />
+      <MentionArea line label="Note" value={note} onChange={setNote} onBlur={() => note !== (h!.note || '') && save({note})} />
 
       <section className={card}>
         <h3 className={style({font: 'title', margin: 0})}>To-dos</h3>
@@ -454,7 +455,7 @@ function HomeView({id, homes, onChanged}: {id: number; homes: Home[]; onChanged:
           </div>
         </section>
       )}
-      <MentionedIn of={`h${id}`} />
+      <section className={card}><Linked of={`h${id}`} /></section>
     </div>
   );
 }

@@ -37,10 +37,14 @@ fn main() -> Result<()> {
         light: env("LIGHT").is_some(),
         ..d
     };
-    let (w, t) = (
-        PathBuf::from(dir).join(chat::WEIGHTS.path),
-        PathBuf::from(dir).join(chat::TOKENIZER.path),
-    );
+    // (a folder with the two files, or the two files themselves with a comma between)
+    let (w, t) = match dir.split_once(',') {
+        Some((w, t)) => (PathBuf::from(w), PathBuf::from(t)),
+        None => (
+            PathBuf::from(dir).join(chat::WEIGHTS.path),
+            PathBuf::from(dir).join(chat::TOKENIZER.path),
+        ),
+    };
     let (train, test) = (read(train)?, read(test)?);
     let ask = |m: &mut ChatModel, e: &Example| {
         let s = Sample {

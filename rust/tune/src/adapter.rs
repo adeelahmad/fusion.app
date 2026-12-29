@@ -48,7 +48,7 @@ pub fn write_atomic(path: &Path, bytes: &[u8]) -> Result<()> {
         std::fs::create_dir_all(d).map_err(|e| os(&e, d))?;
     }
     let tmp = path.with_extension(format!("part-{}", std::process::id()));
-    std::fs::write(&tmp, bytes).map_err(|e| os(&e, &tmp))?;
+    fusion_crypt::door::put(&tmp, bytes).map_err(|e| os(&e, &tmp))?;
     std::fs::rename(&tmp, path).map_err(|e| os(&e, path))
 }
 
@@ -70,6 +70,7 @@ pub fn save(
     m.insert("weight".to_string(), t);
     candle_core::safetensors::save(&m, &tmp)
         .map_err(|e| PyError::new("OSError", format!("the adapter couldn't be saved: {e}")))?;
+    fusion_crypt::door::keep(&tmp).map_err(|e| os(&e, &tmp))?;
     let file = f.join("adapter.safetensors");
     std::fs::rename(&tmp, &file).map_err(|e| os(&e, &file))?;
     let mut desc = json!({"format": FORMAT, "name": name, "base": base, "dim": dim, "created": crate::store::now()});
@@ -90,12 +91,15 @@ pub fn save(
 /// An adapter's weights read back.
 pub fn load(home: &Path, name: &str) -> Result<Adapter> {
     let file = folder(home, name).join("adapter.safetensors");
-    let m = candle_core::safetensors::load(&file, &Device::Cpu).map_err(|e| {
+    let cant = |e: String| {
         lookup_error(format!(
             "the adapter {name} couldn't be read ({}): {e}",
             file.display()
         ))
-    })?;
+    };
+    let b = fusion_crypt::door::read(&file).map_err(|e| cant(e.to_string()))?;
+    let m =
+        candle_core::safetensors::load_buffer(&b, &Device::Cpu).map_err(|e| cant(e.to_string()))?;
     let w = m
         .get("weight")
         .ok_or_else(|| value_error(format!("the adapter {name} has no weight")))?;
@@ -119,7 +123,7 @@ pub fn load(home: &Path, name: &str) -> Result<Adapter> {
 
 /// What `active.json` says: (base, adapter).
 pub fn active(home: &Path) -> Option<(String, String)> {
-    let text = std::fs::read_to_string(active_path(home)).ok()?;
+    let text = fusion_crypt::door::read_to_string(active_path(home)).ok()?;
     let v: Value = serde_json::from_str(&text).ok()?;
     Some((
         v.get("base")?.as_str()?.to_string(),
@@ -206,7 +210,7 @@ pub fn switch(st: &Store, home: &Path, base: &str, name: Option<&str>) -> Result
         });
     };
     let a = load(home, name)?;
-    let about: Value = std::fs::read_to_string(folder(home, name).join("adapter.json"))
+    let about: Value = fusion_crypt::door::read_to_string(folder(home, name).join("adapter.json"))
         .ok()
         .and_then(|t| serde_json::from_str(&t).ok())
         .unwrap_or(Value::Null);

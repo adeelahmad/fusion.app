@@ -1,0 +1,40 @@
+[package]
+name = "fusion-pages"
+version = "0.1.0"
+license = "MIT"
+edition = "2024"
+rust-version = "1.97"
+publish = false
+description = "Notes of a person's own (ADR-198): each a Markdown file in the library with the editor's page beside it, in a tree of pages; its page saved from several windows at once, earlier versions, templates, today's note, the trash and a way out as Markdown; /api/my-notes…"
+
+[dependencies]
+pycompat = { path = "../pycompat" }
+fusion-config = { path = "../config" }
+fusion-catalogue = { path = "../catalogue", features = ["bundled"] }
+# the pages themselves, and the routes' requests and answers
+fusion-reads = { path = "../reads" }
+# one trash for all files, and hearing of a file renamed (ADR-194)
+fusion-files = { path = "../files" }
+fusion-resources = { path = "../resources" }
+# Markdown's own rules: what to escape, tables, addresses
+fusion-notes = { path = "../notes" }
+serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
+base64 = "0.22"
+fastrand = "2"
+sha2 = "0.10"
+# a page is a Yjs document (the editor's own format): read and brought together here with no browser (MIT, pure Rust)
+yrs = "0.28"
+zip = { version = "9.9.0", default-features = false, features = ["deflate"] }
+flate2 = "1"
+
+[dev-dependencies]
+tempfile = "3"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+
+[workspace]
+
+[patch.crates-io]
+# SQLite that can open locked databases (rust/sqlite/README.md)
+libsqlite3-sys = { path = "../sqlite" }

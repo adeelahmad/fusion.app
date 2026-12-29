@@ -13,6 +13,12 @@
 /* End PBXAggregateTarget section */
 
 /* Begin PBXBuildFile section */
+		57855827B4FA5754BB581244 /* FusionWatchWidgets.appex in Embed */ = {isa = PBXBuildFile; fileRef = 36FE3AF13EA6C91BF149F32A /* FusionWatchWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		13BEE0CBE8ECC21FDA5DFBF4 /* watch/widgets/Face.swift in FusionWatchWidgets */ = {isa = PBXBuildFile; fileRef = A3BCDBC63CFB3F7BE4D45394 /* watch/widgets/Face.swift in FusionWatchWidgets */; };
+		CE760F77B99F5B95FB7F6C28 /* widgets/Glance.swift in FusionWidgets */ = {isa = PBXBuildFile; fileRef = 169475C360AD80DE6577A29B /* widgets/Glance.swift in FusionWidgets */; };
+		41E9B5E63DF11E670ECFA2AF /* shared/Doors.swift in FusionWidgets */ = {isa = PBXBuildFile; fileRef = 0890FDF1B9ABE8143614D5B0 /* shared/Doors.swift in FusionWidgets */; };
+		991E6279FB3A95FA33E4B0A2 /* shared/Doors.swift in Fusion */ = {isa = PBXBuildFile; fileRef = 0890FDF1B9ABE8143614D5B0 /* shared/Doors.swift in Fusion */; };
+		0135123BE216EC51E0CA33FD /* app/Outside.swift in Fusion */ = {isa = PBXBuildFile; fileRef = 0AC97AE3EF22ECAF7F0F9587 /* app/Outside.swift in Fusion */; };
 		F945033713544CBBF7883B76 /* main.c in target */ = {isa = PBXBuildFile; fileRef = 406E031B8824EA26AE0BF4D7 /* main.c */; };
 		52FBA7A3D32D0935A158AFCA /* start.c in target */ = {isa = PBXBuildFile; fileRef = FA9EF7DE387F8EADBB1E93B7 /* start.c */; };
 		4C4F4F4B0000000000000002 /* look/Assets.xcassets in target */ = {isa = PBXBuildFile; fileRef = 4C4F4F4B0000000000000001 /* look/Assets.xcassets */; };
@@ -44,6 +50,7 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
+		30799B4DCFB1FBA97375AB71 /* FusionWatch needs FusionWatchWidgets proxy */ = {isa = PBXContainerItemProxy; containerPortal = A2C37EF125A7E9061C28E18E /* Project object */; proxyType = 1; remoteGlobalIDString = 7F7BCE2F2C07D026E5F1F8C2; remoteInfo = FusionWatchWidgets; };
 		73BFD178205F3BBB04DEE42B /* Fusion needs Rust proxy */ = {isa = PBXContainerItemProxy; containerPortal = A2C37EF125A7E9061C28E18E /* Project object */; proxyType = 1; remoteGlobalIDString = C07E25B0557BC2BA6E8CA47E; remoteInfo = Rust; };
 		835F95ABD6DDDAB0BD94576E /* Fusion needs FusionKeyboard proxy */ = {isa = PBXContainerItemProxy; containerPortal = A2C37EF125A7E9061C28E18E /* Project object */; proxyType = 1; remoteGlobalIDString = 54B5A24EBB5C662F5DE26286; remoteInfo = FusionKeyboard; };
 		5E65E8E26BD03E3AEF225972 /* FusionKeyboard needs Rust proxy */ = {isa = PBXContainerItemProxy; containerPortal = A2C37EF125A7E9061C28E18E /* Project object */; proxyType = 1; remoteGlobalIDString = C07E25B0557BC2BA6E8CA47E; remoteInfo = Rust; };
@@ -58,6 +65,7 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXCopyFilesBuildPhase section */
+		01058D3F94950B9D3FE310DF /* Embed the Watch widgets */ = {isa = PBXCopyFilesBuildPhase; buildActionMask = 2147483647; runOnlyForDeploymentPostprocessing = 0; dstPath = ""; dstSubfolderSpec = 13; files = (57855827B4FA5754BB581244 /* FusionWatchWidgets.appex in Embed */, ); name = "Embed the Watch widgets"; };
 		B48046FD43E17F32B15BD9C5 /* Embed the extensions */ = {isa = PBXCopyFilesBuildPhase; buildActionMask = 2147483647; runOnlyForDeploymentPostprocessing = 0; dstPath = ""; dstSubfolderSpec = 13; files = (
 				CDC527FB4BDF9492BC284496 /* FusionKeyboard.appex in Embed */,
 				86324AB16925CCF50DBC4F2D /* FusionShare.appex in Embed */,
@@ -69,6 +77,12 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		36FE3AF13EA6C91BF149F32A /* FusionWatchWidgets.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = FusionWatchWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		DAA1EA2DE09C2D3720A49362 /* watch/widgets/Info.plist, Watch */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "watch/widgets/Info.plist"; sourceTree = "<group>"; };
+		A3BCDBC63CFB3F7BE4D45394 /* watch/widgets/Face.swift, Watch */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "watch/widgets/Face.swift"; sourceTree = "<group>"; };
+		169475C360AD80DE6577A29B /* widgets/Glance.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "widgets/Glance.swift"; sourceTree = "<group>"; };
+		0890FDF1B9ABE8143614D5B0 /* shared/Doors.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "shared/Doors.swift"; sourceTree = "<group>"; };
+		0AC97AE3EF22ECAF7F0F9587 /* app/Outside.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "app/Outside.swift"; sourceTree = "<group>"; };
 		406E031B8824EA26AE0BF4D7 /* main.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = "app/main.c"; sourceTree = "<group>"; };
 		4C4F4F4B0000000000000001 /* look/Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = "look/Assets.xcassets"; sourceTree = "<group>"; };
 		28AAD1477D5182D66D4B03B3 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = "app/Assets.xcassets"; sourceTree = "<group>"; };
@@ -118,6 +132,7 @@
 				2AC2E3266886D753EE06A997 /* FusionScreen.appex */,
 				4823B8F3E8A91DBF8D856516 /* FusionLook.appex */,
 				80C3561EE26F01E7D7B259B3 /* FusionWatch.app */,
+				36FE3AF13EA6C91BF149F32A /* FusionWatchWidgets.appex */,
 			); name = Products; sourceTree = "<group>"; };
 		62BCE9422FF2D14F69AB80A1 /* Main */ = {isa = PBXGroup; children = (
 				406E031B8824EA26AE0BF4D7 /* main.c */,
@@ -134,6 +149,11 @@
 				5B5EDA0BD877AC0A756CCF08 /* watch/Recorder.swift */,
 				A34C42AF3934B8BC1667365D /* watch/Assets.xcassets */,
 				EE6E9F677D7A8C855284E126 /* watch/Info.plist */,
+				DAA1EA2DE09C2D3720A49362 /* watch/widgets/Info.plist, Watch */,
+				A3BCDBC63CFB3F7BE4D45394 /* watch/widgets/Face.swift, Watch */,
+				169475C360AD80DE6577A29B /* widgets/Glance.swift */,
+				0890FDF1B9ABE8143614D5B0 /* shared/Doors.swift */,
+				0AC97AE3EF22ECAF7F0F9587 /* app/Outside.swift */,
 				FA9EF7DE387F8EADBB1E93B7 /* start.c */,
 				619723222E558759C032D879 /* keyboard/Info.plist */,
 				F248F210CD5B0F491DCDD892 /* share/start.c */,
@@ -156,6 +176,7 @@
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
+		7F7BCE2F2C07D026E5F1F8C2 /* FusionWatchWidgets target */ = {isa = PBXNativeTarget; buildConfigurationList = CBAD8FE0A6387BC391D973F5 /* FusionWatchWidgets configurations */; buildPhases = (A28A1D9028A0B62C897151D2 /* FusionWatchWidgets sources */, ); buildRules = (); dependencies = (); name = FusionWatchWidgets; productName = FusionWatchWidgets; productReference = 36FE3AF13EA6C91BF149F32A /* FusionWatchWidgets.appex */; productType = "com.apple.product-type.app-extension"; };
 		393361AF6530F8D99981D02B /* Fusion target */ = {isa = PBXNativeTarget; buildConfigurationList = 87AA0EBFE834E538939C153C /* Fusion configurations */; buildPhases = (
 				168017323B2122379789DCFF /* App sources */,
 				8B3CF8E87C9099180E5CF488 /* App resources */,
@@ -187,7 +208,7 @@
 			); buildRules = (); dependencies = (
 				638662F0E8AAFCE3B13E9593 /* FusionLook needs Rust */,
 			); name = FusionLook; productName = FusionLook; productReference = 4823B8F3E8A91DBF8D856516 /* FusionLook.appex */; productType = "com.apple.product-type.app-extension"; };
-		3389E621290FF8D004E67B44 /* FusionWatch target */ = {isa = PBXNativeTarget; buildConfigurationList = 0B2306BF43D4E789A5545F3D /* FusionWatch configurations */; buildPhases = (F0C37110D287E0FDBF5ACC1B /* Watch sources */, 0B8AA410A3987397BD516E22 /* Watch resources */, ); buildRules = (); dependencies = (); name = FusionWatch; productName = FusionWatch; productReference = 80C3561EE26F01E7D7B259B3 /* FusionWatch.app */; productType = "com.apple.product-type.application"; };
+		3389E621290FF8D004E67B44 /* FusionWatch target */ = {isa = PBXNativeTarget; buildConfigurationList = 0B2306BF43D4E789A5545F3D /* FusionWatch configurations */; buildPhases = (F0C37110D287E0FDBF5ACC1B /* Watch sources */, 0B8AA410A3987397BD516E22 /* Watch resources */, 01058D3F94950B9D3FE310DF /* Embed the Watch widgets */, ); buildRules = (); dependencies = (678B1D204081D5984F0A4A26 /* FusionWatch needs FusionWatchWidgets */, ); name = FusionWatch; productName = FusionWatch; productReference = 80C3561EE26F01E7D7B259B3 /* FusionWatch.app */; productType = "com.apple.product-type.application"; };
 		642C4448ED701BCBE104F3CC /* FusionScreen target */ = {isa = PBXNativeTarget; buildConfigurationList = A0D9B3047894422F87522B6D /* FusionScreen configurations */; buildPhases = (
 				E3556093AE83E4909E832715 /* FusionScreen sources */,
 			); buildRules = (); dependencies = (
@@ -208,6 +229,7 @@
 				642C4448ED701BCBE104F3CC /* FusionScreen target */,
 				5EB7D624CDF7712426AE5D9E /* FusionLook target */,
 				3389E621290FF8D004E67B44 /* FusionWatch target */,
+				7F7BCE2F2C07D026E5F1F8C2 /* FusionWatchWidgets target */,
 				C07E25B0557BC2BA6E8CA47E /* Rust target */,
 			); };
 /* End PBXProject section */
@@ -230,6 +252,7 @@
 /* End PBXShellScriptBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
+		A28A1D9028A0B62C897151D2 /* FusionWatchWidgets sources */ = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; runOnlyForDeploymentPostprocessing = 0; files = (13BEE0CBE8ECC21FDA5DFBF4 /* watch/widgets/Face.swift in FusionWatchWidgets */, ); };
 		168017323B2122379789DCFF /* App sources */ = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; runOnlyForDeploymentPostprocessing = 0; files = (
 				F945033713544CBBF7883B76 /* main.c in target */,
 				A358773BB49E616DBA3E750D /* shared/Intents.swift in target */,
@@ -237,6 +260,8 @@
 				18FAC80C33DFF0976837F7D9 /* app/Bridge.swift in target */,
 				B5E20F520DD1B360C9DFE07D /* shared/Recording.swift in Fusion */,
 				6A010B67776C238F30F4A76B /* app/Live.swift in Fusion */,
+				991E6279FB3A95FA33E4B0A2 /* shared/Doors.swift in Fusion */,
+				0135123BE216EC51E0CA33FD /* app/Outside.swift in Fusion */,
 				3D5C1A0E7B9F42688E1D0A55 /* Ear.swift in target */,
 			); };
 		52E76CBEA919AEA32EBC6E75 /* Keyboard sources */ = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; runOnlyForDeploymentPostprocessing = 0; files = (
@@ -254,11 +279,14 @@
 			); };
 		E7E19982433E946DDC81640D /* FusionWidgets sources */ = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; runOnlyForDeploymentPostprocessing = 0; files = (
 				7107EABF8C57A9486CFA7E94 /* widgets/Widgets.swift in FusionWidgets */,
+				CE760F77B99F5B95FB7F6C28 /* widgets/Glance.swift in FusionWidgets */,
+				41E9B5E63DF11E670ECFA2AF /* shared/Doors.swift in FusionWidgets */,
 				ED930BCE92E6BAD942CF7D6B /* shared/Recording.swift in FusionWidgets */,
 			); };
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
+		678B1D204081D5984F0A4A26 /* FusionWatch needs FusionWatchWidgets */ = {isa = PBXTargetDependency; target = 7F7BCE2F2C07D026E5F1F8C2 /* FusionWatchWidgets target */; targetProxy = 30799B4DCFB1FBA97375AB71 /* FusionWatch needs FusionWatchWidgets proxy */; };
 		D0653E8D6D811AACCF337BE5 /* Fusion needs Rust */ = {isa = PBXTargetDependency; target = C07E25B0557BC2BA6E8CA47E /* Rust target */; targetProxy = 73BFD178205F3BBB04DEE42B /* Fusion needs Rust proxy */; };
 		BECCB8E76506227B2FFD84B6 /* Fusion needs FusionKeyboard */ = {isa = PBXTargetDependency; target = 54B5A24EBB5C662F5DE26286 /* FusionKeyboard target */; targetProxy = 835F95ABD6DDDAB0BD94576E /* Fusion needs FusionKeyboard proxy */; };
 		9556C7194D77857C6EF518C7 /* FusionKeyboard needs Rust */ = {isa = PBXTargetDependency; target = C07E25B0557BC2BA6E8CA47E /* Rust target */; targetProxy = 5E65E8E26BD03E3AEF225972 /* FusionKeyboard needs Rust proxy */; };
@@ -273,6 +301,8 @@
 /* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
+		798B31FC73B9FED0E884DD49 /* FusionWatchWidgets Release */ = {isa = XCBuildConfiguration; buildSettings = {APPLICATION_EXTENSION_API_ONLY = YES; INFOPLIST_FILE = watch/widgets/Info.plist; PRODUCT_BUNDLE_IDENTIFIER = "$(FUSION_ID).watch.widgets"; PRODUCT_NAME = FusionWatchWidgets; SDKROOT = watchos; SUPPORTED_PLATFORMS = "watchos watchsimulator"; TARGETED_DEVICE_FAMILY = 4; ARCHS = "$(ARCHS_STANDARD)"; WATCHOS_DEPLOYMENT_TARGET = 10.0; CODE_SIGN_ENTITLEMENTS = ""; OTHER_LDFLAGS = ""; SWIFT_VERSION = 5.0; SKIP_INSTALL = YES; LD_RUNPATH_SEARCH_PATHS = "@executable_path/../../Frameworks"; }; name = Release; };
+		81D52CC84D91C0DED5ED733A /* FusionWatchWidgets Debug */ = {isa = XCBuildConfiguration; buildSettings = {APPLICATION_EXTENSION_API_ONLY = YES; INFOPLIST_FILE = watch/widgets/Info.plist; PRODUCT_BUNDLE_IDENTIFIER = "$(FUSION_ID).watch.widgets"; PRODUCT_NAME = FusionWatchWidgets; SDKROOT = watchos; SUPPORTED_PLATFORMS = "watchos watchsimulator"; TARGETED_DEVICE_FAMILY = 4; ARCHS = "$(ARCHS_STANDARD)"; WATCHOS_DEPLOYMENT_TARGET = 10.0; CODE_SIGN_ENTITLEMENTS = ""; OTHER_LDFLAGS = ""; SWIFT_VERSION = 5.0; SKIP_INSTALL = YES; LD_RUNPATH_SEARCH_PATHS = "@executable_path/../../Frameworks"; }; name = Debug; };
 		40609A412964FFB79DAE9C3A /* Project Debug */ = {isa = XCBuildConfiguration; baseConfigurationReference = 72B1E145FF31C363E2C55051 /* Config.xcconfig */; buildSettings = {
 				GCC_OPTIMIZATION_LEVEL = 0;
 				DEBUG_INFORMATION_FORMAT = dwarf;
@@ -389,7 +419,6 @@
 				OTHER_LDFLAGS = "";
 				SWIFT_VERSION = 5.0;
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) FUSION_WIDGETS";
-				CODE_SIGN_ENTITLEMENTS = "";
 			}; name = Debug; };
 		29984677F580B42766A7AD03 /* FusionWidgets Release */ = {isa = XCBuildConfiguration; buildSettings = {
 				APPLICATION_EXTENSION_API_ONLY = YES;
@@ -401,11 +430,11 @@
 				OTHER_LDFLAGS = "";
 				SWIFT_VERSION = 5.0;
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) FUSION_WIDGETS";
-				CODE_SIGN_ENTITLEMENTS = "";
 			}; name = Release; };
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
+		CBAD8FE0A6387BC391D973F5 /* FusionWatchWidgets configurations */ = {isa = XCConfigurationList; buildConfigurations = (81D52CC84D91C0DED5ED733A /* FusionWatchWidgets Debug */, 798B31FC73B9FED0E884DD49 /* FusionWatchWidgets Release */, ); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
 		EA4CB304C2116E38EA8A7F98 /* Project configurations */ = {isa = XCConfigurationList; buildConfigurations = (
 				40609A412964FFB79DAE9C3A /* Project Debug */,
 				24B7DFA423B1C8A2130AE03E /* Project Release */,

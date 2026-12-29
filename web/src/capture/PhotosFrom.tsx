@@ -1,5 +1,6 @@
-// /capture/photos - Photos from Apple (ADR-151): a photo library out of iCloud Photos into plain folders, from Apple's
-// own download or the Photos app on this Mac, and whether anything is missing. Nothing at Apple is ever changed.
+// /capture/photos and /capture/google-photos (ADR-151, ADR-195): a photo library out of iCloud Photos or Google Photos into
+// plain folders, from Apple's or Google's own download or the Photos app on this Mac, and whether anything is missing.
+// Nothing at Apple or Google is ever changed.
 import {ReactNode, useEffect, useState} from 'react';
 import {Button} from '@react-spectrum/s2/Button';
 import {Switch} from '@react-spectrum/s2/Switch';
@@ -18,11 +19,15 @@ interface Last {
   parts_missing: string[]; undated_rows: number; unsure: number; some: boolean; error: string; whole: boolean;
   check: {at: number; right: number; wrong: string[]} | null;
 }
-interface Work {checking: boolean; looking: boolean; since: number; done: number; of: number; name: string; bytes: number}
+interface Work {from: Whose; checking: boolean; looking: boolean; since: number; done: number; of: number; name: string; bytes: number}
+type Whose = 'apple' | 'google';
+const NAME = {apple: 'Apple', google: 'Google'};
+/** Where a missing one can be looked for. */
+const SITE = {apple: 'icloud.com/photos', google: 'photos.google.com'};
 interface State {mac: boolean; usual: string; last: Last | null; work: Work | null}
 interface Seen {
   paths: string[]; pictures: number; videos: number; live: number; others: number; hidden: number; deleted: number; favourites: number;
-  albums: number; listed: number; missing: number; parts_missing: string[]; bytes: number; bytes_all: number; free: number | null; apple: boolean;
+  albums: number; listed: number; missing: number; parts_missing: string[]; bytes: number; bytes_all: number; free: number | null; apple: boolean; google: boolean; archived: number;
 }
 
 const n = (x: number) => x.toLocaleString();
@@ -40,16 +45,16 @@ function Working({w, onStop}: {w: Work; onStop: () => void}) {
 }
 
 /** The last import: whether it's all here, and what isn't. */
-function Result({l, busy, act}: {l: Last; busy: boolean; act: (ask: () => Promise<any>) => void}) {
+function Result({l, whose, busy, act}: {l: Last; whose: Whose; busy: boolean; act: (ask: () => Promise<any>) => void}) {
   let r = l.report;
-  let again = () => act(() => post('/api/photos/start', {app: l.app, paths: l.paths, to: l.to, hidden: l.want.hidden, deleted: l.want.deleted, library: l.library}));
+  let again = () => act(() => post('/api/photos/start', {from: whose, app: l.app, paths: l.paths, to: l.to, hidden: l.want.hidden, deleted: l.want.deleted, library: l.library}));
   let whole = !!r && l.whole && !l.error && !l.parts_missing.length && !l.some;
   let checked = l.check && !l.check.wrong.length && r && l.check.at >= (l.ended || 0);
   let wrong: ReactNode[] = [
     l.error && l.error !== 'Stopped.' && l.error,
-    !!l.parts_missing.length && `Not all of Apple’s files are there: ${l.parts_missing.join(', ')}. Download them, put them with the others, then carry on.`,
+    !!l.parts_missing.length && `Not all of ${NAME[whose]}’s files are there: ${l.parts_missing.join(', ')}. Download them, put them with the others, then carry on.`,
     l.some && 'The Photos app let Fusion see only some of your photos. In System Settings › Privacy & Security › Photos, choose Full Access for Fusion, then carry on.',
-    !!r?.missing && `${plural(r.missing, 'file')} in Apple’s lists ${r.missing === 1 ? 'wasn’t' : 'weren’t'} in what it sent. Their names are in “Not in the download.txt”: look for them at icloud.com/photos.`,
+    !!r?.missing && `${plural(r.missing, 'file')} in ${NAME[whose]}’s lists ${r.missing === 1 ? 'wasn’t' : 'weren’t'} in what it sent. Their names are in “Not in the download.txt”: look for them at ${SITE[whose]}.`,
     !!r?.failed.length && `${plural(r.failed.length, 'file')} didn’t come. Carry on to try again.`
   ].filter(Boolean);
   return (
@@ -70,12 +75,12 @@ function Result({l, busy, act}: {l: Last; busy: boolean; act: (ask: () => Promis
       {!!l.check?.wrong.length && <ul className="fu-plainlist">{l.check.wrong.slice(0, 20).map(w => <li key={w}>{w}</li>)}</ul>}
       <div className="fu-capmore fu-photoacts">
         {(!whole || !!l.check?.wrong.length) && <Act main disabled={busy} onPress={again}>Carry on</Act>}
-        {r && <Act main={whole && !checked} disabled={busy} onPress={() => act(() => post('/api/photos/check'))}>Check every file</Act>}
+        {r && <Act main={whole && !checked} disabled={busy} onPress={() => act(() => post('/api/photos/check', {from: whose}))}>Check every file</Act>}
         {whole && <Act disabled={busy} onPress={again}>Look for new ones</Act>}
-        <Act href="/resources?tab=all&kind=image">See them in your library</Act>
+        <Act href="/photos">See them in Photos</Act>
       </div>
-      {whole && <p className="fu-muted">{checked ? 'Before you turn off iCloud Photos, copy the folder to a second disk. Turning it off, or deleting anything at Apple, is yours to do: Fusion never does.'
-        : 'Check every file, then copy the folder to a second disk, before you turn off iCloud Photos.'}</p>}
+      {whole && <p className="fu-muted">{checked ? `Before you turn off ${whose === 'apple' ? 'iCloud' : 'Google'} Photos, copy the folder to a second disk. Turning it off, or deleting anything at ${NAME[whose]}, is yours to do: Fusion never does.`
+        : `Check every file, then copy the folder to a second disk, before you turn off ${whose === 'apple' ? 'iCloud' : 'Google'} Photos.`}</p>}
     </>
   );
 }
@@ -92,7 +97,7 @@ function Options({seen, hidden, setHidden, deleted, setDeleted, library, setLibr
   );
 }
 
-function Begin({st, act, busy}: {st: State; busy: boolean; act: (ask: () => Promise<any>) => void}) {
+function Begin({st, whose, act, busy}: {st: State; whose: Whose; busy: boolean; act: (ask: () => Promise<any>) => void}) {
   let [app, setApp] = useState(false);
   let [path, setPath] = useState('');
   let [to, setTo] = useState(st.last?.to || st.usual);
@@ -107,11 +112,11 @@ function Begin({st, act, busy}: {st: State; busy: boolean; act: (ask: () => Prom
     setError('');
     setSeen(null);
     try {
-      let got = await post<Seen>('/api/photos/look', {paths, to});
+      let got = await post<Seen>('/api/photos/look', {from: whose, paths, to});
       if (got.paths.length) {
         setSeen(got);
       } else {
-        setError('There’s nothing called “iCloud Photos” in Downloads. Paste the folder Apple’s files are in.');
+        setError(`There’s nothing called “${whose === 'apple' ? 'iCloud Photos' : 'takeout'}” in Downloads. Paste the folder ${NAME[whose]}’s files are in.`);
       }
     } catch (e: any) {
       setError(e.message);
@@ -119,12 +124,12 @@ function Begin({st, act, busy}: {st: State; busy: boolean; act: (ask: () => Prom
       setLooking(false);
     }
   };
-  let start = () => act(() => post('/api/photos/start', {app, paths: seen?.paths || [], to, hidden, deleted, library}));
+  let start = () => act(() => post('/api/photos/start', {from: whose, app, paths: seen?.paths || [], to, hidden, deleted, library}));
   let options = <Options {...{seen, app, hidden, setHidden, deleted, setDeleted, library, setLibrary}} />;
   let where = <TextField UNSAFE_style={{width: '100%', maxWidth: 560}} label="Put them in" value={to} onChange={setTo} description="Any folder of yours, on any disk. They stay plain files that open without Fusion." />;
   return (
     <>
-      {st.mac && (
+      {st.mac && whose === 'apple' && (
         <div className="fu-capmore fu-photoacts" role="group" aria-label="Where from">
           <button type="button" className={`fu-btn${app ? '' : ' fu-on'}`} aria-pressed={!app} onClick={() => setApp(false)}>From Apple’s download</button>
           <button type="button" className={`fu-btn${app ? ' fu-on' : ''}`} aria-pressed={app} onClick={() => setApp(true)}>From the Photos app on this Mac</button>
@@ -139,28 +144,34 @@ function Begin({st, act, busy}: {st: State; busy: boolean; act: (ask: () => Prom
         </>
       ) : (
         <>
-          <ol className="fu-placesteps">
+          {whose === 'google' ? (
+            <ol className="fu-placesteps">
+              <li>Go to <a href="https://takeout.google.com/settings/takeout/custom/photo" target="_blank" rel="noreferrer">takeout.google.com</a>: <b>Google Photos</b> is picked already. Press <b>Next step</b>, keep <b>.zip</b>, choose <b>50 GB</b> files, then <b>Create export</b>.</li>
+              <li>Google writes to you when it’s ready, in minutes or a few days. Download every file within 7 days, into one folder. You don’t need to unzip them.</li>
+              <li>Show Fusion where they are.</li>
+            </ol>
+          ) : <ol className="fu-placesteps">
             <li>Go to <a href="https://privacy.apple.com" target="_blank" rel="noreferrer">privacy.apple.com</a>, choose <b>Request a copy of your data</b>, tick only <b>iCloud Photos</b>, and pick the largest file size. This doesn’t work while Advanced Data Protection is on.</li>
             <li>Apple writes to you when it’s ready, which can take a week. Download every file within 14 days, into one folder. You don’t need to unzip them.</li>
             <li>Show Fusion where they are.</li>
-          </ol>
+          </ol>}
           <form className="fu-photopath" onSubmit={e => {
             e.preventDefault();
             void look([path]);
           }}>
-            <TextField UNSAFE_style={{flex: '1 1 320px', maxWidth: 560}} label="Folder or zip file from Apple" value={path} onChange={setPath} placeholder="~/Downloads/iCloud Photos" />
+            <TextField UNSAFE_style={{flex: '1 1 320px', maxWidth: 560}} label={`Folder or zip file from ${NAME[whose]}`} value={path} onChange={setPath} placeholder={whose === 'apple' ? '~/Downloads/iCloud Photos' : '~/Downloads/takeout-…-001.zip'} />
             <Button variant="secondary" type="submit" isPending={looking} isDisabled={!path.trim()}>Look inside</Button>
             <Button variant="secondary" isDisabled={looking} onPress={() => look([])}>Find it in Downloads</Button>
           </form>
           <ErrorNote error={error} />
           {seen && (
             <>
-              {!seen.apple && <p className="fu-capnote" data-bad>Nothing in here says it’s from Apple. Check it’s the right folder: every file in it would be copied.</p>}
+              {!(whose === 'apple' ? seen.apple : seen.google) && <p className="fu-capnote" data-bad>Nothing in here says it’s from {NAME[whose]}. Check it’s the right folder: every file in it would be copied.</p>}
               <Facts rows={[
-                ['Pictures', n(seen.pictures)], ['Videos', n(seen.videos)], ['Live Photos', seen.live ? n(seen.live) : ''], ['Favourites', seen.favourites ? n(seen.favourites) : ''], ['Albums', seen.albums ? n(seen.albums) : ''],
+                ['Pictures', n(seen.pictures)], ['Videos', n(seen.videos)], ['Live Photos', seen.live ? n(seen.live) : ''], ['Favourites', seen.favourites ? n(seen.favourites) : ''], ['Archived', seen.archived ? n(seen.archived) : ''], ['Albums', seen.albums ? n(seen.albums) : ''],
                 ['Other files', seen.others ? n(seen.others) : ''], ['Size', size(seen.bytes_all)], ['Free on the disk', seen.free == null ? '' : size(seen.free)]
               ]} />
-              {!!seen.parts_missing.length && <p className="fu-capnote" data-bad>{`Not all of Apple’s files are there: ${seen.parts_missing.join(', ')}. You can start, and add them later.`}</p>}
+              {!!seen.parts_missing.length && <p className="fu-capnote" data-bad>{`Not all of ${NAME[whose]}’s files are there: ${seen.parts_missing.join(', ')}. You can start, and add them later.`}</p>}
               {where}
               {options}
               <Button variant="accent" isDisabled={busy || !to.trim()} onPress={start}>Bring them over</Button>
@@ -172,8 +183,8 @@ function Begin({st, act, busy}: {st: State; busy: boolean; act: (ask: () => Prom
   );
 }
 
-export function ApplePhotos() {
-  let r = useApi<State>('/api/photos');
+export function PhotosFrom({whose}: {whose: Whose}) {
+  let r = useApi<State>(`/api/photos?from=${whose}`);
   let [busy, setBusy] = useState(false);
   let [error, setError] = useState('');
   let [other, setOther] = useState(false);
@@ -201,18 +212,20 @@ export function ApplePhotos() {
   }, [working]);
   return (
     <Page>
-      <PageHeader title="Photos from Apple" description="Bring your photo library out of iCloud into folders of your own: originals, edits, Live Photos, videos, dates, albums and favourites. Fusion never changes or deletes anything at Apple." />
+      <PageHeader title={`Photos from ${NAME[whose]}`} description={whose === 'apple'
+        ? 'Bring your photo library out of iCloud into folders of your own: originals, edits, Live Photos, videos, dates, albums and favourites. Fusion never changes or deletes anything at Apple.'
+        : 'Bring everything out of Google Photos into folders of your own: originals, edits, moving photos, videos, dates, places, captions, albums and favourites. Fusion never changes or deletes anything at Google.'} />
       <Section attn="high">
         <div className="fu-photos">
           {r.error && <ErrorNote error={r.error.message} />}
           <ErrorNote error={error} />
-          {!st ? !r.error && <Loading /> : st.work ? <Working w={st.work} onStop={() => act(() => post('/api/photos/stop'))} />
+          {!st ? !r.error && <Loading /> : st.work && st.work.from !== whose ? <p>{`Fusion is bringing your photos from ${NAME[st.work.from]} now. This one can start when that’s done.`}</p> : st.work ? <Working w={st.work} onStop={() => act(() => post('/api/photos/stop', {from: whose}))} />
             : st.last && !other ? (
               <>
-                <Result l={st.last} busy={busy} act={act} />
+                <Result l={st.last} whose={whose} busy={busy} act={act} />
                 <p><Act disabled={busy} onPress={() => setOther(true)}>Bring from somewhere else</Act></p>
               </>
-            ) : <Begin st={st} busy={busy} act={act} />}
+            ) : <Begin st={st} whose={whose} busy={busy} act={act} />}
         </div>
       </Section>
     </Page>

@@ -87,7 +87,7 @@ export function told(text: string, undo?: () => Promise<unknown>) {
     undo().then(countsChanged, oops);
   }} : {timeout: 4000});
 }
-export const filedAs = (p: Paper, who: string[]) => `Filed under ${who.join(' and ')}${p.replaces ? `. “${p.replaces.title}” is marked as replaced` : ''}`;
+export const filedAs = (p: Paper, who: string[]) => `Filed ${who.length ? `under ${who.join(' and ')}` : `in ${p.section_name || 'Documents'}`}${p.replaces ? `. “${p.replaces.title}” is marked as replaced` : ''}`;
 
 /** Several at once: what couldn't be is said, the rest is filed, and Undo puts all of it back. */
 export async function fileAll(ps: Paper[], person?: string) {

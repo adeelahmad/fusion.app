@@ -991,6 +991,7 @@ mod tests {
                 offset: |_| 0,
             },
             waiting: &[],
+            offline: &[],
         };
         load(go, &Client::new(&http, &a, "t"), &here).unwrap()
     }

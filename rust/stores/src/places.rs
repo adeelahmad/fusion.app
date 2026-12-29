@@ -53,7 +53,7 @@ pub fn add(h: &Here, given: &Py) -> Result<(Py, Option<String>)> {
 }
 
 /// The drives plugged in: other disks than the one the home is on.
-fn drives(h: &Here) -> Vec<PathBuf> {
+pub fn drives(home: &Path) -> Vec<PathBuf> {
     let mut out: Vec<PathBuf> = Vec::new();
     let mut inside = |d: &Path| {
         if let Ok(all) = std::fs::read_dir(d) {
@@ -89,7 +89,7 @@ fn drives(h: &Here) -> Vec<PathBuf> {
         }
     };
     // (a folder that's part of the system's own disk isn't a drive)
-    let ours = [disk(&h.home), disk(Path::new("/")), disk(Path::new("/mnt"))];
+    let ours = [disk(home), disk(Path::new("/")), disk(Path::new("/mnt"))];
     out.retain(|p| {
         let d = disk(p);
         p.is_dir() && d.is_some() && !ours.contains(&d)
@@ -128,7 +128,7 @@ pub fn suggested(h: &Here) -> Result<Py> {
         .filter(|c| **c != "recordings")
         .map(|c| s(*c))
         .collect();
-    for d in drives(h) {
+    for d in drives(&h.home) {
         let target = d.join(FOLDER).to_string_lossy().into_owned();
         let free = ST::disk_free(&d).unwrap_or(0);
         let read_only = std::fs::metadata(&d).is_ok_and(|m| m.permissions().readonly());

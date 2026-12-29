@@ -37,14 +37,43 @@
 	<string>Fusion hears you when you talk with it, tap the microphone on its keyboard, press Record or film a video. What you say stays on this device and your own computer.</string>
 	<!-- a recording shows on the lock screen for as long as it goes on (app/Live.swift) -->
 	<key>NSSupportsLiveActivities</key><true/>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>When you turn it on, Fusion sends your new photos and videos to your own computer only. It never changes or deletes any.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>Fusion takes photos, films and scans paper when you ask it to, and sends them to your own computer only.</string>
 	<!-- a recording goes on, and a recording plays on, with the screen locked -->
 	<key>UIBackgroundModes</key>
-	<array><string>audio</string><string>processing</string></array>
+	<array><string>audio</string><string>processing</string><string>fetch</string></array>
 	<!-- what waits to be sent goes in the background too (ios/src/later.rs) -->
 	<key>BGTaskSchedulerPermittedIdentifiers</key>
-	<array><string>$(PRODUCT_BUNDLE_IDENTIFIER).send</string></array>
+	<array><string>$(PRODUCT_BUNDLE_IDENTIFIER).send</string><string>$(PRODUCT_BUNDLE_IDENTIFIER).look</string></array>
+	<!-- a screen that goes on on another device (ios/src/outside.rs) -->
+	<key>NSUserActivityTypes</key>
+	<array><string>$(PRODUCT_BUNDLE_IDENTIFIER).page</string></array>
+	<!-- the menu of the app's icon when it's held; the types are words `show` in ios/src/app.rs knows -->
+	<key>UIApplicationShortcutItems</key>
+	<array>
+		<dict>
+			<key>UIApplicationShortcutItemType</key><string>find</string>
+			<key>UIApplicationShortcutItemTitle</key><string>Search or ask</string>
+			<key>UIApplicationShortcutItemIconSymbolName</key><string>magnifyingglass</string>
+		</dict>
+		<dict>
+			<key>UIApplicationShortcutItemType</key><string>record</string>
+			<key>UIApplicationShortcutItemTitle</key><string>Record</string>
+			<key>UIApplicationShortcutItemIconSymbolName</key><string>mic</string>
+		</dict>
+		<dict>
+			<key>UIApplicationShortcutItemType</key><string>talk</string>
+			<key>UIApplicationShortcutItemTitle</key><string>Talk with Fusion</string>
+			<key>UIApplicationShortcutItemIconSymbolName</key><string>waveform</string>
+		</dict>
+		<dict>
+			<key>UIApplicationShortcutItemType</key><string>todos</string>
+			<key>UIApplicationShortcutItemTitle</key><string>To-dos</string>
+			<key>UIApplicationShortcutItemIconSymbolName</key><string>checklist</string>
+		</dict>
+	</array>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key><false/>

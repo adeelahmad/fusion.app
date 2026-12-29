@@ -326,6 +326,10 @@ impl Taker {
         let written = std::fs::metadata(copy).and_then(|m| m.modified()).ok();
         let (path, _) = added::keep(folder, copy, &name, written, settle)
             .map_err(|e| format!("{name} couldn't be kept: {e}"))?;
+        // (its name may have got an ending from what's inside)
+        let name = path
+            .file_name()
+            .map_or(name, |n| n.to_string_lossy().into_owned());
         if added::KINDS.contains(&sources::kind_of_ext(&sources::ext_of(&name))) {
             return Ok(Some(went(path)));
         }

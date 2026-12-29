@@ -9,9 +9,15 @@ import WidgetKit
 struct FusionWidgets: WidgetBundle {
     var body: some Widget {
         GoingOn()
+        TodosWidget()
+        WaitingWidget()
+        AskWidget()
         if #available(iOS 18.0, *) {
             RecordWidget()
             RecordControl()
+            AskControl()
+            TalkControl()
+            TodosControl()
         }
     }
 }

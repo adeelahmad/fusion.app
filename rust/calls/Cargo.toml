@@ -1,0 +1,28 @@
+[package]
+name = "fusion-calls"
+version = "0.1.0"
+edition = "2024"
+description = "Ask's own model: what it practises on, which actions a request may mean, and how well it does (ADR-183)"
+license = "MIT"
+
+[dependencies]
+fusion-actions = { path = "../actions" }
+fusion-ask = { path = "../ask" }
+fusion-ml = { path = "../ml" }
+serde_json = { version = "1", features = ["preserve_order"] }
+sha2 = "0.10"
+
+[dev-dependencies]
+fusion-candle = { path = "../candle-models" }
+
+[lints.rust]
+unsafe_code = "deny"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+
+[workspace]
+
+[patch.crates-io]
+# SQLite that can open locked databases (rust/sqlite/README.md)
+libsqlite3-sys = { path = "../sqlite" }

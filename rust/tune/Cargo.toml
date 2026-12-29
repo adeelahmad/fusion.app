@@ -8,6 +8,7 @@ publish = false
 description = "Fusion's fine-tuning of the embedding model (ADR-034) and the speech model (ADR-038): pairs picked for the owner to label (active learning, hard negatives, free labels from the graph), a linear adapter on the model's own vectors trained in Rust, a held-out evaluation before and after, search by meaning switched to it, and /api/tune"
 
 [dependencies]
+fusion-crypt = { path = "../crypt" }
 pycompat = { path = "../pycompat" }
 fusion-config = { path = "../config" }
 # Fusion's memory limit (ADR-053): training and the VMs take their memory from it
@@ -32,6 +33,8 @@ serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
 sha2 = "0.10"
 fastrand = "2"
+# the night, by this computer's clock (ADR-184)
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 log = "0.4"
 # Label Studio's API (on 127.0.0.1, or an address the owner gives), as fusion-reads reaches the web
 ureq = { version = "3", features = ["platform-verifier"] }

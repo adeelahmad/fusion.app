@@ -6,6 +6,7 @@ description = "Fusion's models on candle: the Roman Urdu translator and the musi
 license = "MIT"
 
 [dependencies]
+fusion-crypt = { path = "../crypt" }
 candle-core = "0.11.1"
 candle-nn = "0.11.1"
 # BLIP, the built-in picture captioner (ADR-070): the model code, quantized

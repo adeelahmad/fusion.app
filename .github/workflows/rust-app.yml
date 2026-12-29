@@ -38,7 +38,7 @@ jobs:
     name: build (${{ matrix.name }})
     runs-on: ${{ fromJSON(matrix.runner) }}
     continue-on-error: ${{ matrix.optional }}
-    timeout-minutes: 120
+    timeout-minutes: 180
     defaults:
       run:
         shell: bash

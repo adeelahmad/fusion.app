@@ -130,7 +130,7 @@ def setup():
         with urllib.request.urlopen(JFK, timeout=60) as r:
             speech.write_bytes(r.read())
     clip(speech, WORK / "said.wav")
-    env = {k: v for k, v in os.environ.items() if not k.startswith(("PYTTS_", "FUSION_"))}
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("PYTTS_", "FUSION_"))} | {"FUSION_EASE": "off"}
     env.update(PYTTS_HOME=str(home), PYTTS_MODEL=MODEL, PYTTS_LANGUAGE="en", TZ="UTC", LANG="C.UTF-8",
                NO_PROXY="127.0.0.1,localhost")
     return env

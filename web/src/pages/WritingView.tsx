@@ -169,7 +169,7 @@ export function WritingView({added}: {added: number}) {
                   </div>
                   <div className={style({display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap'})}>
                     <Switch size="S" isSelected={!t.hidden} onChange={on => change(t, {hidden: !on})} aria-label={`${t.name} in the menu`}>In the menu</Switch>
-                    {t.id !== all!.tap && <ActionButton size="S" aria-label={`Use ${t.name} for a tap`} onPress={() => change(t, {tap: true})}>Use for a tap</ActionButton>}
+                    {t.id !== all!.tap && <ActionButton size="S" aria-label={`Use for a tap: ${t.name}`} onPress={() => change(t, {tap: true})}>Use for a tap</ActionButton>}
                     {t.group === 'yours' && (
                       <>
                         <DialogTrigger>

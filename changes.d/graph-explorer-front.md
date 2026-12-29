@@ -1,0 +1,1 @@
+- **The graph is one press from Home, and opens on whoever you're reading about.** Home links to it, and **Graph** on any person's or topic's page opens the map on them, with what they link to. A search passed to the graph from a document is filled in again, and notes such as "The graph has changed" are readable boxes again. Docs: `docs/user/graph.md`.

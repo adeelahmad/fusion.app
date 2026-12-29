@@ -82,6 +82,8 @@ flowchart LR
 | Watched folders and storage remotes | Yes, until you add one | Your own folders; each source chooses the kinds of file it takes | `rust/watch`, `rust/reads/src/storage.rs` | ✅ |
 | Email (IMAP) | Yes | TLS (implicit or STARTTLS); clear text refused except to this computer; the password, or the refresh token of a Google or Microsoft sign-in (PKCE, one-time state), kept apart in `mail-secrets.json` | `rust/mail` | ✅ |
 | Websites and podcasts followed | Yes | Addresses on your own network refused, also after a redirect; limits on size | `rust/app/src/feeds.rs`, `rust/ask/src/web.rs` | ✅ |
+| Calendars at an address, `.ics` files | Yes | Addresses on your own network refused, also after a redirect; 32 MB at most, and a limit on repeats; the address is never shown again or logged. What an event says is text: a briefing says its title in one line, never its notes | `rust/app/src/calendar.rs`, `rust/calendar` | ✅ |
+| Invitations in email | With email | One from somebody you haven't linked in People waits for your yes; nobody is answered | `rust/calendar/src/invites.rs` | ✅ |
 | Web results beside a search | Yes | Only the SearXNG address you gave; results are data | `rust/reads` | ✅ |
 | The `sent` folder (Send to Fusion, ADR-152) | No | Written only by programs running as you; names made safe; a file is copied, never moved | `rust/send` | ✅ |
 | The sync folder (ADR-143) | Yes | Each part opens only with your passphrase and as the file it is | `rust/sync` | ✅ |

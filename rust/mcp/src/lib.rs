@@ -126,6 +126,8 @@ pub struct Mcp {
     gate: Arc<server::Gate>,
     /// The whole app through the tunnel, behind its sign-in (ADR-140).
     app: Arc<signin::SignIn>,
+    /// Something is shared by a link (ADR-194): the server and its tunnel run for that too.
+    links: std::sync::atomic::AtomicBool,
     log: Log,
     find: Finder,
     cloudflare: CloudflareFactory,
@@ -185,6 +187,7 @@ impl Mcp {
         gate.set_app(Some(app.clone()));
         Ok(Arc::new(Mcp {
             app,
+            links: std::sync::atomic::AtomicBool::new(false),
             files,
             tools: tools::Tools::new(api, &setup.version, setup.recordings),
             gate,
@@ -254,13 +257,37 @@ impl Mcp {
         path
     }
 
+    /// Whether anything needs the server: AI apps, the app itself behind its sign-in, or links someone shared.
+    fn wanted(&self, s: &McpSettings) -> bool {
+        s.enabled || self.app.on() || self.links.load(std::sync::atomic::Ordering::SeqCst)
+    }
+
+    /// Links are shared, so they can be opened from outside: the person's own tunnel when it's set up, else a quick
+    /// one. `begin`: the person asked now (as the app starts, a quick tunnel isn't started by itself).
+    pub async fn open_for_links(self: &Arc<Self>, begin: bool) -> Result<Value, String> {
+        self.links.store(true, std::sync::atomic::Ordering::SeqCst);
+        let mut c = self.control.lock().await;
+        let mut new = c.settings.clone();
+        if begin && new.tunnel == TunnelMode::Off {
+            new.tunnel = TunnelMode::Quick;
+            self.files.save(&new)?;
+        }
+        let quick = new.tunnel == TunnelMode::Quick;
+        self.apply(&mut c, new, false).await;
+        drop(c);
+        if begin && quick {
+            return self.quick_start().await;
+        }
+        Ok(self.view().await)
+    }
+
     /// Start, stop and restart the parts to match `new` (`named_again`: set the named tunnel up again even if its
     /// settings didn't change, as after a new Cloudflare token).
     async fn apply(self: &Arc<Self>, c: &mut Control, new: McpSettings, named_again: bool) {
         let old = std::mem::replace(&mut c.settings, new.clone());
         // the server runs for the app alone too, its MCP endpoint off
         self.gate.set_mcp(new.enabled);
-        if !new.enabled && !self.app.on() {
+        if !self.wanted(&new) {
             self.stop_quick(c).await;
             self.stop_named(c).await;
             if let Some(s) = c.server.take() {
@@ -488,7 +515,7 @@ impl Mcp {
     /// background: the page sees "starting", then the URL or why it couldn't.
     pub async fn quick_start(self: &Arc<Self>) -> Result<Value, String> {
         let mut c = self.control.lock().await;
-        if !c.settings.enabled && !self.app.on() {
+        if !self.wanted(&c.settings) {
             return Err(
                 "turn the MCP server on first, or open Fusion itself with a sign-in".into(),
             );
@@ -562,7 +589,7 @@ impl Mcp {
     /// Try the named tunnel again now (set up again first when it isn't set up).
     pub async fn named_retry(self: &Arc<Self>) -> Result<Value, String> {
         let mut c = self.control.lock().await;
-        if (!c.settings.enabled && !self.app.on()) || c.settings.tunnel != TunnelMode::Named {
+        if !self.wanted(&c.settings) || c.settings.tunnel != TunnelMode::Named {
             return Err("choose the named tunnel first (and save)".into());
         }
         if c.named.is_none() || lock(&self.named_status).state == "error" {

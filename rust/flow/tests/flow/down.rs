@@ -625,3 +625,40 @@ async fn ten_thousand_waiting_go_in_one_go() {
     assert_eq!(kept(&d, "srv:down"), None);
     rig.runner.stop(Duration::from_secs(1)).await;
 }
+
+/// Items finished more than `keep_done_days` ago go, some time after the runner starts, their counts kept with the
+/// run; newer ones, and those still waiting for something, stay.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn old_finished_items_are_cleaned_away_and_still_counted() {
+    let d = dir("cleanup");
+    let clock = ManualClock::new(1000.0);
+    let (srv, off) = (
+        OnServer::new("srv.ask", "srv"),
+        OnServer::new("off.ask", "off"),
+    );
+    srv.set_up(true);
+    let rig = start(
+        &d,
+        &[srv.clone() as Arc<dyn Step>, off.clone() as Arc<dyn Step>],
+        &clock,
+        FakeResources::new(),
+        FakeStore::new(),
+        |cfg| cfg.keep_done_days = 1.0,
+    );
+    resources(&rig.res, 1..=9);
+    rig.put(one_node("f", "srv.ask", json!({})));
+    rig.put(one_node("g", "off.ask", json!({})));
+    let waits = rig.run("g", 1..=2);
+    let old = rig.run("f", 1..=5);
+    until(5.0, "the first five", || rig.count(&old, "done") == 5).await;
+    until(5.0, "two waiting", || rig.count(&waits, "blocked") == 2).await;
+    let day = 86400.0;
+    rig.at(1000.0 + day);
+    let new = rig.run("f", 6..=9);
+    until(5.0, "the next four", || rig.count(&new, "done") == 4).await;
+    rig.at(1000.0 + day + 7.0 * 3600.0);
+    until(5.0, "the old ones to go", || rig.items(&old).is_empty()).await;
+    assert_eq!(rig.count(&old, "done"), 5, "still counted");
+    assert_eq!(rig.items(&new).len(), 4);
+    assert_eq!(rig.items(&waits).len(), 2);
+}

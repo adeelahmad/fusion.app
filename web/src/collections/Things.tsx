@@ -23,6 +23,7 @@ import {Thumb} from '../search/ResultRow';
 import {RunOnFiles} from '../search/RunOnFiles';
 import {TagFiles} from '../search/TagFiles';
 import {go, useMedia} from '../shell/Shell';
+import type {Note} from '../notes/model';
 import {Line} from '../shell/icons';
 import {MenuButton, Pills, PopButton} from '../ui/fusion';
 import {AddThings} from './AddThings';
@@ -390,6 +391,21 @@ export function Things({id, name, since, onChanged}: {id: number; name: string; 
   };
   let laneColumn = columns.find(c => `field:${c.name}` === group);
   let canLane = !!laneColumn && ['choice', 'text', 'boolean'].includes(laneColumn.type);
+  // a row that's a page: a note made in here, in this lane if it's one
+  let write = async (lane?: string | null) => {
+    let made = await attempt(async () => {
+      let n = await post<Note>('/api/my-notes', {});
+      await post(`/api/collections/${id}/things`, {action: 'add', refs: [n.ref]});
+      if (lane != null && canLane) {
+        await put(`/api/collections/${id}/values`, {refs: [n.ref], values: {[laneColumn!.name]: laneColumn!.type === 'boolean' ? lane === 'true' : lane}});
+      }
+      return n;
+    });
+    if (made) {
+      collectionsChanged();
+      navigate(made.href);
+    }
+  };
   let dnd = useDrag((ref, onto, after) => {
     let moving = items.find(x => x.ref === ref);
     let other = items.find(x => x.ref === onto);
@@ -534,6 +550,7 @@ export function Things({id, name, since, onChanged}: {id: number; name: string; 
                 </li>
               ))}
             </ul>
+            {canLane && <button type="button" className="fu-lanenew" onClick={() => void write(g.group)}><Line name="add" size={18} />New note</button>}
           </section>
         );
       })}
@@ -629,6 +646,7 @@ export function Things({id, name, since, onChanged}: {id: number; name: string; 
         </div>
         <div className="fu-kindrow">
           <Act icon="add" main onPress={() => setDialog({what: 'add'})}>Add</Act>
+          <Act icon="note" onPress={() => void write()}>New note</Act>
           {d && Object.keys(d.counts).length > 1 && <div className="fu-kinds" role="group" aria-label="Kinds">
             {KINDS.filter(([k]) => d!.counts[k]).map(([k, label]) => (
               <button key={k} type="button" aria-pressed={kinds.includes(k)} onClick={() => change({type: (kinds.includes(k) ? kinds.filter(x => x !== k) : [...kinds, k]).join(',')})}>

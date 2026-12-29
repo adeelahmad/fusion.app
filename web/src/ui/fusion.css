@@ -247,14 +247,6 @@ body { margin: 0; }
 
 .fu-pop { position: absolute; z-index: 20; min-width: 280px; padding: 14px; border-radius: 14px; background: var(--fu-surface); border: 1px solid var(--fu-line); box-shadow: var(--fu-pop); display: flex; flex-direction: column; gap: 6px; font-size: 1rem; }
 
-.fu-player {
-  flex: none; display: flex; align-items: center; gap: 14px; min-height: 64px; padding: 0 24px; background: var(--fu-surface);
-  border-top: 1px solid var(--fu-line); font-size: 1rem; position: sticky; bottom: 0; z-index: 25;
-}
-.fu-player .fu-ptitle { font-weight: 700; color: var(--fu-ink); text-decoration: none; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 40%; }
-.fu-player .fu-ptitle:hover { text-decoration: underline; }
-.fu-player .fu-pstate { color: var(--fu-ink-2); white-space: nowrap; font-variant-numeric: tabular-nums; }
-.fu-player input[type="range"] { flex: 1; min-width: 80px; accent-color: var(--fu-accent); }
 .fu-pwave { position: relative; flex: 1; min-width: 80px; height: 36px; display: flex; align-items: center; }
 .fu-pwave svg { position: absolute; inset: 2px 0; width: 100%; height: 32px; pointer-events: none; overflow: hidden; }
 .fu-pwave path { fill: none; stroke-width: 2; }
@@ -267,7 +259,6 @@ body { margin: 0; }
 .fu-pwave[data-shown] input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 3px; height: 36px; border-radius: 2px; background: var(--fu-ink); }
 .fu-pwave[data-shown] input[type="range"]::-moz-range-thumb { width: 3px; height: 36px; border: 0; border-radius: 2px; background: var(--fu-ink); }
 @media (forced-colors: active) { .fu-pwave svg { display: none; } }
-.fu-player .fu-perror { color: var(--fu-negative); }
 .fu-play { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; background: var(--fu-accent); color: #fff; border: 0; cursor: pointer; flex: none; }
 
 :where(a, button, input, select, textarea, [tabindex]):focus-visible { outline: 2px solid var(--fu-accent); outline-offset: 2px; }
@@ -616,8 +607,8 @@ select.fu-input { padding-right: 8px; }
 /* long lists: lines out of view aren't laid out or painted until they come near (smooth scrolling through
    hour-long transcripts); each keeps a remembered height so the scrollbar doesn't jump */
 [data-idx][role="listitem"], .fu-feed > div, .fu-job, .fu-run { content-visibility: auto; contain-intrinsic-size: auto 56px; }
-/* the sticky header and player on their own layers: scrolling doesn't repaint them */
-.fu-top, .fu-player, .fu-selbar { will-change: transform; }
+/* the sticky header on its own layer: scrolling doesn't repaint it */
+.fu-top, .fu-selbar { will-change: transform; }
 
 /* ---------------------------------------------------------------- the collections bar (channels, as in a chat app) */
 .fu-body { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; min-width: 0; }
@@ -784,8 +775,8 @@ button.fu-class:hover { filter: brightness(.97); }
 .fu-difffold { grid-column: 1 / -1; justify-self: start; all: unset; cursor: pointer; font-size: 0.8125rem; color: var(--fu-accent); }
 .fu-difffold:focus-visible { outline: 2px solid var(--fu-accent); }
 
-/* ---------------------------------------------------------------- video: a recording's screen, and its picture in a corner
-   (the one media element, .fu-video, is moved between them: out of sight in a hidden box otherwise) */
+/* ---------------------------------------------------------------- video: a recording's screen (its picture elsewhere: floating.css;
+   the one media element, .fu-video, is moved between them: out of sight in a hidden box otherwise) */
 .fu-video { display: block; width: 100%; height: 100%; object-fit: contain; background: #000; }
 .fu-screen { position: relative; width: 100%; aspect-ratio: 16 / 9; max-height: 70vh; background: #000; border-radius: 12px;
   overflow: hidden; }
@@ -800,14 +791,6 @@ button.fu-class:hover { filter: brightness(.97); }
   border-radius: 8px; background: rgba(19, 19, 19, .82); color: #fff; font: 600 .9375rem/1.4 var(--fu-font); }
 .fu-screen-retry { all: unset; cursor: pointer; text-decoration: underline; }
 .fu-screen-retry:focus-visible { outline: 2px solid #fff; }
-.fu-corner { position: fixed; right: 24px; bottom: 88px; z-index: 26; width: min(320px, 45vw); aspect-ratio: 16 / 9;
-  border-radius: 12px; overflow: hidden; background: #000; box-shadow: var(--fu-pop); }
-.fu-corner-slot { position: absolute; inset: 0; }
-.fu-corner-open { position: absolute; inset: 0; margin: 0; padding: 0; border: 0; background: transparent; cursor: pointer; }
-.fu-corner-open:focus-visible { outline: 2px solid var(--fu-accent); outline-offset: -2px; }
-.fu-corner-close { position: absolute; top: 6px; right: 6px; width: 28px; height: 28px; display: grid; place-items: center;
-  border: 0; border-radius: 50%; background: rgba(19, 19, 19, .72); color: #fff; cursor: pointer; }
-.fu-corner-close:hover { background: rgba(19, 19, 19, .9); }
 
 /* People on the player's waveform: a face (or a first letter) where each person is in the recording */
 .fu-pmark { position: absolute; margin: 0; padding: 0; border: 2px solid; border-radius: 50%; overflow: hidden;
@@ -893,6 +876,7 @@ body[data-switching]::after { content: "Opening " attr(data-switching) "…"; po
 
 /* The microphone is on (ADR-155): said above the composer for as long as it is */
 .fu-mic { display: flex; align-items: center; gap: 12px; padding: 10px 14px; border-radius: 12px; background: var(--fu-bad-bg); color: var(--fu-ink); font: 14px/20px var(--fu-font); }
+.fu-about { display: flex; align-items: center; gap: 12px; margin-block: 8px; padding: 6px 14px; border-radius: 12px; border: 1px solid var(--fu-line); color: var(--fu-ink); font: 14px/20px var(--fu-font); }
 .fu-mic-dot { flex: none; width: 12px; height: 12px; border-radius: 50%; background: var(--fu-negative); }
 .fu-mic[data-talking] .fu-mic-dot { animation: fu-mic-pulse 1.2s ease-in-out infinite; }
 .fu-mic-text { display: flex; flex-direction: column; gap: 4px; flex: 1; min-width: 0; }

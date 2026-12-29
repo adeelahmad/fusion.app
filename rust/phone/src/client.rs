@@ -216,6 +216,11 @@ impl<'a> Client<'a> {
             .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
+    /// What's kept of earlier answers.
+    pub(crate) fn kept(&self) -> Option<&Kept> {
+        self.kept
+    }
+
     /// Start with the address that answered another time: one that's away costs a wait each time it's asked.
     pub fn starting_at(self, address: usize) -> Client<'a> {
         if address < self.addresses.len() {

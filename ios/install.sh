@@ -19,19 +19,29 @@ if command -v rustup >/dev/null; then
   rustup target list --installed | grep -qx "$target" || rustup target add "$target"
 fi
 
-# xcodebuild; once more without the Apple Watch app when this Xcode has no watchOS platform
-build() {
-  mkdir -p build
-  rm -f build/ok
-  { xcodebuild -project Fusion.xcodeproj "$@" 2>&1 && : >build/ok; } | tee build/log.txt
-  [ ! -f build/ok ] || return 0
-  grep -Eqi 'watchOS [0-9.]+ (is not|must be) installed|unable to resolve.*watchos|SDK "watchos[^"]*" cannot be located|no available simulator runtimes for platform watch' build/log.txt || return 1
-  say "This Xcode has no watchOS platform, so Fusion is built without its Apple Watch app. To add it: Xcode › Settings › Components › watchOS, then run this again."
+without_watch() {
   mkdir -p FusionNoWatch.xcodeproj/xcshareddata/xcschemes
   sed '/Watch/d' Fusion.xcodeproj/project.pbxproj >FusionNoWatch.xcodeproj/project.pbxproj
   scheme=xcshareddata/xcschemes/Fusion.xcscheme
   sed 's/container:Fusion.xcodeproj/container:FusionNoWatch.xcodeproj/' "Fusion.xcodeproj/$scheme" >"FusionNoWatch.xcodeproj/$scheme"
   xcodebuild -project FusionNoWatch.xcodeproj "$@"
+}
+
+# xcodebuild. On a device the Apple Watch app is only there when asked for (WATCH=1): it takes two more app ids, and a
+# free account gets few a week. In the simulator it's left out when this Xcode has no watchOS platform
+build() {
+  mkdir -p build
+  if [ "$where" != simulator ] && [ -z "${WATCH:-}" ]; then
+    say "Without the Apple Watch app. To add it: the same command with WATCH=1."
+    without_watch "$@"
+    return
+  fi
+  rm -f build/ok
+  { xcodebuild -project Fusion.xcodeproj "$@" 2>&1 && : >build/ok; } | tee build/log.txt
+  [ ! -f build/ok ] || return 0
+  grep -Eqi 'watchOS [0-9.]+ (is not|must be) installed|unable to resolve.*watchos|SDK "watchos[^"]*" cannot be located|no available simulator runtimes for platform watch' build/log.txt || return 1
+  say "This Xcode has no watchOS platform, so Fusion is built without its Apple Watch app. To add it: Xcode › Settings › Components › watchOS, then run this again."
+  without_watch "$@"
 }
 
 if [ "$where" = simulator ]; then

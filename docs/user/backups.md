@@ -30,6 +30,12 @@ Downloaded models, caches and what you copied to the clipboard aren't in it. Eac
 
 Fusion encrypts everything before it leaves this computer. The company that runs your cloud drive can't read it.
 
+## What takes the space
+
+Each place shows **What takes space**: how much is recordings, the catalogue, transcript files and settings, and the ten
+largest files under **Largest files**. It's there after the next backup. To send less, change what goes in (the pencil
+beside the place), or move what you don't need out of your folders.
+
 ## Is it working?
 
 Each place says **Last good backup** and how long ago, with one of these:

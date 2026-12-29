@@ -5,6 +5,7 @@ use std::rc::Rc;
 
 use block2::RcBlock;
 use fusion_phone::outbox;
+use fusion_phone::sent::{self, With};
 use objc2::rc::Retained;
 use objc2::runtime::{AnyClass, AnyObject};
 use objc2::{AnyThread, MainThreadOnly, class, msg_send};
@@ -15,10 +16,10 @@ use objc2_ui_kit::{
     UIImagePickerControllerSourceType, UIViewController,
 };
 
-use crate::capture::taken;
+use crate::capture::{place, taken};
 use crate::list::ask;
 use crate::page::PageView;
-use crate::platform::{NO_FOLDER, clock, folder, new_id, ns};
+use crate::platform::{NO_FOLDER, clock, folder, ns};
 
 /// `Photo 2026-12-27 14.05.jpg`: a file's name for what's made now.
 fn named(what: &str, ending: &str) -> String {
@@ -58,13 +59,20 @@ pub fn took(page: &PageView, info: &NSDictionary<NSString, AnyObject>) {
     let photo = of("UIImagePickerControllerOriginalImage")
         .and_then(|i| i.downcast::<UIImage>().ok())
         .and_then(|i| i.jpeg_representation(0.92));
-    taken(page, written(&named("Photo", "jpg"), photo.as_deref()));
+    taken(
+        page,
+        written(
+            &named("Photo", "jpg"),
+            photo.as_deref(),
+            &sent::on(&page.go()),
+        ),
+    );
 }
 
-fn written(name: &str, data: Option<&NSData>) -> Result<(), String> {
+fn written(name: &str, data: Option<&NSData>, with: &With) -> Result<(), String> {
     let data = data.ok_or("The camera gave no picture. Try again.")?;
     let folder = folder().ok_or(NO_FOLDER)?;
-    let at = outbox::place(&folder, &new_id(), name)?;
+    let at = place(&folder, name, with)?;
     std::fs::write(&at, data.to_vec())
         .map_err(|e| format!("There's no room for it on this device: {e}"))?;
     outbox::keep(&at)
@@ -105,7 +113,7 @@ pub fn scanned(page: &PageView, scan: &AnyObject) {
     }
     let made = (|| {
         let folder = folder().ok_or(NO_FOLDER)?;
-        let at = outbox::place(&folder, &new_id(), &named("Scan", "pdf"))?;
+        let at = place(&folder, &named("Scan", "pdf"), &sent::on(&page.go()))?;
         let url = NSURL::fileURLWithPath(&NSString::from_str(&at.to_string_lossy()));
         let whole = CGRect::new(CGPoint::ZERO, CGSize::new(WIDTH, WIDTH * 1.414));
         let to = UIGraphicsPDFRenderer::initWithBounds(UIGraphicsPDFRenderer::alloc(), whole);

@@ -20,6 +20,7 @@ import '@toeverything/theme/style.css';
 import {byName, Found, FoundGroup, inFiles, inGroups} from '../mention/find';
 import {embeds, pathOf, refOf} from '../mention/refs';
 import {lineSvg, type LineIcon} from '../shell/icons';
+import {fromMarkdown, markdownOf} from './fromMarkdown';
 import type {Item} from '../spotlight/model';
 import {embed, embedView, registerEmbeds} from './embedBlock';
 import {fetchPicture} from './pictures';
@@ -40,6 +41,7 @@ function register() {
     }
     let {items} = AffineSlashMenuWidget.DEFAULT_CONFIG;
     items.splice(items.findIndex(i => 'groupName' in i && i.groupName === 'Content & Media') + 1, 0, slashItem());
+    items.splice(items.findIndex(i => 'groupName' in i && i.groupName === 'Basic'), 0, {groupName: 'Make'}, newItem('note'), newItem('collection'));
     ready = true;
   }
 }
@@ -54,6 +56,11 @@ export interface PageState {
   state: string | null;
   /** Notes added from outside the editor (sent along with a file): written in as paragraphs when it opens. */
   added?: string[];
+  /** A note whose words are only in its file so far: them, as Markdown, and the file's mark. */
+  markdown?: string;
+  sha?: string;
+  note?: boolean;
+  trashed?: boolean;
 }
 
 const blobs: BlobSource = {
@@ -240,33 +247,77 @@ function slashItem(): SlashMenuItem {
   };
 }
 
+/** "/": a page inside this one, or a collection, made and shown where the writing is. */
+function newItem(what: 'note' | 'collection'): SlashMenuItem {
+  let note = what === 'note';
+  return {
+    name: note ? 'New page inside' : 'New collection',
+    description: note ? 'A note under this one, linked from here.' : 'A table, board or gallery of anything, shown here.',
+    icon: icon(note ? 'doc' : 'folder'),
+    alias: note ? ['page', 'note', 'subpage', 'child'] : ['table', 'database', 'board', 'gallery', 'list'],
+    showWhen: ({model}) => model.doc.schema.flavourSchemaMap.has('affine:bookmark'),
+    action: ({rootComponent, model}) => {
+      rootComponent.dispatchEvent(new CustomEvent<Making>(MAKE, {bubbles: true, composed: true, detail: {what, put: (path, title) => {
+        let at = model.doc.getBlock(model.id)?.model;
+        return !!at && !!embed(model.doc, at, window.location.origin + path, title);
+      }}}));
+    }
+  };
+}
+/** Asked by "/": make one of these, and `put` it in the page (false: it can't go there). */
+export const MAKE = 'fusion-make';
+export interface Making {what: 'note' | 'collection'; put: (path: string, title: string) => boolean}
+
 export interface Mounted {
   editor: AffineEditorContainer;
   setMode: (mode: 'page' | 'edgeless') => void;
   /** Takes in the page's state (base64) as it's kept now: a box ticked elsewhere (To-dos, Home). */
   merge: (state: string) => void;
   flush: () => Promise<void>;
-  destroy: () => void;
+  /** Closed, once what was written is kept. */
+  destroy: () => Promise<void>;
+  /** Whether anything was written here that isn't kept yet. */
+  waiting: () => boolean;
+  /** The page's words as Markdown (what AI reads), and more of them put at its end or its start. */
+  words: () => string;
+  write: (markdown: string, where: 'start' | 'end') => Promise<void>;
+  /** This window's name in what it saves: an event with it is its own. */
+  by: string;
 }
 
+/** Changes that came from the server: not this window's to save. */
+const REMOTE = 'remote';
+
 /** Mount a page in `host`. `onSaved` hears each save (or its failure). */
-export function mount(host: HTMLElement, page: PageState, defaultTitle: string,
-  onSaved: (ok: boolean, error?: string) => void, onOpen: (path: string) => void): Mounted {
+export async function mount(host: HTMLElement, page: PageState, defaultTitle: string,
+  onSaved: (ok: boolean, error?: string) => void, onOpen: (path: string) => void, onReopen: () => void, live: () => boolean): Promise<Mounted | null> {
   register();
   let schema = new Schema().register(AffineSchemas);
   let collection = new DocCollection({schema, id: `pytts-${page.target}`, blobSources: {main: blobs}});
   collection.meta.initialize();
   let doc = collection.createDoc({id: page.doc_id});
   if (page.state) {
-    Y.applyUpdate(doc.spaceDoc, b64.from(page.state));
+    Y.applyUpdate(doc.spaceDoc, b64.from(page.state), REMOTE);
     doc.load();
   } else {
+    let first = '';
     doc.load(() => {
       let root = doc.addBlock('affine:page', {title: new Text(defaultTitle)});
       doc.addBlock('affine:surface', {}, root);
       let note = doc.addBlock('affine:note', {}, root);
-      doc.addBlock('affine:paragraph', {}, note);
+      first = note;
+      if (!page.markdown?.trim()) {
+        doc.addBlock('affine:paragraph', {}, note);
+      }
     });
+    if (page.markdown?.trim()) {
+      await fromMarkdown(doc, page.markdown, first);
+      if (!live()) {
+        collection.dispose?.();
+        return null;
+      }
+    }
+    doc.resetHistory();
   }
   let config = ConfigExtension('affine:page', {linkedWidget: linkMenus()});
   let editor = new AffineEditorContainer();
@@ -316,20 +367,31 @@ export function mount(host: HTMLElement, page: PageState, defaultTitle: string,
   let timer: ReturnType<typeof setTimeout> | null = null;
   let saving: Promise<void> = Promise.resolve();
   let dirty = false;
+  let gone = false;
+  let by = crypto.getRandomValues(new Uint32Array(2)).join('-');
   let save = async () => {
     timer = null;
-    if (!dirty) {
+    if (!dirty || gone) {
       return;
     }
     dirty = false;
     let read = readDoc(doc.spaceDoc);
     let body = JSON.stringify({state: b64.to(Y.encodeStateAsUpdate(doc.spaceDoc)), text: read.text, title: read.title, mode,
-      links: read.links});
+      links: read.links, doc_id: page.doc_id, by, sha: page.sha});
     try {
       let r = await fetch(`/api/pages/${page.target}`, {method: 'PUT', credentials: 'same-origin', body,
         headers: {...H, 'Content-Type': 'application/json'}});
+      let said = await r.json().catch(() => null);
+      if (r.status === 409 && said?.reopen) {
+        gone = true;
+        onReopen();
+        return;
+      }
       if (!r.ok) {
-        throw new Error((await r.json().catch(() => null))?.error || `HTTP ${r.status}`);
+        throw new Error(said?.error || `HTTP ${r.status}`);
+      }
+      if (said?.state) {
+        Y.applyUpdate(doc.spaceDoc, b64.from(said.state), REMOTE);  // (written elsewhere meanwhile)
       }
       onSaved(true);
     } catch (err: any) {
@@ -337,7 +399,10 @@ export function mount(host: HTMLElement, page: PageState, defaultTitle: string,
       onSaved(false, err.message || String(err));
     }
   };
-  let later = () => {
+  let later = (_?: Uint8Array, origin?: unknown) => {
+    if (origin === REMOTE) {
+      return;
+    }
     dirty = true;
     if (timer) {
       clearTimeout(timer);
@@ -355,8 +420,17 @@ export function mount(host: HTMLElement, page: PageState, defaultTitle: string,
   }
   return {
     editor,
+    by,
+    waiting: () => dirty,
+    words: () => markdownOf(doc),
+    async write(markdown, where) {
+      let [note] = doc.getBlockByFlavour('affine:note');
+      if (note) {
+        await fromMarkdown(doc, markdown, note.id, where === 'start' ? 0 : undefined);
+      }
+    },
     merge(state) {
-      Y.applyUpdate(doc.spaceDoc, b64.from(state));
+      Y.applyUpdate(doc.spaceDoc, b64.from(state), REMOTE);
     },
     setMode(m) {
       mode = m;
@@ -378,10 +452,11 @@ export function mount(host: HTMLElement, page: PageState, defaultTitle: string,
       host.removeEventListener('paste', onPaste, true);
       if (timer) {
         clearTimeout(timer);
-        void save();
+        timer = null;
+        saving = saving.then(save);
       }
       editor.remove();
-      collection.dispose?.();
+      return saving.finally(() => collection.dispose?.());
     }
   };
 }

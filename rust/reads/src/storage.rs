@@ -2154,7 +2154,12 @@ fn serve(c: &Ctx, remote: &str) -> Result<u16> {
             &format!("127.0.0.1:{port}"),
             "--read-only",
             "--vfs-cache-mode",
-            "full",
+            // (rclone keeps what it reads as it is: nothing is kept while Fusion's files are locked)
+            if fusion_crypt::door::locking() {
+                "off"
+            } else {
+                "full"
+            },
         ])
         .args([
             "--vfs-cache-max-size",

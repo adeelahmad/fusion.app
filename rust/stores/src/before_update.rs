@@ -196,7 +196,8 @@ impl Copies {
         let mut out: Vec<Item> = found
             .into_iter()
             .filter_map(|(name, p)| {
-                let path = std::fs::canonicalize(&p).ok()?;
+                // (at the home's address, wherever the home was moved to: ADR-188)
+                let path = fusion_config::homeplace::real(&p).ok()?;
                 let m = std::fs::metadata(&path)
                     .ok()
                     .filter(std::fs::Metadata::is_file)?;

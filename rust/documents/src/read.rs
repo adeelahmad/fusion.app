@@ -116,7 +116,7 @@ pub fn format_of(path: &Path) -> Result<Format, ReadError> {
 fn head_of(path: &Path) -> Vec<u8> {
     use std::io::Read;
     let mut buf = vec![0u8; 1024];
-    match std::fs::File::open(path).and_then(|mut f| f.read(&mut buf)) {
+    match fusion_crypt::door::open(path).and_then(|mut f| f.read(&mut buf)) {
         Ok(n) => {
             buf.truncate(n);
             buf

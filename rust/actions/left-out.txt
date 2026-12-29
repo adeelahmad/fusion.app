@@ -5,12 +5,35 @@
 # A new route: give it an action if a person could ask for it in words. Only if not, list it here.
 
 [page plumbing: a page sends or loads it as you look, there is nothing to ask for]
+POST /api/gallery/of
+GET /api/gallery/small/{ref}
+GET /api/gallery/full/{ref}
+GET /api/gallery/live/{ref}
+POST /api/gallery/look/{ref}
 GET /api/datasets/{slug}/versions/{version}/card
 POST /api/mail/accounts/{id}/folders
+GET /api/calendar/events.ics
+GET /api/mail/contacts
+GET /api/mail/inbox/{id}/html
+GET /api/mail/inbox/{id}/files/{n}
+GET /api/mail/drafts/{id}
+PUT /api/mail/drafts/{id}
+DELETE /api/mail/drafts/{id}
+POST /api/mail/drafts/{id}/files
+DELETE /api/mail/drafts/{id}/files/{n}
+POST /api/mail/drafts/{id}/unsend
 POST /api/resources/{id}/highlights
 GET /api/resource-highlights/{id}/image
 GET /api/ask/chats/{id}/changes
 GET /api/plugins/theme
+GET /api/files/download
+GET /api/files/folders
+POST /api/data/row
+POST /api/data/upload
+GET /api/data/exports/{name}
+GET /api/my-notes/{ref}/download
+POST /api/my-notes/{ref}/leave
+DELETE /api/data/queries/{id}
 GET /api/plugins/{id}/ui/{screen}
 GET /api/files/{file_id}/tracks
 GET /api/files/{id}/tracks/{track}
@@ -112,6 +135,7 @@ GET /api/pages/{target}
 PUT /api/pages/{target}
 GET /api/playground
 GET /api/refs
+GET /api/todos/{id}
 GET /api/resources/collections/{id}
 GET /api/resources/frames
 GET /api/resources/{id}/derivatives
@@ -300,6 +324,8 @@ POST /api/try/mark
 GET /api/sent/choices
 GET /api/sent/{id}
 POST /api/family/no
+POST /api/dates/no
+GET /api/dates/{id}
 POST /api/papers/sections
 POST /api/papers/{ref}/state
 GET /api/ai/cheap

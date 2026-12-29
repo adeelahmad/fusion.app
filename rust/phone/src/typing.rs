@@ -244,6 +244,7 @@ mod tests {
                 offset: |_| 0,
             },
             waiting: &[],
+            offline: &[],
         };
         let b = writing(&c, &here).unwrap();
         let row = |name: &str| {

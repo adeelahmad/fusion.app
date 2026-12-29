@@ -14,6 +14,7 @@ import {AskPanel} from '../components/AskPanel';
 import {AskSettings} from '../components/AskSettings';
 import {useLocation} from '../router';
 import {useIntent} from '../spotlight/intent';
+import type {About} from '../listen/HearMenu';
 import {Page, PageHeader, Section} from '../components/Page';
 import {download} from '../download';
 
@@ -22,7 +23,9 @@ export default function AskPage() {
   let {params} = useLocation();
   let [version, setVersion] = useState(0);
   let [now, setNow] = useState<{text: string; n: number}>();
+  let [talk, setTalk] = useState<{n: number; about: About[]}>();
   useIntent(['ask'], i => setNow({text: i.q || '', n: Date.now()}));
+  useIntent(['talk'], i => setTalk({n: Date.now(), about: JSON.parse(i.about || '[]')}));
   return (
     <Page width="full">
       <PageHeader title="Ask" description="Questions about everything you've recorded, and the web or your folders when you allow them. The AI answers with the places it used, and does what you ask in Fusion: anything you can do in the app, you can ask for here."
@@ -41,7 +44,7 @@ export default function AskPage() {
         <AskPanel key={version}
           height="calc(100vh - 340px)"
           suggestions={['When did we last talk about the launch, and what was decided?', 'How much did the renovation cost in the end?', 'Make a collection of everything about the garden', 'Turn on the pictures workflow', 'What’s running now, and how much memory does it use?']}
-          onAnswered={() => reports.reload()} now={now} initial={params.get('q') || undefined} chat={Number(params.get('chat')) || undefined} with={params.get('with') || undefined} />
+          onAnswered={() => reports.reload()} now={now} talk={talk} initial={params.get('q') || undefined} chat={Number(params.get('chat')) || undefined} with={params.get('with') || undefined} />
       </section>
       {!!reports.data?.length && (
         <Section title="Reports">

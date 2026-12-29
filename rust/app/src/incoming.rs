@@ -89,6 +89,25 @@ pub struct Piece<'a> {
     pub last: bool,
 }
 
+/// The moving part of a Live Photo comes as `<the photo's name>.live.mov` (`fusion_phone::roll`): its name beside the
+/// photo, in a folder of its own, so that it isn't one more video in the library.
+fn live_part(name: &str) -> Option<String> {
+    let (stem, ext) = name.rsplit_once('.')?;
+    let photo = stem.strip_suffix(".live").filter(|s| !s.is_empty())?;
+    ["mov", "mp4"]
+        .contains(&ext.to_lowercase().as_str())
+        .then(|| format!("{photo}.{ext}"))
+}
+
+impl Came {
+    /// It belongs to a photo: nothing is made of it.
+    pub fn moves(&self) -> bool {
+        self.path
+            .parent()
+            .is_some_and(|d| d.ends_with(fusion_gallery::api::APART))
+    }
+}
+
 pub struct Incoming {
     dir: PathBuf,
     /// The checksums of the files that are coming, each up to where. So the end of a long one is answered at once.
@@ -124,7 +143,7 @@ fn time(began: f64) -> Option<SystemTime> {
 }
 
 impl Came {
-    fn write(&self) -> Result<(), Refused> {
+    pub(crate) fn write(&self) -> Result<(), Refused> {
         let text = serde_json::to_string(self).unwrap_or_default();
         fusion_mcp::settings::write_atomic(&self.note, &text, true)
             .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e))
@@ -291,9 +310,13 @@ impl Incoming {
         let began = end.and_then(|e| time(e.began));
         let (day, _) =
             fusion_server::capture::file_name(began.unwrap_or_else(SystemTime::now), "x");
-        let dir = self.dir.join(day);
+        let mut dir = self.dir.join(day);
+        let live = live_part(p.name);
+        if live.is_some() {
+            dir.push(fusion_gallery::api::APART);
+        }
         fs::create_dir_all(&dir).map_err(|e| lost(&dir, &e))?;
-        let to = free_place(&dir, &file_name(p.name));
+        let to = free_place(&dir, &file_name(live.as_deref().unwrap_or(p.name)));
         let came = Came {
             note,
             path: to.clone(),
@@ -465,6 +488,29 @@ mod tests {
         let again = i.keep(&piece("u2", 0, b"x", true), None).unwrap().unwrap();
         assert_ne!(again.path, at, "another of the same name is kept beside it");
         assert!(i.keep(&piece("../u", 0, b"", true), None).is_err());
+        fs::remove_dir_all(d).unwrap();
+    }
+
+    #[test]
+    fn a_live_photo_s_video_goes_beside_it() {
+        let d = home("live");
+        let i = Incoming::new(&d);
+        let keep = |up, name| {
+            let p = Piece {
+                name,
+                ..piece(up, 0, b"x", true)
+            };
+            i.keep(&p, None).unwrap().unwrap()
+        };
+        let photo = keep("p1", "2026-01-31 10.10.10 IMG_1.HEIC");
+        let video = keep("p2", "2026-01-31 10.10.10 IMG_1.live.MOV");
+        assert!(video.moves() && !photo.moves());
+        assert_eq!(video.path.file_stem(), photo.path.file_stem());
+        assert_eq!(
+            video.path.parent().and_then(std::path::Path::parent),
+            photo.path.parent()
+        );
+        assert!(!keep("p3", "A concert.live.pdf").moves());
         fs::remove_dir_all(d).unwrap();
     }
 

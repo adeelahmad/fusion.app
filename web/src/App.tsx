@@ -2,7 +2,9 @@
 // routes and the player bar. One scrolling page: the row on top sticks there, the player to the bottom.
 import {createContext, lazy, ReactNode, Suspense, useCallback, useContext, useEffect, useRef, useState} from 'react';
 import {Provider} from '@react-spectrum/s2/Provider';
+import {EaseBanner} from './components/Ease';
 import {PausedBanner} from './components/Pause';
+import {HomeAwayScreen} from './storage/HomeAway';
 import {UsageConsent} from './components/UsageStats';
 import {ToastContainer} from '@react-spectrum/s2/Toast';
 import {DialogContainer} from '@react-spectrum/s2/Dialog';
@@ -14,8 +16,10 @@ import {TOPICS, topicOf} from './settings/topics';
 import {AppearanceDialog, AttentionLegend} from './components/Appearance';
 import {AssistantDock} from './assistant/AssistantDock';
 import {usePopups} from './notify/notes';
-import {MiniPlayer, PlayerProvider} from './player';
+import {MiniPlayer} from './floating';
+import {PlayerProvider} from './player';
 import {Loading} from './components/Page';
+import {PageGuard} from './components/PageGuard';
 import {Spotlight} from './spotlight/Spotlight';
 import {LoginPage} from './pages/LoginPage';
 import {FusionStartup} from './ui/FusionMark';
@@ -39,14 +43,20 @@ declare module '@react-spectrum/s2/Provider' {
 const HomePage = lazy(() => import('./pages/HomePage'));
 const FindPage = lazy(() => import('./search/FindPage'));
 const AdvancedPage = lazy(() => import('./search/AdvancedPage'));
+const FoldersPage = lazy(() => import('./search/FoldersPage'));
 const ReviewPage = lazy(() => import('./review/ReviewPage'));
 const MorePage = lazy(() => import('./shell/MorePage'));
 const SearchPage = lazy(() => import('./pages/SearchPage'));
 const FilePage = lazy(() => import('./pages/FilePage'));
 const ReadPage = lazy(() => import('./pages/ReadPage'));
+const FilesPage = lazy(() => import('./files/FilesPage'));
 const CollectionsPage = lazy(() => import('./pages/CollectionsPage'));
 const HomesPage = lazy(() => import('./pages/HomesPage'));
+const CalendarPage = lazy(() => import('./calendar/CalendarPage'));
+const BriefingPage = lazy(() => import('./briefing/BriefingPage'));
 const TodosPage = lazy(() => import('./pages/TodosPage'));
+const TodoPage = lazy(() => import('./pages/TodosPage').then(m => ({default: m.TodoPage})));
+const DataPage = lazy(() => import('./data/DataPage'));
 const KindsPage = lazy(() => import('./pages/KindsPage'));
 const DictionaryPage = lazy(() => import('./pages/DictionaryPage'));
 const ClipboardPage = lazy(() => import('./pages/ClipboardPage'));
@@ -57,6 +67,8 @@ const CatchUp = lazy(() => import('./people/CatchUp'));
 const NoticedPage = lazy(() => import('./noticed/Noticed'));
 const TryPage = lazy(() => import('./tryout/TryPage'));
 const FamilyPage = lazy(() => import('./people/Family'));
+const PaperSetup = lazy(() => import('./people/PaperSetup'));
+const Birthdays = lazy(() => import('./people/Birthdays'));
 const Papers = lazy(() => import('./people/Papers'));
 const PeoplePage = lazy(() => import('./pages/PeoplePage'));
 const FacesPage = lazy(() => import('./pages/FacesPage'));
@@ -69,11 +81,12 @@ const MakeDataPage = lazy(() => import('./pages/MakeDataPage'));
 const PlaygroundPage = lazy(() => import('./pages/PlaygroundPage'));
 const TagsPage = lazy(() => import('./resources/Tags').then(m => ({default: m.TagsPage})));
 const ApprovalsPage = lazy(() => import('./pages/ApprovalsPage'));
-const InboxPage = lazy(() => import('./pages/InboxPage'));
+const MailPage = lazy(() => import('./mail/MailPage'));
 const PersonPage = lazy(() => import('./pages/PersonPage'));
 const GraphPage = lazy(() => import('./pages/GraphPage'));
 const NodePage = lazy(() => import('./pages/NodePage'));
 const NotesRoute = lazy(() => import('./pages/NotesRoute'));
+const NotesHome = lazy(() => import('./pages/NotesHome'));
 const AskPage = lazy(() => import('./pages/AskPage'));
 const DashboardPage = lazy(() => import('./pages/DashboardPage'));
 const SharePage = lazy(() => import('./share/SharePage'));
@@ -84,6 +97,7 @@ const LivePage = lazy(() => import('./capture/LivePage').then(m => ({default: m.
 const RecorderPage = lazy(() => import('./capture/RecorderPage').then(m => ({default: m.RecorderPage})));
 const CapturePart = lazy(() => import('./capture/CapturePage').then(m => ({default: m.CapturePart})));
 const SendPage = lazy(() => import('./send/SendPage'));
+const PhotosPage = lazy(() => import('./photos/PhotosPage'));
 const LibraryPage = lazy(() => import('./library/LibraryPage'));
 const WatchPage = lazy(() => import('./pages/WatchPage'));
 const SettingsHome = lazy(() => import('./settings/SettingsHome'));
@@ -134,6 +148,7 @@ export function App() {
         <Provider locale="en-US" colorScheme={scheme} router={{navigate: (href, opts) => navigate(href, opts), useHref}}>
           <PlayerProvider>
             <Gate />
+            <HomeAwayScreen />
           </PlayerProvider>
           <ToastContainer placement="bottom end" />
         </Provider>
@@ -267,6 +282,7 @@ function Shell() {
         sections={sections && roomy ? shown : undefined} onSections={toggle} />
       {phoneSearch && <div className="fu-phonesearch"><SearchBox /></div>}
       <PausedBanner />
+      <EaseBanner />
       <UsageConsent />
       <div className="fu-body">
         {column && <Sections place={sections!} section={section} column />}
@@ -274,9 +290,11 @@ function Shell() {
           {sections && !column && <Sections place={sections} section={section} column={false} />}
           <TryBar pathname={pathname} />
           <div className="fu-routes">
-            <Suspense fallback={<Loading />}>
-              <Routes pathname={pathname} />
-            </Suspense>
+            <PageGuard key={pathname}>
+              <Suspense fallback={<Loading />}>
+                <Routes pathname={pathname} />
+              </Suspense>
+            </PageGuard>
           </div>
           <MiniPlayer />
         </main>
@@ -308,6 +326,9 @@ function Routes({pathname}: {pathname: string}): ReactNode {
   }
   if (pathname === '/find/advanced') {
     return <AdvancedPage />;
+  }
+  if (pathname === '/find/folders') {
+    return <FoldersPage />;
   }
   if (pathname === '/review') {
     return <ReviewPage />;
@@ -342,6 +363,9 @@ function Routes({pathname}: {pathname: string}): ReactNode {
   if ((m = match('/capture/:part', pathname))) {
     return <CapturePart part={m.part} />;
   }
+  if (pathname === '/photos') {
+    return <PhotosPage />;
+  }
   if (pathname === '/resources' && new URLSearchParams(window.location.search).get('tab') === 'all') {
     return <LibraryPage />;
   }
@@ -358,8 +382,20 @@ function Routes({pathname}: {pathname: string}): ReactNode {
   if ((m = match('/homes/:id', pathname)) && /^\d+$/.test(m.id)) {
     return <HomesPage key={m.id} id={Number(m.id)} />;
   }
+  if (pathname === '/data') {
+    return <DataPage />;
+  }
+  if (pathname === '/calendar') {
+    return <CalendarPage />;
+  }
+  if (pathname === '/briefing') {
+    return <BriefingPage />;
+  }
   if (pathname === '/todos') {
     return <TodosPage />;
+  }
+  if ((m = match('/todos/:id', pathname)) && /^\d+$/.test(m.id)) {
+    return <TodoPage key={m.id} id={Number(m.id)} />;
   }
   if (pathname === '/kinds' || pathname === '/kinds/needs' || pathname === '/kinds/relations') {
     let view = pathname.split('/')[2] as 'needs' | 'relations' | undefined;
@@ -379,6 +415,9 @@ function Routes({pathname}: {pathname: string}): ReactNode {
   }
   if ((m = match('/day/:date', pathname))) {
     return <DayPage key={m.date} date={m.date} />;
+  }
+  if (pathname === '/files') {
+    return <FilesPage />;
   }
   if (pathname === '/collections') {
     return <CollectionsPage />;
@@ -400,6 +439,15 @@ function Routes({pathname}: {pathname: string}): ReactNode {
   }
   if (pathname === '/family') {
     return <FamilyPage />;
+  }
+  if (pathname === '/papers/setup') {
+    return <PaperSetup />;
+  }
+  if (pathname === '/birthdays') {
+    return <Birthdays />;
+  }
+  if ((m = match('/birthdays/:id', pathname))) {
+    return <Birthdays open={m.id} />;
   }
   if (pathname === '/papers') {
     return <Papers />;
@@ -447,7 +495,7 @@ function Routes({pathname}: {pathname: string}): ReactNode {
     return <TagsPage key={m.tag} tag={m.tag} />;
   }
   if (pathname === '/inbox') {
-    return <InboxPage />;
+    return <MailPage />;
   }
   if (pathname === '/plugin-pages') {
     return <PluginPages />;
@@ -463,6 +511,9 @@ function Routes({pathname}: {pathname: string}): ReactNode {
   }
   if (pathname === '/graph') {
     return <GraphPage />;
+  }
+  if (pathname === '/notes' || pathname === '/notes/templates' || pathname === '/notes/trash') {
+    return <NotesHome key={pathname} what={pathname === '/notes' ? 'notes' : pathname.slice(7) as 'trash'} />;
   }
   if ((m = match('/notes/:target', pathname))) {
     return <NotesRoute key={m.target} target={m.target} />;

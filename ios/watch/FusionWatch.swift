@@ -6,6 +6,17 @@ import SwiftUI
 enum Place: Hashable {
     case ask, add, todos, waiting, catchUp
     case record(start: Bool)
+
+    /// From a button on the Watch face. Record starts at once: that's what it was tapped for.
+    init?(of url: URL) {
+        switch url.host() {
+        case "ask": self = .ask
+        case "add": self = .add
+        case "todos": self = .todos
+        case "record": self = .record(start: true)
+        default: return nil
+        }
+    }
 }
 
 @MainActor
@@ -15,11 +26,39 @@ final class Shown: ObservableObject {
     @Published var left = Phone.shared.left
 }
 
+/// What `rust/tools/watch_screens.py` starts the app with, so each screen can be tried and photographed without a hand on
+/// it: a word is there once. Only in the simulator; on a Watch there's never one.
+@MainActor
+enum Tried {
+    #if targetEnvironment(simulator)
+    private static var given = ProcessInfo.processInfo.environment
+
+    static func take(_ word: String) -> String? { given.removeValue(forKey: "FUSION_" + word) }
+    #else
+    static func take(_ word: String) -> String? { nil }
+    #endif
+
+    static func place() -> Place? {
+        switch take("OPEN") {
+        case "ask": .ask
+        case "add": .add
+        case "todos": .todos
+        case "waiting": .waiting
+        case "catch-up": .catchUp
+        case "record": .record(start: false)
+        default: nil
+        }
+    }
+}
+
 @main
 struct FusionWatch: App {
     @ObservedObject private var shown = Shown.shared
 
-    init() { Phone.shared.start() }
+    init() {
+        Phone.shared.start()
+        if let place = Tried.place() { Shown.shared.path = [place] }
+    }
 
     var body: some Scene {
         WindowGroup {
@@ -34,6 +73,10 @@ struct FusionWatch: App {
                     case .catchUp: CatchUp()
                     }
                 }
+            }
+            // (the Watch face's buttons, watch/widgets/Face.swift)
+            .onOpenURL { url in
+                if let place = Place(of: url) { shown.path = [place] }
             }
             .tint(Color(red: 0.36, green: 0.51, blue: 1)) // #5B82FF, the style guide's accent in the dark
         }
@@ -157,6 +200,11 @@ struct Ask: View {
                 .id(asked)
             }
         }
+        .onAppear {
+            guard let w = Tried.take("WORDS") else { return }
+            words = w
+            asked = w
+        }
         .onDisappear { Voice.shared.stop() }
         .navigationTitle("Ask")
     }
@@ -193,15 +241,7 @@ struct Add: View {
             if what == .todo {
                 TextField("Project or area", text: $home)
             }
-            Button("Add") {
-                sending = true
-                Task {
-                    said = await Fusion.ask(question)
-                    if said?.ok == true { text = "" }
-                    sending = false
-                    Shown.shared.left = Phone.shared.left
-                }
-            }
+            Button("Add") { add() }
             .buttonStyle(.borderedProminent)
             .disabled(sending || text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             if sending {
@@ -211,6 +251,23 @@ struct Add: View {
             }
         }
         .navigationTitle("Add")
+        .onAppear {
+            if let w = Tried.take("WHAT").flatMap(What.init) { what = w }
+            home = Tried.take("HOME") ?? home
+            guard let w = Tried.take("WORDS") else { return }
+            text = w
+            if Tried.take("DO") != nil { add() }
+        }
+    }
+
+    private func add() {
+        sending = true
+        Task {
+            said = await Fusion.ask(question)
+            if said?.ok == true { text = "" }
+            sending = false
+            Shown.shared.left = Phone.shared.left
+        }
     }
 }
 
@@ -231,6 +288,7 @@ struct Todos: View {
                             }
                         }
                         .accessibilityHint("Ticks it off")
+                        .onAppear { if Tried.take("DO") != nil { tick(t) } }
                     } else {
                         Things(things: [t])
                     }
@@ -287,6 +345,8 @@ struct Record: View {
 struct Waiting: View {
     @State private var turn = 0
     @State private var trouble: String?
+    /// The one being answered: it takes the iPhone some seconds, and is to be pressed once.
+    @State private var sending: String?
 
     var body: some View {
         List {
@@ -296,9 +356,21 @@ struct Waiting: View {
                     VStack(alignment: .leading, spacing: 8) {
                         Things(things: [t])
                         if t.decide {
-                            HStack {
-                                Button("Approve") { decide(t, true) }.buttonStyle(.borderedProminent)
-                                Button("Reject") { decide(t, false) }.buttonStyle(.bordered)
+                            if sending == t.id {
+                                // (in the buttons' place: under them it's off a small Watch's screen)
+                                HStack {
+                                    ProgressView().frame(width: 24, height: 24)
+                                    Text("Sending…")
+                                }
+                                .accessibilityElement(children: .combine)
+                            } else {
+                                // (under each other where "Approve" would break in two: a small Watch, or large text)
+                                ViewThatFits(in: .horizontal) {
+                                    HStack { choices(t) }
+                                    VStack { choices(t) }
+                                }
+                                .disabled(sending != nil)
+                                .onAppear { if let yes = Tried.take("DO") { decide(t, yes == "approve") } }
                             }
                         }
                     }
@@ -310,11 +382,19 @@ struct Waiting: View {
         .alert(trouble ?? "", isPresented: .constant(trouble != nil)) { Button("OK") { trouble = nil } }
     }
 
+    @ViewBuilder
+    private func choices(_ t: Thing) -> some View {
+        Button { decide(t, true) } label: { Text("Approve").fixedSize() }.buttonStyle(.borderedProminent)
+        Button { decide(t, false) } label: { Text("Reject").fixedSize() }.buttonStyle(.bordered)
+    }
+
     private func decide(_ t: Thing, _ yes: Bool) {
-        guard let id = Int(t.id) else { return }
+        guard sending == nil, let id = Int(t.id) else { return }
+        sending = t.id
         Task {
             let said = await Fusion.ask(.decide(id, yes: yes))
             if !said.ok { trouble = said.say }
+            sending = nil
             turn += 1
         }
     }

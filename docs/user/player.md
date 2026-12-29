@@ -4,7 +4,38 @@ A recording's page plays it from a waveform: for a video, the waveform sits unde
 anywhere on it to play from there; the arrow keys move five seconds. The bars are coloured by who is speaking, and
 the part already played is solid.
 
-On other pages, the small player at the bottom shows the same shape: click it to go to that moment.
+## It floats while you do something else
+
+Open another page, or scroll down so the page's own player is out of sight, and what's playing goes on in a small
+player that floats over the page. It shows the same shape (click it to go to that moment) and, for a video, the
+picture.
+
+- **Move it:** drag it by its picture or its handle (the dots). Press the handle to send it to the next corner, or use
+  the arrow keys on it (with Shift for bigger steps).
+- **Make it small** with the minus: only its name and Play. The plus brings the rest back.
+- **Close the picture** and the sound goes on. The cross at the top right stops it.
+- **Keep the picture over other apps:** the button beside the minus gives the video a window of its own, in browsers
+  that can.
+- Its name, or the picture, takes you back to where it came from.
+
+Where you leave it, and its size, are kept for that browser. On a phone it sits over the tabs. Sounds and videos nobody
+transcribed, spoken summaries and podcast episodes play in it too.
+
+## Media keys
+
+The play, next and previous keys on a keyboard, the buttons on headphones, and the system's own controls (**Now
+Playing** in a Mac's menu bar, the media controls in Windows, a Linux desktop's, a phone's lock screen) work what
+Fusion plays, also while another app is in front. They show its name and how far in it is.
+
+| Key | What it does |
+|---|---|
+| Play or pause | Pauses, and plays on from there |
+| Next | The next recording in the list you played it from (Library, Search, a collection). With no list, 30 seconds on |
+| Previous | The one before in that list, or the start of this one when it's more than a few seconds in. With no list, 15 seconds back |
+
+While a text is [read aloud](make.md), Next and Previous go by a sentence. Only one thing plays at a time: starting
+another pauses the first. If the keys open a music app instead, press Play in Fusion once: the keys go to whatever
+played last.
 
 ## The people along the waveform
 

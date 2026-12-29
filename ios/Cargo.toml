@@ -36,6 +36,9 @@ objc2-core-graphics = { version = "0.3", default-features = false, features = ["
 # what the Apple Watch app asks
 objc2-watch-connectivity = { version = "0.3", default-features = false, features = ["std", "WCError", "WCSession", "WCSessionFile", "block2"] }
 objc2-uniform-type-identifiers = { version = "0.3", default-features = false, features = ["std", "UTType"] }
+# notices this device makes itself, and its own search
+objc2-user-notifications = { version = "0.3", default-features = false, features = ["std", "UNNotification", "UNNotificationAction", "UNNotificationCategory", "UNNotificationContent", "UNNotificationRequest", "UNNotificationResponse", "UNNotificationSound", "UNNotificationTrigger", "UNUserNotificationCenter", "bitflags", "block2"] }
+objc2-core-spotlight = { version = "0.3", default-features = false, features = ["std", "CSSearchableIndex", "CSSearchableItem", "CSSearchableItemAttributeSet", "block2"] }
 # the keychain (MIT OR Apache-2.0)
 security-framework = "3"
 

@@ -428,7 +428,7 @@ pub fn export(lines: &[Line], dir: &Path, decode: &Decode<'_>) -> Result<Export>
         let s = split.get(&l.media_id).copied().unwrap_or(Split::Train);
         let file = format!("{}-{}.wav", l.media_id, l.idx);
         let p = dir.join(s.name()).join(&file);
-        std::fs::write(&p, wav(&samples)).map_err(|e| io(e, &p))?;
+        fusion_crypt::door::put(&p, wav(&samples)).map_err(|e| io(e, &p))?;
         recordings.insert(l.media_id);
         let c = counts.entry(s).or_default();
         match l.kind {
@@ -456,7 +456,7 @@ pub fn export(lines: &[Line], dir: &Path, decode: &Decode<'_>) -> Result<Export>
         if !body.is_empty() {
             body.push('\n');
         }
-        std::fs::write(&p, body).map_err(|e| io(e, &p))?;
+        fusion_crypt::door::put(&p, body).map_err(|e| io(e, &p))?;
         let (c, h, p, secs) = counts.get(&s).copied().unwrap_or_default();
         cj.insert(
             s.name().into(),
@@ -475,7 +475,7 @@ pub fn export(lines: &[Line], dir: &Path, decode: &Decode<'_>) -> Result<Export>
         "layout": "audiofolder: <split>/metadata.jsonl (file_name, text) and 16 kHz mono WAV clips",
     });
     let mp = dir.join("manifest.json");
-    std::fs::write(
+    fusion_crypt::door::put(
         &mp,
         serde_json::to_vec_pretty(&manifest).unwrap_or_default(),
     )
@@ -486,7 +486,7 @@ pub fn export(lines: &[Line], dir: &Path, decode: &Decode<'_>) -> Result<Export>
 /// A split's lines read back: `(clip, text, heard, kind)`.
 pub fn read_split(dir: &Path, s: Split) -> Result<Vec<(PathBuf, String, String, String)>> {
     let p = dir.join(s.name()).join("metadata.jsonl");
-    let body = std::fs::read_to_string(&p)
+    let body = fusion_crypt::door::read_to_string(&p)
         .map_err(|e| fusion_config::path::os_error(&e, &p.to_string_lossy()))?;
     let mut out = Vec::new();
     for line in body.lines().filter(|l| !l.trim().is_empty()) {

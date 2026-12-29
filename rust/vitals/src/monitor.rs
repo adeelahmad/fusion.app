@@ -1,5 +1,6 @@
-//! Live monitoring: this machine's processor, memory and graphics every couple of seconds, the last ten minutes
-//! kept in memory, and limits that raise an alert when one stays over for a while.
+//! Live monitoring: this machine's processor, memory and graphics every couple of seconds (every ten while nobody
+//! looks and Fusion does nothing), the last ten minutes kept in memory, and limits that raise an alert when one stays
+//! over for a while.
 //!
 //! One sampler per process ([`global`]), started on first use: the web app's Monitor page and header meter, and
 //! the node link's `vitals` question (so the machine asking sees this one's charts), read the same history.
@@ -19,6 +20,14 @@ use crate::{Vitals, cmd, int, num, round, s};
 
 /// A reading this often.
 pub const EVERY: Duration = Duration::from_secs(2);
+/// A reading this often while nobody looks and Fusion does nothing: what a reading costs (every process listed, `ioreg` run, the Mac's own
+/// meters read) is most of what Fusion uses at rest.
+pub const RESTING: Duration = Duration::from_secs(10);
+/// Fusion's share of the machine (%) from which it's at work: then what follows how busy the machine is needs every
+/// reading, looked at or not.
+const AT_WORK: f64 = 3.0;
+/// Someone who asked for the readings counts as looking for this long.
+const LOOKING: Duration = Duration::from_secs(30);
 /// How many readings are kept: ten minutes.
 pub const KEEP: usize = 300;
 /// The programs listed with each reading, busiest first.
@@ -215,8 +224,13 @@ fn num_of(v: &Py) -> Option<f64> {
 /// Called with each reading, or each new alert.
 pub type Listener = Box<dyn Fn(&Dict) + Send + Sync>;
 
+/// Says whether someone has the readings open now.
+pub type Looked = Box<dyn Fn() -> bool + Send + Sync>;
+
 #[derive(Default)]
 struct State {
+    looked: Option<Instant>,
+    looking: Option<Looked>,
     history: VecDeque<Dict>,
     limits: Limits,
     watch: Watch,
@@ -242,6 +256,7 @@ pub fn global() -> &'static Arc<Monitor> {
             .name("fusion-monitor".into())
             .spawn(move || {
                 let mut vitals = Vitals::new(&std::env::temp_dir());
+                let mut around = crate::busy::Around::default();
                 let mut sys = sysinfo::System::new().ok();
                 if let Some(sys) = sys.as_mut() {
                     sys.refresh_cpu_usage();
@@ -249,11 +264,28 @@ pub fn global() -> &'static Arc<Monitor> {
                 std::thread::sleep(Duration::from_millis(300)); // a first CPU reading needs a gap
                 loop {
                     let began = Instant::now();
-                    let sample = take(&mut vitals, sys.as_mut());
+                    let mut sample = take(&mut vitals, sys.as_mut());
+                    around.add(&mut sample);
+                    crate::busy::feed(&sample);
                     let Some(m) = weak.upgrade() else { return };
                     m.add(sample);
+                    let mut wanted = m.wanted() || held_back();
                     drop(m);
+                    vitals.rest(if wanted {
+                        Duration::ZERO
+                    } else {
+                        RESTING - EVERY
+                    });
                     std::thread::sleep(EVERY.saturating_sub(began.elapsed()));
+                    // (whoever opens Fusion meanwhile waits two seconds at most)
+                    while !wanted && began.elapsed() + EVERY <= RESTING {
+                        let Some(m) = weak.upgrade() else { return };
+                        wanted = m.wanted() || held_back();
+                        drop(m);
+                        if !wanted {
+                            std::thread::sleep(EVERY);
+                        }
+                    }
                 }
             });
         if let Err(e) = started {
@@ -261,6 +293,11 @@ pub fn global() -> &'static Arc<Monitor> {
         }
         m
     })
+}
+
+/// Whether work waits or goes slower because the computer is busy: when it can go on is seen in the readings.
+fn held_back() -> bool {
+    crate::busy::now().0 != crate::busy::Level::Full
 }
 
 impl Monitor {
@@ -273,7 +310,10 @@ impl Monitor {
         let t = num(&sample, "t").unwrap_or(0.0);
         let mut st = self.lock();
         st.history.push_back(sample.clone());
-        while st.history.len() > KEEP {
+        let old = t - EVERY.as_secs_f64() * KEEP as f64;
+        while st.history.len() > KEEP
+            || (st.history.front()).is_some_and(|d| num(d, "t").is_some_and(|x| x < old))
+        {
             st.history.pop_front();
         }
         let limits = st.limits.clone();
@@ -290,14 +330,31 @@ impl Monitor {
         }
     }
 
+    /// Who else to ask whether someone looks (the app: is a window open on Fusion).
+    pub fn looking(&self, f: Looked) {
+        self.lock().looking = Some(f);
+    }
+
+    /// Whether a reading is wanted every [`EVERY`]: someone looks, or Fusion is at work. Else every [`RESTING`] does.
+    pub fn wanted(&self) -> bool {
+        let st = self.lock();
+        let at_work = (st.history.back())
+            .and_then(|d| num(d, "fusion_cpu_pct"))
+            .is_some_and(|v| v >= AT_WORK);
+        at_work
+            || st.looked.is_some_and(|at| at.elapsed() < LOOKING)
+            || st.looking.as_ref().is_some_and(|f| f())
+    }
+
     pub fn latest(&self) -> Option<Dict> {
         self.lock().history.back().cloned()
     }
 
     /// The readings after `since` (seconds since 1970; 0 for all), each without `top` and `cores` unless `full`.
     pub fn history(&self, since: f64, full: bool) -> Vec<Dict> {
-        self.lock()
-            .history
+        let mut st = self.lock();
+        st.looked = Some(Instant::now());
+        st.history
             .iter()
             .filter(|d| num(d, "t").unwrap_or(0.0) > since)
             .map(|d| if full { d.clone() } else { slim(d) })
@@ -454,6 +511,16 @@ fn programs(sys: &mut sysinfo::System, d: &mut Dict) {
         .map(|p| f64::from(p.cpu_usage()))
         .sum();
     d.insert(s("fusion_cpu_pct"), round(fusion / n, 1));
+    let helpers: f64 = procs
+        .iter()
+        .filter(|(pid, p)| {
+            p.thread_kind().is_none()
+                && !ours.contains(pid)
+                && crate::busy::helper(&p.name().to_string_lossy())
+        })
+        .map(|(_, p)| f64::from(p.cpu_usage()))
+        .sum();
+    d.insert(s("helpers_cpu_pct"), round(helpers / n, 1));
     let mut busy: Vec<_> = procs
         .iter()
         .filter(|(_, p)| p.thread_kind().is_none())
@@ -647,5 +714,38 @@ mod tests {
         }
         assert_eq!(m.history(0.0, false).len(), KEEP);
         assert_eq!(m.history((KEEP as f64) + 2.0, false).len(), 2);
+        // read less often, it's still the last ten minutes
+        let mut x = reading_of(1.0, 1.0);
+        x.insert(s("t"), Py::Float(800.0));
+        m.add(x);
+        assert_eq!(m.history(0.0, false).len(), 106); // 200 to 304, and 800
+    }
+
+    #[test]
+    fn it_reads_less_often_while_nobody_looks_and_nothing_runs() {
+        let m = Monitor {
+            state: Mutex::new(State::default()),
+        };
+        assert!(!m.wanted());
+        // a window open on Fusion
+        let open = Arc::new(std::sync::atomic::AtomicBool::new(true));
+        let o = open.clone();
+        m.looking(Box::new(move || {
+            o.load(std::sync::atomic::Ordering::Relaxed)
+        }));
+        assert!(m.wanted());
+        open.store(false, std::sync::atomic::Ordering::Relaxed);
+        assert!(!m.wanted());
+        // Fusion at work, and done
+        for (share, wanted) in [(40.0, true), (0.5, false)] {
+            let mut x = reading_of(50.0, 1.0);
+            x.insert(s("t"), Py::Float(1.0));
+            x.insert(s("fusion_cpu_pct"), Py::Float(share));
+            m.add(x);
+            assert_eq!(m.wanted(), wanted);
+        }
+        // the page, or another machine, asked just now
+        m.history(0.0, false);
+        assert!(m.wanted());
     }
 }

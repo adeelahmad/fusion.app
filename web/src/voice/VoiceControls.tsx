@@ -32,7 +32,7 @@ export interface SpokenQuestion {
   text: string;
 }
 
-export function VoiceControls({onTranscript, busy = false, writing = '', question, onInterrupt, reply, disabled = false}: {
+export function VoiceControls({onTranscript, busy = false, writing = '', question, onInterrupt, reply, disabled = false, start}: {
   /** What was said, as words: send it as the question. */
   onTranscript: (text: string) => void;
   /** An answer is being worked on: hands-free waits, and a new answer is spoken when it comes. */
@@ -46,6 +46,8 @@ export function VoiceControls({onTranscript, busy = false, writing = '', questio
   /** The latest answer: spoken when the question before it was asked by voice. */
   reply?: {id: string; text: string} | null;
   disabled?: boolean;
+  /** Begin listening hands-free, each number once: someone pressed Talk on another page. */
+  start?: number;
 }) {
   let v = useVoiceState();
   let speaking = useSpeaking();
@@ -392,6 +394,19 @@ export function VoiceControls({onTranscript, busy = false, writing = '', questio
       ToastQueue.negative(e?.message || 'The voice mode wasn’t changed.', {timeout: 6000});
     }
   };
+
+  let began = useRef(0);
+  useEffect(() => {
+    if (start && v && !disabled && began.current !== start) {
+      began.current = start;
+      if (v.hearing) {
+        toggleHandsFree(true);
+      } else {
+        ToastQueue.info(v.hearing_problem || 'Voice needs a speech model.', {timeout: 8000});
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [start, v, disabled]);
 
   let listening = phase !== 'off';
   let status = speaking ? 'Speaking: talk, press Esc or Stop to interrupt'

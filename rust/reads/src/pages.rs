@@ -8,6 +8,7 @@ use fusion_config::Result;
 use pycompat::{Dict, Py};
 
 use crate::db::{self, at, set};
+use crate::links::{is_ref, path_of, table};
 use crate::py::{dict, int, s};
 
 pub const MAX_STATE: usize = 32 * 1024 * 1024;
@@ -219,41 +220,6 @@ pub fn put(st: &Store, target: &str, ch: &Changes) -> Result<Py> {
     ]))
 }
 
-/// What a page can link to: a recording (m), a collection (c), a person (v), a name in the graph (e), a link (r), a file
-/// (x), a home (h) or a dataset (d) by its number, or `tag:`, `flow:` and `day:` by their own names.
-fn is_ref(r: &str) -> bool {
-    // `$` also matches before a last newline, as Python's does
-    !r.ends_with('\n')
-        && pycompat::re!(r"^([mcverxhd][1-9][0-9]{0,17}|(tag|flow):[^\s][^\n]{0,200}|day:[0-9]{4}-[0-9]{2}-[0-9]{2})$")
-            .match_start(r)
-            .is_some()
-}
-
-/// The page a mention of it opens, as comments write it: `[@Anna Lee](/graph/node/v5)`.
-fn path_of(r: &str) -> Option<String> {
-    if !is_ref(r) {
-        return None;
-    }
-    if let Some((kind, name)) = r.split_once(':') {
-        let at = match kind {
-            "tag" => "tags",
-            "flow" => "workflows",
-            _ => "day",
-        };
-        return Some(format!("/{at}/{}", db::quote(name)));
-    }
-    let n = r.get(1..)?;
-    Some(match r.get(..1)? {
-        "m" => format!("/file/{n}"),
-        "c" => format!("/collections/{n}"),
-        "v" | "e" => format!("/graph/node/{r}"),
-        "x" => format!("/resource/{r}"),
-        "h" => format!("/homes/{n}"),
-        "d" => format!("/datasets/{n}"),
-        _ => return None,
-    })
-}
-
 /// Everything written by the owner that mentions this: pages of notes, then comments on recordings and on PDFs. Numbers kept hidden
 /// (ADR-148) aren't in the words shown.
 pub fn mentions(st: &Store, r: &str) -> Result<Vec<Py>> {
@@ -327,15 +293,6 @@ pub fn mentions(st: &Store, r: &str) -> Result<Vec<Py>> {
     Ok(out)
 }
 
-fn table(st: &Store, name: &str) -> Result<bool> {
-    Ok(db::one(
-        st,
-        "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?",
-        &[s(name)],
-    )?
-    .is_some())
-}
-
 /// A comment as it reads: `[@Anna Lee](/graph/node/v5)` is `@Anna Lee`.
 pub fn plain(text: &str) -> String {
     pycompat::re!(r"\[(@[^\]\n]+)\]\(/[^)\s]+\)")
@@ -352,8 +309,10 @@ pub fn linked_from(st: &Store, r: &str) -> Result<Vec<Py>> {
     )?;
     let targets: Vec<String> = rows.iter().map(|x| at(x, "target").to_str()).collect();
     let names = crate::fieldsets::resolve(st, &targets)?;
+    let trashed = trashed(st)?;
     Ok(rows
         .iter()
+        .filter(|x| !trashed.contains(&at(x, "target").to_str()))
         .map(|x| {
             let t = at(x, "target").to_str();
             let mut d = match names.get(&t) {
@@ -377,6 +336,26 @@ pub fn linked_from(st: &Store, r: &str) -> Result<Vec<Py>> {
 }
 
 /// Pages whose words or title have this, for Cmd-K.
+/// The pages of files in the trash: what's in them isn't found, counted or still to do until they're put back.
+pub fn trashed(st: &Store) -> Result<std::collections::HashSet<String>> {
+    let there = db::one(
+        st,
+        "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'resources'",
+        &[],
+    )?;
+    if there.is_none() {
+        return Ok(Default::default());
+    }
+    Ok(db::rows(
+        st,
+        "SELECT 'x' || id FROM resources WHERE state = 'trashed'",
+        &[],
+    )?
+    .iter()
+    .map(|r| r[0].to_str())
+    .collect())
+}
+
 pub fn search(st: &Store, q: &str, limit: i64) -> Result<Vec<Py>> {
     let q = pycompat::strip(q);
     let like = format!("%{q}%");
@@ -466,26 +445,6 @@ pub fn blob_keys(st: &Store) -> Result<Vec<Py>> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn what_can_be_linked_to() {
-        for (r, path) in [
-            ("m12", "/file/12"),
-            ("x3", "/resource/x3"),
-            ("v5", "/graph/node/v5"),
-            ("e7", "/graph/node/e7"),
-            ("c3", "/collections/3"),
-            ("h2", "/homes/2"),
-            ("d1", "/datasets/1"),
-            ("tag:to read", "/tags/to%20read"),
-            ("day:2027-01-01", "/day/2027-01-01"),
-        ] {
-            assert_eq!(path_of(r).as_deref(), Some(path));
-        }
-        for r in ["", "m0", "z4", "m1 ", "day:soon", "tag:", "x1;", "m1\n"] {
-            assert!(!is_ref(r), "{r:?}");
-        }
-    }
 
     #[test]
     fn a_comment_reads_as_it_was_typed() {

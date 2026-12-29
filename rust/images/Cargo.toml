@@ -11,10 +11,12 @@ description = "Fusion's pictures (plan P10, first pass): open any picture (camer
 name = "fusion_images"
 
 [dependencies]
-# pictures: no AVIF or EXR (their codecs are heavy); HEIC and AVIF go through FFmpeg instead
+# pictures: no AVIF or EXR (their codecs are heavy); AVIF goes through FFmpeg instead
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp", "bmp", "tiff"] }
 # every page of a TIFF (the image crate reads the first)
 tiff = { version = "0.11", default-features = false, features = ["deflate", "fax", "jpeg", "lzw"] }
+# HEIC and HEIF, all Rust (MIT or Apache-2.0); a Mac uses its own reader
+heif-oxide = "0.4"
 # EXIF from JPEG, TIFF, HEIF, PNG and WebP (BSD-2-Clause)
 kamadak-exif = "0.6"
 # XMP inside pictures and in sidecars (MIT)

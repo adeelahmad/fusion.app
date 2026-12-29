@@ -223,6 +223,21 @@ CREATE INDEX IF NOT EXISTS learn_runs_state ON learn_runs(kind, state);
 /// merge).
 pub const LEARN_OPTIONS_STEP: i64 = 7;
 
+/// v8 (ADR-184): the nights Fusion learned in: when, how each ended, what each model came to. A table only.
+const V8: &str = r#"
+CREATE TABLE IF NOT EXISTS learn_nights (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  state TEXT NOT NULL,             -- going|done|stopped
+  started REAL NOT NULL, ended REAL,
+  note TEXT,                       -- why it stopped early
+  detail TEXT,                     -- JSON: {wrote: {files, questions, note}, models: [{kind, title, state, text, run}]}
+  told INTEGER NOT NULL DEFAULT 0  -- the morning's notification was given (or wasn't needed)
+);
+"#;
+
+/// The step that brought the nights.
+pub const NIGHTS_STEP: i64 = 8;
+
 pub const STEPS: &[Step] = &[
     Step {
         version: 1,
@@ -259,6 +274,11 @@ pub const STEPS: &[Step] = &[
         sql: V7,
         tolerate: false,
     },
+    Step {
+        version: NIGHTS_STEP,
+        sql: V8,
+        tolerate: false,
+    },
 ];
 
 /// Columns added later: (version, table, column, declaration).
@@ -270,7 +290,7 @@ pub const SCHEMA: Schema = Schema {
     columns: COLUMNS,
 };
 
-pub const TABLES: [&str; 18] = [
+pub const TABLES: [&str; 19] = [
     "tune_pairs",
     "tune_labels",
     "tune_adapters",
@@ -285,6 +305,7 @@ pub const TABLES: [&str; 18] = [
     "topic_run_topics",
     "learn_loops",
     "learn_runs",
+    "learn_nights",
     "tune_sets",
     "tune_set_seeds",
     "tune_set_pairs",

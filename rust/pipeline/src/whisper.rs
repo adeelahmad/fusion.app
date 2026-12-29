@@ -164,9 +164,15 @@ fn context(model: &Path, x: &Extra) -> Result<Arc<WhisperContext>, String> {
         flash_attn: x.flash_attn,
         ..Default::default()
     };
-    let path = model.to_string_lossy().into_owned();
-    let ctx = WhisperContext::new_with_params(&path, p)
-        .map_err(|e| format!("whisper.cpp couldn't load {}: {e}", model.display()))?;
+    // (one that was taught here may be locked)
+    let ctx = if fusion_crypt::door::is_ours(model) {
+        let f = fusion_crypt::door::open(model).map_err(|e| format!("{}: {e}", model.display()))?;
+        let mut f = std::io::BufReader::with_capacity(1 << 20, f);
+        WhisperContext::new_from_reader_with_params(&mut f, p)
+    } else {
+        WhisperContext::new_with_params(model.to_string_lossy().into_owned(), p)
+    }
+    .map_err(|e| format!("whisper.cpp couldn't load {}: {e}", model.display()))?;
     let ctx = Arc::new(ctx);
     let k = key.clone();
     let resident = lease.keep(move || unload(&k));

@@ -1,0 +1,1 @@
+- Handing work to another machine no longer writes a copy of the model to this computer's disk first, and when the connection breaks the model goes on from where it stopped instead of starting again. What arrives is checked against what was sent.

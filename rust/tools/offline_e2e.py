@@ -116,7 +116,7 @@ class Machine:
         (self.home / "config.yml").write_text("\n".join(lines) + "\n")
         if not home:
             self.speech()
-        self.env = {k: v for k, v in os.environ.items() if not k.startswith(("PYTTS_", "FUSION_"))}
+        self.env = {k: v for k, v in os.environ.items() if not k.startswith(("PYTTS_", "FUSION_"))} | {"FUSION_EASE": "off"}
         lib = next((p for p in [ARGS.bin.parent / "libonnxruntime.so", ARGS.bin.parent / "lib/libonnxruntime.so"]
                     if p.exists()), None)
         if lib:

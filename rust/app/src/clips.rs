@@ -131,7 +131,7 @@ pub fn start(home: PathBuf) {
         .name("clips-words".into())
         .spawn(move || {
             while let Ok((home, id)) = rx.recv() {
-                fusion_reads::rest::wait(&|| false);
+                fusion_reads::rest::wait_own(&|| false);
                 if let Err(e) = read_words(&home, &id) {
                     fusion_reads::logs::warning(&format!(
                         "clipboard history: the words in a picture weren't read: {e}"

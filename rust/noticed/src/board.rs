@@ -180,7 +180,7 @@ pub fn load(st: &Store, me: &[i64], me_names: &[String], today: Day) -> Result<B
                 id: num(&o, "id").unwrap_or(0),
                 news: text(&o, "kind") == "news",
                 topic: text(&o, "topic").to_string(),
-                what: text(&o, "text").to_string(),
+                what: fusion_reads::pages::plain(text(&o, "text")),
                 quote: text(&o, "quote").to_string(),
                 due: Day::parse(text(&o, "due")),
                 to: name_of(&o, "to_name"),

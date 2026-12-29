@@ -7,7 +7,6 @@ import {ActionButton} from '@react-spectrum/s2/ActionButton';
 import {Checkbox} from '@react-spectrum/s2/Checkbox';
 import {Switch} from '@react-spectrum/s2/Switch';
 import {Text} from '@react-spectrum/s2/Text';
-import {TextField} from '@react-spectrum/s2/TextField';
 import {ToastQueue} from '@react-spectrum/s2/Toast';
 import {style} from '@react-spectrum/s2/style' with {type: 'macro'};
 import Add from '@react-spectrum/s2/icons/Add';
@@ -16,6 +15,10 @@ import {useEvents} from '../events';
 import {navigate} from '../router';
 import {Empty, ErrorNote, Page, PageHeader} from '../components/Page';
 import {HomePicker, type Home} from './HomesPage';
+import {Linked} from '../mention/Linked';
+import {MentionArea} from '../mention/MentionArea';
+import {MENTION} from '../mention/refs';
+import {MentionLink, Said} from '../mention/Said';
 import {TodoLine} from './TodoLines';
 import {type Line, useEverything} from './todos';
 import {go} from '../shell/Shell';
@@ -25,6 +28,8 @@ export interface Todo {
   id: number;
   uid: string;
   text: string;
+  /** The same with its links, when it has some. */
+  written?: string;
   home_id: number | null;
   home: string | null;
   home_kind: string | null;
@@ -52,17 +57,25 @@ function today() {
 }
 
 function Words({todo, onSave}: {todo: Todo; onSave: (text: string) => void}) {
-  let [text, setText] = useState(todo.text);
+  let was = todo.written || todo.text;
+  let [text, setText] = useState(was);
   let save = () => {
-    if (text.trim() && text.trim() !== todo.text) {
+    if (text.trim() && text.trim() !== was) {
       onSave(text.trim());
     }
   };
   return (
     <form className={style({flexGrow: 1, minWidth: 200})} onSubmit={e => { e.preventDefault(); save(); }}>
-      <TextField aria-label="To-do" value={text} onChange={setText} onBlur={save} styles={style({width: 'full'})} />
+      <MentionArea line makes={false} aria-label="To-do" value={text} onChange={setText} onBlur={save} />
+      <Mentions text={text} />
     </form>
   );
+}
+
+/** What a to-do mentions, to open from under its box. */
+function Mentions({text}: {text: string}) {
+  let all = [...text.matchAll(MENTION)];
+  return all.length ? <div className="fu-todolinks">{all.map((m, i) => <MentionLink key={i} href={m[2]} className="fu-mention">{m[1]}</MentionLink>)}</div> : null;
 }
 
 function Row({todo, homes, inHome, onChanged}: {todo: Todo; homes: Home[]; inHome: boolean; onChanged: () => void}) {
@@ -82,7 +95,7 @@ function Row({todo, homes, inHome, onChanged}: {todo: Todo; homes: Home[]; inHom
   return (
     <li className="fu-todo">
       <Checkbox isSelected={!!todo.done} onChange={on => change({done: on})} aria-label={`Done: ${todo.text}`} />
-      {todo.done ? <s className={style({flexGrow: 1})}>{todo.text}</s> : <Words key={todo.text} todo={todo} onSave={text => change({text})} />}
+      {todo.done ? <s className={style({flexGrow: 1})}><Said text={todo.written || todo.text} /></s> : <Words key={todo.written || todo.text} todo={todo} onSave={text => change({text})} />}
       {late && <span className="fu-status" data-tone="warn">Late</span>}
       {!todo.done && <input type="date" aria-label={`Due day of ${todo.text}`} defaultValue={todo.due || ''} key={todo.due || ''}
         onBlur={e => (e.target.value || null) !== todo.due && change({due: e.target.value})} />}
@@ -124,7 +137,7 @@ export function TodoList({home, homes, more, done, onDone}: {home?: number; home
   return (
     <div className={style({display: 'flex', flexDirection: 'column', gap: 12})}>
       <form className={row} onSubmit={e => { e.preventDefault(); add(); }}>
-        <TextField aria-label="New to-do" placeholder="What is there to do?" value={text} onChange={setText} styles={style({flexGrow: 1, minWidth: 200})} />
+        <div className={style({flexGrow: 1, minWidth: 200})}><MentionArea line makes={false} aria-label="New to-do" placeholder="What is there to do? Type @ to link a person, a file or a day" value={text} onChange={setText} /></div>
         {home == null && homes.length > 0 && <HomePicker homes={homes} label="Project or area" value={into} onChange={setInto} />}
         <Button variant="accent" type="submit" isPending={busy} isDisabled={!text.trim()}><Add /><Text>Add</Text></Button>
       </form>
@@ -140,6 +153,27 @@ export function TodoList({home, homes, more, done, onDone}: {home?: number; home
       {more}
       <Switch isSelected={done} onChange={onDone}>Show the ones that are done</Switch>
     </div>
+  );
+}
+
+/** One to-do on a page of its own: where a link to it goes, and what it's linked with. */
+export function TodoPage({id}: {id: number}) {
+  let homes = useApi<{homes: Home[]}>('/api/homes');
+  let res = useApi<Todo>(`/api/todos/${id}`);
+  useEvents(ev => {
+    if (ev?.type === 'todos') {
+      res.reload();
+    }
+  });
+  let t = res.data;
+  return (
+    <Page>
+      <PageHeader title={t?.text || 'To-do'} actions={<ActionButton onPress={() => navigate('/todos')}>All to-dos</ActionButton>} />
+      {res.error
+        ? <Empty title="This to-do isn’t here any more">It was deleted. What linked to it is still where it was written.</Empty>
+        : t && <ul className={style({listStyleType: 'none', padding: 0, margin: 0})}><Row todo={t} homes={homes.data?.homes || []} inHome={false} onChanged={res.reload} /></ul>}
+      {t && !res.error && <Linked of={`todo:${id}`} />}
+    </Page>
   );
 }
 

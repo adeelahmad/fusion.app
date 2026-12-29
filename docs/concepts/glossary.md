@@ -59,7 +59,7 @@ flowchart LR
 | Namespace | A separate space inside Fusion (Work, Home, Demo) with its own data and settings | [Namespaces](../user/namespaces.md) |
 | Node (machine) | Another computer running Fusion that shares the work, linked over an encrypted connection | [Nodes](../user/nodes.md) |
 | Node (step) | One step on the workflow canvas, with typed inputs and outputs and a role | [Workflows](flows.md) |
-| Note (page of notes) | Your own notes on a recording, person, topic or home, in the knowledge editor | [Notes](../user/notes.md) |
+| Note | A page you write under **Notes**, with pages inside it; a Markdown file in Fusion's folder. Also your own notes on a recording, person, topic or home, in the knowledge editor | [Notes](../user/notes.md) |
 | Person (voice) | One record for someone across every recording, picture and message: voices, faces, names, mentions | [People](people.md) |
 | Plugin | An add-on that brings nodes or settings, run as WebAssembly inside Fusion by default (an outside program only if you allow it) | [Extend Fusion](../extend/index.md) |
 | Project | A home for something you finish, with a status and a regular review | [Homes](../user/homes.md) |

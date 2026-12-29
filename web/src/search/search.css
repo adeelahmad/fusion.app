@@ -170,7 +170,7 @@ aside.fu-details { position: sticky; top: 72px; max-height: calc(100vh - 88px); 
 .fu-detplayopts { display: flex; flex-wrap: wrap; align-items: center; gap: 0 14px; color: var(--fu-ink-2); font-size: .9375rem; }
 .fu-detplayopts button { min-height: 44px; padding: 0 2px; border: 0; background: none; color: var(--fu-ink-2); font: 600 .9375rem/1 var(--fu-font); cursor: pointer; }
 .fu-detplayopts button:hover { color: var(--fu-ink); } .fu-detplayopts button[aria-pressed="true"] { color: var(--fu-link); }
-.fu-detpicture img, .fu-detvideo { width: 100%; max-height: 320px; object-fit: contain; border-radius: 14px; background: var(--fu-fill-2); display: block; margin-bottom: 8px; }
+.fu-detpicture img { width: 100%; max-height: 320px; object-fit: contain; border-radius: 14px; background: var(--fu-fill-2); display: block; margin-bottom: 8px; }
 .fu-fold { border-top: 1px solid var(--fu-line); }
 .fu-folds .fu-fold:first-child { border-top: 0; }
 .fu-fold h3 { margin: 0; }
@@ -212,3 +212,16 @@ aside.fu-details { position: sticky; top: 72px; max-height: calc(100vh - 88px); 
 .fu-shell[data-phone] .fu-advline { top: 60px; }
 @media (max-width: 760px) { .fu-advfield { grid-template-columns: minmax(0, 1fr); gap: 6px; padding: 12px 0; } .fu-advfield code { display: none; } }
 @media print { .fu-search, .fu-toolrow, .fu-findtop, .fu-details { display: none; } }
+
+/* a folder searched where it is */
+.fu-folderform { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; align-items: end; margin: 20px 0; }
+.fu-folderform, .fu-folderform *, .fu-folderhit pre { box-sizing: border-box; }
+.fu-folderform .fu-advfield { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; padding: 0; border: 0; }
+.fu-folderform > :first-child { grid-column: 1 / -1; }
+.fu-folderhits { list-style: none; margin: 12px 0 0; padding: 0; }
+.fu-folderhit { padding: 16px 0; border-top: 1px solid var(--fu-line); }
+.fu-folderhit > div { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 16px; }
+.fu-folderhit h2 { margin: 0; font-size: 1.0625rem; overflow-wrap: anywhere; }
+.fu-folderhit h2 span { font-weight: 400; color: var(--fu-ink-2); }
+.fu-folderhit p { margin: 2px 0 8px; color: var(--fu-ink-2); }
+.fu-folderhit pre { margin: 0; padding: 12px; max-height: 260px; overflow: auto; border-radius: 10px; background: var(--fu-hover); font-size: .875rem; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }

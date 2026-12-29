@@ -389,6 +389,22 @@ pub fn coverage(st: &Store, home: &std::path::Path, model: &str) -> Result<(usiz
     Ok((ids.len(), ids.iter().filter(|i| have.contains(i)).count()))
 }
 
+/// The same for these files alone (a collection's).
+pub fn coverage_of(
+    st: &Store,
+    home: &std::path::Path,
+    model: &str,
+    files: &[i64],
+) -> Result<(usize, usize)> {
+    let mut ids = candidates(st)?;
+    ids.retain(|i| files.contains(i));
+    if ids.is_empty() {
+        return Ok((0, 0));
+    }
+    let have = indexed(home, model)?;
+    Ok((ids.len(), ids.iter().filter(|i| have.contains(i)).count()))
+}
+
 /// How a build of every file's passages went.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Built {
@@ -623,6 +639,18 @@ pub fn search(
     k: usize,
     per_file: usize,
 ) -> Result<Vec<Hit>> {
+    search_in(st, emb, query, None, k, per_file)
+}
+
+/// The same among these files only (None: every file).
+pub fn search_in(
+    st: &Store,
+    emb: &Embedder,
+    query: &str,
+    only: Option<&HashSet<i64>>,
+    k: usize,
+    per_file: usize,
+) -> Result<Vec<Hit>> {
     if pycompat::strip(query).is_empty() {
         return Ok(Vec::new());
     }
@@ -631,7 +659,7 @@ pub fn search(
         .into_iter()
         .next()
         .unwrap_or_default();
-    search_vec(st, &emb.home, &emb.id, &qv, None, k, per_file)
+    search_vec(st, &emb.home, &emb.id, &qv, only, k, per_file)
 }
 
 /// One index of meanings: every passage kept for one embedding model (ADR-125). Indexes of several models are

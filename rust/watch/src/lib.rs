@@ -207,6 +207,12 @@ struct State {
     peers: Option<bool>,
 }
 
+/// Papers in a remote folder that asks for them: (`remote:path`, size: -1 when the remote can't say, modified).
+pub type Papers = Vec<(String, i64, f64)>;
+
+/// Who copies them here (the app): called with every one of a settled listing, and works out itself what it has.
+pub static TAKE_PAPERS: std::sync::OnceLock<fn(Papers)> = std::sync::OnceLock::new();
+
 /// The watcher.
 pub struct Watcher {
     pub ctx: Ctx,
@@ -1271,6 +1277,7 @@ impl Watcher {
         let settle = py_float(self.ctx.cfg.get("watch_settle"), 120.0);
         let mut ready = Vec::new();
         let mut due: Vec<(f64, String, (i64, f64))> = Vec::new();
+        let mut papers = Papers::new();
         {
             let mut st = self.st();
             let rules = SRC::rules_of(f);
@@ -1285,7 +1292,14 @@ impl Watcher {
                         || !(recs.contains(&ext) || SRC::is_recording(SRC::kind_of_ext(&ext))))
                 {
                     // a remote folder's files are fetched for a run only: kinds that aren't recordings, and
-                    // recordings with transcription off, stay where they are for now (ADR-060)
+                    // recordings with transcription off, stay where they are for now (ADR-060); papers are
+                    // copied here when the folder asks for them (ADR-176)
+                    if matches!(SRC::kind_of_ext(&ext), "document" | "webpage" | "email")
+                        && rules.takes_ext(&ext, &recs)
+                        && at_ - modified >= settle
+                    {
+                        papers.push((key.clone(), *size, *modified));
+                    }
                     continue;
                 }
                 let prev = match st.seen.get(key).copied() {
@@ -1312,6 +1326,12 @@ impl Watcher {
                 }
                 due.push((prev.2, key.clone(), (*size, *modified)));
             }
+        }
+        if l.ok
+            && !papers.is_empty()
+            && let Some(take) = TAKE_PAPERS.get()
+        {
+            take(papers);
         }
         if due.is_empty() || !l.ok {
             return Ok((l.rows.len() as i64, ready));

@@ -58,6 +58,13 @@
    "words": ""
   },
   {
+   "href": "/capture/notes",
+   "label": "Notes from other apps",
+   "also": "",
+   "about": "Out of Notion, Trilium, Apple Notes or Obsidian",
+   "words": ""
+  },
+  {
    "href": "/capture/phone",
    "label": "Phone",
    "also": "",

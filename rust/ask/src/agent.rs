@@ -101,6 +101,7 @@ fn tool_words(name: &str) -> &'static str {
         "recording_info" => "See a recording's details",
         "list_recordings" => "List recordings by date, length or language",
         "list_speakers" => "List who speaks",
+        "list_things" => "List what else is in a collection",
         "search_meaning" => "Search by meaning",
         "graph_find" => "Find a person, place or thing",
         "graph_walk" => "Follow how things are connected",

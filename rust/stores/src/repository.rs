@@ -621,7 +621,7 @@ fn meta_of(p: &Path) -> std::io::Result<Metadata> {
 /// its own part of a backup (the catalogue, email, recordings). Everything else is, so what a new version of Fusion keeps
 /// there is backed up without being listed here.
 fn made_again(rel: &str) -> bool {
-    const FOLDERS: [&str; 34] = [
+    const FOLDERS: [&str; 37] = [
         "models",
         "cache",
         "derived",
@@ -647,6 +647,10 @@ fn made_again(rel: &str) -> bool {
         "functions/.layers",
         "before-updates",
         "archive-staging",
+        // notes on their way in from another app: their export, not what came of it (ADR-176)
+        "imports/in",
+        "imports/work",
+        "imports/apple-notes",
         BK::PENDING,
         // (files the catalogue has: they go in as recordings)
         "inbox",

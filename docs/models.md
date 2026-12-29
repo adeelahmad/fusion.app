@@ -21,7 +21,7 @@ Studio) or a remote provider you pick.
 
 <!-- models:start (rust/tools/models_doc.py writes this part) -->
 
-73 models in the registry. Downloaded ones add up to about 9.7 GB if every step is used; most people only ever fetch a few of them.
+80 models in the registry. Downloaded ones add up to about 10.8 GB if every step is used; most people only ever fetch a few of them.
 
 ### 🎙️ Speech, voices and sound
 
@@ -46,6 +46,13 @@ Studio) or a remote provider you pick.
 | `parakeet-tdt-0.6b-v3` | speech to text, 25 European languages (asr.parakeet) | pinned in its code | First `asr.parakeet` | [CC-BY-4.0 (NVIDIA)](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3) |
 | `inavamos` | telling speech from music (classify) | pinned in its code | First speech-or-music check (`classify`) | [Pantagruel research licence: non-commercial research use only](https://huggingface.co/ina-foss/ssl-vad-music2vec/blob/main/LICENSE.md) |
 | [`mp-yamnet`](https://huggingface.co/litert-community/MediaPipe-AudioClassifier-YAMNet/resolve/fcd63e19bd0a7a0d3d8c9c070af1898f7dd29675/yamnet.tflite) | what is heard, of 521 sounds (sound.classify) | 4.1 MB | First `sound.classify` | [Apache-2.0 (Google's YAMNet)](https://huggingface.co/litert-community/MediaPipe-AudioClassifier-YAMNet) |
+| [`music-text`](https://huggingface.co/moonbox-dev/magenta-realtime-2-small-ONNX/resolve/78f339fa9ce29664e1586070bd1c2c87fdc1fb1e/int8/text_encoder.onnx) | reading what music is asked for (make.music) | 419 MB | First music made (`make.music`, or music under an episode or a video) | [CC-BY-4.0 (Google DeepMind's Magenta RealTime 2 small, Moonbox's ONNX export)](https://huggingface.co/google/magenta-realtime-2) |
+| [`music-mapper`](https://huggingface.co/moonbox-dev/magenta-realtime-2-small-ONNX/resolve/78f339fa9ce29664e1586070bd1c2c87fdc1fb1e/int8/mapper.onnx) | from those words to how music sounds (make.music) | 86 MB | With the music model | [CC-BY-4.0 (Google DeepMind's Magenta RealTime 2 small, Moonbox's ONNX export)](https://huggingface.co/google/magenta-realtime-2) |
+| [`music-style`](https://huggingface.co/moonbox-dev/magenta-realtime-2-small-ONNX/resolve/78f339fa9ce29664e1586070bd1c2c87fdc1fb1e/int8/pretrained_vector_quantizer.onnx) | that sound as the music model's style (make.music) | 72 MB | With the music model | [CC-BY-4.0 (Google DeepMind's Magenta RealTime 2 small, Moonbox's ONNX export)](https://huggingface.co/google/magenta-realtime-2) |
+| [`music-pieces`](https://huggingface.co/moonbox-dev/magenta-realtime-2-small-ONNX/resolve/78f339fa9ce29664e1586070bd1c2c87fdc1fb1e/int8/spm.model) | the music model's word list | 517 KB | With the music model | [CC-BY-4.0 (Google DeepMind's Magenta RealTime 2 small, Moonbox's ONNX export)](https://huggingface.co/google/magenta-realtime-2) |
+| [`music-temporal`](https://huggingface.co/moonbox-dev/magenta-realtime-2-small-ONNX/resolve/78f339fa9ce29664e1586070bd1c2c87fdc1fb1e/int8/temporal.onnx) | composing music, moment by moment (make.music) | 208 MB | With the music model | [CC-BY-4.0 (Google DeepMind's Magenta RealTime 2 small, Moonbox's ONNX export)](https://huggingface.co/google/magenta-realtime-2) |
+| [`music-depth`](https://huggingface.co/moonbox-dev/magenta-realtime-2-small-ONNX/resolve/78f339fa9ce29664e1586070bd1c2c87fdc1fb1e/int8/depth.onnx) | each moment of the music in detail (make.music) | 37 MB | With the music model | [CC-BY-4.0 (Google DeepMind's Magenta RealTime 2 small, Moonbox's ONNX export)](https://huggingface.co/google/magenta-realtime-2) |
+| [`music-decoder`](https://huggingface.co/moonbox-dev/magenta-realtime-2-small-ONNX/resolve/78f339fa9ce29664e1586070bd1c2c87fdc1fb1e/int8/codec.onnx) | the music as sound (make.music) | 214 MB | With the music model | [CC-BY-4.0 (Google DeepMind's Magenta RealTime 2 small, Moonbox's ONNX export)](https://huggingface.co/google/magenta-realtime-2) |
 
 ### 🙂 Faces
 

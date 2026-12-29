@@ -3420,13 +3420,14 @@ impl Sched {
             .filter_map(|(_, _, id)| self.runs.get(id))
             .flat_map(|r| r.plan.nodes.iter().map(|n| n.lane.clone()))
             .collect();
-        for lane in lanes {
+        // every run's work first, then what can wait
+        for (lane, late) in lanes.iter().flat_map(|l| [(l, false), (l, true)]) {
             for round in 0..8 {
                 let mut any = false;
                 for (_, _, run_id) in &order {
                     let free = self
-                        .cap(&lane)
-                        .saturating_sub(self.lanes.get(&lane).copied().unwrap_or(0));
+                        .cap(lane)
+                        .saturating_sub(self.lanes.get(lane).copied().unwrap_or(0));
                     if free == 0 {
                         break;
                     }
@@ -3443,12 +3444,12 @@ impl Sched {
                     if n == 0 {
                         continue;
                     }
-                    let (cands, views) = self.pick(&lane, run_id, n)?;
+                    let (cands, views) = self.pick(lane, run_id, n, late)?;
                     if cands.is_empty() {
                         continue;
                     }
                     any = true;
-                    self.start_items(run_id, &lane, cands, views, now)?;
+                    self.start_items(run_id, lane, cands, views, now)?;
                     if std::mem::take(&mut self.memory_wait) {
                         // the memory budget is full: look again in a second, not in a loop
                         self.claim_wait_until = Some(Instant::now() + Duration::from_secs(1));
@@ -3554,16 +3555,52 @@ impl Sched {
         *self.sh.view.lock().unwrap_or_else(PoisonError::into_inner) = view;
     }
 
-    fn candidates(&self, lane: &str, run: &str, n: usize) -> Res<Vec<Candidate>> {
+    /// Ready items of a run's lane by id: those of steps that can wait (`late`), or all the others.
+    fn candidates(&self, lane: &str, run: &str, n: usize, late: bool) -> Res<Vec<Candidate>> {
+        // the nodes whose work can wait
+        let waiting: Vec<&str> = self.runs.get(run).map_or_else(Vec::new, |r| {
+            r.plan
+                .nodes
+                .iter()
+                .filter(|x| x.spec().can_wait)
+                .map(|x| x.id.as_str())
+                .collect()
+        });
+        if waiting.is_empty() {
+            return if late {
+                Ok(Vec::new())
+            } else {
+                self.ready_items(lane, run, n, "", "[]")
+            };
+        }
+        let which = if late { "IN" } else { "NOT IN" };
+        self.ready_items(
+            lane,
+            run,
+            n,
+            &format!("AND node {which} (SELECT value FROM json_each(?4))"),
+            &Value::from(waiting).to_string(),
+        )
+    }
+
+    /// Ready items by id: those `which` picks out, with `late` (node ids as JSON) as its `?4`.
+    fn ready_items(
+        &self,
+        lane: &str,
+        run: &str,
+        n: usize,
+        which: &str,
+        late: &str,
+    ) -> Res<Vec<Candidate>> {
         let mut stmt = self
             .db
             .prepare(
                 &format!("SELECT id, resource_id, node, shard, parent_item, attempt, crashes, inputs, checkpoint, replay FROM items \
-                 WHERE {WAITING} AND state = 'ready' AND class = ?1 AND run_id = ?2 ORDER BY id LIMIT ?3"),
+                 WHERE {WAITING} AND state = 'ready' AND class = ?1 AND run_id = ?2 AND ?4 = ?4 {which} ORDER BY id LIMIT ?3"),
             )
             .map_err(sq)?;
         let it = stmt
-            .query_map(params![lane, run, n as i64], |r| {
+            .query_map(params![lane, run, n as i64, late], |r| {
                 Ok(Candidate {
                     id: r.get(0)?,
                     resource: r.get(1)?,
@@ -3608,15 +3645,21 @@ impl Sched {
     /// Up to `n` ready items of a run's lane to start, in order: by id; a flow with priority rules puts the
     /// resources they favour first, and one with concurrency limits leaves out items whose key is full and takes
     /// the keys in turn, so a busy key can't hold every place (ADR-079).
-    fn pick(&mut self, lane: &str, run: &str, n: usize) -> Res<(Vec<Candidate>, Option<Views>)> {
+    fn pick(
+        &mut self,
+        lane: &str,
+        run: &str,
+        n: usize,
+        late: bool,
+    ) -> Res<(Vec<Candidate>, Option<Views>)> {
         let Some(plan) = self.runs.get(run).map(|r| r.plan.clone()) else {
             return Ok((Vec::new(), None));
         };
         let fc = &plan.flow.control;
         if fc.concurrency.is_empty() && fc.priority.is_none() {
-            return Ok((self.candidates(lane, run, n)?, None));
+            return Ok((self.candidates(lane, run, n, late)?, None));
         }
-        let cands = self.candidates(lane, run, n.saturating_add(PICK_WINDOW))?;
+        let cands = self.candidates(lane, run, n.saturating_add(PICK_WINDOW), late)?;
         if cands.is_empty() {
             return Ok((cands, None));
         }

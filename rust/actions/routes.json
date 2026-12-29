@@ -3311,6 +3311,48 @@
    "body": []
   },
   {
+   "method": "GET",
+   "path": "/api/import",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "POST",
+   "path": "/api/import/look",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/import/note",
+   "query": [
+    "resource"
+   ],
+   "body": []
+  },
+  {
+   "method": "POST",
+   "path": "/api/import/start",
+   "query": [],
+   "body": [
+    "apple"
+   ]
+  },
+  {
+   "method": "POST",
+   "path": "/api/import/stop",
+   "query": [],
+   "body": [
+    "forget"
+   ]
+  },
+  {
+   "method": "POST",
+   "path": "/api/import/upload",
+   "query": [],
+   "body": []
+  },
+  {
    "method": "DELETE",
    "path": "/api/info",
    "query": [],

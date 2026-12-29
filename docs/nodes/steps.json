@@ -614,7 +614,7 @@
    "title": "Make a video",
    "group": "make",
    "role": "make",
-   "doc": "Puts your pictures and moments of your videos one after another as a short video, with your words read aloud over it if you give any. With words only, it looks in your own pictures for the ones that fit each part of the text."
+   "doc": "Puts your pictures and moments of your videos one after another as a short video, with your words read aloud over it if you give any, and music under it if you say what it should sound like. With words only, it looks in your own pictures for the ones that fit each part of the text."
   },
   {
    "kind": "make.image",
@@ -625,12 +625,20 @@
    "doc": "A picture from words, made by your own ComfyUI: start it, and Fusion finds it on this computer. Without a workflow of yours it uses ComfyUI's first model in a plain one. To use your own, export it from ComfyUI (Workflow › Export (API)), put {prompt} where the words go, and paste it. A ComfyUI on another computer also needs its address in Automate › Engine settings › Addresses workflows may call."
   },
   {
+   "kind": "make.music",
+   "version": 1,
+   "title": "Make music",
+   "group": "make",
+   "role": "make",
+   "doc": "Music as your words describe it: the instruments, the style, the mood and the pace. Google's Magenta RealTime 2 makes it on this computer; its files (about 1 GB) come once, the first time. It plays instruments and can't sing words. Describe the sound instead of naming an artist."
+  },
+  {
    "kind": "make.speech",
    "version": 1,
    "title": "Read it aloud",
    "group": "make",
    "role": "make",
-   "doc": "Reads a text aloud into one recording, made on this computer. A script whose lines start with two names, as Write it makes for a conversation, is read by two voices. The voices are the ones of the Read aloud node, or your own once you've recorded it; the file says it was made by AI. The voice studio gives it lines instead, each with its own voice, pace and pause."
+   "doc": "Reads a text aloud into one recording, made on this computer. A script whose lines start with two names, as Write it makes for a conversation, is read by two voices. The voices are the ones of the Read aloud node, or your own once you've recorded it; the file says it was made by AI. The voice studio gives it lines instead, each with its own voice, pace and pause. Say what music you'd like, and it plays quietly under the words."
   },
   {
    "kind": "make.text",

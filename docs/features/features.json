@@ -379,7 +379,7 @@
      "status": "d",
      "feature": "Collections of anything: recordings, videos, pictures, documents, web pages, emails, people, topics, datasets, workflows and other collections in one, each with its kind's icon; list, gallery, table and board; your own order by dragging; sort, group, filter; columns of your own; saved views; rules that pick files too; /api/collections/{id}/things",
      "where": "Library › Collections › open one (ADR-175)",
-     "gap": "Tested end to end in the cloud with invented data, in a real browser at desktop and phone sizes. Not used on the Mac or an iPhone yet. Summaries, Ask and the index still read a collection's recordings only.",
+     "gap": "Tested end to end in the cloud with invented data, in a real browser at desktop and phone sizes. Not used on the Mac or an iPhone yet. The index, Words and the graph still read a collection's recordings only.",
      "journey": "Library › Collections › New collection › Add › pick a picture, a document and a person › drag them into your order › Columns › New column › Table › fill it in › Save view",
       "verified": false
      },
@@ -2094,6 +2094,15 @@
     },
     {
      "status": "d",
+     "feature": "Notes from other apps: Trilium, Notion, Apple Notes, Obsidian or any folder of Markdown, brought in with folders, dates, tags, columns, links and attached files as plain Markdown; zip files of any size sent from any device, in pieces that go on after a dropped connection; works in the background, stops and goes on; the same export again changes nothing; databases and notebooks become collections; command fusion import",
+     "where": "Capture › Notes from other apps, a note's page, /api/import, fusion import (ADR-176)",
+     "gap": "Tested end to end with invented exports, one of them over 2 GB; not yet with a real one from Trilium, Notion or Apple, nor with the Notes app on a real Mac.",
+     "journey": "Export your notes as zip files › Capture › Notes from other apps › Choose the zip files › Bring them over › do something else › open a note › follow its links",
+     "verified": false,
+     "ran": "2026-12-28"
+    },
+    {
+     "status": "d",
      "feature": "Catch up before you see or call someone: what you said you'd do for them, what they said they'd do for you, what to ask about, and who you haven't talked to in a while, each with the words and the moment to play; found by rules on your computer, free; nothing sent to anyone; an AI model reads closer only when you ask; workflow catch-up, step people.catch_up, MCP catch_up",
      "where": "People › Catch up, a person's page, /api/catch-up (ADR-144)",
      "gap": "Tested end to end with invented conversations; not yet with real ones, nor the closer read with a real model. Ran on the Mac 28 Dec with invented files (catch_up_e2e).",
@@ -2497,6 +2506,14 @@
      "where": "Home › Make, make.image (ADR-167)",
      "gap": "ComfyUI is yours to start. Tested against a stand-in for it. Partly run on the Mac 28 Dec with invented files: make_e2e, against a stand-in for ComfyUI.",
      "journey": "Start ComfyUI › Home › Make › Picture › say what to draw › Make it",
+     "verified": false
+    },
+    {
+     "status": "d",
+     "feature": "Music from words, made on your computer by Google's Magenta RealTime 2, and laid quietly under a podcast episode, a reading or a video",
+     "where": "Home › Make, make.music (ADR-182)",
+     "gap": "Instruments only: it can't sing words. About twice as long to make as to hear on a four-core computer with no graphics card; not timed on a Mac. Checked with real files on Linux by a model that hears what a sound is; no person has judged how it sounds.",
+     "journey": "Home › Make › Music › say what it should sound like › Make it › listen › Podcast episode or Video › fill in Music under it › hear it go quiet under the words",
      "verified": false
     },
     {

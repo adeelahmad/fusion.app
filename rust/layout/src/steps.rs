@@ -15,7 +15,6 @@ use fusion_flow::step::{
     StepSpec,
 };
 use fusion_flow::{FactSource, Port, PortType, Predicate, Role, StepError};
-#[cfg(unix)]
 use fusion_steps::meta::file_of;
 use serde_json::{Map, Value, json};
 
@@ -64,7 +63,6 @@ fn work_dir(ctx: &StepCtx<'_>) -> Result<PathBuf, StepError> {
     Ok(ctx.work_dir.clone())
 }
 
-#[cfg(unix)]
 fn is_pdf(path: &std::path::Path) -> bool {
     use std::io::Read;
     let mut head = [0u8; 1024];
@@ -201,30 +199,33 @@ fn options(ctx: &StepCtx<'_>) -> crate::engine::Options {
     }
 }
 
+fn not_a_pdf() -> Layout {
+    Layout {
+        note:
+            "Only PDFs have a page layout to read; this document keeps its own headings and tables."
+                .into(),
+        ..Layout::default()
+    }
+}
+
 #[async_trait::async_trait]
 impl Step for LayoutStep {
     fn spec(&self) -> &StepSpec {
         &self.spec
     }
 
+    /// Always: only a PDF needs the models, and `run` says so when it meets one (waiting for them here held up
+    /// every other document too).
     fn ready(&self, _env: &StepEnv) -> Readiness {
-        if !cfg!(unix) {
-            return Readiness::Blocked("page layout (not on Windows yet)".into());
-        }
-        match models::dir() {
-            None => Readiness::Blocked("page layout models".into()),
-            Some(d)
-                if fusion_steps::vision::download_allowed()
-                    || models::present(&d, models::Part::Layout) =>
-            {
-                Readiness::Ready
-            }
-            Some(_) => Readiness::Blocked("page layout models".into()),
-        }
+        Readiness::Ready
     }
 
     #[cfg(not(unix))]
-    async fn run(&self, _ctx: StepCtx<'_>, _inputs: Inputs) -> Result<StepOutputs, StepError> {
+    async fn run(&self, ctx: StepCtx<'_>, _inputs: Inputs) -> Result<StepOutputs, StepError> {
+        if !file_of(&ctx).is_some_and(|p| is_pdf(&p)) {
+            (ctx.progress)(1.0);
+            return Ok(layout_outputs(&not_a_pdf(), None));
+        }
         Err(StepError::blocked(
             "page layout (not on Windows yet)",
             "Page layout runs on macOS and Linux for now",
@@ -238,12 +239,7 @@ impl Step for LayoutStep {
         })?;
         if !is_pdf(&path) {
             (ctx.progress)(1.0);
-            let layout = Layout {
-                note: "Only PDFs have a page layout to read; this document keeps its own headings and tables."
-                    .into(),
-                ..Layout::default()
-            };
-            return Ok(layout_outputs(&layout, None));
+            return Ok(layout_outputs(&not_a_pdf(), None));
         }
         let opts = options(&ctx);
         let dir = models::dir().ok_or_else(|| {

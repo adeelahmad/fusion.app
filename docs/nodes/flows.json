@@ -442,6 +442,14 @@
     "manual"
    ],
    "nodes": 2
+  },
+  {
+   "id": "make-music",
+   "title": "Make music",
+   "triggers": [
+    "manual"
+   ],
+   "nodes": 2
   }
  ]
 }

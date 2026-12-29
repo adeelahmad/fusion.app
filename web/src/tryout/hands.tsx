@@ -272,6 +272,13 @@ export const AWAY: TryPart = {id: 'away', title: 'If you have a phone or an acco
     href: '/capture/photos', open: 'Open Photos from Apple'
   },
   {
+    id: 'notes', title: 'Your notes out of another app', minutes: 10, needs: 'an export from Notion, Trilium or Apple Notes, as the zip files it gave you. Go back to your own files first',
+    why: 'Years of notes, as plain files that are yours.',
+    todo: ['Go back to your own files, so your notes don’t go in with the Hartleys.', 'In Capture › Notes from other apps, choose the zip files, all of them together, and press Bring them over.', 'Press Stop once, then Carry on.', 'Open a note you know and follow a link in it.'],
+    see: 'As many notes as you had, in the same folders, with their dates and tags. A database is a collection. The same export again brings nothing twice.',
+    href: '/capture/notes', open: 'Open Notes from other apps'
+  },
+  {
     id: 'mailbox', title: 'A real mailbox', minutes: 4, needs: 'an email account and an app password for it',
     why: 'The post that matters is yours.',
     todo: ['Add the account, and let the first emails in.', 'Search for a word from one of them.'],

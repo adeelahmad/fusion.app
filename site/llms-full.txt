@@ -101,6 +101,7 @@ People are the centre: their voices, faces and names in one place.
 - **Record several cameras at once** (Developed, not yet tested for real): Cameras, microphones, screens and windows together, each on its own track. Watch them side by side, or hear one microphone alone.
 - **Live camera and sound** (Developed, not yet tested for real): Hands, faces, bodies, objects and 521 kinds of sound found as they happen, drawn over your camera. Nothing is kept unless you save a picture.
 - **Send anything to Fusion** (Developed, not yet tested for real): Right-click a file, a link or some words in any app. It works while Fusion is closed, and the original stays put.
+- **Bring your notes with you** (Tested on a Mac): Out of Notion, Trilium, Apple Notes or Obsidian, with folders, dates, tags, links and files. Only what's new comes the next time.
 - **Take your photos out of iCloud** (Tested on a Mac): Originals, Live Photos, albums and favourites into folders of your own, with a check that nothing is missing.
 - **Catch up before you call** (Tested on a Mac): What you said you'd do, what to ask about and who it's been a while with, each with the moment to play. Free, on your computer.
 - **Worth knowing** (Tested on a Mac): The trip you booked is on the day you promised to drive Mum. Fusion puts calls, email, photos and papers side by side, and shows how it knows. Free, on your computer.
@@ -271,6 +272,7 @@ Make new things from what you know.
 - **Email it to yourself** (Developed, not yet tested for real): Anything you made, sent to your own address and nowhere else.
 - **Short clips** (Tested on a Mac): Clips from your pictures, videos and words.
 - **Your own podcast** (Tested on a Mac): Episodes made from your files, with a private feed for your podcast app.
+- **Music from words** (Developed, not yet tested for real): Say the mood and the instruments and get a track, made on your computer. It can play under your episodes and videos.
 - **Voice studio** (Developed, not yet tested for real): A script line by line, each with its own voice.
 
 ## Privacy, storage and devices
@@ -602,6 +604,7 @@ Private by default, one app, running on your own hardware.
 - Files inside notes: put any file in a page and it's shown there. Recordings and videos play, pictures are seen, PDFs open to be read, emails and web pages show how they start, collections and people show their files
 - People graph: rank and clusters. Each person's rank among your people (PageRank over who shares recordings, pictures, emails and documents, weighted by how often) and their cluster (people heard together more than with the rest, by Leiden), on the People page (Rank and Cluster columns, a Cluster filter) and on each person's page, with "How do they know…" (the chain of people between two people); the map's path search now walks with petgraph
 - Photos from Apple: a whole photo library out of iCloud Photos into plain folders (originals, edits, Live Photos, videos, dates, places, albums, favourites), from Apple's data download on any computer or the Photos app on a Mac; stops and goes on, keeps duplicates once, says what's missing, checks every file by checksum; never changes anything at Apple; albums become collections; command fusion photos
+- Notes from other apps: Trilium, Notion, Apple Notes, Obsidian or any folder of Markdown, brought in with folders, dates, tags, columns, links and attached files as plain Markdown; zip files of any size sent from any device, in pieces that go on after a dropped connection; works in the background, stops and goes on; the same export again changes nothing; databases and notebooks become collections; command fusion import
 - Catch up before you see or call someone: what you said you'd do for them, what they said they'd do for you, what to ask about, and who you haven't talked to in a while, each with the words and the moment to play; found by rules on your computer, free; nothing sent to anyone; an AI model reads closer only when you ask; workflow catch-up, step people.catch_up, MCP catch_up
 - Worth knowing: what your files say together that no one of them says alone: a trip on the day of an operation you promised to drive to, a passport that runs out too soon, food a guest can't have, a bill above the price agreed; every step with its words and the moment to play; a wrong step taken back at once; guesses marked as guesses; found by rules on your computer, free; nothing sent
 - Try everything: a guided session on an invented family's calls, email, photos and papers, in a namespace of its own; files read in front of you with Fusion's own free models; each step marked as working or not, with one report to copy; one press deletes it all; fusion try
@@ -658,6 +661,7 @@ Private by default, one app, running on your own hardware.
 - Make page: write a summary, letter, post or anything you describe from files you pick or everything new from the last days
 - Read a text aloud in one voice or two, made on this computer
 - Pictures by your own ComfyUI, with its plain workflow or yours
+- Music from words, made on your computer by Google's Magenta RealTime 2, and laid quietly under a podcast episode, a reading or a video
 - Short videos from your pictures, moments of your videos and words read aloud; with words only, your own pictures that fit
 - Podcast episodes from your files: a script for two or a bulletin for one, read aloud, and a private feed any podcast app can follow
 - Translate a text or a file into another language with your own model

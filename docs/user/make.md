@@ -1,6 +1,6 @@
 # Make something from your files
 
-**Home › Make** writes, reads aloud, makes videos, translates and draws, from your own files and on your own computer. What you make
+**Home › Make** writes, reads aloud, makes videos and music, translates and draws, from your own files and on your own computer. What you make
 is kept with your other files, and says which files and which model it came from.
 
 ![A thank-you letter written by Fusion's own model](../screenshots/brochure/makeout.jpg)
@@ -12,6 +12,7 @@ is kept with your other files, and says which files and which model it came from
 | **Read aloud** | Your own text as sound, in one voice or two |
 | **Voice studio** | A script line by line, each with its own voice, pace and pause |
 | **Video** | Your pictures and moments of your videos, with words read aloud over them |
+| **Music** | A track from words: the instruments, the style, the mood and the pace |
 | **Translate** | A text or a file, in another language |
 | **Proofread or shorten** | A text you paste, put right or made shorter, word by word as it is written |
 | **Picture** | A picture from words, drawn by ComfyUI |
@@ -47,6 +48,26 @@ Find pictures and videos by their names, or by what's in them if Fusion has look
 end, in seconds. Put them in order with **Earlier** and **Later**, and write words to have them read aloud: the pictures then
 share the time the words take. With words and nothing picked, Fusion looks for a picture of yours that fits each part of
 the text. It only shows what you have, so nothing in it is invented.
+
+## Music
+
+Say what it should sound like, such as *calm piano with soft strings, slow and warm*, and how long, up to five minutes.
+Google's **Magenta RealTime 2** (the small model) makes it on your own computer. Nothing you type is sent anywhere.
+
+- **The first time**, about 1 GB is downloaded, once.
+- **How long it takes.** On a computer with four ordinary processor cores and no graphics card, a minute of music took
+  about two minutes. You can leave the page while it works. It uses about 1.5 GB of memory while it plays.
+- **What it's good for.** Background music, moods and simple tunes. It learnt from stock music, mostly without singing. It
+  can't sing words, and it doesn't build a song with verses and a chorus. If you don't like a track, make it again: it's
+  another one each time.
+- **Nobody's sound is copied.** Describe the music instead of naming an artist. When Fusion sees a name after words like
+  *in the style of*, it asks you to say it another way. It can't catch every name, so please don't try.
+- **Who owns it.** Google claims no rights in what you make. You're responsible for how you use it, and it mustn't
+  copy someone else's work. The model itself is Google DeepMind's, used under CC BY 4.0.
+
+**Under an episode, a reading or a video**, fill in **Music under it**. Under words it starts by itself, goes quiet while
+they're read, and comes back up at the end. A long one plays the same minute of music again, joined softly. In a
+workflow, it's the **Make music** node, and **Music under it** on **Read it aloud** and **Make a video**.
 
 ## Your episodes in a podcast app
 

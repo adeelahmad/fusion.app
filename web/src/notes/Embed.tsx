@@ -1,9 +1,10 @@
 // A thing of Fusion's as a page of notes shows it, by what it is: a recording plays, a video shows its picture, a
 // picture is seen, a document shows its first page and opens to be read, an email and a web page show how they start, and
-// a collection (or a person, a tag) shows its files. It's what the thing is now: a new title shows here too. The page keeps
-// only the link (embedBlock.ts).
+// a collection shows what's in it (a person or a tag, its files). It's what the thing is now: a new title shows here too.
+// The page keeps only the link (embedBlock.ts).
 import {ReactNode, useState} from 'react';
 import {useApi} from '../api';
+import {countWords, type Things} from '../collections/model';
 import {clock, plural} from '../format';
 import {MentionLink} from '../mention/Said';
 import {pathOf} from '../mention/refs';
@@ -49,8 +50,8 @@ function Gone({b, error}: {b: EmbedBox; error?: string}) {
   );
 }
 
-/** Its title without the file's extension. */
-const named = (c: Card) => c.title.replace(/\.[A-Za-z0-9]{1,5}$/, '');
+/** Its title, a file's without the extension. */
+const named = (c: Card) => /^[mx]\d/.test(c.ref) ? c.title.replace(/\.[A-Za-z0-9]{1,5}$/, '') : c.title;
 
 function FileEmbed({b}: {b: EmbedBox}) {
   let res = useApi<{results: Card[]}>(`/api/search/all?refs=${b.ref}`);
@@ -146,24 +147,29 @@ function Read({b, c, href, title}: Shown) {
   );
 }
 
-/** Things that hold files: their newest, each opening its own page. */
+/** Things that hold others: a collection's first, a person's or a tag's newest, each opening its own page. */
 function SetEmbed({b}: {b: EmbedBox}) {
   let kind = b.ref.startsWith('tag:') ? 't' : b.ref[0];
   let known = useApi<{refs: {ref: string; name: string; type?: string; href: string | null}[]}>('cve'.includes(kind) ? `/api/refs?ids=${b.ref}` : null);
   let r = known.data?.refs[0];
   let name = r?.name || (kind === 't' ? b.ref.slice(4) : b.title);
-  let by = {c: 'collection', v: 'person', t: 'tag'}[kind];
-  let files = useApi<{total: number; results: Card[]}>(by && (kind === 't' || r) ? `/api/search/all?${by}=${encodeURIComponent(name)}&every=1&sort=newest&quiet=1&per=${b.fixed ? 3 : 6}` : null);
+  let by = {v: 'person', t: 'tag'}[kind];
+  let per = b.fixed ? 3 : 6;
+  let found = useApi<{total: number; results: Card[]}>(by && (kind === 't' || r) ? `/api/search/all?${by}=${encodeURIComponent(name)}&every=1&sort=newest&quiet=1&per=${per}` : null);
+  // (a collection: all it holds, in the order it's kept in)
+  let held = useApi<Things>(kind === 'c' && r ? `/api/collections/${b.ref.slice(1)}/things?per=${per}` : null);
+  let cards = held.data?.items || found.data?.results || [];
+  let count = held.data ? countWords(held.data.counts) : found.data ? plural(found.data.total, 'file') : '';
   if (known.data && !r) {
     return <Gone b={b} />;
   }
   let href = r?.href || pathOf(b.url) || '/';
   let of = SETS[kind];
   return (
-    <Frame icon={of.icon} title={name} href={href} fixed={b.fixed} meta={[kind === 'e' && r?.type ? r.type : of.label, files.data ? plural(files.data.total, 'file') : ''].filter(Boolean).join(', ')}>
-      {!!files.data?.results.length && (
+    <Frame icon={of.icon} title={name} href={href} fixed={b.fixed} meta={[kind === 'e' && r?.type ? r.type : of.label, count].filter(Boolean).join(', ')}>
+      {!!cards.length && (
         <ul className="fu-embedset">
-          {files.data.results.map(c => (
+          {cards.map(c => (
             <li key={c.ref}>
               {c.image ? <img src={c.image} alt="" loading="lazy" /> : <span className="fu-embedthumb"><Line name={TYPE[c.type].icon} size={20} /></span>}
               <MentionLink href={c.href}>{named(c)}</MentionLink>

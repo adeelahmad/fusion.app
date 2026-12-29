@@ -204,7 +204,12 @@ impl Step for Speak {
             }
             std::fs::write(
                 &made,
-                fusion_voice::wav::encode_made(&said, speech::RATE, own),
+                fusion_voice::wav::encode_made(
+                    &said,
+                    speech::RATE,
+                    1,
+                    fusion_voice::wav::made_by(own),
+                ),
             )
             .map_err(|e| StepError::transient(format!("the recording: {e}")))?;
             std::fs::write(&timed, vtt(&text, &words))

@@ -177,6 +177,13 @@ export const PARTS: TryPart[] = [
       href: '/make', open: 'Open Make'
     },
     {
+      id: 'music', title: 'Music from a few words', minutes: 6,
+      why: 'Music for the party video that nobody has to pay for, made on this computer.',
+      todo: ['Press Music, and say what it should sound like: calm piano, slow and warm.', 'Set Seconds to 20 and press Make it.', 'Press Video, add a picture, write a sentence, and fill in Music under it.'],
+      see: 'A short tune, and a video with music that goes quiet under the words. The first time, about 1 GB is downloaded.',
+      href: '/make', open: 'Open Make'
+    },
+    {
       id: 'share', title: 'Share only what you mean to', minutes: 3,
       why: 'Some things are for everyone, some for family, and some for nobody.',
       todo: ['Label a photo Anyone and an email or a paper Private.', 'Pick Anyone, press See what goes in, then Make the package.', 'Save it, open the zip, and open index.html.'],

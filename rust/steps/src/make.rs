@@ -4,6 +4,7 @@
 //! - `make.text`: a bulletin, a script for two voices, a summary, a letter or a post, from files, or from an idea.
 //! - `make.translate`: a text in another language.
 //! - `make.speech`: a text or a two-person script read aloud, one recording ([`fusion_ml::speech`], on this computer).
+//! - `make.music` ([`crate::tune`]): music as words describe it, on this computer (ADR-182).
 //! - `make.clip` ([`crate::film`]): a short video from pictures, moments and words.
 //! - `make.image`: a picture from ComfyUI, the program the person runs themselves on this computer or another of theirs.
 //!
@@ -30,6 +31,7 @@ use crate::app_of;
 use crate::http::{Allow, Answer, Call, target};
 use crate::llm::{self, Model, as_text, message, schema_with, with_model};
 use crate::meta::blocking;
+use crate::tune;
 
 const GROUP: &str = "make";
 /// Files one text is made from.
@@ -47,13 +49,14 @@ pub fn steps() -> Vec<Arc<dyn Step>> {
 }
 
 /// Their ids.
-pub const FLOWS: [&str; 6] = [
+pub const FLOWS: [&str; 7] = [
     "make-text",
     "make-episode",
     "make-speech",
     "make-translation",
     "make-picture",
     "make-clip",
+    "make-music",
 ];
 
 /// The built-in flows the Make page runs, each with no resource (ADR-113) and what to make in its input.
@@ -112,6 +115,12 @@ pub fn flows() -> Vec<Value> {
             "Your pictures and moments of your videos, with your words read aloud over them. The Make page runs it.",
             &[("film", "make.clip", "Put it together")],
         ),
+        flow(
+            "make-music",
+            "Make music",
+            "Music as your words describe it, made on this computer. The Make page runs it.",
+            &[("compose", "make.music", "Make the music")],
+        ),
     ]
 }
 
@@ -161,7 +170,7 @@ pub(crate) fn name_of(title: &str, or: &str, ext: &str) -> String {
     format!("{}.{ext}", if t.is_empty() { or } else { &t })
 }
 
-fn written(dir: &Path, name: &str, bytes: &[u8]) -> Result<PathBuf, StepError> {
+pub(crate) fn written(dir: &Path, name: &str, bytes: &[u8]) -> Result<PathBuf, StepError> {
     let fail = |e: std::io::Error| StepError::transient(format!("the work folder: {e}"));
     std::fs::create_dir_all(dir).map_err(fail)?;
     let to = dir.join(name);
@@ -359,6 +368,8 @@ impl Step for MakeText {
     async fn run(&self, ctx: StepCtx<'_>, inputs: Inputs) -> Result<StepOutputs, StepError> {
         let app = app_of(ctx.env).ok_or_else(llm::no_app)?;
         let p = settled(&ctx, &inputs);
+        // (an episode's music is asked for in the same go: what can't be is said before the writing, not after)
+        tune::asked(word(&p, "music"))?;
         let model = Model::for_node(app, &Value::Object(p.clone()))?;
         let style = STYLES
             .iter()
@@ -634,7 +645,8 @@ impl MakeSpeech {
                     "Reads a text aloud into one recording, made on this computer. A script whose lines start with \
                      two names, as Write it makes for a conversation, is read by two voices. The voices are the ones \
                      of the Read aloud node, or your own once you've recorded it; the file says it was made by AI. The voice studio gives it lines \
-                     instead, each with its own voice, pace and pause.",
+                     instead, each with its own voice, pace and pause. Say what music you'd like, and it plays quietly \
+                     under the words.",
                 )
                 .group(GROUP)
                 .role(Role::Make)
@@ -648,6 +660,7 @@ impl MakeSpeech {
                     "pace": {"type": "number", "minimum": 0.5, "maximum": 2, "default": 1, "title": "Pace"},
                     "lines": {"type": "array", "items": {"type": "object"}, "default": [], "title": "Lines",
                               "description": "Instead of a text: [{\"text\", \"voice\", \"pace\", \"pause\"}], read one after another. pause: seconds of silence after it."},
+                    "music": crate::tune::under_param(),
                     "title": {"type": "string", "default": "", "title": "Title"}
                 }}))
                 .memory_mb(600),
@@ -824,7 +837,10 @@ impl Step for MakeSpeech {
             name_of(&title, "Read aloud", "wav"),
         );
         let said_title = title.clone();
+        let music = tune::asked(word(&p, "music"))?;
+        let (under, seed) = (music.clone(), tune::seed_of(&p));
         let (file, seconds, used) = blocking(&ctx, move || {
+            tune::ready(&music)?;
             let cache = fusion_pipeline::work::cache_dir();
             let parts = if lines.is_empty() {
                 turns(&text)
@@ -865,46 +881,23 @@ impl Step for MakeSpeech {
                     return Err(StepError::cancelled());
                 }
             }
-            let seconds = all.len() as f64 / f64::from(speech::RATE);
+            let (samples, rate, channels) = if music.is_empty() {
+                (all, speech::RATE, 1)
+            } else {
+                let mixed = tune::under_words(&all, speech::RATE, &music, seed, &cancel)?;
+                (mixed, fusion_ml::music::RATE, 2)
+            };
+            let seconds = (samples.len() / usize::from(channels)) as f64 / f64::from(rate);
+            let by = fusion_voice::wav::made_by(used.contains(&speech::OWN));
             let wav = written(
                 &dir,
                 &name,
-                &fusion_voice::wav::encode_made(&all, speech::RATE, used.contains(&speech::OWN)),
+                &fusion_voice::wav::encode_made(&samples, rate, channels, by),
             )?;
             // (podcast apps take M4A; without ffmpeg the WAV is kept)
-            let Some(exe) = exe else {
-                return Ok((wav, seconds, used));
-            };
-            let to = wav.with_extension("m4a");
-            let args: Vec<String> = ["-nostdin", "-y", "-loglevel", "error", "-i"]
-                .iter()
-                .map(ToString::to_string)
-                .chain([
-                    wav.to_string_lossy().into_owned(),
-                    "-c:a".into(),
-                    "aac".into(),
-                    "-b:a".into(),
-                    "96k".into(),
-                    "-metadata".into(),
-                    format!("title={said_title}"),
-                    "-metadata".into(),
-                    format!(
-                        "comment={}",
-                        fusion_voice::wav::made_by(used.contains(&speech::OWN))
-                    ),
-                    "-movflags".into(),
-                    "+faststart".into(),
-                    to.to_string_lossy().into_owned(),
-                ])
-                .collect();
-            match crate::clips::run_ffmpeg(&exe, &args, &cancel) {
-                Ok(_) => {
-                    let _ = std::fs::remove_file(&wav);
-                    Ok((to, seconds, used))
-                }
-                Err(_) if !cancel.is_cancelled() => Ok((wav, seconds, used)),
-                Err(e) => Err(e),
-            }
+            let quality = if channels == 1 { "96k" } else { "160k" };
+            let to = tune::as_m4a(exe.as_deref(), wav, &said_title, by, quality, &cancel)?;
+            Ok((to, seconds, used))
         })
         .await?;
         let seconds = (seconds * 10.0).round() / 10.0;
@@ -920,6 +913,7 @@ impl Step for MakeSpeech {
             executor: format!("builtin:{model}"),
             model: Some(model.to_string()),
             params: Some(json!({"title": title, "voices": used, "pace": pace, "seconds": seconds, "lines": kept,
+                                "music": tune::note(&under, seed),
                                 "episode": p.get("episode").and_then(Value::as_bool).unwrap_or(false)})),
             ..NewMade::default()
         });

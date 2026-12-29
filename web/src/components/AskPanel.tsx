@@ -77,6 +77,8 @@ const TOOL_LABELS: Record<string, string> = {
   recording_info: 'Looking at a recording',
   list_recordings: 'Listing recordings',
   list_speakers: 'Listing people',
+  list_things: 'Looking at what’s in here',
+  read_document: 'Reading a file',
   web_search: 'Searching the web',
   read_web_page: 'Reading a page',
   search_files: 'Searching your files',

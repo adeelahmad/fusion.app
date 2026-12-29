@@ -194,6 +194,9 @@ pub fn specs(s: &Sources) -> Vec<Value> {
         out.push(function("recording_info", "Facts about one recording: date, length, speakers, and the AI notes (summaries) saved for it.", json!({"file_id": {"type": "integer"}}), &["file_id"]));
         out.push(function("list_recordings", "List recordings by their facts (no words needed): newest, oldest, longest or shortest, in a language, a year, a folder.", json!({"sort": {"type": "string", "enum": ["newest", "oldest", "longest", "shortest"]}, "limit": {"type": "integer", "description": "max 50"}, "language": {"type": "string"}, "year": {"type": "string"}, "folder": {"type": "string"}}), &[]));
         out.push(function("read_document", "Read a document, an email or a web page Fusion took in (a file x12 that search_meaning or search_files found): its kind, language, the names it says, then its text page by page from a page on; cite it as [x12 p.3].", json!({"file": {"type": "string", "description": "the file, like x12"}, "page": {"type": "integer", "description": "the page to start at (default the first)"}, "max_chars": {"type": "integer"}}), &["file"]));
+        if s.scope.as_ref().is_some_and(|x| x.collection_id.is_some()) {
+            out.push(function("list_things", "What's in this collection beside its recordings: its documents, emails, web pages and pictures (x12: read one with read_document), and the people, topics and other things put in it.", json!({"limit": {"type": "integer", "description": "files, max 200 (default 60)"}}), &[]));
+        }
         out.push(function(
             "list_speakers",
             "The named voices (people) in the recordings, with how much each speaks.",
@@ -433,7 +436,26 @@ async fn call(
                 .map_err(|_| "file is a file's x number, like x12".to_string())?;
             let page = n(a, "page").unwrap_or(0);
             let max = n(a, "max_chars").unwrap_or(6000).max(500) as usize;
+            if let Some(sc) = &src.scope
+                && !sc.has_file(id)
+            {
+                return Err(sc.file_outside(id));
+            }
             let text = blocking(move || rec.read_document(id, page, max)).await?;
+            Ok((text, false))
+        }
+        "list_things" => {
+            let rec = src
+                .recordings
+                .clone()
+                .ok_or("this question wasn't given the recordings")?;
+            let cid = src
+                .scope
+                .as_ref()
+                .and_then(|x| x.collection_id)
+                .ok_or("this conversation isn't about one collection")?;
+            let limit = n(a, "limit").unwrap_or(60).clamp(1, 200) as usize;
+            let text = blocking(move || rec.collection_things(cid, limit)).await?;
             Ok((text, false))
         }
         "graph_find" | "graph_walk" => {

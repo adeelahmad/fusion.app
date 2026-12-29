@@ -150,6 +150,7 @@ PUT /api/function-layers/{name}
 PUT /api/function-layers/{name}/content
 PUT /api/functions/{name}/code
 POST /api/storage/upload
+POST /api/import/upload
 POST /api/voice/mine
 POST /api/voice/mine/agree
 POST /api/watch/add

@@ -1131,7 +1131,8 @@ pub fn kind_of_file(name: &str, mime: Option<&str>) -> Kind {
         "mbox" => return Kind::Mailbox,
         "eml" | "msg" => return Kind::Email,
         "html" | "htm" | "mhtml" | "mht" | "webarchive" => return Kind::Webpage,
-        "zip" | "tar" | "gz" | "tgz" | "7z" | "rar" | "xz" => return Kind::Archive,
+        // (.trilium: notes exported from Trilium, a zip by another name)
+        "zip" | "tar" | "gz" | "tgz" | "7z" | "rar" | "xz" | "trilium" => return Kind::Archive,
         "pdf" | "txt" | "md" | "rtf" | "doc" | "docx" | "odt" | "xls" | "xlsx" | "ods" | "ppt"
         | "pptx" | "odp" | "csv" | "epub" | "xps" | "oxps" | "vsdx" => return Kind::Document,
         _ => {}

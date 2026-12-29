@@ -388,13 +388,13 @@ fn a_model_server_that_isnt_running_is_waited_for() -> Result<()> {
     }
     // tries go on while it's down (one at a time, then a longer wait), and still count nothing
     std::thread::sleep(Duration::from_millis(1500));
-    let items = runner
-        .items(&run, &ItemFilter::default(), None, 100)
-        .map_err(|e| fail(e.to_string()))?;
-    assert!(
-        items.iter().all(|i| i.failure == down && i.attempt == 0),
-        "{items:?}"
-    );
+    // (looked at between two tries: one being made this instant counts itself until it's given back)
+    wait_for(
+        &runner,
+        &run,
+        "both still waiting, with no try counted",
+        |_, items| items.len() == 2 && items.iter().all(|i| i.failure == down && i.attempt == 0),
+    )?;
     assert_eq!(
         runner.run_info(&run).map(|i| i.state).unwrap_or_default(),
         "running"

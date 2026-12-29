@@ -209,12 +209,13 @@ const GO_ON: &str = "Your reply was cut off by the length limit. Continue it exa
 const CONTINUE: &str = "Go on from where you stopped: finish your previous answer (or the research it was doing) without starting over or repeating what you already wrote. If it was cut mid-sentence, continue from that point.";
 const COMPACT: &str = "Summarise the conversation above so the work can go on without it. Keep, in this order: what the person asked (every question, the latest in full); the facts found so far, each with its citation exactly as given ([#12 @ 00:03:21], [W3], [F2], [C1]); file and folder paths and attachment names used; what's still open or was being done when this summary was made; the answers already given, briefly. Be complete but terse. Write only the summary.";
 /// The tools Fusion's own small model is offered: the few it can use well, and a prompt it reads in seconds.
-const OWN_MODEL_TOOLS: [&str; 6] = [
+const OWN_MODEL_TOOLS: [&str; 7] = [
     "search_meaning",
     "search_words",
     "read_recording",
     "read_document",
     "list_recordings",
+    "list_things",
     "list_speakers",
 ];
 
@@ -401,10 +402,14 @@ fn system_prompt(run: &Run<'_>, specs: &[Value], asked_first: bool) -> String {
     ));
     if let Some(scope) = &run.sources.scope {
         p.push_str(&format!(
-            "\nThis conversation is about {} ({} recording{}): every search, listing, reading and walk of the graph sees only those.\n",
+            "\nThis conversation is about {} ({}): every search, listing, reading and walk of the graph sees only those.{}\n",
             scope.name,
-            scope.ids.len(),
-            if scope.ids.len() == 1 { "" } else { "s" }
+            scope.size(),
+            if scope.files.is_empty() {
+                ""
+            } else {
+                " Its files that aren't recordings (documents, emails, web pages, pictures) count as much as the recordings: list_things lists them, read_document reads one; cite one as [x<id> p.<page>], or [x<id>]."
+            }
         ));
     }
     if o.collect() && run.sources.recordings.is_some() {

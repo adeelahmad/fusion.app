@@ -11,7 +11,7 @@ Speech isn't tried here: its voices download on first use.
 
 Run after `cargo build --release` in rust/app:
     TMPDIR=$HOME/scratch/tmp python3 -I rust/tools/make_e2e.py
-FUSION_BIN is another binary. Its work is MAKE_E2E_WORK, else PARITY_FIXTURES/make-e2e; KEEP=1 keeps it."""
+FUSION_BIN is another binary. FUSION_MUSIC_DIR: a models folder with the music model's files, to make real music too. Its work is MAKE_E2E_WORK, else PARITY_FIXTURES/make-e2e; KEEP=1 keeps it."""
 import http.server as hs
 import json
 import os
@@ -96,12 +96,12 @@ def ref_in(v):
     return m and m.group(1)
 
 
-def make(app, flow, ask):
+def make(app, flow, ask, wait=60):
     st, r = app.api("POST", f"/api/flows/{flow}/runs", {"scope": {"by": "none"}, "input": ask})
     if not check(st == 200 and r.get("run"), f"{flow} started ({st} {str(r)[:200]})"):
         return
     end = until(flow, lambda: app.api("GET", f"/api/flows/runs/{r['run']}")[1]["run"],
-                lambda v: v["state"] in ("done", "failed", "canceled"), 60)
+                lambda v: v["state"] in ("done", "failed", "canceled"), wait)
     why = ""
     if end["state"] != "done" or end.get("error"):
         why = str(app.api("GET", f"/api/flows/runs/{r['run']}/items?state=failed")[1])[:600]
@@ -112,6 +112,11 @@ def main():
     shutil.rmtree(d.WORK, ignore_errors=True)
     d.WORK.mkdir(parents=True)
     home, env = d.make_home()
+    models = os.environ.get("FUSION_MUSIC_DIR")
+    if models:
+        (home / "models").mkdir(exist_ok=True)
+        for f in Path(models).glob("music-*"):
+            (home / "models" / f.name).symlink_to(f)
     llm = serve()
     serve(8188)
     with open(home / "config.yml", "a") as f:
@@ -166,6 +171,27 @@ def main():
         st, r = app.api("POST", "/api/flows/make-clip/runs", {"scope": {"by": "none"}, "input": {"items": [{"ref": got[1], "start": 5, "end": 2}]}})
         until("the mistaken one ends", lambda: app.api("GET", f"/api/flows/runs/{r['run']}/items?state=failed")[1], lambda v: "after the start" in str(v), 30)
         check(len([x for x in made() if x["kind"] == "video"]) == 1, "a mistake is said, and makes nothing")
+
+        # music: an artist's name is sent back; with FUSION_MUSIC_DIR (a models folder with its files), the real thing
+        st, r = app.api("POST", "/api/flows/make-music/runs", {"scope": {"by": "none"}, "input": {"prompt": "a song in the style of Some Singer"}})
+        until("a named artist is refused", lambda: app.api("GET", f"/api/flows/runs/{r['run']}/items?state=failed")[1], lambda v: "own sound" in str(v), 30)
+        if models:
+            def loud(url, *cut):
+                """How loud a part of a made file is, in dB."""
+                f = d.WORK / "heard"
+                f.write_bytes(feed(url)[1])
+                err = subprocess.run([FFMPEG, "-hide_banner", *cut, "-i", str(f), "-af", "volumedetect", "-f", "null", "-"], capture_output=True, text=True).stderr
+                return float(re.search(r"mean_volume: (-?[0-9.]+)", err).group(1)), err
+            ask = {"prompt": "calm piano", "seconds": 5, "seed": 7}
+            make(app, "make-music", ask, 180)
+            v = next((x for x in made() if x["by"] == "make.music"), {})
+            check(v.get("kind") == "audio" and v.get("title") == "Calm piano" and v.get("prompt") == "calm piano" and v["how"]["seed"] == 7, f"the track, with how it was made ({str(v)[:300]})")
+            db, err = loud(v["file"])
+            check(-40 < db < -10 and "stereo" in err and "00:00:05" in err, f"five seconds in stereo, neither silent nor too loud ({db} dB)")
+            make(app, "make-clip", {"items": [{"ref": got[0], "seconds": 6}], "title": "With music", "music": "calm piano"}, 180)
+            v = next((x for x in made() if x["title"] == "With music"), {})
+            db, _ = loud(v["file"])
+            check(-45 < db < -10 and v["how"]["music"]["prompt"] == "calm piano", f"a video of a picture with music under it ({db} dB)")
 
         check(app.api("GET", "/api/made/podcast")[1]["on"] is False, "the podcast is off until asked for")
         a = app.api("POST", "/api/made/podcast", {"on": True, "title": "Our week"})[1]["path"]

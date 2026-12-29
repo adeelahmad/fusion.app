@@ -59,6 +59,11 @@ pub fn decode(bytes: &[u8]) -> Result<(Vec<f32>, u32), String> {
 
 /// Mono float samples as a 16-bit PCM WAV file.
 pub fn encode(samples: &[f32], rate: u32) -> Vec<u8> {
+    encode_in(samples, rate, 1)
+}
+
+/// Float samples as a 16-bit PCM WAV file, those of its `channels` in turn (left, right, left...).
+pub fn encode_in(samples: &[f32], rate: u32, channels: u16) -> Vec<u8> {
     let data_len = (samples.len() * 2) as u32;
     let mut out = Vec::with_capacity(44 + samples.len() * 2);
     out.extend_from_slice(b"RIFF");
@@ -66,10 +71,10 @@ pub fn encode(samples: &[f32], rate: u32) -> Vec<u8> {
     out.extend_from_slice(b"WAVEfmt ");
     out.extend_from_slice(&16u32.to_le_bytes());
     out.extend_from_slice(&1u16.to_le_bytes()); // PCM
-    out.extend_from_slice(&1u16.to_le_bytes()); // mono
+    out.extend_from_slice(&channels.to_le_bytes());
     out.extend_from_slice(&rate.to_le_bytes());
-    out.extend_from_slice(&(rate * 2).to_le_bytes());
-    out.extend_from_slice(&2u16.to_le_bytes());
+    out.extend_from_slice(&(rate * 2 * u32::from(channels)).to_le_bytes());
+    out.extend_from_slice(&(2 * channels).to_le_bytes());
     out.extend_from_slice(&16u16.to_le_bytes());
     out.extend_from_slice(b"data");
     out.extend_from_slice(&data_len.to_le_bytes());
@@ -89,10 +94,10 @@ pub fn made_by(own: bool) -> &'static str {
     }
 }
 
-/// [`encode`] for speech a model made: the file says so ([`made_by`], a comment any player shows).
-pub fn encode_made(samples: &[f32], rate: u32, own: bool) -> Vec<u8> {
-    let mut out = encode(samples, rate);
-    let mut note = made_by(own).as_bytes().to_vec();
+/// [`encode_in`] for sound a model made: the file says so (`by`, [`made_by`] for speech, a comment any player shows).
+pub fn encode_made(samples: &[f32], rate: u32, channels: u16, by: &str) -> Vec<u8> {
+    let mut out = encode_in(samples, rate, channels);
+    let mut note = by.as_bytes().to_vec();
     // (it ends with a zero, and is an even length)
     note.resize(note.len() + 2 - note.len() % 2, 0);
     out.extend_from_slice(b"LIST");
@@ -130,8 +135,17 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_stereo_wav_reads_back_mixed_down() {
+        let w = encode_in(&[0.5, 0.25, -0.5, -0.25], 48_000, 2);
+        let (x, rate) = decode(&w).unwrap_or_default();
+        assert_eq!(rate, 48_000);
+        assert_eq!(x.len(), 2);
+        assert!((x[0] - 0.375).abs() < 1e-3 && (x[1] + 0.375).abs() < 1e-3);
+    }
+
+    #[test]
     fn made_speech_says_so() {
-        let w = encode_made(&[0.5, -0.5, 0.25], 24_000, true);
+        let w = encode_made(&[0.5, -0.5, 0.25], 24_000, 1, made_by(true));
         assert_eq!(decode(&w).map(|(x, r)| (x.len(), r)), Ok((3, 24_000)));
         assert_eq!(
             u32::from_le_bytes([w[4], w[5], w[6], w[7]]) as usize,

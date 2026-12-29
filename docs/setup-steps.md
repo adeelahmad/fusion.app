@@ -12,7 +12,7 @@ How many atomic steps it takes to go from a computer with nothing of Fusion's on
 
 ## In short
 
-- 312 built features a person uses (7 more rows are build, CI or research work with nothing to set up; 4 are planned and not built yet).
+- 314 built features a person uses (7 more rows are build, CI or research work with nothing to set up; 4 are planned and not built yet).
 - **Base install:** 4 steps on a Mac, 4 on Linux.
 - **Median from nothing to a feature:** 10 steps on a Mac, 10 on Linux (v0.1.0: 15 and 13). Fewest: 4 and 4. Most: 26 and 26 (v0.1.0: 43 and 39).
 - **No source build for anything on Linux any more:** the tarball has the sandbox, so the 20 features that needed Fusion built from source (15 steps instead of 4, and a long build) now need at most 3 more steps (KVM access, then a first download).
@@ -348,6 +348,7 @@ Then the Welcome screen offers **Explore the demo** and **Add a folder**. Nothin
 | Files inside notes | 9 (4+5) ? | 9 (4+5) ? | Blocks: Demo data. | Own steps: Open a notes page; Type / and pick **From Fusion**; Pick a file.  |
 | People graph | 8 (4+4) ? | 8 (4+4) ? | Blocks: Demo data. | Own steps: Open **People**; Click the **Rank** column.  |
 | Photos from Apple | 8 (4+4) ? | 8 (4+4) ? | None. | Own steps: Ask for **iCloud Photos** at privacy.apple.com, and download the files (?); Open **Capture › Photos from Apple**; Click **Find it in Downloads**; Click **Bring them over**. On a Mac with the library in Photos: choose **From the Photos app on this Mac** instead, and **Allow Full Access**. |
+| Notes from other apps | 8 (4+4) ? | 8 (4+4) ? | None. | Own steps: Export your notes there, as zip files; Open **Capture › Notes from other apps**; Click **Choose the zip files**; Click **Bring them over**. On a Mac, Apple Notes can come straight from the Notes app: **Bring them from the Notes app**, and allow it. |
 | Catch up before you see or call someone | 8 (4+4) ? | 8 (4+4) ? | Blocks: Demo data. | Own steps: Open **People › Catch up**; Pick your name (once). Recordings with named voices, yours among them. |
 | Worth knowing | 7 (4+3) ? | 7 (4+3) ? | Blocks: Demo data. | Own steps: Open **Home › Worth knowing**. Recordings, email, pictures or papers that Fusion has read. |
 | Try everything | 6 (4+2) ? | 6 (4+2) ? | None. | Own steps: Open **Home › Try everything**; Press **Start**. It downloads the models each step needs, once. Asking and teaching a model need the chat model (1.1 GB). |
@@ -407,6 +408,7 @@ Then the Welcome screen offers **Explore the demo** and **Add a folder**. Nothin
 | Make page | 9 (4+5) ? | 9 (4+5) ? | Blocks: Demo data. | Own steps: Open **Home › Make**; Say what it's about, or pick files; Click **Make it**.  |
 | Read a text aloud in one voice or two, made on this computer | 10 (4+6) ? | 10 (4+6) ? | Blocks: Demo data. | Own steps: Open **Home › Make**; Click **Read aloud**; Paste a text; Click **Make it**.  |
 | Pictures by your own ComfyUI, with its plain workflow or yours | 11 (4+7) ? | 11 (4+7) ? | Blocks: Demo data. | Own steps: Start ComfyUI; Open **Home › Make**; Click **Picture**; Say what to draw; Click **Make it**. ComfyUI is a separate free program with models of its own. |
+| Music from words, made on your computer by Google's Magenta RealTime 2, and laid quietly… | 10 (4+6) ? | 10 (4+6) ? | Blocks: Demo data. | Own steps: Open **Home › Make**; Click **Music**; Say what it should sound like; Click **Make it**. The music model (about 1 GB) downloads the first time. |
 | Short videos from your pictures, moments of your videos and words read aloud | 10 (4+6) ? | 10 (4+6) ? | Blocks: Demo data. | Own steps: Open **Home › Make**; Click **Video**; Find pictures and moments; Click **Make it**.  |
 | Podcast episodes from your files | 10 (4+6) ? | 10 (4+6) ? | Blocks: Demo data. | Own steps: Open **Home › Make**; Click **Podcast episode**; Pick files; Click **Make it**. To follow them in a podcast app: turn on **Your episodes as a podcast** and paste its address there. |
 | Translate a text or a file into another language with your own model | 11 (4+7) ? | 11 (4+7) ? | Blocks: Demo data. | Own steps: Open **Home › Make**; Click **Translate**; Paste a text or find a file; Type the language; Click **Make it**.  |

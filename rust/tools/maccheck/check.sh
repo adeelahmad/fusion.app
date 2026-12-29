@@ -11,3 +11,5 @@ export CC_aarch64_apple_darwin="$here/cc" CXX_aarch64_apple_darwin="$here/cc" AR
 export CMAKE_aarch64_apple_darwin="$here/cmake"
 export DOCS_RS=1 WHISPER_DONT_GENERATE_BINDINGS=1   # whisper-rs-sys and sherpa-onnx-sys skip their native builds
 cd "$crate" && cargo clippy --release --target aarch64-apple-darwin --keep-going -- -D warnings
+# Fusion.app (desktop/) uses crates of rust/ with other features than the app: a change there can break only it
+[ -n "$1" ] || { cd "$here/../../../desktop" && cargo clippy --locked --release -p fusion-desktop --target aarch64-apple-darwin -- -D warnings; }

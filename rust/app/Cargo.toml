@@ -104,6 +104,8 @@ fusion-todos = { path = "../todos" }
 # documents filed under people, and how people are related (ADR-148)
 fusion-papers = { path = "../papers" }
 fusion-photos = { path = "../photos" }
+fusion-watch = { path = "../watch" }
+fusion-notes = { path = "../notes" }
 fusion-recorder = { path = "../recorder" }
 # refining datasets (ADR-054): OpenRefine in a microVM, Python fixes, the data.openrefine and data.python nodes
 fusion-refine = { path = "../refine" }

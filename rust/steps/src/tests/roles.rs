@@ -44,6 +44,7 @@ fn every_built_in_step_has_its_role() {
         ("budget.check", Control),
         ("make.clip", Make),
         ("make.image", Make),
+        ("make.music", Make),
         ("make.speech", Make),
         ("make.text", Make),
         ("make.translate", Make),

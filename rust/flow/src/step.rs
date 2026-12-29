@@ -224,6 +224,9 @@ pub struct StepSpec {
     /// What an item holds in memory while it runs, in MiB (a plugin's `memory_mb`): it starts only when the
     /// app's memory budget has room (ADR-053). None: it asks for nothing here (a model it loads asks itself).
     pub memory_mb: Option<u64>,
+    /// Slow work that can wait: every run's other items go first, whatever came in when, so a new document is read
+    /// (and found by search) before the thousands before it have all their facts.
+    pub can_wait: bool,
 }
 
 /// Elements per shard when a step maps over an input.
@@ -280,7 +283,14 @@ impl StepSpec {
             memo: true,
             gate: false,
             memory_mb: None,
+            can_wait: false,
         }
+    }
+
+    /// Slow work that lets every run's other items go first.
+    pub fn can_wait(mut self) -> StepSpec {
+        self.can_wait = true;
+        self
     }
 
     /// What an item holds in memory while it runs, in MiB.

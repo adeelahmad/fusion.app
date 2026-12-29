@@ -6482,6 +6482,42 @@ and the web app through the tunnel are as they were: whoever runs the tunnel can
 **Consequences:** a Fusion from before this can't read a newer pairing's calls: going back to one needs the phone paired
 again. A video played this way can't be sent to a TV with AirPlay from the player.
 
+## ADR-176: Notes from other apps become plain Markdown files, and a list beside them remembers which is which
+
+**Date:** 2026-12-28. **Status:** accepted (the owner asked for Trilium, Notion and Apple Notes, large exports in the
+background, from any device; the formats were picked by the thread).
+
+**Context.** Notes in another app are in its own format, and its export is a snapshot: ids in file names, links that work
+only inside the zip, a database as a table. Taken in like any other zip, they'd lose their folders, links and dates.
+
+**Decision.**
+1. **Files, not a new store.** `rust/notes` turns an export into `<home>/added/Notes/<app>/…`: Markdown with a small YAML
+   front matter, attachments beside it, links rewritten. That folder is watched like any other, so reading, search, people
+   and backups need nothing new.
+2. **A list per app** (`<home>/imports/<app>.jsonl`): for each note its key in the other app, its path, its checksum, its
+   parent, links and groups. It's what makes a second export bring only what's new, a second part mend the first one's
+   links, and a file the person changed stay. It's added to as it goes, so a stop or a power cut costs one note.
+3. **The library is told once the file is in it:** facts from source `sidecar`, producer `notes.import@1`
+   (`title`, `dated`, `note: {from, id, folder, position, types}`, `fields`), tags, and ordinary collections for notebooks and
+   databases. `<app>-filed.json` remembers what was told, so what the person takes off stays off.
+4. **One job, one queue in a file** (`imports/notes.json`). It's in the Jobs list, stops between two notes and goes on at the
+   next start. A file lock keeps the command and the app apart.
+5. **Sent in pieces.** `POST /api/import/upload` says how much of a file it has; the page sends from there. The id is made of
+   the file's name, size and date, so the same file chosen again goes on.
+6. **Known by what it is.** `archive.split` asks first whether a zip is an export of notes, by the names in it, and hands it
+   over. A plain folder of Markdown in a zip is still unpacked as before.
+7. **Apple Notes without Apple's database.** Apple's own copy (privacy.apple.com) or the Notes app over `osascript`, ten notes
+   at a time. Reading Notes' private database would keep ticks and link addresses, but needs Full Disk Access and breaks
+   when Apple changes it.
+8. **Papers on a remote** (`app/src/remote_papers.rs`): a watched folder on a storage remote whose kinds include documents,
+   web pages or email has those copied to `added/<remote>/…`. rclone turns Google's own files into Office ones. Nothing is
+   copied unless the folder names those kinds, as before.
+
+**One-way doors:** the folder `added/Notes/<app>`, the names in the front matter (`title`, `created`, `updated`, `tags`,
+`fields`), `note.from`'s values (`trilium`, `notion`, `apple`, `markdown`), the producer `notes.import@1`, `/api/import…`.
+
+**Not tried:** a real export of any of the three, and the Notes app on a real Mac.
+
 ## ADR-175: A collection holds anything, in the person's own order
 
 2026-12-28. The owner: "we should use single collections allowing user to org anythign within it and use icons or maybe
@@ -6504,7 +6540,9 @@ something to indicate which resource is which even allow sorting image notion".
   like.
 - **One set of routes** under `/api/collections/{id}` (`things`, `order`, `values`, `columns`, `views`).
   `GET /api/collections/{id}` answers as it did.
-- **Not done:** summaries, Ask, the index and voice rules still read a collection's recordings.
+- **Summaries and Ask read it all** (added the same day): a summary has the files' text after the recordings, and a
+  collection's conversation sees its own files (`list_things`, `read_document`, both searches) and no others.
+- **Not done:** the index's own answers, words, the graph and voice rules still read a collection's recordings.
 
 **One-way doors:** the four tables, the field scope `item`, `how = 'rule'`, and the four names of a view's kind.
 
@@ -6682,3 +6720,29 @@ and goes on recording while the person is back where they were typing.
 **One-way doors:** none: both files are private to one version of the app.
 
 **Consequences:** the person goes back by a swipe; iOS has no call for it.
+
+## ADR-182: Music from words, by Magenta RealTime 2 on this computer
+
+**Date:** 2026-12-28. **Status:** accepted (the owner asked for music and for Google's open models; the model and names picked
+by the thread). Builds on ADR-167 and ADR-171.
+
+**Context.** Home › Make reads aloud and makes videos, but had no music. The rules: one binary with no Python, models that run on
+an ordinary computer, and licences an MIT app may use.
+
+**Decision.**
+1. **Magenta RealTime 2, the small model** (Google DeepMind, 230M parameters, weights CC BY 4.0, code Apache-2.0). Google claims
+   no rights in what it makes. Its ONNX export (Moonbox, int8, about 1 GB) is downloaded on first use, each file pinned by size
+   and SHA-256, and runs on the ONNX Runtime Fusion already has. The pipeline around it is Fusion's own Rust (`fusion_ml::music`).
+2. **One step, `make.music`,** and its flow `make-music`. `make.speech` and `make.clip` take `music`, a description too, so an
+   episode, a reading and a video get theirs with no second workflow. The words come first: music is set against how loud they
+   are, and goes down while they're read.
+3. **No named artist and no singer.** The model can't sing words. A description that names someone after words like "in the
+   style of", or asks for a voice, is refused with how to say it instead. That is a check of wording, not a filter of what the
+   model knows; the page and the docs say what's asked of the person.
+4. **At most five minutes,** and a minute of music for under something longer, played again.
+
+**Looked at and not taken:** the base model and RealTime 3 (about 10 GB, a graphics card); ACE-Step 1.5 (MIT, sings, several GB and
+slow without a graphics card: the one to look at next, for songs); Stable Audio (a licence with conditions on who uses it);
+MusicGen and YuE 2 (non-commercial weights).
+
+**One-way doors:** the names `make.music`, `make-music` and the param `music`, which saved flows carry.

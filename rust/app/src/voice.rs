@@ -516,7 +516,8 @@ fn own(words: &str, voice: &str, rate: f32) -> Result<Vec<u8>, (String, u16)> {
     Ok(fusion_voice::wav::encode_made(
         &said,
         speech::RATE,
-        voice.id == speech::OWN,
+        1,
+        fusion_voice::wav::made_by(voice.id == speech::OWN),
     ))
 }
 

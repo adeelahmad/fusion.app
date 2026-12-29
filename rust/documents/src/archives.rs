@@ -282,17 +282,23 @@ fn tarred_in(from: impl Read, out: &mut Out<'_>) -> Result<(), ReadError> {
 /// Puts a recording where new recordings are transcribed from: the unpacked file, its name, the archive it was in.
 pub type TakeRecording = Arc<dyn Fn(&Path, &str, &str) -> Result<(), String> + Send + Sync>;
 
+/// Takes a whole archive when it's an export of notes (Notion, Trilium, Apple Notes), to be brought in as notes: the
+/// app's name when it did. Unpacked here, its files would lose their folders, links and dates.
+pub type TakeNotes = Arc<dyn Fn(&Path) -> Option<String> + Send + Sync>;
+
 /// `archive.split`.
 pub struct SplitArchive {
     spec: StepSpec,
     /// Without it, a recording is catalogued like the other files.
     recordings: Option<TakeRecording>,
+    notes: Option<TakeNotes>,
 }
 
 impl SplitArchive {
     pub fn new() -> SplitArchive {
         SplitArchive {
             recordings: None,
+            notes: None,
             spec: StepSpec::new("archive.split", 1, Class::Io)
                 .title("Open an archive")
                 .doc(
@@ -325,10 +331,11 @@ impl Default for SplitArchive {
     }
 }
 
-/// The step itself, with where the recordings it finds go.
-pub fn step(recordings: Option<TakeRecording>) -> Arc<dyn Step> {
+/// The step itself, with where the recordings it finds go, and who takes an export of notes.
+pub fn step(recordings: Option<TakeRecording>, notes: Option<TakeNotes>) -> Arc<dyn Step> {
     Arc::new(SplitArchive {
         recordings,
+        notes,
         ..SplitArchive::new()
     })
 }
@@ -358,6 +365,24 @@ impl Step for SplitArchive {
             .clone()
             .or_else(|| path.file_name().map(|n| n.to_string_lossy().into_owned()))
             .unwrap_or_default();
+        if let Some(take) = self.notes.clone() {
+            let whole = path.clone();
+            let app = tokio::task::spawn_blocking(move || take(&whole))
+                .await
+                .map_err(|e| StepError::crash(format!("the step's work stopped: {e}")))?;
+            if let Some(app) = app {
+                (ctx.progress)(1.0);
+                return Ok(StepOutputs {
+                    facts: vec![NewFacts {
+                        source: FactSource::Embedded,
+                        data: json!({"archive": {"notes": app}}),
+                        confidence: None,
+                    }],
+                    ..StepOutputs::default()
+                }
+                .value("files", json!([])));
+            }
+        }
         let done = tokio::task::spawn_blocking(move || {
             let got = unpack(&path, &dir, room, &cancel)?;
             // (a recording that couldn't be put there is catalogued like the other files)

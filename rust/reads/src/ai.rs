@@ -181,7 +181,7 @@ fn strip(t: &str) -> String {
 }
 
 /// `datetime.fromtimestamp(t).strftime(...)` for "%Y-%m-%d" (and " %H:%M").
-fn local_date(t: f64, minutes: bool) -> Result<String> {
+pub(crate) fn local_date(t: f64, minutes: bool) -> Result<String> {
     let m = pycompat::datetime::fromtimestamp(t).map_err(|e| PyError::parse(&e, "ValueError"))?;
     let day = format!("{}-{:02}-{:02}", m.year, m.month, m.day);
     Ok(if minutes {
@@ -554,7 +554,8 @@ impl Recording {
     pub fn collection(st: &Arc<Store>, cid: i64, use_summaries: bool) -> Result<Recording> {
         let c = crate::collect::get(st, cid)?;
         let ids = crate::collect::member_ids(st, cid)?;
-        if ids.is_empty() {
+        let files = crate::shelf::files(st, cid)?;
+        if ids.is_empty() && files.is_empty() {
             return Err(db::lookup_error(format!(
                 "the collection {} is empty",
                 at(&c, "name").to_str()
@@ -652,6 +653,23 @@ impl Recording {
                 );
             }
         }
+        // the documents, emails, web pages and pictures in it (ADR-175), after the recordings: a collection without
+        // any reads exactly as it always did
+        for f in &files {
+            let when = f.day()?;
+            if when != "undated" {
+                dates.push(when.clone());
+            }
+            lines.push(format!(
+                "=== [x{}] {when} {} ({}) ===",
+                f.id, f.name, f.kind
+            ));
+            let said = crate::shelf::file_lines(st, f.id)?;
+            if said.is_empty() {
+                lines.push("(no text in it)".into());
+            }
+            lines.extend(said);
+        }
         let span = match (dates.iter().min(), dates.iter().max()) {
             (Some(a), Some(b)) => format!("{a} to {b}"),
             _ => "undated".into(),
@@ -677,7 +695,28 @@ impl Recording {
             .map(Py::to_str)
             .unwrap_or_default();
         let mut extra = Dict::new();
-        extra.insert(s("count"), int(ids.len() as i64));
+        // (the prompts say "{count} recordings")
+        extra.insert(
+            s("count"),
+            if files.is_empty() {
+                int(ids.len() as i64)
+            } else {
+                s(format!(
+                    "{} file{}, {} of them",
+                    ids.len() + files.len(),
+                    if ids.len() + files.len() == 1 {
+                        ""
+                    } else {
+                        "s"
+                    },
+                    if ids.is_empty() {
+                        "none".to_string()
+                    } else {
+                        ids.len().to_string()
+                    }
+                ))
+            },
+        );
         extra.insert(s("collection"), at(&c, "name").clone());
         extra.insert(s("description"), s(desc));
         extra.insert(s("summaries_used"), int(used_summaries));
@@ -687,12 +726,24 @@ impl Recording {
             date: span,
             duration: hms(Some(total), false),
             language,
-            speakers: if spk.is_empty() { "unknown".into() } else { spk.join(", ") },
+            speakers: if spk.is_empty() {
+                "unknown".into()
+            } else {
+                spk.join(", ")
+            },
             lines,
-            note: "These are several recordings of one collection, each under a === [#id] date name === heading. Lines \
-                   start with [#id @ hh:mm:ss]: cite moments exactly like that, and whole recordings as [#id]. Some \
-                   recordings are given by their summary instead of their lines."
-                .into(),
+            note: format!(
+                "These are several recordings of one collection, each under a === [#id] date name === heading. Lines \
+                 start with [#id @ hh:mm:ss]: cite moments exactly like that, and whole recordings as [#id]. Some \
+                 recordings are given by their summary instead of their lines.{}",
+                if files.is_empty() {
+                    ""
+                } else {
+                    " The collection's other files (documents, emails, web pages, pictures) are under === [x<id>] date \
+                     name (kind) === headings, and count as much as the recordings: cite them exactly as their lines \
+                     start, like [x12 p.3], or [x12] for a whole file."
+                }
+            ),
             extra,
         })
     }

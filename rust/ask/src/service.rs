@@ -1796,6 +1796,7 @@ impl Ask {
             None => None,
         };
         let ids = scope.as_ref().map(|x| x.ids.clone());
+        let in_it = scope.as_ref().map(|x| x.files.clone()).unwrap_or_default();
         let recordings = if o.recordings { cat.clone() } else { None };
         let kinds = if o.recordings {
             o.search.clone()
@@ -1809,7 +1810,10 @@ impl Ask {
         let meaning = match &recordings {
             Some(c) if kinds.meaning => Meaning::from_env(&self.env)
                 .ok()
-                .filter(|m| m.coverage(c.store(), ids.as_deref()).is_ok_and(|v| v.any()))
+                .filter(|m| {
+                    m.coverage_with(c.store(), ids.as_deref(), &in_it)
+                        .is_ok_and(|v| v.any())
+                })
                 .map(Arc::new),
             _ => None,
         };

@@ -640,6 +640,9 @@ fn runner(
         beside || !with_watcher!(|w| w.run_going()).unwrap_or(false)
     })));
     cfg.keep_done_days = settings.keep_done_days;
+    // thousands of notes at once: their text is read (and found by search) while the slow steps, such as facts and
+    // questions, still work through the first of them (flow/tests/flow/down.rs holds this many)
+    cfg.feed_window = 20_000;
     // the engine's limits (runs at once, tries again, steps a file): `PUT /api/flows/settings` changes them live
     cfg.limits = settings.limits();
     // the memory limit (ADR-053): an item whose step says what it needs waits for room
@@ -673,7 +676,10 @@ fn runner(
         }
     }
     // documents (P13): `doc.meta`, `doc.text`, `doc.render`, `doc.ocr`, `doc.split`, `doc.to_pdf`
-    for step in fusion_documents::steps::steps(Some(crate::added::recordings())) {
+    for step in fusion_documents::steps::steps(
+        Some(crate::added::recordings()),
+        Some(crate::imports::taker()),
+    ) {
         let kind = step.spec().kind.clone();
         if let Err(p) = catalog.register(step) {
             fusion_reads::logs::warning(&format!(

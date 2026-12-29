@@ -139,7 +139,7 @@ That is your first searchable recording. From here:
 | Try next | Where | Page |
 |---|---|---|
 | Name a speaker once; Fusion names their voice in other recordings | Open a recording, name a speaker | [A person's voices and faces](../user/people.md) |
-| See who talks with whom | **Library › Map**, or **People** | [The graph](../user/graph.md) |
+| See who talks with whom | **Graph**, or **People** | [The graph](../user/graph.md) |
 | Ask a question with cited answers | **Home › Ask** (needs a model in Settings › AI) | [Ask](../user/ask.md) |
 | Turn on face recognition | **People › Faces** | [Faces](../user/faces.md) |
 | Keep good examples for a model | **Teach › Datasets** | [Datasets](../user/datasets.md) |

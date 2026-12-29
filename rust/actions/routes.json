@@ -982,6 +982,12 @@
    ]
   },
   {
+   "method": "POST",
+   "path": "/api/compare",
+   "query": [],
+   "body": []
+  },
+  {
    "method": "GET",
    "path": "/api/dashboard",
    "query": [],
@@ -4706,6 +4712,16 @@
    "body": []
   },
   {
+   "method": "POST",
+   "path": "/api/photo",
+   "query": [],
+   "body": [
+    "body",
+    "method",
+    "signal"
+   ]
+  },
+  {
    "method": "GET",
    "path": "/api/photos",
    "query": [],
@@ -6636,6 +6652,12 @@
   {
    "method": "PATCH",
    "path": "/api/todos/{id}",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "POST",
+   "path": "/api/tone",
    "query": [],
    "body": []
   },

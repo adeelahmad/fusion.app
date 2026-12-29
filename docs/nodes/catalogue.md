@@ -1,8 +1,8 @@
 # Every workflow step
 
-All 233 steps you can put on a workflow canvas, grouped as the canvas groups them. Written by `rust/tools/nodes_doc.py` from `docs/nodes/steps.json`, a snapshot of `GET /api/flows/steps`; the other pages in this folder explain the bigger ones with examples.
+All 234 steps you can put on a workflow canvas, grouped as the canvas groups them. Written by `rust/tools/nodes_doc.py` from `docs/nodes/steps.json`, a snapshot of `GET /api/flows/steps`; the other pages in this folder explain the bigger ones with examples.
 
-## The 55 built-in workflows
+## The 56 built-in workflows
 
 Ready-made workflows (Workflows page): copy one to change it.
 
@@ -63,6 +63,7 @@ Ready-made workflows (Workflows page): copy one to change it.
 | Make a picture | `make-picture` | 2 | manual |
 | Make a video | `make-clip` | 2 | manual |
 | Make music | `make-music` | 2 | manual |
+| Video: blur or keep what you press on | `video-spotlight` | 1 | manual |
 
 
 ## general
@@ -284,6 +285,7 @@ Ready-made workflows (Workflows page): copy one to change it.
 |---|---|
 | **Subtitles on the video** `video.add_subtitles` | Puts the transcript on a copy of the video as subtitles: drawn into the picture, so they show in every player and on every phone, or as a track the viewer switches on (quick, and the picture stays as it is). In the words said, their translation, or both; long lines are cut into pieces that can be read in time. The subtitle file (.srt) is kept too. Your original isn't changed. |
 | **Blur faces and private text** `video.redact` | Makes a copy of a video to share: every face blurred as it moves, private text on the screen blurred (emails, phone, card and ID numbers, addresses, passwords and keys, and the names in your graph) and private words silenced in the sound. Faces are looked for several times a second and stay hidden in between; the copy carries no location, date or other metadata. It never says whose face it is. It can miss one (turned away, far off, very quick), so watch the copy through before you share it. Your original isn't changed. |
+| **Blur or keep what you press on** `video.spotlight` | Makes a copy of a video with the things you press on in one of its pictures blurred, or kept while everything else is dimmed, blurred, black or green. Each is cut out and followed as it moves, forwards and backwards from where you pressed, and picked up again when it comes back into sight (Google's mask tracker, on this computer). It can lose a thing or take something else for it, so watch the copy through before you share it. Your original isn't changed. |
 | **Enlarge the video** `video.upscale` | Makes a copy of a video 2 or 4 times larger, for an old or small one. Quick cleans, enlarges and sharpens a little, at about the speed the video plays, with no model. Detail redraws every picture with Real-ESRGAN (BSD-3-Clause, 70 MB, downloaded the first time): sharper, but it takes seconds a picture on an ordinary computer, so it does the first 10 seconds unless you give it another stretch. What it draws in is a guess: don't use it as evidence of what was there. |
 
 ## metadata

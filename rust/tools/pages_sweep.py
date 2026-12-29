@@ -35,7 +35,7 @@ PAGES = [
     "/datasets/topics", "/datasets/refine", "/datasets/tune", "/storage", "/sandboxes", "/functions", "/system", "/system/backups",
     "/duplicates", "/scenes", "/make", "/share", "/settings", "/settings/music", "/settings/notifications", "/settings/use", "/settings/plugins", "/plugin-pages",
     "/homes", "/homes/needs", "/homes/review", "/todos", "/kinds", "/kinds/needs", "/kinds/relations", "/day", "/day/2024-03-02",
-    "/review", "/capture", "/capture/record", "/capture/live", "/capture/new", "/send", "/send?url=https://example.org/kitchen&title=Kitchen", "/capture/screen", "/capture/email", "/capture/phone", "/capture/photos", "/capture/notes", "/teach", "/models", "/learning",
+    "/review", "/capture", "/capture/record", "/capture/live", "/check", "/check?tab=compare", "/check?tab=photo", "/check?tab=tone", "/check?tab=draw", "/capture/new", "/send", "/send?url=https://example.org/kitchen&title=Kitchen", "/capture/screen", "/capture/email", "/capture/phone", "/capture/photos", "/capture/notes", "/teach", "/models", "/learning",
     "/people?show=unnamed", "/people?show=voices", "/people?show=text", "/people?view=table", "/catch-up", "/family", "/papers", "/review?part=papers", "/make-data?tab=prompts",
     "/resources?tab=all&view=grid", "/resources?tab=all&view=table", "/resources?tab=all&view=timeline",
     "/settings/all", "/settings/account", "/settings/phones", "/settings/sync", "/settings/mesh", "/settings/looks", "/settings/speech", "/settings/models", "/settings/costs", "/settings/search",

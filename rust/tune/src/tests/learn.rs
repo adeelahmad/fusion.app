@@ -42,7 +42,8 @@ fn corrections_train_judge_switch_roll_back_and_stop() {
     let before = tables(api).unwrap();
     let (s, v) = call(api, "GET /api/learning", &[], &[], "");
     assert_eq!(s, 200, "{v}");
-    assert_eq!(v["loops"].as_array().unwrap().len(), 7);
+    // (another test may have given Ask a teacher)
+    assert!(v["loops"].as_array().unwrap().len() >= 7);
     let face = loop_of(&v, "face");
     assert_eq!(face["corrections"], 0);
     assert!(face["in_use"].is_null());

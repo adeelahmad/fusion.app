@@ -236,6 +236,8 @@ export class MapEngine {
   view = {cx: 0, cy: 0, k: 1};
   /** The person moved the view: the layout no longer refits it. */
   moved = false;
+  /** What the view follows while the map settles (one item and what it links to), or null for everything. */
+  home: number[] | null = null;
   fitted = false;
   paused = false;
   settled = false;
@@ -409,13 +411,13 @@ export class MapEngine {
       let now = performance.now();
       if (!this.moved && (!this.fitted || (this.ticks < 400 && now - this.lastFit > (this.n > 20000 ? 600 : 200)))) {
         this.lastFit = now;
-        this.fit(undefined, 0, false);
+        this.fit(this.home ?? undefined, 0, false);
       }
       this.events.tick?.(d.alpha, d.ticks);
     } else if (d.type === 'end') {
       this.settled = true;
       if (!this.moved) {
-        this.fit(undefined, 300, false);
+        this.fit(this.home ?? undefined, 300, false);
       }
       this.events.settled?.();
     }
@@ -600,7 +602,7 @@ export class MapEngine {
     this.persp.updateProjectionMatrix();
     this.apply2d();
     if (!this.moved) {
-      this.fit(undefined, 0, false);
+      this.fit(this.home ?? undefined, 0, false);
     }
     this.screenOk = false;
     this.dirty = true;

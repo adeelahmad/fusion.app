@@ -11,6 +11,7 @@ mod prefer;
 mod same;
 mod sets;
 mod speech;
+mod teacher;
 mod topicdata;
 mod trial_local;
 

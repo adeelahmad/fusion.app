@@ -95,6 +95,7 @@ GET /api/nothing-here
 GET /api/notifications/popups
 POST /api/notifications/test
 POST /api/live
+POST /api/photo
 POST /api/page-pictures
 GET /api/page-blobs
 DELETE /api/page-blobs/k1
@@ -255,7 +256,6 @@ POST /api/bench/{slug}/review
 GET /api/bench/{slug}/runs/{key}
 POST /api/bench/{slug}/split
 POST /api/datasets/{slug}/split
-POST /api/decide
 POST /api/dedup/judge
 GET /api/facts/ranks
 POST /api/facts/ranks

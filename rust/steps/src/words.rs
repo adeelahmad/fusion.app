@@ -854,7 +854,10 @@ const READERS: [(&str, &str); 2] = [
 ];
 
 /// The same by one of Google's models, which know only positive and negative.
-fn model_feeling(text: &str, model: &str) -> Result<(Feeling, Vec<(String, Feeling)>), StepError> {
+pub(crate) fn model_feeling(
+    text: &str,
+    model: &str,
+) -> Result<(Feeling, Vec<(String, Feeling)>), StepError> {
     let all = sentences(text);
     let yes = if model == sentiment::BY_WORDS {
         sentiment::by_words(&all)

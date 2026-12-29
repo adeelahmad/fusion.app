@@ -100,6 +100,8 @@ People are the centre: their voices, faces and names in one place.
 - **Tag people in a picture** (Developed, not yet tested for real): Type a name under a face and it shows on that person's page.
 - **Record several cameras at once** (Developed, not yet tested for real): Cameras, microphones, screens and windows together, each on its own track. Watch them side by side, or hear one microphone alone.
 - **Live camera and sound** (Developed, not yet tested for real): Hands, faces, bodies, objects and 521 kinds of sound found as they happen, drawn over your camera. Nothing is kept unless you save a picture.
+- **Take a passport photo** (Developed, not yet tested for real): The camera says what to put right, takes the photo when all is right, and cuts it to size.
+- **Blur one thing in a video** (Developed, not yet tested for real): Press on it once. It is followed to both ends of the video and blurred, or kept while everything else goes.
 - **Send anything to Fusion** (Developed, not yet tested for real): Right-click a file, a link or some words in any app. It works while Fusion is closed, and the original stays put.
 - **Bring your notes with you** (Tested on a Mac): Out of Notion, Trilium, Apple Notes or Obsidian, with folders, dates, tags, links and files. Only what's new comes the next time.
 - **Take your photos out of iCloud** (Tested on a Mac): Originals, Live Photos, albums and favourites into folders of your own, with a check that nothing is missing.
@@ -390,7 +392,7 @@ Private by default, one app, running on your own hardware.
 - A stopping server waits at most 10 s for open connections
 - Stable Mac signing (the Keychain asks once, not every build) and the web app built with a supported Node
 - One box for everything (Cmd+K, a button on every page, Quick Search on the Mac): pages by today's and old names, settings, people, topics, files and what was said in them, workflows, dictionary, clipboard and things to do, with sums, measures and dates answered; typos forgiven, what you opened lately first
-- Places by what you do: a bar with Home, Library, People, Capture, Teach, Automate and Settings (tabs on a phone), each with its sections; Home is one search box
+- Places by what you do: a bar with Home, Library, Graph, People, Capture, Teach, Automate and Settings (tabs on a phone), each with its sections; Home is one search box
 - Pages that showed errors for nothing fixed, after a sweep of every page
 - Add a Linux GPU machine from the Mac: Fusion copies the latest release build or builds itself there (CUDA when the GPU has it, CMake 3.18+ brought along, nvcc found, says why a build failed), then updates incrementally
 - Releases: Conventional Commits checked, one version for every part, release notes from small files, a release PR that tags a version; 2.18.0 released
@@ -434,7 +436,8 @@ Private by default, one app, running on your own hardware.
 - Run a program (exec.cli): a command-line tool in the sandbox as a node, succeeded / failed branches
 - More small nodes (PR 88): pictures (boxes drawn, resize, regions, corners), sound features (loudness, pitch, tempo), speakers onto transcript lines, text (keywords, links, tidy, tone of documents and email, names via the AI model), export as JSON / XML and boxes as COCO / YOLO; built-in flow text-analysis
 - Body pose (ViTPose), where people look (MobileGaze), Segment Anything cut-outs (SlimSAM); built-in flows bodies-and-gaze and video-bodies-and-gaze, run by hand
-- Live: hands, faces, bodies, objects, cut-outs and 521 sounds found as the camera and microphone see and hear them, with the background blurred or cleared; what you press on followed as it moves, up to five things; and what is said written down as it is said; nothing kept unless you save it
+- Live: hands, faces, bodies, objects, cut-outs and 521 sounds found as the camera and microphone see and hear them, with the background blurred or cleared; sunglasses, a hat or a drawn face that follow yours, light from your fingertips, and signs that do something; what you press on followed as it moves, up to five things; and what is said written down as it is said; nothing kept unless you save it
+- Check: ask yes or no, pick-one and score questions about a text, picture or sound; how alike two things are; a passport or badge photo checked as you stand before the camera, taken by itself and cut to size; the tone of a text; draw and it guesses; nothing kept
 - Gemma 4 on this computer: a larger free model for Ask and every AI step, which also reads pictures and sounds; Ask Gemma on the canvas, and Gemma 4 or GLiNER2.5-Decide in the decision nodes
 - Hands, face mesh, 3D bodies and 521 sounds (MediaPipe) on this computer: gestures, quick face finding, whole body, what kind of thing, how alike two pictures look; Objects with RF-DETR or EfficientDet; flows picture-detail and sound-classes
 - Cut-outs: draw over anything in a picture, or let a step find people, hair, clothes and everyday things; change the background; follow a thing through a video (EdgeTAM)
@@ -532,6 +535,7 @@ Private by default, one app, running on your own hardware.
 - Video training set (video-dataset): shots scored for looks (LAION aesthetic), watermark and motion, poor ones dropped, clipped, captioned (Florence-2), exported for finetrainers and as a Hugging Face video folder
 - Subtitles on a video: drawn in or as a track, from the transcript, its translation or your own text
 - Blur every face, private text and private words along a video, to share it
+- Press on something in a video and it is followed through it: blurred, or kept while everything else is dimmed, blurred, black or green
 - Convert a recording: smaller, another size, small enough to send, or only the sound
 - Find the black, frozen and silent parts of a video, and the subtitles it came with
 - Enlarge a whole video 2 or 4 times, with a before and after view

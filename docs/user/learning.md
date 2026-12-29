@@ -27,6 +27,8 @@ Every turn of a loop does the same five things:
 5. **Switching.** The new model is used only if it scores better than the one in use, by at least the margin you
    set. By default Fusion asks first: **Use it** or **Keep what is in use**. Faces are regrouped with the new model
    when it is used; a new speech model is used for the next recording transcribed.
+   With **Use it at once**, Fusion also checks that the gain isn't luck: with few answers to judge by, a new model can
+   look better by chance, and then it waits for your OK instead.
 
 **Roll back** puts back the model that was in use before the last switch. When a new model scores worse, Fusion
 keeps what is in use and says so; the run stays in the history, and you can still pick it with **Use this one**.

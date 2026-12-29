@@ -54,7 +54,7 @@ export const LINK_LOOK: Record<LinkLookKey, {label: string; help: string; width:
   together: {label: 'Mentioned together', help: 'Said in the same breath, or people talking in the same recording', width: 2.4, pattern: 1,
     color: ['#6E6E6E', '#A0A0A0']},
   details: {label: 'Part of', help: 'From a recording’s details: where, about what, for whom', width: 4, pattern: 3, color: ['#8F8F8F', '#8C8C8C']},
-  same: {label: 'Maybe the same', help: 'Two names that may be one thing: check them in Possible duplicates', width: 2, pattern: 2,
+  same: {label: 'Maybe the same', help: 'Two names that may be one thing: check them in Possible doubles', width: 2, pattern: 2,
     color: ['#9A4A00', '#F0A65A']}
 };
 

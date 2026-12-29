@@ -1,7 +1,10 @@
 # The graph: views, 3D and refining with AI
 
-**Graph** (under Find) shows the people, places and things in your files and how they connect. The full reference
-is in the [guide](guide.md#the-knowledge-graph); this page is the quick tour.
+**Graph**, in the bar down the left, shows the people, places and things in your files and how they connect. The map
+fills the window. The full reference is in the [guide](guide.md#the-knowledge-graph); this page is the quick tour.
+
+Home links to it under the search box. On a person's or a topic's page, **Graph** opens the map on them, with what they
+link to around them.
 
 ![The graph turned in 3D](../screenshots/brochure/graph3d.jpg)
 
@@ -30,12 +33,12 @@ root, start from it, or ask about it.
 
 ## The other tabs
 
-- **Possible duplicates**: pairs that may be one thing under two names; Same merges them, Different keeps them apart.
+- **Possible doubles**: pairs that may be one thing under two names; Same merges them, Different keeps them apart.
 - **Groups**: people, things and recordings that hang together, found from who talks with whom and what they
   mention (Leiden, level by level). **Find groups again** after new recordings.
 - **Claims**: what the recordings say is so, read by AI, each with the words that say it.
 - **Ask**: a question about the people, places and things in your recordings.
-- **History**: snapshots of the whole graph to go back to, merges and what was removed.
+- **Changes to undo**: snapshots of the whole graph to go back to, merges and what was removed.
 
 Claims, Ask and refining with AI need a model in **Settings › AI**.
 

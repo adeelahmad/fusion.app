@@ -78,6 +78,7 @@ const AskPage = lazy(() => import('./pages/AskPage'));
 const DashboardPage = lazy(() => import('./pages/DashboardPage'));
 const SharePage = lazy(() => import('./share/SharePage'));
 const MakePage = lazy(() => import('./make/MakePage'));
+const CheckPage = lazy(() => import('./check/CheckPage'));
 const CapturePage = lazy(() => import('./capture/CapturePage'));
 const LivePage = lazy(() => import('./capture/LivePage').then(m => ({default: m.LivePage})));
 const RecorderPage = lazy(() => import('./capture/RecorderPage').then(m => ({default: m.RecorderPage})));
@@ -539,6 +540,9 @@ function Routes({pathname}: {pathname: string}): ReactNode {
   }
   if (pathname === '/make') {
     return <MakePage />;
+  }
+  if (pathname === '/check') {
+    return <CheckPage />;
   }
   if (pathname === '/scenes') {
     return <ScenesPage />;

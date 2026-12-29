@@ -47,6 +47,8 @@ pub struct Fitted {
     /// The adapter in use when it was trained, judged on the same held-out answers ([`fit_against`]).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub current: Option<eval::Side>,
+    /// How sure the new one is better than what is in use on those answers ([`eval::sure_pairs`]).
+    pub sure: f64,
 }
 
 /// Trains adapter `name` for `base` (the model rag's settings choose, as `embed` gives its vectors).
@@ -155,9 +157,9 @@ pub fn fit_against(
     .map_err(|e| value_error(e.to_string()))?;
     let trained = train::train(dim, &tr, &va, opts).map_err(value_error)?;
     let report = eval::report(&trained.weight, dim, &te, &distractors);
-    let current = current
-        .filter(|w| w.len() == dim * dim)
-        .map(|w| eval::side(Some(w), dim, &te, &distractors));
+    let current = current.filter(|w| w.len() == dim * dim);
+    let sure = eval::sure_pairs(current, Some(&trained.weight), dim, &te);
+    let current = current.map(|w| eval::side(Some(w), dim, &te, &distractors));
     let answers = Answers {
         train: tr.len(),
         val: va.len(),
@@ -194,6 +196,7 @@ pub fn fit_against(
         last_loss: trained.last_loss,
         path: path.to_string_lossy().into_owned(),
         current,
+        sure,
     })
 }
 

@@ -19,7 +19,7 @@ export interface PlaceSection {
 }
 export interface SectionGroup {label?: string; sections: PlaceSection[]}
 export interface Place {
-  id: 'home' | 'library' | 'people' | 'capture' | 'teach' | 'automate' | 'settings';
+  id: 'home' | 'library' | 'graph' | 'people' | 'capture' | 'teach' | 'automate' | 'settings';
   href: string;
   label: string;
   icon: LineIcon;
@@ -36,6 +36,7 @@ export const PLACES: Place[] = [
       {href: '/find/advanced', label: 'Advanced search', about: 'A form for exact searches'},
       {href: '/ask', label: 'Ask', about: 'A conversation about your files', was: 'Find › Ask', can: ['Quick or deep research', 'Write a report', 'Build a collection', 'Talk by voice', 'Attach files', 'Export a chat']},
       {href: '/make', label: 'Make', about: 'Texts, podcast episodes, videos, translations and pictures from your files', can: ['Write a summary, letter or article', 'Proofread or shorten a text you paste', 'Turn files into a podcast episode', 'Read a text aloud', 'Voice studio: a script with a voice for each line', 'Make a video from your pictures', 'Translate a file', 'Draw a picture with ComfyUI', 'Email it to yourself', 'Follow your episodes in a podcast app']},
+      {href: '/check', label: 'Check', about: 'Questions about a text, picture or sound, how alike two things are, and passport photos', can: ['Ask yes or no, pick one or score', 'Compare two texts, pictures or sounds', 'Check a passport or badge photo with the camera', 'Say how a text reads: positive or negative', 'Draw and let it guess']},
       {href: '/scenes', label: 'Scenes', about: 'Moments in videos, by what is in them', was: 'Find › Scene search'},
       {href: '/dashboard', label: 'Dashboard', about: 'What is in the archive and how it is used', was: 'The front page', can: ['What was transcribed, viewed and edited, day by day', 'How fast recordings are written down', 'Past runs', 'The activity log']},
       {href: '/try', label: 'Try everything', about: 'What Fusion does, step by step, on an invented family', can: ['Watch your computer read calls, email, photos and papers', 'Check the parts that need your hands', 'Mark what works and copy a report']}
@@ -62,8 +63,6 @@ export const PLACES: Place[] = [
     {label: 'Organised by Fusion', sections: [
       {href: '/kinds', label: 'Kinds', about: 'Bills, contracts, meetings and more', was: 'Library › Kinds', can: ['Relations between kinds'], under: ['/kinds/']},
       {href: '/day', label: 'Days', about: 'What happened on a day', was: 'Library › Day', under: ['/day/']},
-      {href: '/graph', label: 'Map', about: 'People, places and topics, and how they connect', was: 'Find › Graph', can: ['Refine with AI', 'Build again', 'Snapshots'], under: ['/graph/', '/notes/']},
-      {href: '/graph?tab=claims', label: 'Claims', about: 'Who said what', was: 'Find › Graph › Claims'},
       {href: '/resources', label: 'Found inside', about: 'What the nodes read, saw and heard in your files', was: 'Library › Files › What the nodes found'}
     ]},
     {label: 'Tidy up', sections: [
@@ -71,6 +70,16 @@ export const PLACES: Place[] = [
       {href: '/kinds/needs', label: 'Needs a kind', was: 'Library › Kinds › Needs a kind'},
       {href: '/duplicates', label: 'Duplicates', was: 'Library › Duplicates', can: ['Same recording twice', 'Similar pictures and videos']},
       {href: '/search?f.kind=failed', label: 'Files that failed', was: 'Find › Search › Status', can: ['Try them again']}
+    ]}
+  ]},
+  {id: 'graph', href: '/graph', label: 'Graph', icon: 'graph', about: 'How it all connects', groups: [
+    {sections: [
+      {href: '/graph', label: 'Graph map', about: 'People, places and topics, and how they connect', was: 'Library › Map', can: ['Turn it in 3D', 'Walk from one thing to the next', 'Groups and trees', 'Find the path between two', 'Refine with AI', 'Build again', 'Export it'], under: ['/graph/', '/notes/']},
+      {href: '/graph?tab=groups', label: 'Groups', about: 'People and names that come up together', was: 'People › Groups'},
+      {href: '/graph?tab=claims', label: 'Claims', about: 'Who said what', was: 'Library › Claims'},
+      {href: '/graph?tab=ask', label: 'Ask the graph', about: 'A question about how people and things connect', was: 'Find › Graph › Ask'},
+      {href: '/graph?tab=same', label: 'Possible doubles', about: 'Two names that may be one person or thing', was: 'People › Possible doubles'},
+      {href: '/graph?tab=history', label: 'Changes to undo', about: 'Merges and fixes, and taking them back', was: 'People › Changes to undo', can: ['Take a snapshot', 'Go back to one']}
     ]}
   ]},
   {id: 'people', href: '/people', label: 'People', icon: 'people', about: 'Voices, faces and names', groups: [
@@ -86,13 +95,8 @@ export const PLACES: Place[] = [
       {href: '/faces', label: 'Faces', about: 'Faces found in pictures and videos', was: 'People › Faces', can: ['Match again', 'Fix a person\'s faces']},
       {href: '/people?show=text', label: 'Names in text', about: 'People talked or written about'}
     ]},
-    {label: 'Together', sections: [
-      {href: '/graph?tab=groups', label: 'Groups', about: 'People and names that come up together', was: 'Find › Graph › Groups'},
+    {label: 'At a glance', sections: [
       {href: '/people?view=table', label: 'As a table', about: 'Who is most linked, and merging several at once', was: 'People › People', can: ['Pick several and merge or forget them', 'Filter by group']}
-    ]},
-    {label: 'Tidy up', sections: [
-      {href: '/graph?tab=same', label: 'Possible doubles', about: 'Two names that may be one person or thing', was: 'Find › Graph › Same thing?'},
-      {href: '/graph?tab=history', label: 'Changes to undo', about: 'Merges and fixes, and taking them back', was: 'Find › Graph › History', can: ['Take a snapshot', 'Go back to one']}
     ]}
   ]},
   {id: 'capture', href: '/capture', label: 'Capture', icon: 'capture', about: 'Bring things in', groups: [
@@ -172,7 +176,7 @@ export const PLACES: Place[] = [
 export const sectionsOf = (p: Place) => p.groups.flatMap(g => g.sections);
 
 /** Pages that take the whole width: no sections beside them (a file, a canvas, the front page). */
-const WHOLE = [/^\/$/, /^\/file\//, /^\/resource\//, /^\/(workflows|flows)\/[^/]+\/edit$/, /^\/flows\/(?!runs)[^/]+$/, /^\/find(\/|$)/, /^\/review$/, /^\/more$/];
+const WHOLE = [/^\/$/, /^\/graph$/, /^\/file\//, /^\/resource\//, /^\/(workflows|flows)\/[^/]+\/edit$/, /^\/flows\/(?!runs)[^/]+$/, /^\/find(\/|$)/, /^\/review$/, /^\/more$/];
 
 /** How well an address fits a section: 0 not at all; its own page with more of its parameters beats a page under it. */
 function fit(s: PlaceSection, pathname: string, params: URLSearchParams) {

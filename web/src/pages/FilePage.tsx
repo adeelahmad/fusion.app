@@ -654,7 +654,7 @@ export default function FilePage({id}: {id: number}) {
         )}
       </DialogContainer>
       <DialogContainer onDismiss={() => setCopyKind(null)}>
-        {copyKind && <CopyDialog kind={copyKind} translated={doc.segments.some(l => l.translation)} onCreate={(p, k) => copies.start(k, p)} />}
+        {copyKind && <CopyDialog kind={copyKind} original={m.has_video ? `/media/${id}?video=1` : undefined} translated={doc.segments.some(l => l.translation)} onCreate={(p, k) => copies.start(k, p)} />}
       </DialogContainer>
       <DialogContainer onDismiss={() => setRepairing(false)}>
         {repairing && garbled.data && <RepairDialog fileId={id} g={garbled.data} onDone={changed} />}

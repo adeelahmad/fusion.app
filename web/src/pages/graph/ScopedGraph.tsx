@@ -20,6 +20,7 @@ import {legendType, readMap} from '../../graph/data';
 import {NodePanel} from './NodePanel';
 import {ReadingPanel, ReadingPill, useReading} from './Reading';
 import {download} from '../../download';
+import {useRoom} from '../../graph/useRoom';
 
 const GraphMap = lazy(() => import('../../graph/GraphMap').then(m => ({default: m.GraphMap})));
 
@@ -44,22 +45,30 @@ function hasWebGL() {
   }
 }
 
-export function ScopedGraph({scope, refId, height = 520, title, hint, compact, lead}: {
+export function ScopedGraph({scope, refId, height: tall = 520, fill, title, hint, compact, lead, at, find}: {
   scope: Scope;
   refId?: string | number;
+  /** As tall as the window leaves room for, instead of `height`. */
+  fill?: boolean;
+  /** The item to open on (e12, v3): selected, with the view on it and what it links to. */
+  at?: string;
+  /** A word to look for from the start. */
+  find?: string;
   height?: number;
   title?: string;
   hint?: string;
   compact?: boolean;   // a side panel: one column, the node below the map
   lead?: ReactNode;    // first in the row of controls (the Graph page's "Of")
 }) {
-  let [q, setQ] = useState('');
+  let root = useRef<HTMLDivElement>(null);
+  let height = useRoom(root, !!fill, tall);
+  let [q, setQ] = useState(find || '');
   let [hideTypes, setHideTypes] = useState<Set<string>>(new Set());
   let [recordings, setRecordings] = useState<boolean | null>(null);
   let [minRecs, setMinRecs] = useState<number | null>(null);
   let [rules, setRules] = useState<Record<RuleKey, boolean>>({owner: true, listed: true, type_words: true, calendar: true, short: true});
   let [limit, setLimit] = useState(scope === 'all' ? 10000 : 500000);
-  let [selected, setSelected] = useState<string | null>(null);
+  let [selected, setSelected] = useState<string | null>(at || null);
   let [view, setView] = useState<string>('map');
   let [colorBy, setColorBy] = useState('type');
   let [oneRec, setOneRec] = useState<number | null>(null);
@@ -67,6 +76,7 @@ export function ScopedGraph({scope, refId, height = 520, title, hint, compact, l
   let [stale, setStale] = useState(false);
   let reading = useReading();
   let [readingOpen, setReadingOpen] = useState(false);
+  let [tools, setTools] = useState(false);
   let [gl] = useState(hasWebGL);
   let groupLevel = colorBy.startsWith('group:') ? Number(colorBy.slice(6)) : 0;
   let ref = refId == null ? undefined : String(refId);
@@ -113,6 +123,17 @@ export function ScopedGraph({scope, refId, height = 520, title, hint, compact, l
       live = false;
     };
   }, [oneRec, data]);
+
+  // an item to open on that the rules leave out (said in one recording, say): bring back what they hide, once
+  let widened = useRef(false);
+  let missing = !!at && !!data && !data.nodes.some(n => n.id === at);
+  useEffect(() => {
+    if (missing && !widened.current) {
+      widened.current = true;
+      setMinRecs(1);
+      setRules({owner: false, listed: false, type_words: false, calendar: false, short: false});
+    }
+  }, [missing]);
 
   let stats = data?.stats || {};
   let hidden = data?.hidden;
@@ -217,7 +238,7 @@ export function ScopedGraph({scope, refId, height = 520, title, hint, compact, l
     })} leftOut={leftOut} minRecs={effMinRecs} onShowAll={showAll} />
   ) : null;
   let readingPanel = readingOpen && reading.data && !selected ? (
-    <ReadingPanel r={reading.data} onClose={() => setReadingOpen(false)} onChanged={() => {
+    <ReadingPanel r={reading.data} onAll={fill ? build : undefined} onClose={() => setReadingOpen(false)} onChanged={() => {
       reading.reload();
       res.reload();
     }} />
@@ -234,10 +255,10 @@ export function ScopedGraph({scope, refId, height = 520, title, hint, compact, l
   let empty = data && data.nodes.length === 0;
 
   return (
-    <div className={style({display: 'flex', flexDirection: 'column', gap: 12, minWidth: 0})}>
+    <div ref={root} className={style({display: 'flex', flexDirection: 'column', gap: 12, minWidth: 0})} data-tools={fill ? (tools ? 'open' : 'shut') : undefined}>
       {title && <h2 className="fu-h2">{title}</h2>}
       {lead && <div className={style({display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'center'})}>{lead}</div>}
-      {(stats.waiting > 0 && stats.built > 0) && (
+      {(stats.waiting > 0 && stats.built > 0) && !(fill && reading.data?.waiting_n) && (
         <div className="fu-note fu-row">
           <span>{`${plural(stats.waiting, 'recording')} ${stats.waiting === 1 ? 'isn’t' : 'aren’t'} in the graph yet: they’re added as they’re done.`}</span>
           <Btn small onPress={build}>Read them now</Btn>
@@ -251,10 +272,13 @@ export function ScopedGraph({scope, refId, height = 520, title, hint, compact, l
       )}
       {hint && <p className="fu-muted" style={{margin: 0}}>{hint}</p>}
       {res.error && <p className={style({font: 'body', color: 'negative'})}>{res.error.message}</p>}
+      {fill && view === 'map' && !empty && (
+        <button type="button" className="fu-drop fu-maptools" aria-expanded={tools} onClick={() => setTools(o => !o)}>{tools ? 'Hide the map’s tools' : 'Find, filter and lay out'}</button>
+      )}
       {!data && !res.error && <ProgressCircle aria-label="Loading the graph" isIndeterminate />}
       {data && view === 'map' && !empty && gl && (
         <Suspense fallback={<div className={style({display: 'flex', alignItems: 'center', justifyContent: 'center'})} style={{height}}><ProgressCircle aria-label="Loading the map" isIndeterminate /></div>}>
-          <GraphMap data={data} height={height} selected={selected} onSelect={setSelected} onOpen={onOpen}
+          <GraphMap data={data} height={height} selected={selected} startAt={at} onSelect={setSelected} onOpen={onOpen}
             colorBy={colorBy === 'type' ? 'type' : 'group'} query={q} lit={oneRecNodes} hiddenTypes={hideTypes}
             onChanged={res.reload} fetchRecs={fetchRecs} exportName={`fusion-graph-${scope}${ref ? `-${ref}` : ''}`}
             view={viewPills} filters={filters} extraRow={savedGroups} sidePanel={compact ? null : sidePanel || readingPanel} legend={legend}

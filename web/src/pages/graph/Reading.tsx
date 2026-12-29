@@ -39,7 +39,7 @@ export function ReadingPill({r, open, onOpen}: {r: Reading | undefined; open: bo
   return <button type="button" className="fu-drop fu-sm" aria-expanded={open} data-on={open || undefined} onClick={onOpen}>{`Reading: ${bits}`}</button>;
 }
 
-export function ReadingPanel({r, onClose, onChanged}: {r: Reading; onClose: () => void; onChanged: () => void}) {
+export function ReadingPanel({r, onClose, onChanged, onAll}: {r: Reading; onClose: () => void; onChanged: () => void; onAll?: () => void}) {
   let [why, setWhy] = useState<number | null>(null);
   let [busy, setBusy] = useState<string | null>(null);
   useEffect(() => setWhy(null), [r.failed.length]);
@@ -84,6 +84,7 @@ export function ReadingPanel({r, onClose, onChanged}: {r: Reading; onClose: () =
           <div><Btn small onPress={() => cancel(j.id)}>Cancel reading</Btn></div>
         </div>
       ))}
+      {onAll && r.waiting_n > 1 && <div><Btn small onPress={onAll}>{`Read all ${r.waiting_n} now`}</Btn></div>}
       {r.waiting.map(w => (
         <div key={w.media_id} className="fu-item fu-step" style={{cursor: 'default'}}>
           <span className={style({display: 'flex', gap: 8, alignItems: 'start', justifyContent: 'space-between'})}>

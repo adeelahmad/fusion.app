@@ -7,7 +7,8 @@ played and deleted, no errors.
 
 A face is only followed for real when E2E_FACE names a picture with one (this repository has none): it's moved across
 the video, and must not be found again in the copy. The words on the screen are read with the OCR models, fetched on
-first use: with E2E_OCR=1.
+first use: with E2E_OCR=1. "Follow what I press" needs E2E_THING, a cut-out picture of a thing (a PNG you can see
+through round it, taller than wide), and FUSION_MEDIAPIPE_DIR: it's pressed in one picture and followed across the video.
 
 Run after `npm --prefix web run build` and `cargo build --release` in rust/app:
     python3 rust/tools/made_copies_e2e.py
@@ -29,6 +30,7 @@ import video_e2e as v  # noqa: E402  (its app, fixtures and checks; the work fol
 WORK, ROOT, check = v.WORK, v.ROOT, v.check
 CHROME = os.environ.get("CHROME") or next((c for c in ("/opt/pw-browsers/chromium", "/usr/bin/chromium") if os.path.exists(c)), None)
 FACE = os.environ.get("E2E_FACE")
+THING = os.environ.get("E2E_THING")
 OCR = os.environ.get("E2E_OCR") == "1"
 v.LINES[:] = [
     (0.5, 3.0, "S1", "Hello and welcome, everyone."),
@@ -47,6 +49,10 @@ def film(path):
     if FACE:
         inputs += ["-loop", "1", "-t", "10", "-i", FACE]
         look += f";[3:v]scale=200:-1[f];[{last}][f]overlay=x=40+t*30:y=60:eof_action=pass:enable='lt(t,10)'[b]"
+        last = "b"
+    elif THING:
+        inputs += ["-loop", "1", "-t", "10", "-i", THING]
+        look += f";[3:v]scale=-1:220[f];[{last}][f]overlay=x=40+t*30:y=60:eof_action=pass:enable='lt(t,10)'[b]"
         last = "b"
     if OCR:
         look += (f";[{last}]drawtext=text='sara.malik@example.com':x=20:y=310:fontsize=30:fontcolor=white:box=1:"
@@ -124,7 +130,23 @@ def length(path):
     return float(v.probe(path)["format"]["duration"])
 
 
+def pressed_part(app, mid, src):
+    """The thing is pressed once, three seconds in, and followed before and after."""
+    marks = [{"t": 3.0, "places": [[200 / 640, 170 / 360, True]]}]
+    for how in ("blur", "black"):
+        run(app, "video-spotlight", mid, {"spotlight": {"marks": marks, "how": how}}, 600)
+        made = saved(app, copies(app, mid, "spotlight")[0], f"spotlight-{how}.mp4")
+        for t in (1.0, 3.0, 8.0):
+            a, b = picture(src, t), picture(made, t)
+            on = apart(a, b, (int(40 + t * 30) + 45, 130, 50, 70))
+            off = apart(a, b, (560, 20, 60, 60))
+            print(f"  {how} at {t}: {on:.1f} on it, {off:.1f} off it")
+            check(on > off * 2 if how == "blur" else on * 4 < off, f"{how} is on the thing at {t} s ({on:.1f}, {off:.1f} off it)")
+
+
 def api_part(app, mid, src):
+    if THING and not FACE:
+        pressed_part(app, mid, src)
     run(app, "video-subtitles", mid, {"subtitles": {"size": "large", "names": True}})
     d = copies(app, mid, "subtitled,subtitles")
     check(sorted(x["kind"] for x in d) == ["subtitled", "subtitles"], "the video with subtitles and its .srt")
@@ -214,13 +236,32 @@ def page_part(app, env, mid):
             page.goto(f"{base}/file/{mid}?token={app.token}", wait_until="networkidle")
             page.get_by_role("button", name="Make a copy").click()
             items = page.get_by_role("menuitem").all_inner_texts()
-            check(len(items) == 6, f"the menu: {items}")
+            check(len(items) == 7, f"the menu: {items}")
             page.screenshot(path=str(SHOTS / "menu.png"))
             page.get_by_role("menuitem", name="With faces and private text blurred").click()
             page.locator("[role=dialog]:not([data-exiting])").last.wait_for()
             page.wait_for_timeout(500)
             page.screenshot(path=str(SHOTS / "blur.png"))
             page.get_by_role("button", name="Cancel").click()
+            if THING and not FACE:
+                page.get_by_role("button", name="Make a copy").click()
+                page.get_by_role("menuitem", name="With something blurred").click()
+                shown = page.get_by_label("The video to press on")
+                shown.wait_for()
+                page.wait_for_function("document.querySelector('video[aria-label=\"The video to press on\"]').readyState > 1")
+                make = page.get_by_role("button", name="Create", exact=True)
+                check(make.is_disabled(), "nothing to make before something is pressed")
+                box = shown.bounding_box()
+                page.mouse.click(box["x"] + box["width"] * 110 / 640, box["y"] + box["height"] * 170 / 360)
+                page.get_by_text("Thing 1, at").wait_for(timeout=5000)
+                page.wait_for_timeout(400)
+                page.screenshot(path=str(SHOTS / "press.png"))
+                make.click()
+                page.get_by_text("The copy is ready").wait_for(timeout=300000)
+                made = saved(app, copies(app, mid, "spotlight")[0], "spotlight-page.mp4")
+                src = next(WORK.glob("*Team meeting.mp4"))
+                x = int(40 + 5 * 30) + 45
+                check(apart(picture(src, 5), picture(made, 5), (x, 130, 50, 70)) > 5, "what was pressed on the page is blurred in the copy")
             page.get_by_role("button", name="Make a copy").click()
             page.get_by_role("menuitem", name="With subtitles").click()
             page.get_by_text("Say who is speaking").click()

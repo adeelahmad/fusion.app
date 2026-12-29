@@ -1134,6 +1134,7 @@ fn start_services(alone: bool) {
     fusion_reads::api::add_handler(fusion_steps::finder::route);
     fusion_reads::api::add_handler(fusion_steps::shelf::route);
     fusion_reads::api::add_handler(fusion_steps::decide::route);
+    fusion_reads::api::add_handler(fusion_steps::checks::route);
     // a live camera or microphone read as it goes, nothing kept (`/api/live`, ADR-179)
     fusion_reads::api::add_handler(fusion_steps::live::route);
     fusion_steps::live_words::set_hearer(voice::hear_live);

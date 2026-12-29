@@ -2125,6 +2125,9 @@ pub fn router() -> Router<Original> {
             get(route_pictures_nearby).fallback(original::proxy),
         )
         .route("/api/decide", post(route_decide_post))
+        .route("/api/compare", post(route_compare_post))
+        .route("/api/tone", post(route_tone_post))
+        .route("/api/photo", post(route_photo_post))
         .route("/api/live", post(route_live_post))
         .route(
             "/api/search/all",
@@ -8666,6 +8669,27 @@ async fn route_decide_post(State(original): State<Original>, req: Request) -> Re
         return original::proxy(State(original), req).await;
     }
     fusion_reads::handle("POST /api/decide", HashMap::new(), req).await
+}
+
+async fn route_compare_post(State(original): State<Original>, req: Request) -> Response {
+    if sent_to_original("PYTTS_READS") {
+        return original::proxy(State(original), req).await;
+    }
+    fusion_reads::handle("POST /api/compare", HashMap::new(), req).await
+}
+
+async fn route_tone_post(State(original): State<Original>, req: Request) -> Response {
+    if sent_to_original("PYTTS_READS") {
+        return original::proxy(State(original), req).await;
+    }
+    fusion_reads::handle("POST /api/tone", HashMap::new(), req).await
+}
+
+async fn route_photo_post(State(original): State<Original>, req: Request) -> Response {
+    if sent_to_original("PYTTS_READS") {
+        return original::proxy(State(original), req).await;
+    }
+    fusion_reads::handle("POST /api/photo", HashMap::new(), req).await
 }
 
 async fn route_live_post(State(original): State<Original>, req: Request) -> Response {

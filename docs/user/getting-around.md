@@ -7,8 +7,9 @@ Fusion opens on **Home**: one box to search or ask. The bar down the left has a 
 | Place | What's in it |
 |---|---|
 | **Home** | [To review](to-review.md), Search, Advanced search, Ask, Scenes (moments in videos), Dashboard |
-| **Library** | Everything, or one type of file (Music too), as a list, a grid, a table or a timeline. Homes, Collections and Tags are yours to organise. Kinds, Days, Map and Claims are Fusion's. Tidy up holds what needs a home or a kind, duplicates and files that failed |
-| **People** | Everyone, To name, Voices, Faces, Names in text, Groups, As a table, Possible doubles, Changes to undo |
+| **Library** | Everything, or one type of file (Music too), as a list, a grid, a table or a timeline. Homes, Collections and Tags are yours to organise. Kinds and Days are Fusion's. Tidy up holds what needs a home or a kind, duplicates and files that failed |
+| **Graph** | [The graph explorer](graph.md): how people, places and topics connect. Groups, Claims, Ask, Possible doubles, Changes to undo |
+| **People** | Everyone, Catch up, Family, Documents, To name, Voices, Faces, Names in text, As a table |
 | **Capture** | Record, add files or a link, and see what is being read ([capture.md](capture.md)). Cameras and screens, Just in, Watched folders, Email, Phone, Clipboard, Screen, Dictionary |
 | **Teach** | A pair to judge, what Fusion learned from your answers, and your datasets. Same or not?, Better answer?, Which passage answers?, Topics, Make examples, Prompts, Models in use, Training runs, Benchmarks, Playground |
 | **Automate** | Your workflows with their steps, on or off, and how they went. Runs, Waiting for you, Marketplace, Plugins, Functions, Webhooks |
@@ -64,7 +65,7 @@ It runs on this computer and no AI reads it. What you copied and your snippets a
 
 ## On a phone
 
-The places are tabs at the bottom: Home, Library, Capture, People and **More**, which has Teach, Automate and Settings,
+The places are tabs at the bottom: Home, Library, Capture, People and **More**, which has Graph, Teach, Automate and Settings,
 your collections, Pause, the monitor's bars, and every page as **All** has it.
 A place's sections are a row of buttons you can swipe.
 

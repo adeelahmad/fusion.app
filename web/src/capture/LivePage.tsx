@@ -12,6 +12,7 @@ import {language} from '../format';
 import {Mask, maskCanvas} from '../resources/CutOut';
 import {Btn, Check, Pills} from '../ui/fusion';
 import {addFiles} from './add';
+import {DOES, Does, GESTURES, GLOW, Glow, Held, Light, PUT_ON, PutOn, dark, glow, putOn} from './effects';
 import {base64, pcm16} from './sound';
 import './live.css';
 
@@ -69,9 +70,11 @@ export function inWords(items: Item[]): string {
 }
 
 type Behind = 'show' | 'blur' | 'clear';
+/** What is drawn in place of the points: on faces, and from the hands. */
+interface Effects {face: PutOn; hands: Glow; light: Light}
 
 /** Draws what was found over the picture (`flip`: the picture is shown as in a mirror). */
-function draw(canvas: HTMLCanvasElement, video: HTMLVideoElement, items: Item[], flip: boolean, behind: Behind) {
+function draw(canvas: HTMLCanvasElement, video: HTMLVideoElement, items: Item[], flip: boolean, behind: Behind, fx: Effects) {
   let ctx = canvas.getContext('2d');
   if (!ctx) {
     return;
@@ -110,6 +113,14 @@ function draw(canvas: HTMLCanvasElement, video: HTMLVideoElement, items: Item[],
     }
     ctx.drawImage(cut, 0, 0);
     ctx.restore();
+    return;
+  }
+  if (fx.face !== 'none' && items.some(i => i.mesh)) {
+    items.forEach(i => i.mesh && putOn(ctx!, i.mesh, fx.face, X, h, i.movements));
+    return;
+  }
+  if (fx.hands !== 'none' && (items.some(i => i.side) || fx.light.tips.length || fx.light.sparks.length)) {
+    glow(ctx, items.filter(i => i.side), fx.hands, X, h, fx.light, performance.now());
     return;
   }
   let lines = (points: Record<string, Point>, chains: string[][]) => {
@@ -175,6 +186,46 @@ function draw(canvas: HTMLCanvasElement, video: HTMLVideoElement, items: Item[],
   });
 }
 
+const SIGNS = 'fusion.live.signs';
+function keptSigns(): [string, Does][] {
+  try {
+    let kept = JSON.parse(localStorage.getItem(SIGNS) || '[]');
+    return Array.isArray(kept) ? kept.filter(x => GESTURES.some(g => g[0] === x?.[0]) && DOES.some(d => d[0] === x?.[1])) : [];
+  } catch {
+    return [];
+  }
+}
+function keepSigns(signs: [string, Does][]) {
+  try {
+    localStorage.setItem(SIGNS, JSON.stringify(signs));
+  } catch {
+    // (a browser that keeps nothing: they hold until the page is closed)
+  }
+}
+
+/** What each sign made with a hand does. */
+function Signs({signs, set}: {signs: [string, Does][]; set: (s: [string, Does][]) => void}) {
+  let free = GESTURES.filter(g => !signs.some(s => s[0] === g[0]));
+  return (
+    <div className="fu-livesigns" role="group" aria-label="What a sign does">
+      {signs.map(([g, does]) => (
+        <div key={g} className="fu-liverow">
+          <Picker label={GESTURES.find(x => x[0] === g)![1]} selectedKey={does} onSelectionChange={k => set(signs.map(s => (s[0] === g ? [g, k as Does] : s)))}>
+            {DOES.map(([k, name]) => <PickerItem key={k} id={k}>{name}</PickerItem>)}
+          </Picker>
+          <Btn onPress={() => set(signs.filter(s => s[0] !== g))} label={`Remove ${g}`}>Remove</Btn>
+        </div>
+      ))}
+      {free.length > 0 && (
+        <Picker label="Make a sign do something" placeholder="Pick a sign" selectedKey={null} onSelectionChange={k => k && set([...signs, [String(k), 'soon']])}>
+          {free.map(([k, name]) => <PickerItem key={k} id={k}>{name}</PickerItem>)}
+        </Picker>
+      )}
+      <p>Hold the sign for about a second. Let go before you make it again.</p>
+    </div>
+  );
+}
+
 function Bars({items, label}: {items: {name: string; value: number}[]; label: string}) {
   return (
     <ul className="fu-livebars" aria-label={label}>
@@ -185,7 +236,7 @@ function Bars({items, label}: {items: {name: string; value: number}[]; label: st
   );
 }
 
-function Watching() {
+function Watching({turnWords}: {turnWords: () => void}) {
   let video = useRef<HTMLVideoElement>(null);
   let over = useRef<HTMLCanvasElement>(null);
   let stream = useRef<MediaStream | null>(null);
@@ -201,6 +252,11 @@ function Watching() {
   let [at, setAt] = useState<Record<string, number>>({});
   let [only, setOnly] = useState('');
   let [behind, setBehind] = useState<Behind>('show');
+  let [face, setFace] = useState<PutOn>('none');
+  let [hands, setHands] = useState<Glow>('none');
+  let light = useRef(dark());
+  let [signs, setSigns] = useState<[string, Does][]>(keptSigns);
+  let [count, setCount] = useState(0);  // seconds until a picture is saved
   let [things, setThings] = useState<{id: number; label: string}[]>([]);
   let [chosen, setChosen] = useState(0);  // the one a press adds to or takes from
   let [press, setPress] = useState<'new' | 'add' | 'less'>('new');
@@ -229,6 +285,8 @@ function Watching() {
     setFrom('off');
     setAnswer(null);
     setError('');
+    setCount(0);
+    light.current = dark();
   }, []);
   useEffect(() => stop, [stop]);
 
@@ -285,8 +343,40 @@ function Watching() {
     params.only = asList(only);
   }
   let asked = JSON.stringify([look.step, params]);
-  let shown = useRef({flip, behind});
-  shown.current = {flip, behind};
+  let shown = useRef({flip, behind, face, hands});
+  shown.current = {flip, behind, face, hands};
+  // what a sign does, held for most of a second
+  let held = useRef(new Held());
+  let sign = useRef<(g: string) => void>(() => {});
+  let wants = useRef<(g: string) => boolean>(() => false);
+  wants.current = g => signs.some(([s, d]) => s === g && d !== 'none');
+  sign.current = g => {
+    let does = signs.find(([s]) => s === g)?.[1];
+    ToastQueue.info(`${GESTURES.find(x => x[0] === g)?.[1]}: ${DOES.find(d => d[0] === does)?.[1].toLowerCase()}`, {timeout: 2500});
+    if (does === 'save') {
+      save();
+    } else if (does === 'soon') {
+      setCount(3);
+    } else if (does === 'words') {
+      turnWords();
+    } else if (does === 'off') {
+      stop();
+    }
+  };
+  useEffect(() => {
+    if (!count) {
+      return;
+    }
+    let t = setTimeout(() => {
+      setCount(count - 1);
+      if (count === 1) {
+        saving.current();
+      }
+    }, 1000);
+    return () => clearTimeout(t);
+  }, [count]);
+  let saving = useRef(save);
+  saving.current = save;
 
   // one frame after another: the next is taken when the last is answered, so a slow computer only gets slower
   useEffect(() => {
@@ -342,8 +432,11 @@ function Watching() {
           setError('');
           setAnswer(r);
           if (over.current && video.current) {
-            draw(over.current, video.current, r.items, shown.current.flip, shown.current.behind);
+            let {flip: f, behind: b, face: put, hands: from} = shown.current;
+            draw(over.current, video.current, r.items, f, b, {face: put, hands: from, light: light.current});
           }
+          let g = held.current.see(r.items.map(i => i.gesture || ''), now, wants.current);
+          g && sign.current(g);
         } catch (e: any) {
           if (end.signal.aborted) {
             return;
@@ -455,6 +548,7 @@ function Watching() {
             }}>
               <video ref={video} muted playsInline data-flip={flip || undefined} aria-label="The camera" />
               <canvas ref={over} aria-hidden />
+              {count > 0 && <b className="fu-livecount" role="status">{count}</b>}
               {drawn && <i className="fu-livebox" style={{left: percent(flip ? 1 - Math.max(drawn.from[0], drawn.to[0]) : Math.min(drawn.from[0], drawn.to[0])), top: percent(Math.min(drawn.from[1], drawn.to[1])), width: percent(Math.abs(drawn.from[0] - drawn.to[0])), height: percent(Math.abs(drawn.from[1] - drawn.to[1]))}} />}
             </div>
             {!on && <p>The camera is off. The picture is read on this computer and not kept.</p>}
@@ -498,6 +592,17 @@ function Watching() {
               )}
             </>
           )}
+          {id === 'mesh' && (
+            <Picker label="Put on" selectedKey={face} onSelectionChange={k => setFace(k as PutOn)}>
+              {PUT_ON.map(([k, name]) => <PickerItem key={k} id={k}>{name}</PickerItem>)}
+            </Picker>
+          )}
+          {id === 'hands' && (
+            <Picker label="From the fingertips" selectedKey={hands} onSelectionChange={k => { light.current = dark(); setHands(k as Glow); }}>
+              {GLOW.map(([k, name]) => <PickerItem key={k} id={k}>{name}</PickerItem>)}
+            </Picker>
+          )}
+          {id === 'hands' && <Signs signs={signs} set={to => { setSigns(to); keepSigns(to); }} />}
           {(id === 'people' || id === 'mark') && <Pills label={id === 'mark' ? 'Everything else' : 'Behind them'} value={behind} onChange={b => setBehind(b as Behind)} options={[['show', 'Show'], ['blur', 'Blur'], ['clear', 'Clear']]} />}
           {id === 'kinds' && <Bars label="What it is" items={items.map(i => ({name: i.label, value: i.confidence || 0}))} />}
           {head && <p>Head turned {Math.round(head.yaw)}° sideways, {Math.round(head.pitch)}° up or down, tilted {Math.round(head.roll)}°.</p>}
@@ -699,13 +804,22 @@ function Words({on, off, step, spoken, lines, setLines}: {on: boolean; off: () =
   );
 }
 
-function Listening() {
+function Listening({turn}: {turn: React.RefObject<() => void>}) {
   let [on, setOn] = useState(false);
   let [what, setWhat] = useState<'sounds' | 'words'>('sounds');
   let [step, setStep] = useState('asr.parakeet');
   let [spoken, setSpoken] = useState('');
   let [lines, setLines] = useState<Line[]>([]);
   let off = useCallback(() => setOn(false), []);
+  // (a sign made to the camera starts and stops the words)
+  turn.current = () => {
+    if (on && what === 'words') {
+      setOn(false);
+    } else if (navigator.mediaDevices) {
+      setWhat('words');
+      setOn(true);
+    }
+  };
   let whole = () => lines.map(l => l.text).join('\n');
   return (
     <section className="fu-live" aria-labelledby="live-hear">
@@ -745,10 +859,11 @@ function Listening() {
 }
 
 export function LivePage(): ReactNode {
+  let turn = useRef(() => {});
   return (
     <PlacePage title="Live" lead="What this computer sees and hears right now. Nothing is kept.">
-      <Watching />
-      <Listening />
+      <Watching turnWords={() => turn.current()} />
+      <Listening turn={turn} />
     </PlacePage>
   );
 }

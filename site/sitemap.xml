@@ -18,11 +18,11 @@
     <image:image><image:loc>https://fusion.app.adeelahmad.net/screenshots/brochure/notes-e4aad03768.jpg</image:loc></image:image>
     <image:image><image:loc>https://fusion.app.adeelahmad.net/screenshots/brochure/notescanvas-7afe40841c.jpg</image:loc></image:image>
     <image:image><image:loc>https://fusion.app.adeelahmad.net/screenshots/brochure/persontone-ef028893e4.jpg</image:loc></image:image>
-    <image:image><image:loc>https://fusion.app.adeelahmad.net/screenshots/brochure/graph-ab53504ee8.jpg</image:loc></image:image>
-    <image:image><image:loc>https://fusion.app.adeelahmad.net/screenshots/brochure/graph3d-3c0a986083.jpg</image:loc></image:image>
-    <image:image><image:loc>https://fusion.app.adeelahmad.net/screenshots/brochure/graphtree-b4a0f68ba2.jpg</image:loc></image:image>
-    <image:image><image:loc>https://fusion.app.adeelahmad.net/screenshots/brochure/graphgroups-8f1c4f1f9e.jpg</image:loc></image:image>
-    <image:image><image:loc>https://fusion.app.adeelahmad.net/screenshots/brochure/graphrefine-3084b33ff2.jpg</image:loc></image:image>
+    <image:image><image:loc>https://fusion.app.adeelahmad.net/screenshots/brochure/graph-e7855aff16.jpg</image:loc></image:image>
+    <image:image><image:loc>https://fusion.app.adeelahmad.net/screenshots/brochure/graph3d-5402cdf0e3.jpg</image:loc></image:image>
+    <image:image><image:loc>https://fusion.app.adeelahmad.net/screenshots/brochure/graphtree-b947e22a7c.jpg</image:loc></image:image>
+    <image:image><image:loc>https://fusion.app.adeelahmad.net/screenshots/brochure/graphgroups-f60590845c.jpg</image:loc></image:image>
+    <image:image><image:loc>https://fusion.app.adeelahmad.net/screenshots/brochure/graphrefine-2817a555cc.jpg</image:loc></image:image>
     <image:image><image:loc>https://fusion.app.adeelahmad.net/screenshots/brochure/person-e29173f60d.jpg</image:loc></image:image>
     <image:image><image:loc>https://fusion.app.adeelahmad.net/screenshots/brochure/catchup-4b47da554f.jpg</image:loc></image:image>
     <image:image><image:loc>https://fusion.app.adeelahmad.net/screenshots/brochure/family-f891bdd301.jpg</image:loc></image:image>
@@ -98,6 +98,7 @@
   <url><loc>https://fusion.app.adeelahmad.net/docs/user/capture.html</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>
   <url><loc>https://fusion.app.adeelahmad.net/docs/user/catch-up.html</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>
   <url><loc>https://fusion.app.adeelahmad.net/docs/user/cheap-model.html</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>
+  <url><loc>https://fusion.app.adeelahmad.net/docs/user/check.html</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>
   <url><loc>https://fusion.app.adeelahmad.net/docs/user/clean-up-names.html</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>
   <url><loc>https://fusion.app.adeelahmad.net/docs/user/clipboard.html</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>
   <url><loc>https://fusion.app.adeelahmad.net/docs/user/collections.html</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>

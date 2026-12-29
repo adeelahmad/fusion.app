@@ -921,9 +921,16 @@ pub fn fit_against(
     .map_err(|e| value_error(e.to_string()))?;
     let trained = train::train(dim, &tr, &va, opts).map_err(value_error)?;
     let report = eval::report(&trained.weight, dim, &te, &distractors);
-    let now_in_use = current
-        .filter(|(_, a)| a.dim == dim && a.weight.len() == dim * dim)
-        .map(|(n, a)| json!({"name": n, "side": eval::side(Some(&a.weight), dim, &te, &distractors)}));
+    let current = current.filter(|(_, a)| a.dim == dim && a.weight.len() == dim * dim);
+    let sure = eval::sure_pairs(
+        current.map(|(_, a)| a.weight.as_slice()),
+        Some(&trained.weight),
+        dim,
+        &te,
+    );
+    let now_in_use = current.map(
+        |(n, a)| json!({"name": n, "side": eval::side(Some(&a.weight), dim, &te, &distractors)}),
+    );
     let answers = json!({
         "train": tr.len() - n_free, "val": va.len(), "test": te.len(), "free": n_free,
         "distractors": distractors.len(), "other_model": all_answers.len() - usable.len(),
@@ -966,6 +973,7 @@ pub fn fit_against(
         "best_step": trained.best_step,
         "dataset": dataset,
         "current": now_in_use,
+        "sure": sure,
     }))
 }
 

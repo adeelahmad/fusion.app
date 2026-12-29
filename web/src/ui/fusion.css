@@ -274,6 +274,21 @@ body { margin: 0; }
 /* Spectrum's text fields draw the focus ring round the whole field: not a second one round the text inside it */
 :where(input:not([type="checkbox"]):not([type="radio"]), textarea):where([id^="react-aria"]):focus-visible { outline: none; }
 
+/* the graph has the window to itself: its name, its parts and what it's of in one row, the map under them */
+.fu-page.fu-graphpage[data-width="full"] { max-width: none; padding: 4px 24px 24px; gap: 12px; }
+.fu-graphpage > .fu-head { align-items: center; }
+.fu-graphpage > .fu-head > div:first-child { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 6px 20px; }
+.fu-graphpage > .fu-head .fu-h1 { font-size: 1.625rem; }
+.fu-graphpage > .fu-head .fu-sub { order: 3; font-size: .9375rem; }
+.fu-graphpage .fu-slider input[type="range"] { width: 110px; }
+.fu-maptools { display: none; }
+@media (max-width: 640px) {
+  .fu-page.fu-graphpage[data-width="full"] { padding: 4px 12px 24px; }
+  /* on a phone the map comes first: its rows of tools open with a press */
+  .fu-maptools { display: inline-flex; align-self: flex-start; }
+  [data-tools="shut"] .fu-mapcard > .fu-bar { display: none; }
+}
+
 /* ---------------------------------------------------------------- the map's card */
 .fu-mapcard { overflow: hidden; }
 .fu-mapcard.fu-compact > .fu-bar { padding: 8px 10px; gap: 8px; }
@@ -705,10 +720,10 @@ button.fu-class:hover { filter: brightness(.97); }
 .fu-noteslist { list-style: none; margin: 0; padding: 0; overflow-y: auto; border-top: 1px solid var(--fu-line); }
 .fu-noteslist li { display: flex; align-items: start; gap: 4px; border-bottom: 1px solid var(--fu-line); }
 .fu-noteslist li[data-unread] { box-shadow: inset 3px 0 0 var(--fu-accent); }
-.fu-note { all: unset; box-sizing: border-box; flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px;
+.fu-noteslist .fu-note { all: unset; box-sizing: border-box; flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px;
   padding: 10px 8px 10px 12px; cursor: pointer; border-radius: 6px; }
-.fu-note:hover { background: var(--fu-hover, rgba(0,0,0,.04)); }
-.fu-note:focus-visible { outline: 2px solid var(--fu-accent); outline-offset: -2px; }
+.fu-noteslist .fu-note:hover { background: var(--fu-hover, rgba(0,0,0,.04)); }
+.fu-noteslist .fu-note:focus-visible { outline: 2px solid var(--fu-accent); outline-offset: -2px; }
 .fu-notetitle { font-weight: 500; overflow-wrap: anywhere; }
 .fu-noteslist li[data-unread] .fu-notetitle { font-weight: 800; }
 .fu-notebody { font-size: 0.8125rem; color: var(--fu-ink-2, inherit); overflow-wrap: anywhere; display: -webkit-box;

@@ -131,12 +131,31 @@ fn look(
     exe: &str,
     path: &Path,
     shape: &Shape,
+    looks: (f64, u32),
+    cancel: &CancellationToken,
+    each: &mut dyn FnMut(f64, RgbImage) -> Result<(), StepError>,
+) -> Result<(), StepError> {
+    look_from(exe, path, shape, looks, (0.0, None), cancel, each)
+}
+
+/// As [`look`], from a second on, for so many seconds (None: to the end).
+pub(crate) fn look_from(
+    exe: &str,
+    path: &Path,
+    shape: &Shape,
     (rate, most): (f64, u32),
+    (from, long): (f64, Option<f64>),
     cancel: &CancellationToken,
     each: &mut dyn FnMut(f64, RgbImage) -> Result<(), StepError>,
 ) -> Result<(), StepError> {
     let (w, h) = look_size(shape.width, shape.height, most);
     let mut args = base_args();
+    if from > 0.0 {
+        args.extend(["-ss".into(), format!("{from:.3}")]);
+    }
+    if let Some(s) = long {
+        args.extend(["-t".into(), format!("{s:.3}")]);
+    }
     args.extend(["-i".into(), path_arg(path), "-map".into(), "0:v:0".into()]);
     args.extend([
         "-vf".into(),
@@ -157,7 +176,7 @@ fn look(
         }
         let img = RgbImage::from_raw(w, h, buf)
             .ok_or_else(|| StepError::crash("a picture of the wrong size"))?;
-        each(n as f64 / rate, img)?;
+        each(from + n as f64 / rate, img)?;
         n += 1;
     }
     drop(out);

@@ -204,3 +204,85 @@ pub fn report(w: &[f32], dim: usize, held: &[Example], distractors: &[Vec<f32>])
         better,
     }
 }
+
+/// How many draws [`sure`] and [`sure_pairs`] make.
+const DRAWS: usize = 1000;
+
+/// How sure `new` is better than `old`, from 0 to 1: their scores on the same held-out examples, the examples drawn
+/// again with replacement a thousand times, and how often `new` comes out ahead (a tie counts half). The draws are
+/// the same every time, so the same scores give the same answer. Lists of different lengths say nothing: 0.
+pub fn sure(old: &[f64], new: &[f64]) -> f64 {
+    if old.is_empty() || old.len() != new.len() {
+        return 0.0;
+    }
+    let gains: Vec<f64> = new.iter().zip(old).map(|(n, o)| n - o).collect();
+    ahead(|rng| {
+        (0..gains.len())
+            .map(|_| gains[rng.usize(..gains.len())])
+            .sum()
+    })
+}
+
+fn ahead(mut draw: impl FnMut(&mut fastrand::Rng) -> f64) -> f64 {
+    let mut rng = fastrand::Rng::with_seed(0x51de);
+    let mut wins = 0f64;
+    for _ in 0..DRAWS {
+        let g = draw(&mut rng);
+        wins += if g > 1e-9 {
+            1.0
+        } else if g < -1e-9 {
+            0.0
+        } else {
+            0.5
+        };
+    }
+    wins / DRAWS as f64
+}
+
+/// The same for the pairs' AUC: the adapter `new` against `old` (None: the model as it is). What is drawn again is
+/// the anchors with all their pairs, because the pairs of one anchor aren't independent of each other.
+pub fn sure_pairs(old: Option<&[f32]>, new: Option<&[f32]>, dim: usize, held: &[Example]) -> f64 {
+    let mut keys: Vec<&str> = held.iter().map(|e| e.a_key.as_str()).collect();
+    keys.sort_unstable();
+    keys.dedup();
+    let g = keys.len();
+    let of = |w| -> Vec<f32> { held.iter().map(|e| score(w, dim, &e.a, &e.b)).collect() };
+    let (o, n) = (of(old), of(new));
+    let at: Vec<usize> = held
+        .iter()
+        .map(|e| keys.binary_search(&e.a_key.as_str()).unwrap_or(0))
+        .collect();
+    let win = |x: f32, y: f32| match x.total_cmp(&y) {
+        std::cmp::Ordering::Greater => 1.0,
+        std::cmp::Ordering::Equal => 0.5,
+        std::cmp::Ordering::Less => 0.0,
+    };
+    // what each anchor's similar pairs gain against each anchor's others
+    let mut gain = vec![0f64; g * g];
+    let mut any = false;
+    for (i, _) in held.iter().enumerate().filter(|(_, e)| e.similar) {
+        for (j, _) in held.iter().enumerate().filter(|(_, e)| !e.similar) {
+            gain[at[i] * g + at[j]] += win(n[i], n[j]) - win(o[i], o[j]);
+            any = true;
+        }
+    }
+    if !any {
+        return 0.0;
+    }
+    let cells: Vec<(usize, usize, f64)> = gain
+        .iter()
+        .enumerate()
+        .filter(|(_, v)| **v != 0.0)
+        .map(|(k, v)| (k / g, k % g, *v))
+        .collect();
+    ahead(|rng| {
+        let mut times = vec![0f64; g];
+        for _ in 0..g {
+            times[rng.usize(..g)] += 1.0;
+        }
+        cells
+            .iter()
+            .map(|(i, j, v)| times[*i] * times[*j] * v)
+            .sum()
+    })
+}

@@ -450,6 +450,14 @@
     "manual"
    ],
    "nodes": 2
+  },
+  {
+   "id": "video-spotlight",
+   "title": "Video: blur or keep what you press on",
+   "triggers": [
+    "manual"
+   ],
+   "nodes": 1
   }
  ]
 }

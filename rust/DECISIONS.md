@@ -6584,6 +6584,22 @@ line ends. A press that adds or takes a part cuts that part on its own and joins
 points together ignored the points. `POST /api/write` streams what the small proofread and summary models write; they
 read English only, so other languages go to the person's own AI model and the page names it. Nothing here is kept.
 
+**Amended 2026-12-29: what Google's own demos do for a person.** The owner asked again whether every link was built. The models
+were, but five things the demo pages let a person *do* were only nodes, or not there. They are now:
+- **The page `/check`**: questions about something pasted (`/api/decide`, which takes a sound too), how alike two things are
+  (`POST /api/compare`), a text's tone (`POST /api/tone`), a passport or badge photo (`POST /api/photo`) and drawing. Nothing is kept.
+  How alike two things are is said in words measured per kind of pair, because a text and its picture never come as close
+  as two texts do. The photo is measured from the face mesh, the cut-out of the person and its pixels; only the rules in
+  plain words are a model's guess. Movements of a face are used as movements (eyes shut, mouth open), never as a mood.
+- **Live** puts glasses, hats or a drawn face on the mesh, light on the fingertips, and lets a held sign do one of four things.
+  All of it is drawn in the browser.
+- **`video.spotlight`** and the workflow `video-spotlight`: the things pressed on followed to both ends of a video, then
+  blurred or kept. Going backwards it holds six seconds of pictures at a time. For hiding, a thing is hidden where it was
+  and where it will be between two looks; for keeping, one outline fades into the next.
+
+**One-way doors added:** the step and workflow `video.spotlight` / `video-spotlight` with its `marks`, `how`, `looks` and
+`size`, the copy kind `spotlight`, and the three new routes' shapes.
+
 ## ADR-177: Highlights and comments on a PDF stay beside it, and go out as the PDF's own annotations
 
 2026-12-28. The owner asked for PDF annotation as in Logseq, notes linking to a highlight, and printing and exporting
@@ -6746,3 +6762,22 @@ slow without a graphics card: the one to look at next, for songs); Stable Audio 
 MusicGen and YuE 2 (non-commercial weights).
 
 **One-way doors:** the names `make.music`, `make-music` and the param `music`, which saved flows carry.
+
+## ADR-184: Every local model learns by itself, at night, when the person says so
+
+**Date:** 2026-12-29. **Status:** accepted (the owner asked for it; the shape and the names picked by the thread). Builds on
+ADR-103, ADR-126 and ADR-159.
+
+**Context.** The owner wants every model Fusion runs to be taught by itself, not only a language model: each night, when nobody
+is using the computer, if it's turned on. The learning loop already freezes, trains, judges, switches and rolls back for
+faces, voices, pictures, search by meaning, reranking and speech. It only learns from answers people gave, it runs in the
+middle of the day, and a new model (the one behind Ask) couldn't join it.
+
+**Decision.**
+1. **Any model can join the loop.** The part of the app that owns a model gives the loop a `Teacher` (`learn/teacher.rs`): the
+   dataset it learns from, how it trains, stops and carries on another night, a score for each held-out example, and how it is
+   switched. The loop keeps the rest. Without a teacher the loop isn't there.
+2. **Luck isn't used by itself.** Before a loop switches without asking, the held-out examples are drawn again a thousand times.
+   The new model must come out ahead in nine draws of ten. Otherwise it waits for the person.
+
+**One-way doors:** the loop's name `ask` in `learn_runs`, `learn_loops` and the routes.

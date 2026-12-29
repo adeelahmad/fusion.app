@@ -187,6 +187,7 @@ nav:
       - Recordings:
           - A recording's page: user/recording-page.md
           - Make a copy: user/copies.md
+          - Check a text, picture or photo: user/check.md
           - Transcribe the rest: user/transcribe-the-rest.md
           - The player: user/player.md
           - Faces and Datasets tabs: user/recording-faces-datasets.md

@@ -246,6 +246,21 @@ impl ActiveRun {
     fn live(&self) -> bool {
         self.feed.as_ref().is_some_and(|f| f.live)
     }
+
+    /// How many more resources its feed may bring now, `window` being the most under way at once: 0 while the run is
+    /// paused, its feed is at its end or the window is full.
+    fn feed_room(&self, window: i64) -> i64 {
+        let feeding = self.phase == RunPhase::Running
+            && self
+                .feed
+                .as_ref()
+                .is_some_and(|f| !f.done && f.feed.is_some());
+        if feeding {
+            (window - self.counts.active()).max(0)
+        } else {
+            0
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -397,6 +412,11 @@ enum Probe {
     Lost,
 }
 
+/// What was running when the app stopped. Found in the index first: `state` alone would read every item's row, and with
+/// a few hundred thousand of them (gigabytes, with what each was given and put out) Fusion took most of a minute to open.
+const LEFT_RUNNING: &str = "SELECT id, run_id, node, crashes, attempt, parent_item FROM items \
+     WHERE id IN (SELECT id FROM items INDEXED BY items_run WHERE state = 'running')";
+
 /// flows.db meta keys of [`Down`]s.
 const DOWN_KEY: &str = "down:";
 
@@ -442,6 +462,8 @@ pub(crate) struct Sched {
     downs: BTreeMap<String, Down>,
     /// Steps running by concurrency counter (ADR-079).
     slots: crate::control::Slots,
+    /// This machine's processors, asked once: the system is slow to say, and the scheduler needs it at every turn.
+    cores: usize,
 }
 
 /// What flow control says of a resource starting a flow (ADR-079).
@@ -614,6 +636,7 @@ impl Sched {
             memory_wait: false,
             downs: BTreeMap::new(),
             slots: BTreeMap::new(),
+            cores: std::thread::available_parallelism().map_or(4, std::num::NonZeroUsize::get),
         }
     }
 
@@ -886,10 +909,7 @@ impl Sched {
         }
         // what was running
         let left: Vec<Left> = {
-            let mut stmt = self
-                .db
-                .prepare("SELECT id, run_id, node, crashes, attempt, parent_item FROM items WHERE state = 'running'")
-                .map_err(sq)?;
+            let mut stmt = self.db.prepare(LEFT_RUNNING).map_err(sq)?;
             let it = stmt
                 .query_map([], |r| {
                     Ok((
@@ -1179,11 +1199,12 @@ impl Sched {
                 wait = wait.min(d.next_at - now);
             }
         }
+        // only a feed that may bring something: one that `feeds` passes over keeps a poll in the past, and waiting for
+        // that would be no wait at all
+        let window = self.feed_window();
         for r in self.runs.values() {
-            if let Some(f) = r
-                .feed
-                .as_ref()
-                .filter(|f| f.live && !f.done && f.feed.is_some())
+            if let Some(f) = r.feed.as_ref().filter(|f| f.live)
+                && r.feed_room(window) > 0
             {
                 wait = wait.min(f.next_poll - now);
             }
@@ -3259,22 +3280,24 @@ impl Sched {
         Ok(())
     }
 
+    /// The most resources a run's feed keeps under way at once.
+    fn feed_window(&self) -> i64 {
+        self.sh.cfg.feed_window.max(1) as i64
+    }
+
     fn feeds(&mut self, now: f64) -> Res<()> {
-        let window = self.sh.cfg.feed_window.max(1) as i64;
+        let window = self.feed_window();
         let ids: Vec<String> = self
             .runs
             .values()
-            .filter(|r| {
-                r.phase == RunPhase::Running
-                    && r.feed.as_ref().is_some_and(|f| !f.done && f.feed.is_some())
-            })
+            .filter(|r| r.feed_room(window) > 0)
             .map(|r| r.id.0.clone())
             .collect();
         for run_id in ids {
             let Some(r) = self.runs.get(&run_id) else {
                 continue;
             };
-            let room = window - r.counts.active();
+            let room = r.feed_room(window);
             let Some(f) = r.feed.as_ref() else { continue };
             // a feed that failed waits until next_poll; a live one also waits for its poll (or an event)
             let due = now >= f.next_poll || (f.live && self.poll_now);
@@ -3333,6 +3356,7 @@ impl Sched {
                 let Some(f) = s.runs.get_mut(&run_id).and_then(|r| r.feed.as_mut()) else {
                     return Ok(());
                 };
+                let was = (f.cursor.clone(), f.done);
                 if page.cursor.is_some() {
                     f.cursor = page.cursor.clone();
                 }
@@ -3344,6 +3368,10 @@ impl Sched {
                 } else {
                     now
                 };
+                // a poll that brought nothing writes nothing: every live run polls every few seconds, all day
+                if was == (f.cursor.clone(), f.done) {
+                    return Ok(());
+                }
                 let stored = to_json(&f.stored());
                 exec(
                     &s.db,
@@ -3367,11 +3395,7 @@ impl Sched {
             "gpu" if self.host.transcribing && !self.sh.cfg.gpu_with_whisper => 0,
             "gpu" => lanes.gpu,
             "cpu" => {
-                let n = lanes.cpu.unwrap_or_else(|| {
-                    std::thread::available_parallelism()
-                        .map(|n| n.get())
-                        .unwrap_or(4)
-                });
+                let n = lanes.cpu.unwrap_or(self.cores);
                 self.host.cpu.map_or(n, |h| n.min(h.max(1)))
             }
             "io" => lanes.io,
@@ -3522,17 +3546,20 @@ impl Sched {
             .collect();
         order.sort_by(|a, b| a.0.cmp(&b.0).then(a.1.total_cmp(&b.1)).then(a.2.cmp(&b.2)));
         let (_, runs_waiting) = self.admitted(&order);
-        let mut lanes = BTreeMap::new();
-        for lane in self
+        // each lane once, however many steps the runs have in it
+        let names: BTreeSet<&str> = self
             .runs
             .values()
-            .flat_map(|r| r.plan.nodes.iter().map(|n| n.lane.clone()))
-            .chain(self.lanes.keys().cloned())
-        {
-            let used = self.lanes.get(&lane).copied().unwrap_or(0);
-            let width = self.cap(&lane);
-            lanes.insert(lane, [used, width]);
-        }
+            .flat_map(|r| r.plan.nodes.iter().map(|n| n.lane.as_str()))
+            .chain(self.lanes.keys().map(String::as_str))
+            .collect();
+        let lanes: BTreeMap<String, [usize; 2]> = names
+            .into_iter()
+            .map(|lane| {
+                let used = self.lanes.get(lane).copied().unwrap_or(0);
+                (lane.to_string(), [used, self.cap(lane)])
+            })
+            .collect();
         let view = crate::runner::EngineView {
             runs_active: self.runs.values().filter(|r| r.phase.is_active()).count(),
             runs_working: self.runs.values().filter(|r| r.running > 0).count(),
@@ -5740,4 +5767,31 @@ fn for_this_run(
         flow: f,
         plan: Arc::new(plan),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Opening Fusion reads the rows of what was running, not every item's.
+    #[test]
+    fn what_was_running_is_found_by_index() {
+        let db = Connection::open_in_memory().unwrap();
+        db.execute_batch("CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT)")
+            .unwrap();
+        db::ensure(&db).unwrap();
+        let mut stmt = db
+            .prepare(&format!("EXPLAIN QUERY PLAN {LEFT_RUNNING}"))
+            .unwrap();
+        let plan: Vec<String> = stmt
+            .query_map([], |r| r.get(3))
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap();
+        assert!(
+            plan.iter()
+                .all(|l| !l.starts_with("SCAN") || l.contains("COVERING INDEX")),
+            "{plan:?}"
+        );
+    }
 }

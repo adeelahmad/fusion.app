@@ -40,7 +40,8 @@
 //!   kept as a FLAC).
 //! - [`making`]: a video ready to share or to work with (ADR-166): `video.subtitles`, `video.add_subtitles`,
 //!   `media.parts`, `media.split`, `video.transcode`, `video.cues`; [`blur`]: `video.redact`, faces and private text
-//!   blurred along a video.
+//!   blurred along a video; [`pressed`]: `video.spotlight`, the things pressed on blurred, or kept alone.
+//! - [`checks`]: quick checks by hand, for the Check page: how alike two things are, a text's tone, a passport photo.
 //! - [`agent`]: `agent.run` ("AI agent"): an objective worked on with the chat's tools and sandboxed shell, under its
 //!   own limits (turns, minutes, tokens, context, compaction), giving a structured answer (tags, items, metadata).
 //! - [`evals`]: `eval.set` (a frozen version's held-out rows as a fixed eval set) and `eval.compare` (a base and a
@@ -96,6 +97,7 @@ pub mod bodies;
 pub mod budget;
 pub mod builtin;
 pub mod catchup;
+pub mod checks;
 pub mod chunk;
 pub mod cli;
 pub mod clips;
@@ -139,6 +141,7 @@ pub mod picture_ops;
 pub mod pictures;
 pub mod pii;
 pub mod pipeline;
+pub mod pressed;
 pub mod prompts;
 pub mod restore;
 pub mod scenes;
@@ -227,6 +230,7 @@ pub fn steps() -> Vec<Arc<dyn fusion_flow::Step>> {
     out.extend(restore::steps());
     out.extend(making::steps());
     out.extend(blur::steps());
+    out.extend(pressed::steps());
     out.extend(enlarge::steps());
     out.extend(listen::steps());
     out.extend(metadata::steps());

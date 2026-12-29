@@ -21,6 +21,7 @@ pub const PLACES: &[Place] = &[
         ("/review", "To review", "Names, homes, email and approvals waiting on you"),
         ("/ask", "Ask", "A conversation about your files"),
         ("/make", "Make", "Texts, podcast episodes, videos, translations and pictures from your files"),
+        ("/check", "Check", "Questions about a text, picture or sound, how alike two things are, and passport photos"),
         ("/noticed", "Worth knowing", "What your files say together: clashes, papers that run out, bills above the price"),
         ("/find", "Search", "Every file, by words and by meaning"),
         ("/find/advanced", "Advanced search", "A form for exact searches"),
@@ -28,7 +29,7 @@ pub const PLACES: &[Place] = &[
         ("/dashboard", "Dashboard", "What is in the archive and how it is used"),
         ("/try", "Try everything", "What Fusion does, step by step, on an invented family"),
     ])] },
-    Place { id: "library", title: "Library", icon: "square.stack", about: "Homes, collections, tags, days, the map", groups: &[
+    Place { id: "library", title: "Library", icon: "square.stack", about: "Homes, collections, tags, days", groups: &[
         ("", &[
             ("/resources?tab=all", "Everything", "Every file"),
             ("/search", "Recordings", "Every recording, as a table with filters"),
@@ -48,8 +49,6 @@ pub const PLACES: &[Place] = &[
         ("Organised by Fusion", &[
             ("/kinds", "Kinds", "Bills, contracts, meetings and more"),
             ("/day", "Days", "What happened on a day"),
-            ("/graph", "Map", "People, places and topics, and how they connect"),
-            ("/graph?tab=claims", "Claims", "Who said what"),
             ("/resources", "Found inside", "What the nodes read, saw and heard in your files"),
         ]),
         ("Tidy up", &[
@@ -59,7 +58,17 @@ pub const PLACES: &[Place] = &[
             ("/search?f.kind=failed", "Files that failed", ""),
         ]),
     ] },
-    Place { id: "people", title: "People", icon: "person.2", about: "Catch up, faces, groups, possible doubles", groups: &[
+    Place { id: "graph", title: "Graph", icon: "point.3.connected.trianglepath.dotted", about: "How people, places and topics connect", groups: &[
+        ("", &[
+            ("/graph", "Graph map", "People, places and topics, and how they connect"),
+            ("/graph?tab=groups", "Groups", "People and names that come up together"),
+            ("/graph?tab=claims", "Claims", "Who said what"),
+            ("/graph?tab=ask", "Ask the graph", "A question about how people and things connect"),
+            ("/graph?tab=same", "Possible doubles", "Two names that may be one person or thing"),
+            ("/graph?tab=history", "Changes to undo", "Merges and fixes, and taking them back"),
+        ]),
+    ] },
+    Place { id: "people", title: "People", icon: "person.2", about: "Catch up, family, documents, faces", groups: &[
         ("", &[
             ("/people", "Everyone", ""),
             ("/catch-up", "Catch up", "What you said you would do, and what to ask about"),
@@ -72,13 +81,8 @@ pub const PLACES: &[Place] = &[
             ("/faces", "Faces", "Faces found in pictures and videos"),
             ("/people?show=text", "Names in text", "People talked or written about"),
         ]),
-        ("Together", &[
-            ("/graph?tab=groups", "Groups", "People and names that come up together"),
+        ("At a glance", &[
             ("/people?view=table", "As a table", "Who is most linked, and merging several at once"),
-        ]),
-        ("Tidy up", &[
-            ("/graph?tab=same", "Possible doubles", "Two names that may be one person or thing"),
-            ("/graph?tab=history", "Changes to undo", "Merges and fixes, and taking them back"),
         ]),
     ] },
     Place { id: "capture", title: "What comes in", icon: "tray.and.arrow.down", about: "Watched folders, email, clipboard, screen", groups: &[

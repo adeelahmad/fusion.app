@@ -31,6 +31,7 @@
 pub mod api;
 pub mod demo;
 pub mod more;
+pub mod teacher;
 
 use std::path::Path;
 use std::sync::{Mutex, OnceLock};
@@ -60,9 +61,19 @@ pub enum Loop {
     Speech,
     /// The cheap model for bulk work, fine-tuned on the owner's Better answer? picks.
     Cheap,
+    /// The model behind Ask, taught by the part of the app that runs it ([`teacher`]; ADR-184).
+    Ask,
 }
 
-/// Every loop, in the order the Learning page shows them.
+/// Every loop this Fusion has, in the order the Learning page shows them: the built-in ones, and those a
+/// [`teacher`] was given for.
+pub fn loops() -> Vec<Loop> {
+    let mut all = LOOPS.to_vec();
+    all.extend(teacher::of(Loop::Ask).map(|_| Loop::Ask));
+    all
+}
+
+/// The loops that are always there.
 pub const LOOPS: [Loop; 7] = [
     Loop::Same(Kind::Face),
     Loop::Same(Kind::Voice),
@@ -88,6 +99,7 @@ impl Loop {
             Loop::Rerank => "rerank",
             Loop::Speech => "speech",
             Loop::Cheap => "cheap",
+            Loop::Ask => "ask",
         }
     }
 
@@ -99,6 +111,7 @@ impl Loop {
             "rerank" | "reranking" | "rank" => Some(Loop::Rerank),
             "speech" | "whisper" => Some(Loop::Speech),
             "cheap" | "cheap-model" | "cheap_model" => Some(Loop::Cheap),
+            "ask" => teacher::of(Loop::Ask).map(|_| Loop::Ask),
             other => Kind::parse(other).map(Loop::Same),
         }
     }
@@ -110,6 +123,7 @@ impl Loop {
             Loop::Rerank => "Reranking".into(),
             Loop::Speech => "Speech model".into(),
             Loop::Cheap => "Cheap model".into(),
+            Loop::Ask => "Ask".into(),
         }
     }
 
@@ -121,6 +135,7 @@ impl Loop {
             Loop::Rerank => "Which passage answers?",
             Loop::Speech => "What was said?",
             Loop::Cheap => "Better answer?",
+            Loop::Ask => "Was that a good answer?",
         }
     }
 
@@ -132,6 +147,7 @@ impl Loop {
             Loop::Rerank => ("/rank".into(), "Which passage answers?"),
             Loop::Speech => ("/datasets?tab=finetune".into(), "Datasets › Fine-tune"),
             Loop::Cheap => ("/prefer".into(), "Better answer?"),
+            Loop::Ask => ("/ask".into(), "Ask"),
         }
     }
 
@@ -143,6 +159,7 @@ impl Loop {
             Loop::Rerank => "reranking",
             Loop::Speech => "speech",
             Loop::Cheap => crate::prefer::SFT,
+            Loop::Ask => teacher::of(Loop::Ask).map_or("ask", |t| t.dataset()),
         }
     }
 
@@ -153,12 +170,18 @@ impl Loop {
             Loop::Rerank => "right passage first",
             Loop::Speech => "word accuracy (1 - WER)",
             Loop::Cheap => "answer overlap (F1)",
+            Loop::Ask => "requests done right",
         }
     }
 
     /// Whether a turn trains away from this process (a VM, a plugin): it starts, and a later look finishes it.
     pub fn trains_away(self) -> bool {
         matches!(self, Loop::Speech | Loop::Cheap)
+    }
+
+    /// Whether a run may stay `training` between two looks (away from here, or a long one carried on here).
+    fn carries_on(self) -> bool {
+        self.trains_away() || self == Loop::Ask
     }
 }
 
@@ -171,6 +194,9 @@ pub fn dataset_of(lp: impl Into<Loop>) -> &'static str {
 pub fn correct_at(lp: impl Into<Loop>) -> String {
     lp.into().correct_at().0
 }
+
+/// How sure a model must be better (of a thousand draws of the held-out examples) to be used without asking.
+pub const SURE: f64 = 0.9;
 
 /// Whether a better adapter is used at once or waits for the owner.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -244,6 +270,7 @@ impl Settings {
                 runs_a_day: 1,
                 ..d
             },
+            Loop::Ask => Settings { runs_a_day: 1, ..d },
             _ => d,
         }
     }
@@ -719,6 +746,13 @@ pub struct TurnOptions {
     pub train: Options,
     /// Train even with no new corrections (the owner asked for it again).
     pub again: bool,
+    /// Part of the night's learning: it stops when the night does.
+    pub by_night: bool,
+}
+
+/// Whether a long training must put its work away now: Fusion is paused.
+fn stopping(_by_night: bool) -> bool {
+    fusion_reads::rest::state().is_some()
 }
 
 /// One turn of a loop (see the module's doc): the run as it ended (or, for a loop that trains away, as it started).
@@ -733,11 +767,17 @@ pub fn turn(
     api: Option<&std::sync::Arc<fusion_reads::api::Api>>,
 ) -> Result<Run> {
     let lp = lp.into();
-    let _one = turn_lock().lock().unwrap_or_else(|e| e.into_inner());
+    let one = turn_lock().lock().unwrap_or_else(|e| e.into_inner());
     schema::ensure(st)?;
-    // a training still going on away from here: looked at, never a second one beside it
+    // a person's press doesn't wait for a long training; the night and a workflow do
+    let apart = why == Why::Manual || (why == Why::Auto && !opts.by_night);
+    // a training still going on: looked at (or carried on), never a second one beside it
     if let Some(r) = training(st, lp)? {
-        return look(st, home, lp, r, api);
+        if lp == Loop::Ask {
+            drop(one);
+            return teacher::go(st, home, lp, r, opts.by_night, apart, api);
+        }
+        return look(st, home, lp, r, opts.by_night, api);
     }
     let s = settings(st, lp)?;
     let last = last_trained(st, lp)?;
@@ -803,12 +843,30 @@ pub fn turn(
             ),
         );
     }
+    if lp == Loop::Ask {
+        let t = teacher::needed(lp)?;
+        if let Some(why_not) = t.ready(st, home) {
+            return end(st, r, "needs_setup", why_not);
+        }
+        r.version = match freeze(st, t.dataset()) {
+            Ok(v) => v,
+            Err(e) => return end(st, r, "failed", format!("the dataset: {}", e.message)),
+        };
+        r.dataset = Some(t.dataset().to_string());
+        r.state = "training".into();
+        r.note = Some("training here".into());
+        r.id = put(st, &r)?;
+        drop(one);
+        return teacher::go(st, home, lp, r, opts.by_night, apart, api);
+    }
     r.id = put(st, &r)?;
     let kind = match lp {
         Loop::Same(k) => k,
         other => {
             return match more::train(st, home, other, &s, opts, current.as_deref(), api) {
-                Ok(more::Outcome::Judged(j)) => decide_on(st, home, lp, &s, j.into_run(r), api),
+                Ok(more::Outcome::Judged(j)) => {
+                    decide_on(st, home, lp, &s, j.into_run(r), opts.by_night, api)
+                }
                 Ok(more::Outcome::Started(j)) => {
                     let mut r = j.into_run(r);
                     r.state = "training".into();
@@ -867,9 +925,9 @@ pub fn turn(
     r.candidate_score = cand;
     r.report = json!({
         "report": report, "current": fitted.get("current"), "answers": fitted.get("answers"),
-        "dataset": fitted.get("dataset"), "steps": fitted.get("steps"), "best_step": fitted.get("best_step"),
+        "sure": fitted.get("sure"), "dataset": fitted.get("dataset"), "steps": fitted.get("steps"), "best_step": fitted.get("best_step"),
     });
-    decide_on(st, home, lp, &s, r, api)
+    decide_on(st, home, lp, &s, r, opts.by_night, api)
 }
 
 /// A run's end written: its state and why.
@@ -889,6 +947,7 @@ fn decide_on(
     lp: Loop,
     s: &Settings,
     mut r: Run,
+    _by_night: bool,
     api: Option<&std::sync::Arc<fusion_reads::api::Api>>,
 ) -> Result<Run> {
     let (cand, cur) = (r.candidate_score, r.current_score);
@@ -911,6 +970,19 @@ fn decide_on(
         fmt(cur),
         gain
     );
+    // a gain that chance could give isn't used by itself: the person decides
+    let sure = r.report.get("sure").and_then(Value::as_f64);
+    if s.switch == Switch::Auto && sure.is_some_and(|p| p < SURE) {
+        r.decided_by = Some("loop".into());
+        return end(
+            st,
+            r,
+            "waiting",
+            format!(
+                "{note}; that could be luck with so few held-out examples, so it waits for your OK"
+            ),
+        );
+    }
     if s.switch == Switch::Auto {
         let name = r.candidate.clone().unwrap_or_default();
         if let Err(e) = use_model(st, home, lp, Some(&name), api) {
@@ -943,7 +1015,7 @@ fn decide_on(
 
 /// A loop's training still going on away from here (`training`), if any.
 fn training(st: &Store, lp: Loop) -> Result<Option<Run>> {
-    if !lp.trains_away() || !here(st)? {
+    if !lp.carries_on() || !here(st)? {
         return Ok(None);
     }
     Ok(st
@@ -963,6 +1035,7 @@ fn look(
     home: &Path,
     lp: Loop,
     mut r: Run,
+    by_night: bool,
     api: Option<&std::sync::Arc<fusion_reads::api::Api>>,
 ) -> Result<Run> {
     match more::look(st, home, lp, &r, api) {
@@ -975,7 +1048,7 @@ fn look(
         }
         Ok(more::Look::Judged(j)) => {
             let s = settings(st, lp)?;
-            decide_on(st, home, lp, &s, j.into_run(r), api)
+            decide_on(st, home, lp, &s, j.into_run(r), by_night, api)
         }
         Ok(more::Look::Failed(note)) => end(st, r, "failed", note),
         Err(e) => end(st, r, "failed", e.message),
@@ -989,10 +1062,15 @@ pub fn look_all(
     api: Option<&std::sync::Arc<fusion_reads::api::Api>>,
 ) -> Result<Vec<Run>> {
     let mut out = Vec::new();
-    for lp in LOOPS {
-        let _one = turn_lock().lock().unwrap_or_else(|e| e.into_inner());
+    for lp in loops() {
+        let one = turn_lock().lock().unwrap_or_else(|e| e.into_inner());
         if let Some(r) = training(st, lp)? {
-            let after = look(st, home, lp, r, api)?;
+            let after = if lp == Loop::Ask {
+                drop(one);
+                teacher::go(st, home, lp, r, false, true, api)?
+            } else {
+                look(st, home, lp, r, false, api)?
+            };
             if after.state != "training" {
                 out.push(after);
             }
@@ -1247,11 +1325,11 @@ fn capital(s: &str) -> String {
 
 /// Every loop now.
 pub fn overview(st: &Store, home: &Path) -> Result<Value> {
-    let mut loops = Vec::new();
-    for lp in LOOPS {
-        loops.push(status(st, home, lp)?);
+    let mut out = Vec::new();
+    for lp in loops() {
+        out.push(status(st, home, lp)?);
     }
-    Ok(json!({"loops": loops, "elsewhere": []}))
+    Ok(json!({"loops": out, "elsewhere": []}))
 }
 
 /// Whether a loop that is on is due a turn by itself: `every` new corrections, or (once it has trained) any new one
@@ -1290,7 +1368,7 @@ pub fn tick(
         return Ok(Vec::new());
     }
     let mut out = look_all(st, home, api)?;
-    for lp in LOOPS {
+    for lp in loops() {
         let s = settings(st, lp)?;
         if !due(st, home, lp, &s)? {
             continue;
@@ -1312,7 +1390,7 @@ pub fn kind_of(s: Option<&str>) -> Result<Loop> {
     s.and_then(Loop::parse).ok_or_else(|| {
         PyError::new(
             "ValueError",
-            "kind: face, voice, picture, meaning, rerank, speech or cheap",
+            "kind: face, voice, picture, meaning, rerank, speech, cheap or ask (where Ask's model can be taught)",
         )
     })
 }

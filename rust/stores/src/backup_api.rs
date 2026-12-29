@@ -548,21 +548,6 @@ fn restore(api: &Arc<Api>, req: &Request) -> Result<Reply> {
 
 // ------------------------------------------------------------------------- on their own
 
-/// This node's pause (paused.json beside the catalogue): nothing starts on its own while it holds.
-fn paused(h: &Here) -> bool {
-    let Some(db) = offsite::catalogue(h) else {
-        return false;
-    };
-    let file = db
-        .parent()
-        .map(|d| d.join("paused.json"))
-        .unwrap_or_default();
-    std::fs::read_to_string(file)
-        .ok()
-        .and_then(|t| pycompat::json_loads(&t).ok())
-        .is_some_and(|d| matches!(at(&d, "mode"), Py::Str(m) if m == "finish" || m == "now"))
-}
-
 fn say(m: &str) {
     fusion_reads::logs::info(m);
 }
@@ -570,7 +555,28 @@ fn say(m: &str) {
 /// Each place's backup when it's due, its check when that's due.
 fn look(api: &Arc<Api>) -> Result<()> {
     let h = here(api)?;
-    if paused(&h) || running().is_some() || BK::local(&h).is_none() {
+    if running().is_some() || BK::local(&h).is_none() {
+        return Ok(());
+    }
+    if BK::paused(&h) {
+        for d in BK::destinations(&h) {
+            let Some(long) = BK::held_now(&h, &d, None) else {
+                continue;
+            };
+            let name = text_of(&d, "name");
+            say(&format!(
+                "backup to {name}: due, and waits because Fusion is paused"
+            ));
+            if long {
+                tell(
+                    api,
+                    "backup_failed",
+                    &format!("The backup to {name} waits because Fusion is paused"),
+                    "The last good one is more than a day old. Press Back up now to back up during the pause, or resume \
+                     Fusion.",
+                );
+            }
+        }
         return Ok(());
     }
     for d in BK::destinations(&h) {

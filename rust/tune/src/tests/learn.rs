@@ -6,7 +6,7 @@
 
 use serde_json::{Value, json};
 
-use super::{call, fixture, tables};
+use super::{call, fixture, loops_alone, tables};
 use crate::learn::demo;
 use crate::same::{self, Kind};
 
@@ -34,6 +34,7 @@ fn run(api: &std::sync::Arc<fusion_reads::api::Api>, body: &str) -> Value {
 
 #[test]
 fn corrections_train_judge_switch_roll_back_and_stop() {
+    let _alone = loops_alone();
     let h = fixture("learn-loop").unwrap();
     let api = &h.api;
     let home = h.home();

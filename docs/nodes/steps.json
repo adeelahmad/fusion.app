@@ -681,6 +681,14 @@
    "doc": "Makes a copy of a video to share: every face blurred as it moves, private text on the screen blurred (emails, phone, card and ID numbers, addresses, passwords and keys, and the names in your graph) and private words silenced in the sound. Faces are looked for several times a second and stay hidden in between; the copy carries no location, date or other metadata. It never says whose face it is. It can miss one (turned away, far off, very quick), so watch the copy through before you share it. Your original isn't changed."
   },
   {
+   "kind": "video.spotlight",
+   "version": 1,
+   "title": "Blur or keep what you press on",
+   "group": "make/video",
+   "role": "make",
+   "doc": "Makes a copy of a video with the things you press on in one of its pictures blurred, or kept while everything else is dimmed, blurred, black or green. Each is cut out and followed as it moves, forwards and backwards from where you pressed, and picked up again when it comes back into sight (Google's mask tracker, on this computer). It can lose a thing or take something else for it, so watch the copy through before you share it. Your original isn't changed."
+  },
+  {
    "kind": "video.upscale",
    "version": 1,
    "title": "Enlarge the video",

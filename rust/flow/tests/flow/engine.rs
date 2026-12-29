@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
-use std::sync::atomic::Ordering;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
 use fusion_flow::{
@@ -2145,5 +2145,76 @@ async fn a_schedule_with_no_resource() {
         seen.iter().all(|s| s.0 == fusion_flow::NO_RESOURCE),
         "only the no-resource item: {seen:?}"
     );
+    rig.runner.stop(Duration::from_secs(1)).await;
+}
+
+/// The computer's clock, counting how often it's read: the scheduler reads it at every turn.
+#[derive(Default)]
+struct CountedClock(AtomicUsize);
+
+impl fusion_flow::Clock for CountedClock {
+    fn now(&self) -> f64 {
+        self.0.fetch_add(1, Ordering::SeqCst);
+        fusion_flow::SystemClock.now()
+    }
+}
+
+/// A live feed that can bring nothing (work paused with its window full, or its run paused) leaves the scheduler
+/// asleep between its looks each second: it once turned without a rest, a whole processor's worth, for as long as
+/// the pause lasted.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_feed_that_waits_uses_no_processor() {
+    async fn reads(clock: &CountedClock) -> usize {
+        // what it still had to do first
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        let before = clock.0.load(Ordering::SeqCst);
+        tokio::time::sleep(Duration::from_secs(2)).await;
+        clock.0.load(Ordering::SeqCst) - before
+    }
+    let clock = Arc::new(CountedClock::default());
+    let echo = Fake::new(Fake::spec("echo", Class::Cpu), Behave::Echo);
+    let rig = Rig::start("feed-rests", std::slice::from_ref(&echo), |c| {
+        c.feed_window = 4;
+        c.feed_page = 4;
+        c.feed_poll_s = 0.2;
+        c.clock = clock.clone();
+    });
+    rig.host.set_pause(Pause::Finish);
+    rig.runner.wake();
+    let mut f = one_node("live", "echo", json!({}));
+    f["triggers"] = json!(["resource.added"]);
+    rig.put(f);
+    for i in 1..=10 {
+        rig.res.arrive(view(i, "image", Some(&format!("p{i}"))));
+    }
+    let ready = || rig.runner.view().steps_ready;
+    until(5.0, "the window to fill", || ready() == 4).await;
+    let n = reads(&clock).await;
+    assert!(n < 200, "work paused, window full: {n} reads in 2 s");
+    assert_eq!((ready(), echo.calls()), (4, 0));
+
+    // the pause over: everything comes through, by itself
+    rig.host.set_pause(Pause::None);
+    rig.runner.wake();
+    until(10.0, "all ten", || echo.calls() == 10).await;
+
+    // polls that bring nothing write nothing
+    let run = RunId(rig.runner.runs(10).unwrap()[0].id.clone());
+    until(5.0, "all ten kept", || rig.count(&run, "a", "done") == 10).await;
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    let (written, polls) = (rig.info(&run).updated, rig.res.pages.load(Ordering::SeqCst));
+    until(5.0, "three more polls", || {
+        rig.res.pages.load(Ordering::SeqCst) >= polls + 3
+    })
+    .await;
+    assert_eq!(rig.info(&run).updated, written);
+
+    // the run itself paused, with room in its window
+    rig.runner.pause(&run).unwrap();
+    let n = reads(&clock).await;
+    assert!(n < 200, "the run paused: {n} reads in 2 s");
+    rig.res.arrive(view(11, "image", Some("p11")));
+    rig.runner.resume(&run).unwrap();
+    until(5.0, "the one added meanwhile", || echo.calls() == 11).await;
     rig.runner.stop(Duration::from_secs(1)).await;
 }

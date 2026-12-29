@@ -12,7 +12,7 @@ How many atomic steps it takes to go from a computer with nothing of Fusion's on
 
 ## In short
 
-- 314 built features a person uses (7 more rows are build, CI or research work with nothing to set up; 4 are planned and not built yet).
+- 316 built features a person uses (7 more rows are build, CI or research work with nothing to set up; 4 are planned and not built yet).
 - **Base install:** 4 steps on a Mac, 4 on Linux.
 - **Median from nothing to a feature:** 10 steps on a Mac, 10 on Linux (v0.1.0: 15 and 13). Fewest: 4 and 4. Most: 26 and 26 (v0.1.0: 43 and 39).
 - **No source build for anything on Linux any more:** the tarball has the sandbox, so the 20 features that needed Fusion built from source (15 steps instead of 4, and a long build) now need at most 3 more steps (KVM access, then a first download).
@@ -167,6 +167,7 @@ Then the Welcome screen offers **Explore the demo** and **Add a folder**. Nothin
 | More small nodes (PR 88) | 12 (4+8) ? | 12 (4+8) ? | Blocks: Demo data. | Own steps: Open **Workflows**; Copy a workflow; Drag in the node; Connect it; Save; Click **Run**.  |
 | Body pose (ViTPose), where people look (MobileGaze), Segment Anything cut-outs (SlimSAM) | 11 (4+7) ? | 11 (4+7) ? | Blocks: A watched folder. files of your own; about 4 GB free for models. | Own steps: Open **Workflows**; Open `bodies-and-gaze`; Click **Run**. Folder of pictures; models (vitpose, gaze, slimsam) download in the wait. |
 | Live | 7 (4+3) ? | 7 (4+3) ? | None. | Own steps: Open **Capture › Live**; Pick what to look for; Click **Turn on the camera**. The browser asks for the camera once; each model (4 to 40 MB) downloads the first time. |
+| Check | 6 (4+2) ? | 6 (4+2) ? | None. | Own steps: Open **Check**; Paste a text. The model for texts (678 MB) downloads the first time, and EmbeddingGemma for pictures and sounds. |
 | Gemma 4 on this computer | 7 (4+3) ? | 7 (4+3) ? | None. | Own steps: Open **Settings › AI**; Click **Use Gemma 4**; Save. 3.4 GB, downloaded once with the first answer; about 5 GB of free memory. |
 | Hands, face mesh, 3D bodies and 521 sounds (MediaPipe) on this computer | 11 (4+7) ? | 11 (4+7) ? | Blocks: A watched folder. files of your own; about 4 GB free for models. | Own steps: Open **Workflows**; Open `picture-detail`; Click **Run**. Folder of pictures; Google's small models download in the wait. |
 | Cut-outs | 12 (4+8) ? | 12 (4+8) ? | Blocks: A watched folder. files of your own; about 4 GB free for models. | Own steps: Open a picture; Click **Cut out**; Draw over the thing; Click **Save as PNG**. Its model (31 MB) downloads the first time. |
@@ -271,6 +272,7 @@ Then the Welcome screen offers **Explore the demo** and **Add a folder**. Nothin
 | Video training set (video-dataset) | 12 (4+8) ? | 12 (4+8) ? | Blocks: A watched folder. files of your own; about 4 GB free for models. | Own steps: Open **Workflows**; Open `video-dataset`; Click **Run**; Wait.  |
 | Subtitles on a video | 10 (4+6) ? | 10 (4+6) ? | Blocks: Demo data. | Own steps: Open a video; Click **Make a copy**; Click **With subtitles**; Click **Create**.  |
 | Blur every face, private text and private words along a video, to share it | 10 (4+6) ? | 10 (4+6) ? | Blocks: Demo data. | Own steps: Open a video; Click **Make a copy**; Click **With faces and private text blurred**; Click **Create**. The models that find faces and read text download on first use. |
+| Press on something in a video and it is followed through it | 11 (4+7) ? | 11 (4+7) ? | Blocks: Demo data. | Own steps: Open a video; Click **Make a copy**; Click **With something blurred, or on its own**; Press on the thing; Click **Create**. The model (40 MB) downloads the first time. |
 | Convert a recording | 10 (4+6) ? | 10 (4+6) ? | Blocks: Demo data. | Own steps: Open a video; Click **Make a copy**; Click **Smaller, or another format**; Click **Create**.  |
 | Find the black, frozen and silent parts of a video, and the subtitles it came with | 10 (4+6) ? | 10 (4+6) ? | Blocks: Demo data. | Own steps: Open **Automate**; Open **Video: quiet parts and its own subtitles**; Click **Run**; Pick a video.  |
 | Enlarge a whole video 2 or 4 times, with a before and after view | 10 (4+6) ? | 10 (4+6) ? | Blocks: Demo data. | Own steps: Open a video; Click **Make a copy**; Click **Larger and sharper**; Click **Create**. Detail downloads a model (70 MB) on first use. |
@@ -328,9 +330,9 @@ Then the Welcome screen offers **Explore the demo** and **Add a folder**. Nothin
 | Feature | Mac steps | Linux steps | Prerequisites | Notes |
 |---|---|---|---|---|
 | Search | 8 (4+4) ? | 8 (4+4) ? | Blocks: Demo data. | Own steps: Type in the search box; Press Return.  |
-| Knowledge graph | 7 (4+3) ? | 7 (4+3) ? | Blocks: Demo data. | Own steps: Open **Library › Map**.  |
-| Graph views | 8 (4+4) ? | 8 (4+4) ? | Blocks: Demo data. | Own steps: Open **Library › Map**; Pick a view.  |
-| Refine the graph with AI | 11 (4+7) ? | 11 (4+7) ? | Blocks: Demo data, An AI model (Fusion's own, or Settings › AI). none for Fusion's own small model; a larger one is Settings › AI (6 steps and a provider's key, or Ollama). | Own steps: Open **Library › Map**; Select on the map; Click **Reprocess**; Click **Refine with AI**.  |
+| Knowledge graph | 7 (4+3) ? | 7 (4+3) ? | Blocks: Demo data. | Own steps: Open **Graph**.  |
+| Graph views | 8 (4+4) ? | 8 (4+4) ? | Blocks: Demo data. | Own steps: Open **Graph**; Pick a view.  |
+| Refine the graph with AI | 11 (4+7) ? | 11 (4+7) ? | Blocks: Demo data, An AI model (Fusion's own, or Settings › AI). none for Fusion's own small model; a larger one is Settings › AI (6 steps and a provider's key, or Ollama). | Own steps: Open **Graph**; Select on the map; Click **Reprocess**; Click **Refine with AI**.  |
 | A recording's page | 7 (4+3) ? | 7 (4+3) ? | Blocks: Demo data. | Own steps: Open a recording.  |
 | Notes pages (BlockSuite), fields on everything, links with fields, highlights and… | 9 (4+5) ? | 9 (4+5) ? | Blocks: Demo data. | Own steps: Open a recording; Open **Notes**; Type.  |
 | Topic and person pages in three panes, like your knowledge-graph explorer | 8 (4+4) ? | 8 (4+4) ? | Blocks: Demo data. | Own steps: Open **People**; Open a person.  |

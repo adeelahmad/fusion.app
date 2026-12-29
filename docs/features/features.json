@@ -460,7 +460,7 @@
     },
     {
      "status": "d",
-     "feature": "Places by what you do: a bar with Home, Library, People, Capture, Teach, Automate and Settings (tabs on a phone), each with its sections; Home is one search box",
+     "feature": "Places by what you do: a bar with Home, Library, Graph, People, Capture, Teach, Automate and Settings (tabs on a phone), each with its sections; Home is one search box",
      "where": "Every page",
      "gap": "Replaces the menus of PR 97. Tested in a browser at computer and phone sizes. Ran on the Mac 28 Dec with invented files (pages_sweep: 206 pages, none with errors).",
      "journey": "Open Fusion › type in the box on Home, or pick Library › choose Pictures from its sections › on a phone, use the tabs at the bottom",
@@ -804,10 +804,18 @@
     },
     {
      "status": "d",
-     "feature": "Live: hands, faces, bodies, objects, cut-outs and 521 sounds found as the camera and microphone see and hear them, with the background blurred or cleared; what you press on followed as it moves, up to five things; and what is said written down as it is said; nothing kept unless you save it",
+     "feature": "Live: hands, faces, bodies, objects, cut-outs and 521 sounds found as the camera and microphone see and hear them, with the background blurred or cleared; sunglasses, a hat or a drawn face that follow yours, light from your fingertips, and signs that do something; what you press on followed as it moves, up to five things; and what is said written down as it is said; nothing kept unless you save it",
      "where": "ADR-179",
      "gap": "Tried in the cloud with a made-up camera and microphone, not yet with a real one.",
      "journey": "Capture › Live › pick what to look for › Turn on the camera › watch it drawn over the picture › Save this picture; or What I press on › press on a thing; or Words › Turn on the microphone › Save the words",
+     "verified": false
+    },
+    {
+     "status": "d",
+     "feature": "Check: ask yes or no, pick-one and score questions about a text, picture or sound; how alike two things are; a passport or badge photo checked as you stand before the camera, taken by itself and cut to size; the tone of a text; draw and it guesses; nothing kept",
+     "where": "ADR-179",
+     "gap": "Tried in the cloud with Google's test pictures and a made-up camera, not yet with a real one. Photo rules differ from country to country.",
+     "journey": "Home › Check › Passport photo › Use the camera › do what it says › it takes the photo › Download it, cut to size",
      "verified": false
     },
     {
@@ -1543,6 +1551,14 @@
     },
     {
      "status": "d",
+     "feature": "Press on something in a video and it is followed through it: blurred, or kept while everything else is dimmed, blurred, black or green",
+     "where": "ADR-179",
+     "gap": "Run in the cloud on made-up videos. It can lose a thing for a moment: watch the copy. Not yet run on the Mac.",
+     "journey": "Open a video › Make a copy › With something blurred, or on its own › press on it › Create › watch it › Download",
+     "verified": false
+    },
+    {
+     "status": "d",
      "feature": "Convert a recording: smaller, another size, small enough to send, or only the sound",
      "where": "ADR-166",
      "gap": "Ran on the Mac 28 Dec with invented files: made_copies_e2e: another size, under 1 MB, and only the sound.",
@@ -1930,7 +1946,7 @@
      "feature": "Knowledge graph: WebGL map, Same thing?, groups, claims, snapshots, DBpedia types, graph tools",
      "where": "pre-PR (pytts)",
      "gap": "",
-     "journey": "Library › Map › see who talks with whom › open a person or thing in full › merge 'Same thing?' › groups, claims, snapshots",
+     "journey": "Graph › see who talks with whom › open a person or thing in full › merge Possible doubles › groups, claims, snapshots",
      "verified": true
     },
     {
@@ -1938,7 +1954,7 @@
      "feature": "Graph views: the map in 2D or 3D, force, groups and tree layouts (top-down, left-right, radial), list and table, walk through, box and lasso selection, path between two, export PNG, SVG, JSON, GraphML, CSV or Mermaid",
      "where": "Graph",
      "gap": "Ran on the Mac 28 Dec with invented files: every layout, 2D and 3D, list, table, walk through, box and lasso, a path between two people, and seven kinds of export.",
-     "journey": "Library › Map › tick 3D and turn the map › Tree with a root and depth › Walk through from a person › box-select some › Path, Export",
+     "journey": "Graph › tick 3D and turn the map › Tree with a root and depth › Walk through from a person › box-select some › Path, Export",
      "verified": false,
      "ran": "2026-12-28"
     },
@@ -1947,7 +1963,7 @@
      "feature": "Refine the graph with AI: select on the map › Reprocess › Refine their recordings with AI; Groups (Leiden, level by level), Claims read with their own words, Possible duplicates, Ask the graph, History with snapshots",
      "where": "Graph",
      "gap": "Claims, Ask and refining need an AI model (Settings › AI) Partly run on the Mac 28 Dec with invented files: groups, possible duplicates, and a saved copy of the graph and going back to it. The parts that need an AI model not tried.",
-     "journey": "Library › Map › box-select people › Reprocess › Refine their recordings with AI › Jobs shows it › Groups › Find groups again › Claims › History › Take a snapshot",
+     "journey": "Graph › box-select people › Reprocess › Refine their recordings with AI › Jobs shows it › Groups › Find groups again › Claims › Changes to undo › Take a snapshot",
      "verified": false
     },
     {
@@ -3899,9 +3915,9 @@
     },
     {
      "was": "Graph",
-     "now": "Library › Map",
+     "now": "Graph",
      "state": "moved",
-     "note": "Its Groups, Same thing? and History tabs are also under People as Groups, Possible doubles and Changes to undo."
+     "note": "A place of its own in the bar. Same thing? is now Possible doubles, and History is Changes to undo."
     },
     {
      "was": "Tags",

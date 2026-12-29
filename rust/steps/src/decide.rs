@@ -50,7 +50,7 @@ pub enum By {
 }
 
 impl By {
-    fn of(s: &str) -> By {
+    pub(crate) fn of(s: &str) -> By {
         match s {
             "laya" => By::Laya,
             "embeddinggemma" => By::Gemma,
@@ -417,14 +417,19 @@ fn unit(mut v: Vec<f32>) -> Vec<f32> {
     v
 }
 
-fn dot(a: &[f32], b: &[f32]) -> f64 {
+pub(crate) fn dot(a: &[f32], b: &[f32]) -> f64 {
     a.iter().zip(b).map(|(x, y)| f64::from(x * y)).sum()
 }
 
 fn embed(cache: &Path, texts: &[String]) -> MlResult<Vec<Vec<f32>>> {
+    embed_for("classification", cache, texts)
+}
+
+/// Texts as EmbeddingGemma 2 reads them for one of the tasks it was taught.
+pub(crate) fn embed_for(task: &str, cache: &Path, texts: &[String]) -> MlResult<Vec<Vec<f32>>> {
     let asked: Vec<String> = texts
         .iter()
-        .map(|t| format!("task: classification | query: {t}"))
+        .map(|t| format!("task: {task} | query: {t}"))
         .collect();
     let v = textembed::fastembed(GEMMA, cache, &asked)
         .ok_or_else(|| MlError("EmbeddingGemma 2 isn't in this build".into()))?
@@ -433,7 +438,7 @@ fn embed(cache: &Path, texts: &[String]) -> MlResult<Vec<Vec<f32>>> {
 }
 
 /// A text in stretches that share an eighth, cut at spaces; of a very long one, [`STRETCHES`] spread over it.
-fn stretches(text: &str) -> Vec<String> {
+pub(crate) fn stretches(text: &str) -> Vec<String> {
     let c: Vec<char> = text.trim().chars().collect();
     if c.len() <= STRETCH {
         return vec![c.into_iter().collect()];
@@ -452,7 +457,7 @@ fn stretches(text: &str) -> Vec<String> {
 }
 
 /// The vectors of what is decided about: one, or one for each stretch of a long text or sound.
-fn vectors(cache: &Path, about: &About) -> MlResult<Vec<Vec<f32>>> {
+pub(crate) fn vectors(cache: &Path, about: &About) -> MlResult<Vec<Vec<f32>>> {
     match about {
         About::Text(t) => embed(cache, &stretches(t)),
         About::Picture(img) => Ok(vec![unit(crate::gemma::picture(GEMMA, cache, img)?)]),
@@ -757,7 +762,7 @@ fn no_and_yes() -> Vec<Answer> {
         .into()
 }
 
-fn text_of(v: &Value) -> String {
+pub(crate) fn text_of(v: &Value) -> String {
     match v {
         Value::Null => String::new(),
         Value::String(s) => s.trim().to_string(),
@@ -882,7 +887,7 @@ pub fn question_of(name: &str, v: &Value) -> Result<Question, String> {
     }
 }
 
-fn round(x: f64) -> f64 {
+pub(crate) fn round(x: f64) -> f64 {
     (x * 10_000.0).round() / 10_000.0
 }
 
@@ -933,6 +938,30 @@ pub(crate) fn cache_of(api: &Api) -> PathBuf {
 /// The most questions of one request.
 const MOST_ASKED: usize = 50;
 
+/// What a request is about: its `image` or `sound` (a data URL, or plain base64; sound as WAV), or its `text`.
+pub(crate) fn about_of(v: &Value) -> Result<Option<About>, String> {
+    let image = text_of(&v["image"]);
+    if !image.is_empty() {
+        let bytes = crate::scenes::image_bytes(&image)?;
+        let img = fusion_images::image::load_from_memory(&bytes)
+            .map_err(|e| format!("the picture can't be read: {e}"))?;
+        return Ok(Some(About::Picture(Box::new(img))));
+    }
+    let sound = text_of(&v["sound"]);
+    if !sound.is_empty() {
+        let bytes = crate::scenes::image_bytes(&sound)
+            .map_err(|_| "sound: not base64 (send a WAV file)".to_string())?;
+        return crate::gemma4::wav(&bytes)
+            .map(|x| Some(About::Sound(x)))
+            .map_err(|e| format!("the sound can't be read: {e}"));
+    }
+    Ok([&v["text"], &v["state"]]
+        .into_iter()
+        .map(text_of)
+        .find(|t| !t.is_empty())
+        .map(About::Text))
+}
+
 fn answer(api: &Arc<Api>, req: &Request) -> fusion_config::Result<Reply> {
     let bad = |m: String| PyError::new("ValueError", m);
     let body: Value = serde_json::from_str(&json_text(&Py::Dict(req.json()?))?)
@@ -952,22 +981,9 @@ fn answer(api: &Arc<Api>, req: &Request) -> fusion_config::Result<Reply> {
         .map(|(name, v)| question_of(name, v))
         .collect::<Result<Vec<_>, _>>()
         .map_err(bad)?;
-    let image = text_of(&body["image"]);
-    let about = if image.is_empty() {
-        let text = [&body["text"], &body["state"]]
-            .into_iter()
-            .map(text_of)
-            .find(|t| !t.is_empty())
-            .ok_or_else(|| {
-                bad("text: what the decision is about (or image, as a data URL)".into())
-            })?;
-        About::Text(text)
-    } else {
-        let bytes = crate::scenes::image_bytes(&image).map_err(bad)?;
-        let img = fusion_images::image::load_from_memory(&bytes)
-            .map_err(|e| bad(format!("the picture can't be read: {e}")))?;
-        About::Picture(Box::new(img))
-    };
+    let about = about_of(&body).map_err(bad)?.ok_or_else(|| {
+        bad("text: what the decision is about (or image or sound, as a data URL)".into())
+    })?;
     let by = By::of(body["model"].as_str().unwrap_or_default());
     let cache = cache_of(api);
     let failed = |e: MlError| PyError::new("RuntimeError", e.0);

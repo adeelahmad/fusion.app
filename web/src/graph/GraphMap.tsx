@@ -63,6 +63,8 @@ export interface GraphMapProps {
   data: MapData;
   height: number;
   selected: string | null;
+  /** The map opens on this item and what it links to, instead of on everything. */
+  startAt?: string | null;
   onSelect: (id: string | null) => void;
   onOpen?: (id: string) => void;
   colorBy?: 'type' | 'group';
@@ -97,7 +99,7 @@ export function GraphMap(props: GraphMapProps) {
   return <MapInner {...props} />;
 }
 
-function MapInner({data, height, selected, onSelect, onOpen, colorBy = 'type', query = '', lit = null, hiddenTypes, onChanged,
+function MapInner({data, height, selected, startAt, onSelect, onOpen, colorBy = 'type', query = '', lit = null, hiddenTypes, onChanged,
   exportName = 'graph', fetchRecs, view, filters, extraRow, sidePanel, legend, exports, onExport, compact = false}: GraphMapProps) {
   let pal = usePalette();
   let box = useRef<HTMLDivElement>(null);
@@ -228,6 +230,8 @@ function MapInner({data, height, selected, onSelect, onOpen, colorBy = 'type', q
     }
     let carried = keep.some(v => !Number.isNaN(v));
     e.moved = carried && e.moved;
+    let start = startAt ? base.index.get(startAt) : undefined;
+    e.home = start === undefined ? null : [start, ...base.links.flatMap(l => (l.source === startAt ? [base.index.get(l.target)!] : l.target === startAt ? [base.index.get(l.source)!] : []))];
     e.setData(n, links, weights, radii, keep, pinned, layoutParams(), carried ? 0.4 : 1);
     if (focusId) {
       setTimeout(() => e.fit(undefined, 500), 600);
@@ -811,7 +815,7 @@ function MapInner({data, height, selected, onSelect, onOpen, colorBy = 'type', q
       return;
     }
     let keep = [...reps].sort((a, b) => (b.mentions ?? 0) - (a.mentions ?? 0))[0];
-    if (!window.confirm(`Merge ${reps.length} (${reps.map(n => n.name).join(', ')}) into “${keep.name}”? What’s said about each moves to it and the other names stay as names for it. History can undo it.`)) {
+    if (!window.confirm(`Merge ${reps.length} (${reps.map(n => n.name).join(', ')}) into “${keep.name}”? What’s said about each moves to it and the other names stay as names for it. Changes to undo can take it back.`)) {
       return;
     }
     await post('/api/graph/merge', {keep: keep.entity_id, ids: reps.filter(n => n !== keep).map(n => n.entity_id)});
@@ -1082,6 +1086,8 @@ function MapInner({data, height, selected, onSelect, onOpen, colorBy = 'type', q
             ['clusters', 'Groups', {title: 'Each group of closely linked things on its own'}],
             ['tree', 'Tree', {title: 'Everything reached from one item, step by step'}]]} />
         {!compact && <Btn pressed={walkOpen} onPress={() => (walkOpen ? closeWalk() : openWalk())} title="Go from item to item along the links">Walk through</Btn>}
+        {!compact && <Check checked={dims === 3} onChange={v => setDims(v ? 3 : 2)} title="Turn it in three dimensions">3D</Check>}
+        {!compact && <Check checked={labels} onChange={setLabels} title="Names beside the items">Labels</Check>}
         <Spacer />
         {!compact && (
           <Tools label="Select">
@@ -1098,8 +1104,7 @@ function MapInner({data, height, selected, onSelect, onOpen, colorBy = 'type', q
       </div>
       <div className="fu-bar fu-thin">
         {filters}
-        <Check checked={labels} onChange={setLabels} title="Names beside the items">Labels</Check>
-        {!compact && <Check checked={dims === 3} onChange={v => setDims(v ? 3 : 2)} title="Turn it in three dimensions">3D</Check>}
+        {compact && <Check checked={labels} onChange={setLabels} title="Names beside the items">Labels</Check>}
         {extraRow}
       </div>
       {isTree(layout) && walk && (
@@ -1276,6 +1281,17 @@ function StartFrom({name, nodes, degreeOf, onPick, selected, iconOf}: {
       )}
     </div>
   );
+}
+
+/** The dozen best-linked items: named however far out the map is, so it says who it's about at first sight. */
+let bestOf = new WeakMap<ArrayLike<number>, Set<number>>();
+function bestLinked(degree: ArrayLike<number>) {
+  let best = bestOf.get(degree);
+  if (!best) {
+    best = new Set(Array.from(degree, (_, i) => i).sort((a, b) => degree[b] - degree[a]).slice(0, 12));
+    bestOf.set(degree, best);
+  }
+  return best;
 }
 
 // ------------------------------------------------------------------ the overlay: halos, highlighted links, rings, names
@@ -1498,12 +1514,13 @@ function drawOverlay(o: OverlayApi, st: any, e: MapEngine, halos: {current: {id:
   let rootI = st.walk ? base.index.get(st.walk.steps[0].id) : undefined;
   let cand: number[] = [];
   if (st.labels) {
+    let best = bestLinked(base.degree);
     for (let i = 0; i < n; i++) {
       if (forced.has(i)) {
         continue;
       }
       let d = base.degree[i];
-      let readable = d * k * k >= 6 || (tree && (k >= 0.85 || i === rootI)) || (o.dims === 3 && o.radius(i) >= 7);
+      let readable = best.has(i) || d * k * k >= 6 || (tree && (k >= 0.85 || i === rootI)) || (o.dims === 3 && o.radius(i) >= 7);
       if (!readable) {
         continue;
       }

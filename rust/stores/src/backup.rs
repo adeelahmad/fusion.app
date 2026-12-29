@@ -1647,6 +1647,10 @@ pub fn kept(names: &[String], keep: &Py) -> HashSet<String> {
 
 /// The key, and each place: when it last backed up, what it sent, when it's next, the last check.
 pub fn status(h: &Here) -> Result<Py> {
+    status_as(h, paused(h))
+}
+
+fn status_as(h: &Here, held: bool) -> Result<Py> {
     let con = state(h)?;
     let mut out = Vec::new();
     for d in destinations(h) {
@@ -1657,7 +1661,10 @@ pub fn status(h: &Here) -> Result<Py> {
         for k in ["error", "verify", "glance", "partial"] {
             set(&mut row, k, meta_get(&con, &did, k));
         }
-        let (state, say) = health(&con, &did, &d);
+        let (mut state, mut say) = health(&con, &did, &d);
+        if held && due(h, &d, None) {
+            (state, say) = while_paused(state, &say);
+        }
         set(&mut row, "state", s(state));
         set(&mut row, "say", s(say));
         set(
@@ -1775,6 +1782,45 @@ fn health(con: &Connection, did: &str, dest: &Py) -> (&'static str, String) {
         _ => "Checked after it was made.".into(),
     };
     ("good", checked)
+}
+
+/// This node's pause (paused.json beside the catalogue): nothing starts on its own while it holds.
+pub(crate) fn paused(h: &Here) -> bool {
+    offsite::catalogue(h)
+        .and_then(|db| Some(db.parent()?.join("paused.json")))
+        .and_then(|f| std::fs::read_to_string(f).ok())
+        .and_then(|t| pycompat::json_loads(&t).ok())
+        .is_some_and(|d| matches!(at(&d, "mode"), Py::Str(m) if m == "finish" || m == "now"))
+}
+
+/// The same for a backup that is due and that a pause holds back: what's wrong or already safe, then what it waits for.
+fn while_paused(state: &'static str, say: &str) -> (&'static str, String) {
+    let before = say
+        .trim_end_matches("The rest goes on by itself.")
+        .trim_end();
+    (
+        if state == "problem" { state } else { "waiting" },
+        format!(
+            "{before} It waits because Fusion is paused. Resume Fusion, or press Back up now to back up during the pause."
+        ),
+    )
+}
+
+/// Whether to say now that a pause holds this place's backup back (it's due, and that wasn't said in the last day), and
+/// if so whether it's worth a notification: the last good one is more than a day and a half old, or there is none.
+pub(crate) fn held_now(h: &Here, dest: &Py, now: Option<f64>) -> Option<bool> {
+    let now = now.unwrap_or_else(clock::time);
+    if !due(h, dest, Some(now)) {
+        return None;
+    }
+    let con = state(h).ok()?;
+    let did = text_of(dest, "id");
+    if number(&meta_get(&con, &did, "held")).is_some_and(|t| now - t < 86400.0) {
+        return None;
+    }
+    let _ = meta_put(&con, &did, "held", &float(now));
+    let last = number(at(&meta_get(&con, &did, "last"), "at"));
+    Some(last.is_none_or(|l| now - l > 1.5 * 86400.0))
 }
 
 /// Whether a place's failure is one to tell now: it needs the person, and wasn't told in the last day.
@@ -2433,6 +2479,59 @@ mod tests {
             marker(&t, "mac")?.map(|m| text_of(&m, "key_id")).as_deref(),
             Some("k2")
         );
+        let _ = std::fs::remove_dir_all(dir);
+        Ok(())
+    }
+
+    /// A due backup that a pause holds back says so, and what to press; it's told once a day.
+    #[test]
+    fn a_pause_that_holds_a_backup_is_said() -> Result<()> {
+        let dir = std::env::temp_dir().join(format!("fusion-backup-held-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let io = |e: std::io::Error| PyError::new("OSError", e.to_string());
+        std::fs::create_dir_all(&dir).map_err(io)?;
+        let place = fusion_config::path::PurePath::new(&dir.to_string_lossy());
+        let paths = fusion_config::Paths {
+            home: place.clone(),
+            root: place,
+        };
+        let h = Here::new(
+            fusion_config::Settings::defaults(&paths),
+            fusion_config::Env::default(),
+            dir.clone(),
+        );
+        let given = r#"{"id": "p1", "name": "Disk", "target": "/x/y", "schedule": {"kind": "daily", "at": "02:30"}}"#;
+        let d =
+            pycompat::json_loads(given).map_err(|e| PyError::new("ValueError", e.to_string()))?;
+        let now = clock::time();
+        let last = |days: f64| -> Result<()> {
+            let con = state(&h)?;
+            meta_put(
+                &con,
+                "p1",
+                "last",
+                &dict([("at", float(now - days * 86400.0))]),
+            )
+        };
+        // made a moment ago: nothing is held back
+        last(0.0)?;
+        assert_eq!(held_now(&h, &d, Some(now)), None);
+        // four days without one: said, worth a notification, and not again within the day
+        last(4.0)?;
+        assert_eq!(held_now(&h, &d, Some(now)), Some(true));
+        assert_eq!(held_now(&h, &d, Some(now + 60.0)), None);
+        assert_eq!(held_now(&h, &d, Some(now + 90000.0)), Some(true));
+
+        let (state, say) = while_paused(
+            "first",
+            "2 GB of 9 GB is safe so far. The rest goes on by itself.",
+        );
+        assert_eq!(state, "waiting");
+        assert!(
+            say.starts_with("2 GB of 9 GB is safe so far. It waits because Fusion is paused."),
+            "{say}"
+        );
+        assert_eq!(while_paused("problem", "The disk is full.").0, "problem");
         let _ = std::fs::remove_dir_all(dir);
         Ok(())
     }

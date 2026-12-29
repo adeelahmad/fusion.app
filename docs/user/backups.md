@@ -38,7 +38,7 @@ Each place says **Last good backup** and how long ago, with one of these:
 |---|---|
 | **Good** | The last backup finished, and what Fusion read back was right. |
 | **First backup** | The first one isn't finished. It shows how much is safe so far. |
-| **Waiting** | The drive isn't connected or the cloud drive can't be reached. Fusion goes on by itself. |
+| **Waiting** | The drive isn't connected, the cloud drive can't be reached, or Fusion is paused. Fusion goes on by itself, after a pause when you resume it. To back up during a pause, press **Back up now**. |
 | **Needs you** | Something only you can fix, such as a full drive or a sign-in that ended. It says what to do. |
 
 You can close Fusion, unplug the drive or lose the connection at any time. The next backup goes on from what was sent.

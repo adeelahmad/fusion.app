@@ -955,7 +955,7 @@ pub fn derivative_file(
 
 /// What the page of a recording makes from it when asked (ADR-166): these can be deleted again, for the space they
 /// take; what Fusion worked out about a file (its keyframes, its text) can't be taken away one by one.
-pub const COPIES: [&str; 8] = [
+pub const COPIES: [&str; 9] = [
     "call",
     "converted",
     "enlarged",
@@ -963,6 +963,7 @@ pub const COPIES: [&str; 8] = [
     "redacted",
     "restored",
     "sound",
+    "spotlight",
     "subtitled",
 ];
 

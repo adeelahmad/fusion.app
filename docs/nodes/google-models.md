@@ -45,6 +45,14 @@ finished when the speaker rests. *Parakeet* is quick and knows 25 European langu
 speech model* is the one that transcribes your recordings: it knows Punjabi, Urdu and many more, and is slower.
 *Save the words* keeps them as a text file. The sound is never kept.
 
+**Something on your face.** With *Face mesh*, **Put on** draws sunglasses, a party hat, a moustache, or dog ears and a nose
+that follow your head, or a drawn face in place of yours that blinks, looks and opens its mouth as you do. With *Hands and
+gestures*, **From the fingertips** leaves a trail of light or sparks. *Save this picture* saves what you see.
+
+**A sign that does something.** Under *Hands and gestures*, **Make a sign do something**: a thumb up, a victory sign, an open
+palm and four more can save the picture, save it three seconds later, start or stop writing down what is said, or turn
+the camera off. Hold the sign for about a second.
+
 Programs have the same at `POST /api/live`: `{"step": "image.hands", "params": {}, "picture": "<data URL>"}`, or
 `{"step": "sound.classify", "sound": "<base64, 16 kHz, 16-bit>"}`. Following
 and words need a `session` (a name you make up, the same for each call), and `"end": true` when done; one left alone
@@ -64,6 +72,7 @@ ends after a minute:
 | `image.cutout` | Cut out people and things | people; or hair, skin, clothes and accessories; or hair alone; or twenty everyday things |
 | `image.touch` | Cut out what I mark | whatever is under a stroke or a dot. A second stroke, on what isn't the thing, takes that part away |
 | `image.background` | Change the background | a copy of the picture with everything but the cut-outs cleared, blurred or painted over |
+| `video.spotlight` | Blur or keep what you press on | a copy of a video with the things pressed on blurred, or kept while everything else is dimmed, blurred, black or green. By hand: open the video, *Make a copy* |
 | `objects.follow` | Follow things | a thing shown once is cut out of every later frame, with the times it goes out of sight and comes back |
 
 **By hand:** open a picture, then *Cut out*. Draw over the thing, switch to *Not part of it* to take something away,

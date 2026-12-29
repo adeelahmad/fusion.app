@@ -30,7 +30,7 @@
 //!   older ones.
 //! - `bodies-and-gaze` and `video-bodies-and-gaze` (ADR-088): body pose, where faces look (and at whom) and
 //!   cut-outs of the objects found, on a picture or on a video's keyframes. Run by hand.
-//! - `video-subtitles`, `video-blur`, `split-recording`, `video-convert`, `video-larger`, `video-script-subtitles`,
+//! - `video-subtitles`, `video-blur`, `video-spotlight`, `split-recording`, `video-convert`, `video-larger`, `video-script-subtitles`,
 //!   `call-sides`, `loudness` and `video-quiet-parts`
 //!   (ADR-166): what a
 //!   recording's page makes from it: subtitles put on, faces and private text blurred for sharing, a long meeting
@@ -76,6 +76,8 @@ pub const VIDEO_UPSCALE: &str = "video-frames-upscale";
 /// What a recording's page makes from it (ADR-166); each run by hand.
 pub const VIDEO_SUBTITLES: &str = "video-subtitles";
 pub const VIDEO_BLUR: &str = "video-blur";
+/// (ADR-179)
+pub const VIDEO_SPOTLIGHT: &str = "video-spotlight";
 pub const SPLIT_RECORDING: &str = "split-recording";
 pub const VIDEO_CONVERT: &str = "video-convert";
 pub const VIDEO_QUIET_PARTS: &str = "video-quiet-parts";
@@ -246,7 +248,7 @@ pub const DOC_EVAL_DATASET: &str = "doc-eval";
 pub const DISTILL_DATASET: &str = "distilled";
 pub const IMAGE_QA_DATASET: &str = "image-qa";
 /// Ids no user flow can have: the built-in flows', and the routes' own words under `/api/flows/`.
-pub const RESERVED: [&str; 63] = [
+pub const RESERVED: [&str; 64] = [
     // (`make::FLOWS`)
     "make-text",
     "make-episode",
@@ -261,6 +263,7 @@ pub const RESERVED: [&str; 63] = [
     VIDEO_LARGER,
     VIDEO_SUBTITLES,
     VIDEO_BLUR,
+    VIDEO_SPOTLIGHT,
     SPLIT_RECORDING,
     VIDEO_CONVERT,
     VIDEO_QUIET_PARTS,
@@ -1726,6 +1729,18 @@ pub fn video_blur_json() -> Value {
     )
 }
 
+/// `video-spotlight` (ADR-179): a copy with the things pressed on blurred, or kept while the rest goes.
+pub fn video_spotlight_json() -> Value {
+    let nodes = json!([{"id": "spotlight", "step": "video.spotlight", "title": "Blur or keep what you press on"}]);
+    by_hand(
+        VIDEO_SPOTLIGHT,
+        "Video: blur or keep what you press on",
+        &["video"],
+        nodes,
+        json!([]),
+    )
+}
+
 /// `split-recording` (ADR-166): a long meeting cut into files at its breaks and pauses.
 pub fn split_recording_json() -> Value {
     let nodes = json!([
@@ -1876,6 +1891,7 @@ pub fn flows() -> Result<Vec<Flow>, Vec<Problem>> {
     for f in crate::make::flows() {
         all.push(Flow::from_json(&f.to_string())?);
     }
+    all.push(Flow::from_json(&video_spotlight_json().to_string())?);
     Ok(all)
 }
 
@@ -1922,6 +1938,7 @@ pub fn is_builtin(id: &str) -> bool {
         || id == CATCH_UP
         || id == VIDEO_SUBTITLES
         || id == VIDEO_BLUR
+        || id == VIDEO_SPOTLIGHT
         || id == SPLIT_RECORDING
         || id == VIDEO_CONVERT
         || id == VIDEO_QUIET_PARTS

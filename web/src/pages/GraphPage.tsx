@@ -1,7 +1,7 @@
 // The knowledge graph of the whole archive: who talks with whom and what they talk about. Map: everything, a
-// collection or a person; "Same thing?": names that may be one thing, to merge or tell apart; Groups: what hangs
+// collection or a person; Possible doubles: names that may be one thing, to merge or tell apart; Groups: what hangs
 // together, described by AI on request; Ask: questions answered from the recordings with their lines as sources;
-// History: merges (each undoable) and names you removed.
+// Changes to undo: merges (each undoable) and names you removed.
 import {useState} from 'react';
 import {Badge} from '@react-spectrum/s2/Badge';
 import {Checkbox} from '@react-spectrum/s2/Checkbox';
@@ -32,8 +32,8 @@ import {NeedsAI} from '../components/SetUpAI';
 
 interface Status {entities: number; relations: number; built: number; refined: number; waiting: number; linked: number; pairs: number; groups: number; bans: number; ai: boolean; auto: boolean; dbpedia_mode: string}
 
-const GRAPH_TABS: [string, string][] = [['map', 'Everything'], ['same', 'Possible duplicates'], ['groups', 'Groups'], ['claims', 'Claims'],
-  ['ask', 'Ask'], ['history', 'History']];
+const GRAPH_TABS: [string, string][] = [['map', 'Explore'], ['groups', 'Groups'], ['claims', 'Claims'], ['ask', 'Ask'],
+  ['same', 'Possible doubles'], ['history', 'Changes to undo']];
 
 export function GraphPage() {
   let {params} = useLocation();
@@ -42,7 +42,7 @@ export function GraphPage() {
   let s = status.data;
   let tabs: [string, string][] = GRAPH_TABS.map(([k, label]) => [k, k === 'same' && s?.pairs ? `${label} (${s.pairs})` : label]);
   return (
-    <div className="fu-page" data-width="full">
+    <div className="fu-page fu-graphpage" data-width="full">
       <PageHead title="Graph" tabs={tabs} tab={tab} onTab={k => setParams({tab: k === 'map' ? null : k}, {replace: true})}
         sub={s ? `${plural(s.entities, 'name')} and ${plural(s.relations, 'link')} from ${plural(s.built, 'recording')}`
           + (s.refined ? `, ${s.refined} refined with AI` : '') + (s.linked ? `; ${s.linked} linked to DBpedia` : '') : undefined}
@@ -104,7 +104,9 @@ function MapTab() {
   let scope = (params.get('scope') || 'all') as 'all' | 'collection' | 'voice' | 'file' | 'group';
   let ref = params.get('ref') || undefined;
   let pick = scope === 'all' ? 'all' : `${scope}:${ref}`;
-  return <ScopedGraph key={pick} scope={scope} refId={ref} height={Math.max(520, Math.min(860, window.innerHeight - 330))} />;
+  let at = params.get('at') || undefined;
+  let find = params.get('q') || undefined;
+  return <ScopedGraph key={`${pick} ${at || ''} ${find || ''}`} scope={scope} refId={ref} at={at} find={find} fill />;
 }
 
 interface DupPair {
@@ -177,7 +179,7 @@ function DuplicatesTab({onChanged}: {onChanged: () => void}) {
       </div>
       <p className="fu-muted" style={{margin: 0, maxWidth: 860}}>
         Pairs that may be one thing under two names, strongest first. Same merges them into the name you keep (the other stays
-        as another name for it, and History can undo it); Different means they aren’t asked again.
+        as another name for it, and Changes to undo can take it back); Different means they aren’t asked again.
       </p>
       {res.error && <p className={style({font: 'body', color: 'negative'})}>{res.error.message}</p>}
       {d && !d.pairs.length && (

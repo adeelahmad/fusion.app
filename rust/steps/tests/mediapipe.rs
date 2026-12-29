@@ -480,3 +480,30 @@ fn objects_two_more_ways() {
         .unwrap();
     println!("{table:?}");
 }
+
+/// Google's own test portrait (a person smiling before flags, the hair at the picture's edge) held to what a
+/// passport and a badge ask for: as it is, blurred, dark, and on a larger sheet.
+#[test]
+fn a_photo_for_a_passport() {
+    let Some(dir) = dir() else { return };
+    let wrong = |img: &DynamicImage, kind: &str| -> Vec<&'static str> {
+        let (checks, _) = fusion_steps::checks::look(img, kind).unwrap();
+        checks
+            .iter()
+            .filter(|c| c.fix.is_some())
+            .map(|c| c.id)
+            .collect()
+    };
+    let portrait = picture(&dir, "portrait.jpg");
+    assert_eq!(
+        wrong(&portrait, "passport"),
+        ["room", "size", "mouth", "behind"]
+    );
+    assert!(wrong(&portrait.blur(6.0), "passport").contains(&"sharp"));
+    assert!(wrong(&portrait.brighten(-170), "passport").contains(&"light"));
+    assert_eq!(wrong(&portrait, "badge"), ["room"]);
+    let mut sheet = DynamicImage::new_rgb8(portrait.width() + 400, portrait.height() + 200);
+    fusion_images::image::imageops::overlay(&mut sheet, &portrait, 200, 200);
+    assert!(wrong(&sheet, "badge").is_empty());
+    assert_eq!(wrong(&picture(&dir, "burger.jpg"), "badge"), ["one"]);
+}

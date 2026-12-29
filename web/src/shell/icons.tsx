@@ -5,6 +5,7 @@ import {isValidElement, ReactNode} from 'react';
 const PATHS = {
   home: <path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z" />,
   library: <path d="M4 4h4v16H4zM10 4h4v16h-4zM16.5 5l3.5-1 1 15-3.6 1z" />,
+  graph: <><circle cx="6" cy="6.5" r="2.6" /><circle cx="18" cy="8" r="2.6" /><circle cx="10.5" cy="18" r="2.6" /><path d="M8.6 6.8l6.8.9M7 8.900l2.500 6.700M16.500 10.100l-4.400 5.800" /></>,
   people: <><circle cx="9" cy="8" r="3.5" /><path d="M2.5 20c0-4 3-6 6.5-6s6.5 2 6.5 6M16 5a3.3 3.3 0 010 6M18 14.5c2.2.8 3.5 2.7 3.5 5.5" /></>,
   capture: <><circle cx="12" cy="12" r="8.5" /><circle cx="12" cy="12" r="3.2" fill="currentColor" /></>,
   teach: <path d="M2.5 9L12 4.5 21.5 9 12 13.5zM6.5 11v5c3 2.6 8 2.6 11 0v-5M21.5 9v5.5" />,

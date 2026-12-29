@@ -119,9 +119,16 @@ export const PARTS: TryPart[] = [
     {
       id: 'live', title: 'Wave at the camera', minutes: 2,
       why: 'See what a workflow would find before you build one.',
-      todo: ['Press Turn on the camera, and allow it.', 'Give a thumbs up, then pick Body pose, then People cut out.', 'Turn on the microphone and clap.'],
-      see: 'Points on each finger and “Thumb up”, then your outline. Clapping appears in the list of sounds.',
+      todo: ['Press Turn on the camera, and allow it.', 'Give a thumbs up, then pick Body pose, then People cut out.', 'Pick Face mesh, and put on the sunglasses, then the drawn face.', 'Turn on the microphone and clap.'],
+      see: 'Points on each finger and “Thumb up”, then your outline. The glasses follow your head. Clapping appears in the list of sounds.',
       href: '/capture/live', open: 'Open Live'
+    },
+    {
+      id: 'check', title: 'Take a passport photo', minutes: 2,
+      why: 'It tells you what is wrong before the office does.',
+      todo: ['Open Passport photo and press Use the camera.', 'Do what it says until it takes the photo.', 'Open Ask questions and change the message: the answers change with it.'],
+      see: 'A tick for each thing that is right, and the photo cut to size.',
+      href: '/check?tab=photo', open: 'Open Check'
     }
   ]},
   {id: 'family', title: 'Papers and family', about: 'Whose it is, what’s in it and when it runs out.', steps: [

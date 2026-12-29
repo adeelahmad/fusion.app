@@ -100,6 +100,13 @@
    "words": ""
   },
   {
+   "href": "/check",
+   "label": "Check",
+   "also": "",
+   "about": "Questions about a text, picture or sound, how alike two things are, and passport photos",
+   "words": "Ask yes or no, pick one or score, Compare two texts, pictures or sounds, Check a passport or badge photo with the camera, Say how a text reads: positive or negative, Draw and let it guess"
+  },
+  {
    "href": "/clipboard",
    "label": "Clipboard",
    "also": "",
@@ -213,10 +220,17 @@
   },
   {
    "href": "/graph",
-   "label": "Map",
+   "label": "Graph",
+   "also": "Graph map",
+   "about": "How it all connects",
+   "words": "Turn it in 3D, Walk from one thing to the next, Groups and trees, Find the path between two, Refine with AI, Build again, Export it"
+  },
+  {
+   "href": "/graph?tab=ask",
+   "label": "Ask the graph",
    "also": "",
-   "about": "People, places and topics, and how they connect",
-   "words": "Refine with AI, Build again, Snapshots"
+   "about": "A question about how people and things connect",
+   "words": ""
   },
   {
    "href": "/graph?tab=claims",

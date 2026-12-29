@@ -227,7 +227,7 @@ Two services, started and kept running together by `fusion serve` (restarted if 
   a named pipe), which only your user can open; `fusion serve`'s web app then talks to the API through it (`Fusion
   ui --api unix:/path/api.sock` does too). Or give a path; empty is off.
 
-**How it looks (Fusion Attention)**: the places down the left (Home, Library, People, Capture, Teach, Automate,
+**How it looks (Fusion Attention)**: the places down the left (Home, Library, Graph, People, Capture, Teach, Automate,
 Settings; tabs at the bottom on a phone), a row on top with the search box and what Fusion is doing, and the place's
 sections beside the page (see [getting-around.md](getting-around.md)). The page scrolls; the rest stays, and the player
 sits at the foot. In the Library, your **collections** are under the sections: starred first, bold with a count when

@@ -149,6 +149,7 @@ pub fn corrections(st: &Store, home: &Path, lp: Loop) -> Result<i64> {
             .filter(|l| l.kind.checked())
             .count() as i64),
         Loop::Cheap => count(st, "prefer_picks", "SELECT COUNT(*) AS n FROM prefer_picks"),
+        Loop::Ask => super::teacher::needed(lp)?.corrections(st, home),
     }
 }
 
@@ -164,6 +165,7 @@ pub fn in_use(home: &Path, lp: Loop) -> Option<String> {
             let c = fusion_reads::cheap::load(home);
             c.on.then(|| c.model_name()).filter(|m| !m.is_empty())
         }
+        Loop::Ask => super::teacher::of(lp).and_then(|t| t.in_use(home)),
     }
 }
 
@@ -193,6 +195,7 @@ pub fn switch(
             c.model = model.to_string();
             fusion_reads::cheap::save(home, &c).map_err(value_error)
         }
+        Loop::Ask => super::teacher::needed(lp)?.switch(st, home, name),
     }
 }
 
@@ -214,6 +217,7 @@ pub fn train(
         Loop::Rerank => rerank(st, home, opts, current, api),
         Loop::Speech => speech(st, home, s, api),
         Loop::Cheap => cheap(st, home, s),
+        Loop::Ask => Err(value_error("Ask's model is taught by its own teacher")),
     }
 }
 
@@ -287,7 +291,7 @@ fn meaning(
         base: Some(before),
         current: Some(current_score),
         cand: Some(auc_of(&fitted.report.after)),
-        report: json!({"report": fitted.report, "current": fitted.current, "answers": fitted.answers,
+        report: json!({"report": fitted.report, "current": fitted.current, "answers": fitted.answers, "sure": fitted.sure,
                        "steps": fitted.steps, "best_step": fitted.best_step, "base_model": base}),
         note: None,
     }))
@@ -350,24 +354,27 @@ fn picks(st: &Store) -> Result<Vec<Pick>> {
 /// A held-out pick: the question's vector, the passages' vectors, the one picked.
 type Held = (Vec<f32>, Vec<Vec<f32>>, usize);
 
-/// How often the picked passage scores first among those shown, through `w` (None: the model as it is).
-fn first_rate(w: Option<&[f32]>, dim: usize, held: &[Held]) -> f64 {
-    if held.is_empty() {
-        return 0.0;
-    }
-    let hits = held
-        .iter()
-        .filter(|(q, ps, picked)| {
+/// Whether the picked passage scores first among those shown (1 or 0 for each pick), through `w` (None: the model
+/// as it is).
+fn firsts(w: Option<&[f32]>, dim: usize, held: &[Held]) -> Vec<f64> {
+    held.iter()
+        .map(|(q, ps, picked)| {
             let scores: Vec<f32> = ps.iter().map(|p| eval::score(w, dim, q, p)).collect();
             let best = scores
                 .iter()
                 .enumerate()
                 .max_by(|a, b| a.1.total_cmp(b.1))
                 .map(|(i, _)| i);
-            best == Some(*picked)
+            f64::from(u8::from(best == Some(*picked)))
         })
-        .count();
-    hits as f64 / held.len() as f64
+        .collect()
+}
+
+fn mean(v: &[f64]) -> f64 {
+    if v.is_empty() {
+        return 0.0;
+    }
+    v.iter().sum::<f64>() / v.len() as f64
 }
 
 fn rerank(
@@ -453,12 +460,14 @@ fn rerank(
     }
     let trained = train::train(dim, &tr, &va, &opts.train).map_err(value_error)?;
     let weights = current_weights(home, &base, current);
-    let before = first_rate(None, dim, &held);
-    let now_score = weights
+    let as_is = firsts(None, dim, &held);
+    let using = weights
         .as_deref()
         .filter(|w| w.len() == dim * dim)
-        .map_or(before, |w| first_rate(Some(w), dim, &held));
-    let after = first_rate(Some(&trained.weight), dim, &held);
+        .map_or_else(|| as_is.clone(), |w| firsts(Some(w), dim, &held));
+    let new = firsts(Some(&trained.weight), dim, &held);
+    let (before, now_score, after) = (mean(&as_is), mean(&using), mean(&new));
+    let sure = eval::sure(&using, &new);
     let name = tune_store::next_name(st)?;
     let answers =
         json!({"picks": n_train, "held_out": held.len(), "validation": va.len(), "pairs": pairs});
@@ -483,7 +492,7 @@ fn rerank(
         base: Some(before),
         current: Some(now_score),
         cand: Some(after),
-        report: json!({"report": report, "answers": answers, "steps": trained.steps,
+        report: json!({"report": report, "answers": answers, "sure": sure, "steps": trained.steps,
                        "best_step": trained.best_step, "base_model": base}),
         note: None,
     }))

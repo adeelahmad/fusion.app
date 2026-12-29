@@ -557,8 +557,12 @@ fn a_request_by_its_meaning() {
         Some("Backups")
     );
     assert_eq!(
-        page_asked("Take me to the map").map(|p| p.label.as_str()),
-        Some("Map")
+        page_asked("Take me to the map").map(|p| p.href.as_str()),
+        Some("/graph")
+    );
+    assert_eq!(
+        page_asked("open the graph").map(|p| p.href.as_str()),
+        Some("/graph")
     );
     assert_eq!(
         page_asked("open the workflows page").map(|p| p.href.as_str()),

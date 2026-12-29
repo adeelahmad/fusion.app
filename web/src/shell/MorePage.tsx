@@ -48,7 +48,7 @@ export default function MorePage() {
         <>
           {phone && (
             <nav className="fu-more" aria-label="Places without a tab">
-              {PLACES.filter(p => ['teach', 'automate', 'settings'].includes(p.id)).map(p => (
+              {PLACES.filter(p => ['graph', 'teach', 'automate', 'settings'].includes(p.id)).map(p => (
                 <a key={p.id} href={p.href} className="fu-moreitem" data-place onClick={e => go(e, p.href)}>
                   <span className="fu-moreicon"><Line name={p.icon} /></span>
                   <span><b>{p.label}</b><span>{p.about}</span></span>

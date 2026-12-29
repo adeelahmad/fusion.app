@@ -28,7 +28,7 @@ export default function HomePage() {
   let empty = !!kinds.data && !kinds.data.kinds.some(k => k.count);
   let last = (recent.data?.suggestions || []).filter(s => s.kind === 'recent').slice(0, 3);
   let chips: [string, string][] = last.length ? last.map(s => [s.text, findHref(s.q)]) : IDEAS;
-  let links: [string, string][] = [['Ask', '/ask'], ['Scenes', '/scenes'], ['Advanced search', '/find/advanced'], ['Dashboard', '/dashboard'], ['All features', '/more']];
+  let links: [string, string][] = [['Ask', '/ask'], ['Graph', '/graph'], ['Scenes', '/scenes'], ['Advanced search', '/find/advanced'], ['Dashboard', '/dashboard'], ['All features', '/more']];
   return (
     <div className="fu-home">
       <h1 className="fu-homelogo"><FusionMark size={phone ? 64 : 96} /><span>Fusion</span></h1>

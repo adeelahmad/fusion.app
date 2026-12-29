@@ -451,6 +451,12 @@
     "u"
    ],
    [
+    "👋",
+    "Live camera and sound",
+    "Hands, faces, bodies, objects and 521 kinds of sound found as they happen, drawn over your camera. Nothing is kept unless you save a picture.",
+    "u"
+   ],
+   [
     "📤",
     "Send anything to Fusion",
     "Right-click a file, a link or some words in any app. It works while Fusion is closed, and the original stays put.",
@@ -800,6 +806,12 @@
     "Several models",
     "Your main model plus Ollama on this computer or a second provider, with a fallback. Ask can also read folders you allow and search the web.",
     "r"
+   ],
+   [
+    "💎",
+    "Gemma 4 on your computer",
+    "A larger free model for Ask and every AI step. It looks at pictures and listens to sounds too, with nothing sent anywhere.",
+    "u"
    ],
    [
     "📎",

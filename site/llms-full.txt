@@ -99,6 +99,7 @@ People are the centre: their voices, faces and names in one place.
 - **Right matches** (Developed and tested): Fix wrong matches with Select all, Select none and a similarity slider, or add faces by hand.
 - **Tag people in a picture** (Developed, not yet tested for real): Type a name under a face and it shows on that person's page.
 - **Record several cameras at once** (Developed, not yet tested for real): Cameras, microphones, screens and windows together, each on its own track. Watch them side by side, or hear one microphone alone.
+- **Live camera and sound** (Developed, not yet tested for real): Hands, faces, bodies, objects and 521 kinds of sound found as they happen, drawn over your camera. Nothing is kept unless you save a picture.
 - **Send anything to Fusion** (Developed, not yet tested for real): Right-click a file, a link or some words in any app. It works while Fusion is closed, and the original stays put.
 - **Take your photos out of iCloud** (Tested on a Mac): Originals, Live Photos, albums and favourites into folders of your own, with a check that nothing is missing.
 - **Catch up before you call** (Tested on a Mac): What you said you'd do, what to ask about and who it's been a while with, each with the moment to play. Free, on your computer.
@@ -168,6 +169,7 @@ Your own AI engineers: tell them what you want and they do it, asking before any
 - **Deep research and reports** (Tested on a Mac): Quick answers or deep research over many steps, and a report saved with your notes. Stop any time and continue from the last step.
 - **Export and collect conversations** (Tested on a Mac): Save any conversations as OpenAI-style JSON to train on, Markdown, HTML or PDF, and gather what the AI read into a collection.
 - **Several models** (Tested on a Mac): Your main model plus Ollama on this computer or a second provider, with a fallback. Ask can also read folders you allow and search the web.
+- **Gemma 4 on your computer** (Developed, not yet tested for real): A larger free model for Ask and every AI step. It looks at pictures and listens to sounds too, with nothing sent anywhere.
 - **Attachments and chat folders** (Developed and tested): Attach files or give a chat its own folder, and the AI reads only inside it.
 - **A safe shell per chat** (Developed, not yet tested for real): Each conversation gets its own sandboxed computer, and fixes you make become training labels.
 - **Connect ChatGPT and other apps** (Developed, not yet tested for real): Secure sign-in lets ChatGPT and other AI apps use Fusion, and you approve each one.

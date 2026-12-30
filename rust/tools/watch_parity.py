@@ -6,6 +6,9 @@ pytts run, stopping, pausing and killing runs, the queue's controls, remote fold
 claims with another node about), and compares every step's answer, the events and messages, the run logs
 and what the catalogue, the mirror and the remote hold afterwards (times of now and pids aside).
 
+Two differences are meant, and checked as such: a run log's first line names the product (Fusion, once pytts:
+ADR-094), and a status also counts the other kinds of file a folder has (`left_kinds`, which the original lacks).
+
     cd rust/watch && CARGO_TARGET_DIR=../app/target cargo build --release --features python-original --example watch_probe
     python3.11 -I rust/tools/watch_parity.py
 """
@@ -210,6 +213,7 @@ def run_logs():
         lines = []
         for line in p.read_text(encoding="utf-8", errors="replace").splitlines():
             line = re.sub(r"^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d ", "", line)
+            line = re.sub(r"^Fusion (?=[\d.]+: transcribing )", "pytts ", line)  # (the product's name: ADR-094)
             line = re.sub(r"pid \d+", "pid N", line)
             line = re.sub(r"after \d+h\d\dm\d\ds", "after T", line)
             lines.append(norm(line))
@@ -316,7 +320,8 @@ async def play(conf, steps, setup, after):
     return got
 
 
-def report(name, got):
+def report(name, got, left=None):
+    """`left`: the other kinds of file Fusion's status should count, by folder (the original never did)."""
     py, rs = got["python"], got["rust"]
     (WORK / f"answers-{name.replace(' ', '-')}.json").write_text(json.dumps(got, indent=1, ensure_ascii=False))
     for a in py["answers"]:  # (the same error on both sides is the same, but worth seeing)
@@ -324,6 +329,8 @@ def report(name, got):
             print(f"  note: {a['step'] if isinstance(a['step'], str) else a['step']['do']} answered {a['error']!r}")
     for i, (a, b) in enumerate(zip(py["answers"], rs["answers"])):
         step = a["step"] if isinstance(a["step"], str) else a["step"]["do"]
+        if step == "status" and isinstance(b.get("ok"), dict):
+            compare(f"{name} {i:02d} other kinds left", left, b["ok"].pop("left_kinds", None))
         compare(f"{name} {i:02d} {step}", a, b)
     if len(py["answers"]) != len(rs["answers"]):
         FAILS.append(f"{name} answers")
@@ -406,7 +413,7 @@ async def local_folders():
         return {"catalogue": catalogue(db), "run logs": run_logs(), "files": tree(rec)}
     got = await play(conf, steps, setup, after)
     os.environ.pop("FAKE_RUN_DB", None)
-    report("local", got)
+    report("local", got, left={str(rec / "Music"): {"document": 1}})  # (notes.txt)
 
 
 async def stopping_runs():

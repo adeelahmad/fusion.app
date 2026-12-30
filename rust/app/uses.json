@@ -209,6 +209,7 @@
   {"id": "objects", "name": "Objects, and finding things by words", "place": "Docs", "sent": "flows", "steps": ["image.detect", "image.find"], "rows": ["Objects (YOLOX), find in picture by words"]},
   {"id": "objects-tab", "name": "Objects in a picture or a video", "place": "Docs", "sent": "files", "does": ["GET /api/resources/{}/objects", "GET /api/resources/objects"], "rows": ["An Objects tab beside a picture, video or"]},
   {"id": "found", "name": "What Fusion found, confirmed", "place": "Home", "sent": "files", "does": ["* /api/questions", "* /api/questions/**"], "steps": ["see.happening", "people.look", "people.sound", "text.dates"], "left": ["catalogue: SELECT COUNT(*), MAX(at) FROM confirm_answers WHERE undone IS NULL"], "rows": ["Everything captured from pictures, video"]},
+  {"id": "games", "name": "Games, and your own AI", "place": "Home", "sent": "files", "pages": ["/games"], "does": ["POST /api/your-ai"], "rows": ["Five games to say what's right"]},
   {"id": "captions", "name": "Captions", "place": "Docs", "sent": "flows", "steps": ["image.caption", "image.describe"], "rows": ["Built-in captioners: BLIP and Florence-2"]},
   {"id": "sidecars", "name": "Details written beside pictures", "place": "Docs", "sent": "flows", "steps": ["meta.sidecar"], "rows": ["XMP / IPTC metadata and sidecars, Google"]},
   {"id": "moderate", "name": "Sensitive pictures flagged", "place": "Docs", "sent": "flows", "steps": ["image.moderate"], "rows": ["image.moderate: flag sensitive pictures"]},

@@ -20,6 +20,9 @@ struct Question: Encodable, Sendable {
     static func todo(_ text: String, home: String) -> Question { Question(do: "todo", text: text, home: home) }
     static func home(_ kind: String, _ name: String) -> Question { Question(do: "home", kind: kind, name: name) }
     static func tick(_ id: Int, yes: Bool) -> Question { Question(do: "tick", id: id, yes: yes) }
+    static let play = Question(do: "play")
+    static func answer(_ id: String, _ kind: String) -> Question { Question(do: "answer", kind: kind, name: id) }
+    static let unsay = Question(do: "unsay")
     static let todos = Question(do: "todos")
     static let waiting = Question(do: "waiting")
     static let catchUp = Question(do: "catch_up")
@@ -33,6 +36,8 @@ struct Thing: Decodable, Sendable, Hashable, Identifiable {
     var text: String
     var link: String
     var decide: Bool
+    /// A small JPEG in base 64, for what's asked about.
+    var picture: String?
 }
 
 struct Said: Decodable, Sendable {

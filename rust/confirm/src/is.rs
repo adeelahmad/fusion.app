@@ -115,6 +115,28 @@ fn clip(db: &Db, g: &Group, want: &Want) -> Result<Option<Dict>> {
     )
 }
 
+/// Clips one answer covers, for picking out those that aren't: the least sure of what waits (from the middle on once
+/// somebody said no), one of each file before a second of any. Only what can be seen or heard.
+fn members(db: &Db, g: &Group, want: &Want) -> Result<Vec<Dict>> {
+    let skip = if g.said_no { g.waiting / 2 } else { 0 };
+    let rows = db.dicts(
+        &format!(
+            "{FIND} WHERE f.group_id = ? AND f.kind != 'text' AND {} ORDER BY f.sure, f.id LIMIT ? OFFSET ?",
+            wheres(want)
+        ),
+        &[i(g.id), i(want.members as i64 * 10), i(skip)],
+    )?;
+    let mut files = std::collections::HashSet::new();
+    let (first, again): (Vec<Dict>, Vec<Dict>) = rows
+        .into_iter()
+        .filter(|r| at(r, "kind").str_value() == Some("sound") || !find_json(r)["image"].is_null())
+        .partition(|r| files.insert(int_of(at(r, "resource_id"))));
+    let mut out: Vec<Dict> = first.into_iter().chain(again).take(want.members).collect();
+    let sure = |r: &Dict| store::number(at(r, "sure")).unwrap_or(0.5);
+    out.sort_by(|a, b| sure(a).total_cmp(&sure(b)));
+    Ok(out)
+}
+
 /// A find as it's shown.
 pub fn find_json(r: &Dict) -> Value {
     let rid = int_of(at(r, "resource_id")).unwrap_or(0);
@@ -233,7 +255,17 @@ fn why(node: &str, conf: Option<f64>) -> String {
 }
 
 fn question(db: &Db, g: &Group, want: &Want) -> Result<Option<Value>> {
-    let Some(c) = clip(db, g, want)? else {
+    // (with others beside it, the least sure of those shown asks: a yes covers them all)
+    let several = if want.members > 1 {
+        members(db, g, want)?
+    } else {
+        Vec::new()
+    };
+    let one = match several.first() {
+        Some(c) if several.len() > 1 => Some(c.clone()),
+        _ => clip(db, g, want)?,
+    };
+    let Some(c) = one else {
         return Ok(None);
     };
     let sure = store::number(at(&c, "sure")).unwrap_or(0.5);
@@ -246,7 +278,7 @@ fn question(db: &Db, g: &Group, want: &Want) -> Result<Option<Value>> {
         "facts" | "questions" | "descriptions" => label,
         _ => g.concept.clone(),
     };
-    Ok(Some(json!({
+    let mut q = json!({
         "id": format!("is-{}", g.id),
         "ask": "is",
         "topic": g.topic,
@@ -257,7 +289,11 @@ fn question(db: &Db, g: &Group, want: &Want) -> Result<Option<Value>> {
         "others": others(db, g)?,
         "clip": find_json(&c),
         "covers": covers(db, g, sure)?,
-    })))
+    });
+    if several.len() > 1 {
+        q["members"] = several.iter().map(find_json).collect();
+    }
+    Ok(Some(q))
 }
 
 /// How many wait in these groups, and in how many files.
@@ -650,12 +686,13 @@ pub fn in_file(
     Ok(out)
 }
 
-/// How often Fusion was right, for each topic: of the clips a person answered yes or no to.
+/// How often Fusion was right, for each topic: of the guesses a person answered yes or no to.
 pub fn right(st: &Store) -> Result<Vec<Value>> {
     let rows = st.with(|db| {
         db.dicts(
-            "SELECT topic, SUM(answer = 'yes') AS yes, COUNT(*) AS n FROM confirm_answers WHERE ask = 'is' AND undone IS NULL \
-             AND answer IN ('yes', 'no', 'other') AND json_extract(guess, '$.find') IS NOT NULL GROUP BY topic ORDER BY n DESC",
+            "SELECT topic, SUM(answer = 'yes') AS yes, COUNT(*) AS n FROM confirm_answers WHERE undone IS NULL \
+             AND answer IN ('yes', 'no', 'other') AND json_extract(guess, '$.value') IS NOT NULL \
+             AND (ask != 'is' OR json_extract(guess, '$.find') IS NOT NULL) GROUP BY topic ORDER BY n DESC",
             &[],
         )
     })?;

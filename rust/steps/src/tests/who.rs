@@ -28,6 +28,7 @@ fn emb(x: f32, y: f32) -> Py {
 fn ask(k: &dyn Kind, st: &Store) -> Result<Vec<Value>> {
     let want = Want {
         n: 20,
+        members: 6,
         ..Want::default()
     };
     Ok(k.questions(st, &want)?

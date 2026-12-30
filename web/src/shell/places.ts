@@ -38,6 +38,7 @@ export const PLACES: Place[] = [
   {id: 'home', href: '/', label: 'Home', icon: 'home', about: 'Search, and what needs you', groups: [
     {sections: [
       {href: '/review', label: 'To review', about: 'Names, homes, email and approvals waiting on you', can: ['Confirm what Fusion found in your files', 'Name voices and faces', 'File things into homes and kinds', 'Keep or leave out email', 'Approve a workflow\'s step', 'Merge doubles']},
+      {href: '/games', label: 'Games', about: 'Confirm what Fusion found by playing, and watch your own AI grow', can: ['Swipe yes or no', 'Pick who’s speaking', 'Tap the odd ones out', 'Draw who’s linked to whom', 'Fix a misheard word', 'Name your AI and choose its look']},
       {href: '/briefing', label: 'Briefing', about: 'What matters this morning, or how the day went and what’s next, to read or hear', can: ['Listen to it at once', 'Have it ready as a podcast every morning or evening', 'Choose what goes in, how long it is and who reads it', 'Tick off to-dos in it']},
       {href: '/noticed', label: 'Worth knowing', about: 'What your files say together: clashes, papers that run out, bills above the price', can: ['See each step it rests on, and the file it’s from', 'Say a step isn’t right', 'Draft a message', 'Add it to Catch up']},
       {href: '/find', label: 'Search', about: 'Every file, by words and by meaning', can: ['Search everything at once', 'AI answers with their sources', 'Results from the web', 'Search by voice']},

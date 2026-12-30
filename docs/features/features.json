@@ -1996,6 +1996,21 @@
      "gap": "Run in the cloud (Linux, 30 Dec) with the real models on openly licensed files. Not tried on a Mac yet. Dates are read in English and numbers. Voices and faces taken for people, names and links in the graph are asked about the same way; those were tested on the example library only.",
      "journey": "Add pictures, videos and recordings › To review › What Fusion found › is this a dog? › Yes › every dog at least as sure is confirmed, in every file › Undo if you slipped › open a file › What's in it",
      "verified": false
+    },
+    {
+     "status": "d",
+     "feature": "Five games to say what's right in what Fusion found, the most common first, and an AI the person names and dresses that grows with what it's taught: Swipe (two can play), Who's that?, Odd one out, Connect, Fix the line, and the AI's own turn; on the iPhone and iPad too, and Swipe on the Apple Watch",
+     "where": "Home › Games; More › Games on an iPhone; Swipe on the Apple Watch; ADR-224",
+     "gap": "Played in the cloud (Linux, 30 Dec) in a real browser on invented pictures, voices and names. The iPhone and Watch parts are type-checked and their answers tested, not run on a device yet.",
+     "journey": "Home › Games › name your AI › Swipe › right for yes, left for no › five answers and the round ends › what they settled is confirmed in every file › Undo if you slipped",
+     "verified": false
+    },
+    {
+     "status": "i",
+     "feature": "More small games, arcade games among them, and calling your AI by its name to ask it what you taught it",
+     "where": "asked 30 Dec",
+     "gap": "Not started. The first five games are built. Points and streaks were left out on purpose: they reward speed, and right answers matter more.",
+     "journey": "(Planned) Home › Games › pick a new game › play a round › see what your answers settled"
     }
    ]
   },
@@ -4960,6 +4975,35 @@
     {
      "title": "Tidy up",
      "steps": "Chats › Select › tick several › Delete or Export"
+    }
+   ]
+  },
+  {
+   "match": "Five games to say what's right in what Fusion found, the most common first, and an AI the person names and dresses that grows with what it's taught: Swipe (two can play), Who's that?, Odd one out, Connect, Fix the line, and the AI's own turn; on the iPhone and iPad too, and Swipe on the Apple Watch",
+   "journeys": [
+    {
+     "title": "Start",
+     "steps": "Home › Games › name your AI › Swipe › right for yes, left for no › five answers and the round ends › what they settled is confirmed in every file › Undo if you slipped"
+    },
+    {
+     "title": "Spot what doesn't belong",
+     "steps": "Games › Odd one out › tap those that aren't › Leave out › the rest are confirmed together"
+    },
+    {
+     "title": "Fix a misheard word",
+     "steps": "Games › Fix the line › play it › pick the word, or type it › the same mistake is put right in every recording"
+    },
+    {
+     "title": "Play with someone",
+     "steps": "Games › Swipe › Two players › each answers on the same screen › it counts when you agree"
+    },
+    {
+     "title": "Let your AI go first",
+     "steps": "Games › its turn › it shows what it's surest of › tap what's wrong › the rest are confirmed"
+    },
+    {
+     "title": "On your wrist",
+     "steps": "Fusion on the Apple Watch › Swipe › Yes, No or Not sure"
     }
    ]
   },

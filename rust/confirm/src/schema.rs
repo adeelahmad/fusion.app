@@ -49,7 +49,7 @@ CREATE TABLE IF NOT EXISTS confirm_answers (
   guess TEXT,                      -- JSON: what Fusion thought and how sure it was, as it stood then
   settled INTEGER NOT NULL, files INTEGER NOT NULL,
   before TEXT NOT NULL,            -- JSON: what Undo puts back
-  via TEXT NOT NULL,               -- page|assistant|mcp|api
+  via TEXT NOT NULL,               -- page|phone|watch|assistant|mcp|api
   at REAL NOT NULL, undone REAL);
 CREATE TABLE IF NOT EXISTS confirm_marks (k TEXT PRIMARY KEY, a REAL NOT NULL, b INTEGER NOT NULL, note TEXT);
 CREATE INDEX IF NOT EXISTS derivatives_created ON derivatives(created, id);

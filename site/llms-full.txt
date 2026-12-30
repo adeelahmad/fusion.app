@@ -149,6 +149,7 @@ Find anything, then see how it all connects.
 - **Answers with sources** (Developed, not yet tested for real): An AI answer above your results, from a model on your computer, with numbered sources. Results from the web too, if you add a search server.
 - **One list of what waits for you** (Tested on a Mac): Voices to name, things to file, emails, possible doubles and approvals, answered in one place.
 - **What's in everything, confirmed by you** (Developed, not yet tested for real): Fusion sees, hears and reads what's in your pictures, videos and recordings: things, actions, sounds, places, dates. You confirm the most common first, and one answer settles the same thing everywhere.
+- **Games that tidy your files** (Developed, not yet tested for real): Five short games to say what's right: swipe, spot the odd one out, name a voice. You name your own AI, and it grows with what you teach it.
 - **Knowledge graph** (Developed and tested): An interactive map of people, places and things, with groups, claims and snapshots.
 - **Who matters most, and who goes together** (Tested on a Mac): Each person's rank among your people, and the cluster of people heard with them most, on the People page and every person's page.
 - **3D graph and other views** (Developed and tested): Turn the map in 3D, or lay it out as groups, trees or a list and table. Walk from item to item, box or lasso a selection, find the path between two, export it.
@@ -175,6 +176,7 @@ Find anything, then see how it all connects.
 - **Properties you can change** (Tested on a Mac): Correct what Fusion found about a file, or add your own properties, and search by them.
 - **Tag many files at once** (Tested on a Mac): Tag everything a search finds in one go, by hand or from an AI app.
 - **Search from any app** (Developed, not yet tested for real): One shortcut opens search over whatever app you're in, in place of Spotlight if you like.
+- **More small games** (Open (coming soon)): Planned: arcade games among them, and asking your AI by its name about what you taught it.
 
 ## Knowledge workspace
 
@@ -643,6 +645,8 @@ Private by default, one app, running on your own hardware.
 - Text read from pictures and scans in Gurmukhi (Punjabi), by itself: a small local model (Indic Tiny OCR, 22 MB, downloaded once) reads a file's lines when a few of them turn out to be Punjabi
 - An Objects tab beside a picture, video or recording, like Faces, Facts and Questions
 - Everything captured from pictures, video and sound by itself, and confirmed by you: things, what people are doing, the kind of place, sounds, dates and times said, where a video was made, and gender and feelings as guesses; who is speaking or seen, names, and how they're linked, asked the same way; the most common is asked first, and one answer settles the same find in every file
+- Five games to say what's right in what Fusion found, the most common first, and an AI the person names and dresses that grows with what it's taught: Swipe (two can play), Who's that?, Odd one out, Connect, Fix the line, and the AI's own turn; on the iPhone and iPad too, and Swipe on the Apple Watch
+- More small games, arcade games among them, and calling your AI by its name to ask it what you taught it
 
 ### Documents, email and web
 

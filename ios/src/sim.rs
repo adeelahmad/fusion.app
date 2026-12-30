@@ -44,6 +44,8 @@ fn tab_of(go: &Go) -> (usize, bool) {
         Go::Person { .. } => (3, false),
         Go::More => (4, true),
         Go::Review
+        | Go::Games
+        | Go::Game { .. }
         | Go::ReviewOf { .. }
         | Go::Place { .. }
         | Go::Ideas

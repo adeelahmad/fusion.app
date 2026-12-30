@@ -123,6 +123,7 @@ the **Watch** app on the iPhone and press **Install** beside Fusion. It needs wa
 | **Record** | [Records with the Watch's microphone](recording-on-iphone.md#on-apple-watch), wrist down too. The recording goes to your iPhone, then to Fusion |
 | **Add** | A to-do, a note, a project or an area. Say or write it |
 | **To-dos** | What there is to do. Tap one to tick it off |
+| **Swipe** | [The quickest game](games.md): something Fusion found, right or not. Swipe or tap **Yes**, **No** or **Not sure**, and **Undo** |
 | **To review** | What waits for you, with **Approve** and **Reject** |
 | **Catch up** | What to do for people, and what to ask them |
 

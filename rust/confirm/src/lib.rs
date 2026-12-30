@@ -25,6 +25,7 @@
 )]
 
 pub mod about;
+pub mod ai;
 pub mod api;
 pub mod concepts;
 pub mod dates;
@@ -36,6 +37,7 @@ pub mod names;
 pub mod schema;
 pub mod settings;
 pub mod store;
+pub mod words;
 
 #[cfg(test)]
 mod tests;

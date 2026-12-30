@@ -27,6 +27,7 @@ mod days;
 pub mod dictate;
 mod fields;
 mod files;
+mod games;
 pub mod kept;
 pub mod keyboard;
 pub mod link;

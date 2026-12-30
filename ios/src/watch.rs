@@ -15,7 +15,12 @@ use fusion_phone::tape::{self, About};
 use objc2::rc::Retained;
 use objc2::runtime::{Bool, ProtocolObject};
 use objc2::{AnyThread, MainThreadMarker, define_class, msg_send};
-use objc2_foundation::{NSData, NSError, NSNumber, NSObject, NSObjectProtocol, NSProcessInfo};
+use objc2_core_foundation::CGSize;
+use objc2_foundation::{
+    NSData, NSDataBase64DecodingOptions, NSDataBase64EncodingOptions, NSError, NSNumber, NSObject,
+    NSObjectProtocol, NSProcessInfo,
+};
+use objc2_ui_kit::UIImage;
 use objc2_watch_connectivity::{
     WCSession, WCSessionActivationState, WCSessionDelegate, WCSessionFile,
 };
@@ -65,7 +70,7 @@ define_class!(
             // (this queue brings the next message too: the answer is found on a thread of its own)
             std::thread::spawn(move || {
                 reply.say(&match q {
-                    Ok(q) => quick::answer(&q).for_watch(),
+                    Ok(q) => smaller(quick::answer(&q)).for_watch(),
                     Err(_) => {
                         Said::no("Update Fusion on your iPhone: it doesn't know this question.")
                     }
@@ -110,6 +115,36 @@ define_class!(
         }
     }
 );
+
+/// Pictures as small as a Watch shows them, so the answer fits one message.
+fn smaller(mut said: Said) -> Said {
+    const SIDE: f64 = 220.0;
+    for t in said.things.iter_mut().filter(|t| !t.picture.is_empty()) {
+        let small = NSData::initWithBase64EncodedString_options(
+            NSData::alloc(),
+            &ns(&t.picture),
+            NSDataBase64DecodingOptions(0),
+        )
+        .and_then(|d| UIImage::imageWithData(&d))
+        .and_then(|i| {
+            // SAFETY: a picture never changes, so any thread may read its size
+            let CGSize {
+                width: w,
+                height: h,
+            } = unsafe { i.size() };
+            let k = (SIDE / w.max(h).max(1.0)).min(1.0);
+            i.imageByPreparingThumbnailOfSize(CGSize::new(w * k, h * k))
+        })
+        .and_then(|i| i.jpeg_representation(0.7));
+        t.picture = small
+            .map(|d| {
+                d.base64EncodedStringWithOptions(NSDataBase64EncodingOptions(0))
+                    .to_string()
+            })
+            .unwrap_or_default();
+    }
+    said
+}
 
 /// Send what waits, with iOS asked for the time it takes when the app isn't open.
 fn send_soon() {

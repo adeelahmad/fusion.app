@@ -1,16 +1,23 @@
 // What Fusion found in files and asks about (ADR-222): /api/questions….
 import {post} from '../api';
 
-export type Topic = 'things' | 'actions' | 'sounds' | 'places' | 'dates' | 'gender' | 'feelings' | 'facts' | 'questions' | 'descriptions' | 'people' | 'names' | 'links';
+export type Topic = 'things' | 'actions' | 'sounds' | 'places' | 'dates' | 'gender' | 'feelings' | 'facts' | 'questions' | 'descriptions' | 'people' | 'names' | 'links' | 'words';
 export type Box = [number, number, number, number];
 
 /** One find: where it was seen, heard or read. */
 export interface Clip {
   find: number; ref: string; kind: 'picture' | 'video' | 'sound' | 'text'; file: string; name: string | null;
   t0: number | null; t1: number | null; page: number | null; box: Box | null; image: string | null; text: string | null; confidence: number | null;
+  /** Where the word that's asked about is in `text`, in letters. */
+  word?: [number, number];
 }
+/** One end of a link: a thing in the graph, and who it is when it's a person. */
+export interface End {id: number; name: string; person: number | null}
 export interface Question {
-  id: string; ask: 'is' | 'person' | 'voice' | 'face' | 'name' | 'link'; topic: Topic; question: string; guess: string | null; why: string; person: string | null; others: string[]; clip: Clip;
+  id: string; ask: 'is' | 'person' | 'voice' | 'face' | 'name' | 'link' | 'word'; topic: Topic; question: string; guess: string | null; why: string; person: string | null; others: string[]; clip: Clip;
+  /** Several of the clips an answer covers, when they were asked for. */
+  members?: Clip[];
+  link?: {a: End; b: End; what: string};
   covers: {finds: number; files: number; kinds: Partial<Record<Clip['kind'], number>>};
 }
 export interface Questions {questions: Question[]; total: number; finds: number; reading: boolean}
@@ -22,6 +29,9 @@ export interface About {
   itself: {kind?: string; dated?: number | null; lat?: number | null; lon?: number | null; place?: {name?: string; city?: string; country?: string} | null; language?: string | null};
 }
 export interface Settled {settled: number; files: number; undo: number}
+/** What the person says to a question. */
+export interface Says {answer: 'yes' | 'no' | 'other' | 'unsure'; value?: string; find?: number; leave_out?: number[]; who?: number}
+export const say = (q: Question, a: Says) => post<Settled>(`/api/questions/${q.id}/answer`, {...a, via: 'page'});
 export interface FoundSettings {gender: boolean; feelings: boolean}
 
 export const undo = (s: Settled) => post('/api/questions/undo', {undo: s.undo});

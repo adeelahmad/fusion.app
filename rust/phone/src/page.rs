@@ -166,6 +166,12 @@ pub enum Go {
     Fields {
         target: String,
     },
+    /// The games (ADR-224), and a round of one of them (`turn`: the AI's), begun when there were this many answers.
+    Games,
+    Game {
+        id: String,
+        began: u64,
+    },
     /// The dictionary and the set-up steps, kept on this device.
     Dictionary,
     /// Words the archive suggests for it.
@@ -531,6 +537,89 @@ pub struct Picture {
     pub button: Option<Button>,
 }
 
+/// The person's own AI, drawn: its look is theirs, and it's as big as what they taught it.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct Pal {
+    /// "": not named yet.
+    pub name: String,
+    /// `drop`, `block` or `cloud`.
+    pub shape: String,
+    /// `coral`, `sun`, `mint`, `sky` or `pink`.
+    pub colour: String,
+    /// From 0 (new) to 1 (as big as it gets).
+    pub grown: f64,
+    /// How much it learned today, from 0 to 1.
+    pub full: f64,
+    pub says: String,
+}
+
+/// One question on a card to swipe: right, left or up, or the button for each. A card that takes no answer is only shown.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct Card {
+    pub title: String,
+    pub picture: Option<String>,
+    pub text: String,
+    pub hear: Option<Act>,
+    pub note: String,
+    pub right: Act,
+    pub left: Act,
+    pub up: Act,
+}
+
+impl Card {
+    /// One that's only shown.
+    pub fn still() -> Card {
+        let nothing = || Act::Copy(String::new());
+        Card {
+            title: String::new(),
+            picture: None,
+            text: String::new(),
+            hear: None,
+            note: String::new(),
+            right: nothing(),
+            left: nothing(),
+            up: nothing(),
+        }
+    }
+
+    pub fn asks(&self) -> bool {
+        matches!(self.right, Act::Do { .. })
+    }
+}
+
+/// Pictures of what may be one thing: the ones that aren't are tapped, and the rest are settled at once.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct Odd {
+    /// Each find, its picture's call and where it's from.
+    pub all: Vec<(i64, String, String)>,
+    /// They belong, but for its `leave_out`.
+    pub keep: Tell,
+    /// None of them do.
+    pub none: Tell,
+    pub said: String,
+    pub undo: Tell,
+}
+
+impl Odd {
+    /// What to tell with these tapped.
+    pub fn left_out(&self, out: &[i64]) -> Tell {
+        if out.len() == self.all.len() {
+            self.none.clone()
+        } else {
+            self.keep.with("leave_out", Value::from(out.to_vec()))
+        }
+    }
+
+    /// What the button says with this many tapped.
+    pub fn label(&self, out: usize) -> String {
+        match out {
+            0 => "All belong".into(),
+            k if k == self.all.len() => "None of them".into(),
+            k => format!("Leave out {k}"),
+        }
+    }
+}
+
 /// Where a search field sends what's typed.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize)]
 pub enum Field {
@@ -583,6 +672,12 @@ pub enum Block {
     /// People in a line: a letter and a name.
     Faces(Vec<(String, Act)>),
     Note(String),
+    /// The person's own AI, and what it says.
+    Pal(Pal),
+    Swipe(Card),
+    Odd(Odd),
+    /// Large buttons, two beside each other.
+    Keys(Vec<Button>),
     /// A quiet link in the middle.
     Link {
         label: String,

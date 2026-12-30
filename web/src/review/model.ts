@@ -77,7 +77,7 @@ export async function load(only?: Part[]): Promise<Review> {
     ask('Email', `/api/mail/inbox?show=waiting&limit=${PER}`), ask('Doubles', `/api/graph/duplicates?section=people&state=open&per=${PER}`),
     ask('Doubles', `/api/graph/duplicates?section=other&state=open&per=${PER}`), ask('Datasets', '/api/datasets'), ask('Same or not?', '/api/same'),
     ask<Papers>('Documents', '/api/papers?state=waiting'), ask<Papers>('Documents', '/api/papers?due=1'),
-    ask<Questions>('What Fusion found', `/api/questions?ask=is,link&n=${PER}`)
+    ask<Questions>('What Fusion found', `/api/questions?ask=is,link,word&n=${PER}`)
   ]);
   let items: Item[] = [];
   let counts: Record<Part, number> = {names: 0, homes: 0, kinds: 0, email: 0, approvals: 0, doubles: 0, answers: 0, papers: 0, found: 0};

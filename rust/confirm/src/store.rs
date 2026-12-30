@@ -312,6 +312,23 @@ pub fn undo(st: &Store, id: i64) -> Result<()> {
     })
 }
 
+/// The last answer given (`via`: from there) that wasn't taken back.
+pub fn last(st: &Store, via: Option<&str>) -> Result<i64> {
+    crate::schema::ensure(st)?;
+    let via = via.unwrap_or("");
+    let id = st.with(|db| {
+        count(
+            db,
+            "SELECT COALESCE(MAX(id), 0) FROM confirm_answers WHERE undone IS NULL AND (? = '' OR via = ?)",
+            &[Py::Str(via.into()), Py::Str(via.into())],
+        )
+    })?;
+    if id == 0 {
+        return Err(lookup_error("there's no answer to take back"));
+    }
+    Ok(id)
+}
+
 /// The answers given, the newest first.
 pub fn answers(st: &Store, limit: i64) -> Result<Vec<Value>> {
     st.with(|db| {

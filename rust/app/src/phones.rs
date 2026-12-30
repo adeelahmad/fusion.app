@@ -101,6 +101,13 @@ pub const PASSED: &[(&str, &str, &str, Needs)] = &[
     ("GET", "changes", "/api/dictionary/changes", Needs::Pairing),
     ("POST", "push", "/api/dictionary/push", Needs::Pairing),
     ("GET", "archive", "/api/dictionary/archive", Needs::Pairing),
+    // (the games, ADR-224: what Fusion asks about, the answers, and the person's own AI)
+    ("GET", "questions", "/api/questions", Needs::Library),
+    ("GET", "town", "/api/questions/people", Needs::Library),
+    ("POST", "said", "/api/questions/{id}/answer", Needs::Change),
+    ("POST", "unsay", "/api/questions/undo", Needs::Change),
+    ("GET", "yourai", "/api/your-ai", Needs::Library),
+    ("POST", "yourai", "/api/your-ai", Needs::Change),
     ("GET", "clips", "/api/clips", Needs::Clips),
     // (one clip whole, its picture or its full text)
     ("GET", "clip", "/api/clips/{id}/content", Needs::Clips),

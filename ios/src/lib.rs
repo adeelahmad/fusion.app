@@ -17,6 +17,7 @@ mod draw;
 mod face;
 mod film;
 mod form;
+mod game;
 mod keys;
 mod later;
 mod list;

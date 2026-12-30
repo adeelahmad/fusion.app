@@ -340,6 +340,29 @@ fn a_no_settles_the_less_sure_and_asks_about_the_middle() {
 }
 
 #[test]
+fn the_last_answer_given_here_is_taken_back() {
+    let h = home("last");
+    let (_, video, _) = dogs(&h);
+    let q = h.ask(&[])["questions"][0].clone();
+    let last = |via: &str| {
+        h.call(
+            "POST /api/questions/undo",
+            &[],
+            &[],
+            &json!({"undo": "last", "via": via}),
+        )
+    };
+    h.say(&q["id"], &json!({"answer": "yes", "via": "watch"}));
+    // the phone gave none, so nothing of the Watch's is touched
+    assert_ne!(last("phone").0, 200);
+    let about = h.about(&format!("x{video}"));
+    assert!(matches!(state(&about, "things", "dog"), Some((s, _)) if s == "yes"));
+    assert_eq!(last("watch").0, 200);
+    let about = h.about(&format!("x{video}"));
+    assert_eq!(state(&about, "things", "dog"), Some(("waiting".into(), 2)));
+}
+
+#[test]
 fn something_else_said_and_not_sure() {
     let h = home("else");
     let (_, video, _) = dogs(&h);
@@ -538,4 +561,60 @@ fn a_large_library_is_gathered_over_several_looks() {
         (v["total"].clone(), v["finds"].clone()),
         (json!(2), json!(10_000))
     );
+}
+
+#[test]
+fn several_clips_are_shown_to_pick_out_the_ones_that_arent() {
+    let h = home("members");
+    let mut made = Vec::new();
+    for (n, c) in [0.6, 0.7, 0.8, 0.9].iter().enumerate() {
+        let f = h.file(&format!("{n}.jpg"), "image");
+        h.found(
+            f,
+            "objects",
+            "image.detect@2",
+            10.0 + n as f64,
+            &json!([{"label": "mug", "confidence": c}, {"label": "cat", "confidence": 0.95}]),
+        );
+        made.push(f);
+    }
+    let v = h.ask(&[("members", "3"), ("topic", "things")]);
+    let q = v["questions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|q| q["guess"] == "mug")
+        .unwrap()
+        .clone();
+    let refs: Vec<&str> = q["members"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|m| m["ref"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        refs,
+        [
+            format!("x{}", made[0]),
+            format!("x{}", made[1]),
+            format!("x{}", made[2])
+        ]
+    );
+    assert_eq!(q["clip"], q["members"][0]);
+    let done = h.say(
+        &q["id"],
+        &json!({"answer": "yes", "find": q["clip"]["find"], "leave_out": [q["members"][1]["find"]]}),
+    );
+    assert_eq!(done["settled"], 4);
+    let of = |n: usize| {
+        state(&h.about(&format!("x{}", made[n])), "things", "mug")
+            .unwrap()
+            .0
+    };
+    assert_eq!([of(0), of(1), of(2), of(3)], ["yes", "no", "yes", "yes"]);
+    h.undo(&done);
+    assert_eq!([of(0), of(1)], ["waiting", "waiting"]);
+    // (the surest first, when asked for: what the AI would say by itself)
+    let v = h.ask(&[("by", "sure"), ("n", "1"), ("topic", "things")]);
+    assert_eq!(asked(&v), ["Is this a cat?"], "{v}");
 }

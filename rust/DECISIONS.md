@@ -8022,6 +8022,32 @@ a dataset, transcripts, a page of notes), and backups, which only restic and Fus
 
 **One-way doors:** the parts' ids and folders, `fusion-export.json` and its `fusion-export/1`, `<home>/export-everything.json`, `/api/everything`, `fusion export-everything`.
 
+## ADR-224: Confirming what Fusion found is played as games, and the person's own AI grows with it
+
+**Date:** 2026-12-30. **Status:** accepted (the owner asked for five games on every platform, an AI the person names and dresses that gets bigger as
+they play, and the AI and the person labeling together; which games and how it grows picked by the thread, from a mockup).
+
+**Context.** ADR-222 asks one question at a time in a list. The owner: "I could be just bored. I can open my Fusion app and then just play tagging
+things or correcting things right", "so that we can solve more with less", with patterns from famous games "but for betterment of the user".
+
+**Decision.**
+1. **A game is a view of `/api/questions`**, never a source of its own: the same questions, the same answers, the same Undo. One file and one line
+   (`web/src/games/all.ts`, `rust/phone/src/games.rs`), so one can be changed, dropped or added alone.
+2. **Five:** Swipe, Who's that?, Odd one out, Connect, Fix the line. Two of them settle more with one answer: up to nine clips at once
+   (`members`, `leave_out`), and a misheard word in every line with the same mistake (the question kind `word`).
+3. **The person's AI** (`your-ai.json`: name, shape, colour, the biggest it has been) is one for the whole of Fusion. Its size comes from finds
+   settled and from models that did better on answers they hadn't seen. It never shrinks, and it is never sad or hungry.
+4. **What keeps people playing may not cost right answers or their peace.** No clock, no points, no lives, no streak to lose, no reminder. "Not sure" is
+   always there and never costs anything. Some questions come twice, and two different answers count as none. Rounds and stories end.
+5. **The AI's turn** shows its surest answers with how often it was right about that kind of thing. Only what the person keeps is confirmed: rule 3 of ADR-222.
+6. "Which of these is Maya?" asks for the better match. Nothing asks which looks better.
+
+**Looked at and not taken:** points and leaderboards (they reward speed), a web view on the iPhone (its calls are locked and few), letting the AI's
+surest answers count by themselves.
+
+**One-way doors:** `your-ai.json` and its words; `/api/your-ai`, `/api/questions/people`; `members`, `leave_out`, `by=sure`, `undo: "last"`; question
+ids that start `word-`; the topic `words`.
+
 ## ADR-222: What models find is a guess until the person confirms it, the most common first
 
 **Date:** 2026-12-30. **Status:** accepted (the owner asked for everything to be captured from sound and pictures, gender and emotion

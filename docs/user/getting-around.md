@@ -7,7 +7,7 @@ thing you have, and under a line, what Fusion does with it:
 
 | Button | What's in it |
 |---|---|
-| **Home** | [To review](to-review.md), Briefing, Worth knowing, Search, Advanced search, Make, Check, Dashboard |
+| **Home** | [To review](to-review.md), [Games](games.md), Briefing, Worth knowing, Search, Advanced search, Make, Check, Dashboard |
 | **People** | Everyone, Catch up, Family, Documents, Birthdays, To name. [Graph](graph.md) shows how people, places and topics connect. Voices, Faces and Names in text are how Fusion knows who's who |
 | **Mail** | [Your email](email.md): Inbox, Important, Starred, Snoozed, Sent, Drafts |
 | **Docs** | Every file, or one kind: [Notes](notes.md), Audio, Videos, PDFs, Images, Documents, Web pages, Saved email, Music, Recordings. Files, Homes, Tags and Share are yours to organise; Kinds, Data and Found inside are Fusion's. Tidy up holds what needs a home or a kind, duplicates and files that failed |

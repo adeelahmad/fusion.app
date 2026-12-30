@@ -103,7 +103,7 @@ does it.
 | **Everyday app** | Mail, notes, files, photos, contacts, to-dos, feeds, documents under people, birthdays, briefings, **@** links, calendars that write back, everything out in one press, chats brought in from other assistants | | Families' own Fusions talking to each other |
 | **Yours, at home** | One program for Mac, Linux and Windows; local models; backups; several machines; phone and tablet app; encryption, off until you turn it on; your own password manager | | A second main computer with a live copy |
 | **AI in everything** | An assistant on every page, with permission modes and Undo; MCP for reading, for making datasets you review, and for doing what the pages do, with risky steps asking first; small everyday agents | | |
-| **You confirm** | Suggestions to confirm for people's voices and faces; pairs to judge; transcripts to correct; everything found, most common first | The games; an AI you name | An AI that takes its own turns in the games |
+| **You confirm** | Suggestions to confirm for people's voices and faces; pairs to judge; transcripts to correct; everything found, most common first; five games, and an AI you name that takes its turn | | More games |
 | **An AI you own** | Datasets; models taught from your corrections, by night if you like; a small model of Fusion's own; an agent trained by showing it a task | | Vision and computer-use models, larger chat models |
 
 ## What still leans on others

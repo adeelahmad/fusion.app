@@ -19,6 +19,7 @@ pub struct Place {
 pub const PLACES: &[Place] = &[
     Place { id: "home", title: "Search and ask", icon: "magnifyingglass", about: "Answers, scenes, exact searches, the dashboard", groups: &[("", &[
         ("/review", "To review", "Names, homes, email and approvals waiting on you"),
+        ("/games", "Games", "Confirm what Fusion found by playing, and watch your own AI grow"),
         ("/briefing", "Briefing", "What matters this morning, or how the day went and what's next, to read or hear"),
         ("/make", "Make", "Texts, podcast episodes, videos, translations and pictures from your files"),
         ("/check", "Check", "Questions about a text, picture or sound, how alike two things are, and passport photos"),
@@ -185,6 +186,7 @@ pub const PLACES: &[Place] = &[
     Place { id: "automate", title: "Automate & agents", icon: "arrow.triangle.branch", about: "What Fusion does by itself", groups: &[
         ("", &[
             ("/agents", "Agents", "Small helpers that each look after one job by themselves"),
+            ("/apps", "Use my apps", "Say it, and Fusion does it on your Mac"),
             ("/workflows", "Workflows", ""),
             ("/workflows/runs", "Runs", ""),
             ("/approvals", "Waiting for you", "Steps that need your OK"),
@@ -247,6 +249,7 @@ pub(crate) fn own(at: &str) -> Option<Go> {
     let part = |p: &str| Go::ReviewOf { part: p.into() };
     Some(match at {
         "/review" => Go::Review,
+        "/games" => Go::Games,
         "/resources?tab=all" => Go::library("all"),
         "/photos" => crate::photos::go(""),
         "/search" => Go::library("recordings"),

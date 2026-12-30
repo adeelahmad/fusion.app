@@ -303,6 +303,8 @@ pub fn web_page(go: &Go) -> Option<String> {
         } => "/people".into(),
         Go::Todos { .. } => "/todos".into(),
         Go::Review => "/review".into(),
+        Go::Games => "/games".into(),
+        Go::Game { id, .. } => format!("/games?play={}", encode(id)),
         Go::Homes => "/homes".into(),
         Go::InHome { id, .. } => format!("/homes/{id}"),
         Go::Folders => "/files".into(),

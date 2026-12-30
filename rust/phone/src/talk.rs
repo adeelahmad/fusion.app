@@ -818,14 +818,20 @@ pub(crate) mod tests {
         });
         let t = Talk::dictation(Arc::new(Near(http)), Arc::new(Paper::default()), "pa");
         t.microphone(true);
-        for _ in 0..2 {
+        let asked = || {
+            let all = calls.lock().unwrap();
+            all.iter().filter(|a| a.starts_with("heard")).count()
+        };
+        for n in 1..=2 {
             t.sound(&tone(200, 0.3));
             t.sound(&tone(200, 0.3));
             for _ in 0..10 {
                 t.sound(&tone(100, 0.0));
             }
+            // (each is sent by a thread of its own: the first has to be there before the second is said)
+            until("sent", || asked() >= n);
         }
-        assert_eq!(t.dictated().waits, 2);
+        assert!(t.dictated().waits > 0);
         until("both", || t.dictated().waits == 0);
         assert_eq!(t.dictated().text, "Kal milte hain. Theek hai?");
         t.sound(&tone(400, 0.3));

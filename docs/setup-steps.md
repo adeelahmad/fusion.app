@@ -12,7 +12,7 @@ How many atomic steps it takes to go from a computer with nothing of Fusion's on
 
 ## In short
 
-- 379 built features a person uses (7 more rows are build, CI or research work with nothing to set up; 8 are planned and not built yet).
+- 380 built features a person uses (7 more rows are build, CI or research work with nothing to set up; 9 are planned and not built yet).
 - **Base install:** 4 steps on a Mac, 4 on Linux.
 - **Median from nothing to a feature:** 10 steps on a Mac, 10 on Linux (v0.1.0: 15 and 13). Fewest: 4 and 4. Most: 26 and 26 (v0.1.0: 43 and 39).
 - **No source build for anything on Linux any more:** the tarball has the sandbox, so the 20 features that needed Fusion built from source (15 steps instead of 4, and a long build) now need at most 3 more steps (KVM access, then a first download).
@@ -329,6 +329,7 @@ Then the Welcome screen offers **Explore the demo** and **Add a folder**. Nothin
 | Text read from pictures and scans in Gurmukhi (Punjabi), by itself | 9 (4+5) ? | 9 (4+5) ? | Blocks: A watched folder. files of your own; about 4 GB free for models. | Own steps: Search for words seen on a picture or a scan. Indic Tiny OCR (22 MB) downloads on first use. |
 | An Objects tab beside a picture, video or recording, like Faces, Facts and Questions | 10 (4+6) ? | 10 (4+6) ? | Blocks: A watched folder. files of your own; about 4 GB free for models. | Own steps: Open a picture or a video; Open **Objects**.  |
 | Everything captured from pictures, video and sound by itself, and confirmed by you | 11 (4+7) ? | 11 (4+7) ? | Blocks: A watched folder. files of your own; about 4 GB free for models. | Own steps: Open **Home › To review**; Open **What Fusion found**; Answer the first question. The models it looks and listens with download once, on first use. |
+| Five games to say what's right in what Fusion found, the most common first, and an AI the… | 12 (4+8) ? | 12 (4+8) ? | Blocks: A watched folder. files of your own; about 4 GB free for models. | Own steps: Open **Home › Games**; Name your AI; Pick a game; Answer the first question. The models that find things download once, on first use. |
 
 ### Documents, email and web
 
@@ -563,5 +564,5 @@ Then the Welcome screen offers **Explore the demo** and **Add a folder**. Nothin
 ## Not counted
 
 - 7 rows with nothing for a user to set up: Branding kit; Releases; Security updates; CI; Real-server proofs; North star; Competitor scan.
-- 8 planned or idea rows: not built yet ([the feature list](FEATURES.md)).
+- 9 planned or idea rows: not built yet ([the feature list](FEATURES.md)).
 

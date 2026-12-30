@@ -77,7 +77,7 @@ jobs:
           python3 -m playwright install --with-deps chromium
           python3 rust/tools/a11y_check.py site _site
       - uses: actions/configure-pages@v6
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-pages-artifact@v5
         with:
           path: _site
       - id: deployment

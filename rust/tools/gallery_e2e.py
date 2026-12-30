@@ -93,6 +93,8 @@ def make_library(downloads):
     names = list(PLACES)
     for n, back in enumerate(sorted(days)):
         taken = TODAY - datetime.timedelta(days=back, minutes=n % 500)
+        if not back:  # (before ten in the morning, today's would be from later today)
+            taken = min(taken, datetime.datetime.now(UTC).replace(microsecond=0) - datetime.timedelta(minutes=5 + n))
         name = f"IMG_{n:04}.jpg"
         size = (960, 1280) if n % 5 == 2 else (1280, 960)
         where = names[(back // 150) % 4]
@@ -374,6 +376,17 @@ def phone(b, app, at, shots, a11y):
     page.context.close()
 
 
+def clock_ahead(app, to):
+    """A picture from a camera whose clock is nine hours ahead comes in once it's settled, not nine hours later."""
+    was = app.api("GET", "/api/gallery")[1]["photos"]
+    p = to / "Clock ahead.jpg"
+    p.write_bytes(jpeg(scene(3, (1280, 960))))
+    t = datetime.datetime.now().timestamp() + 9 * 3600
+    os.utime(p, (t, t))
+    v = until("the picture dated later than now", lambda: app.api("GET", "/api/gallery")[1], lambda v: v["photos"] > was, 260, 5)
+    check(v["photos"] == was + 1, "a picture dated later than now is in the library")
+
+
 def main():
     if not base.RUST.is_file():
         raise SystemExit(f"build the app first: {base.RUST}")
@@ -408,6 +421,7 @@ def main():
             print(f"\nFusion stays at {web.at}/?token={app.token}  (api pid {app.proc.pid}, ui pid {web.proc.pid})")
             return
         by_hand(app, web.at, shots)
+        clock_ahead(app, to)
     finally:
         if os.environ.get("STAY") != "1":
             web and web.proc.terminate()

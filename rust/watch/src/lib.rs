@@ -979,8 +979,7 @@ impl Watcher {
             }
             prev
         };
-        if now - prev.2 < settle || now - mtime < settle {
-            let left = (settle - (now - prev.2)).max(settle - (now - mtime));
+        if let Some(left) = still_settling(prev.2, now, mtime, settle) {
             settling.push(d(vec![
                 ("file", s(key)),
                 ("size", int(meta.len() as i64)),
@@ -1311,8 +1310,16 @@ impl Watcher {
                     // copied here when the folder asks for them (ADR-176)
                     if matches!(SRC::kind_of_ext(&ext), "document" | "webpage" | "email")
                         && rules.takes_ext(&ext, &recs)
-                        && at_ - modified >= settle
                     {
+                        let since = match st.seen.get(key) {
+                            Some(pv) if (pv.0, pv.1) == sig => pv.2,
+                            Some(_) => at_,
+                            None => at_.min(*modified),
+                        };
+                        st.seen.insert(key.clone(), (sig.0, sig.1, since));
+                        if still_settling(since, at_, *modified, settle).is_some() {
+                            continue;
+                        }
                         papers.push((key.clone(), *size, *modified));
                     }
                     continue;
@@ -1330,7 +1337,7 @@ impl Watcher {
                 if st.queue.contains(key) || st.in_run.contains(key) || st.front.contains(key) {
                     continue;
                 }
-                if at_ - prev.2 < settle || at_ - modified < settle {
+                if still_settling(prev.2, at_, *modified, settle).is_some() {
                     continue; // changed lately: another listing tells whether it's still changing
                 }
                 if let Some(fail) = st.fetch_failures.get(key)
@@ -3642,6 +3649,17 @@ fn prune(folder: &Path, keep: usize) {
     }
 }
 
+/// How long a file still waits, in seconds; none once it hasn't changed for `settle`. `since`: from when it's known as it is.
+/// A date later than now (a camera's clock set ahead) says nothing about when it was written, so then only `since` counts:
+/// the file would otherwise stay out until that day.
+fn still_settling(since: f64, now: f64, written: f64, settle: f64) -> Option<f64> {
+    let mut left = settle - (now - since);
+    if written <= now {
+        left = left.max(settle - (now - written));
+    }
+    (left > 0.0).then_some(left)
+}
+
 /// `prep.py`'s presets: the before-transcribing options each fills in.
 const PREP_PRESETS: [(&str, &[(&str, &str)]); 5] = [
     (
@@ -3781,6 +3799,21 @@ fn max_depth(f: &Dict) -> i64 {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_file_dated_later_than_now_waits_only_until_it_stays_as_it_is() {
+        let (now, ahead) = (1_000_000.0, 1_000_000.0 + 9.0 * 3600.0);
+        // seen just now, then 119 and 120 seconds ago
+        assert_eq!(still_settling(now, now, ahead, 120.0), Some(120.0));
+        assert_eq!(still_settling(now - 119.0, now, ahead, 120.0), Some(1.0));
+        assert_eq!(still_settling(now - 120.0, now, ahead, 120.0), None);
+        // any other: by its date as well
+        assert_eq!(
+            still_settling(now - 200.0, now, now - 20.0, 120.0),
+            Some(100.0)
+        );
+        assert_eq!(still_settling(now - 200.0, now, now - 200.0, 120.0), None);
+    }
+
     #[test]
     fn a_model_fusion_names_itself_is_one_a_run_can_use() {
         // what `large-v3` resolves to

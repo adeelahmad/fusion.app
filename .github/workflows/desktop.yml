@@ -342,7 +342,12 @@ jobs:
           Copy-Item dist/fusion-Windows-X64.zip* web18080/
           [IO.File]::WriteAllText("$PWD/web18080/releases.json", $list)
           $web = Start-Process python -ArgumentList '-I', '-m', 'http.server', '18080', '--bind', '127.0.0.1', '--directory', 'web18080' -PassThru -WindowStyle Hidden
-          Start-Sleep 3
+          # it can take a while to start on a busy runner
+          $up = $false
+          foreach ($i in 1..60) {
+            try { $up = (Invoke-WebRequest -UseBasicParsing "$base/releases.json").StatusCode -eq 200; if ($up) { break } } catch { Start-Sleep 1 }
+          }
+          if (-not $up) { throw 'the file server for this test did not start' }
           $env:FUSION_API = "$base/releases.json"; $env:FUSION_NO_START = '1'
           Get-Content -Raw site/install.ps1 | Invoke-Expression
           Get-Content -Raw site/install.ps1 | Invoke-Expression   # and again, as an update

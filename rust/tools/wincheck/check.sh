@@ -15,4 +15,5 @@ export DOCS_RS=1   # whisper-rs-sys and sherpa-onnx-sys skip their native builds
 # in place of MinGW's, the stand-in stdio.h in include/ (whisper.cpp's headers want only FILE, as a pointer)
 unset WHISPER_DONT_GENERATE_BINDINGS
 export BINDGEN_EXTRA_CLANG_ARGS_x86_64_pc_windows_gnu="-isystem $here/include"
-cd "$crate" && cargo clippy --release --target x86_64-pc-windows-gnu --keep-going -- -D warnings
+# a crate named is checked with its tests, as CI lints it
+cd "$crate" && cargo clippy --release ${1:+--all-targets} --target x86_64-pc-windows-gnu --keep-going -- -D warnings

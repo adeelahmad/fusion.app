@@ -1209,6 +1209,77 @@ fn shot(
     }))
 }
 
+/// Whether Fusion may see the screen. It doesn't ask.
+pub fn may_see() -> bool {
+    screen_allowed() == Allowed::Yes
+}
+
+/// A picture of one part of the screen.
+pub struct Still {
+    pub rgb: Vec<u8>,
+    pub size: (u32, u32),
+    /// Where it is, in points from the top left of the main screen: what was asked for, as far as one screen shows it.
+    pub at: [f64; 4],
+}
+
+/// What a part of the screen shows now (x, y, width, height in points). It never asks for permission: without it, None.
+pub fn still(at: [f64; 4]) -> Result<Option<Still>, String> {
+    use screencapturekit::cg::CGRect;
+    use screencapturekit::screenshot_manager::{CGImageExt, SCScreenshotManager};
+    if screen_allowed() != Allowed::Yes {
+        return Ok(None);
+    }
+    let content = SCShareableContent::get().map_err(|e| e.to_string())?;
+    let (cx, cy) = (at[0] + at[2] / 2.0, at[1] + at[3] / 2.0);
+    let displays = content.displays();
+    let on = displays
+        .iter()
+        .find(|d| {
+            let f = d.frame();
+            (f.origin.x..f.origin.x + f.size.width).contains(&cx)
+                && (f.origin.y..f.origin.y + f.size.height).contains(&cy)
+        })
+        .ok_or("That part isn't on a screen.")?;
+    let f = on.frame();
+    let (x0, y0) = (at[0].max(f.origin.x), at[1].max(f.origin.y));
+    let (x1, y1) = (
+        (at[0] + at[2]).min(f.origin.x + f.size.width),
+        (at[1] + at[3]).min(f.origin.y + f.size.height),
+    );
+    let (w, h) = (x1 - x0, y1 - y0);
+    if w < 1.0 || h < 1.0 {
+        return Ok(None);
+    }
+    let filter = SCContentFilter::create()
+        .with_display(on)
+        .with_excluding_windows(&[])
+        .build()
+        .map_err(|e| e.to_string())?;
+    let scale = f64::from(filter.point_pixel_scale()).max(1.0);
+    let config = SCStreamConfiguration::new()
+        .with_source_rect(CGRect::new(x0 - f.origin.x, y0 - f.origin.y, w, h))
+        .with_width((w * scale) as u32)
+        .with_height((h * scale) as u32)
+        .with_shows_cursor(false);
+    let shot = SCScreenshotManager::capture_image(&filter, &config).map_err(|e| e.to_string())?;
+    let size = (
+        u32::try_from(shot.width()).unwrap_or(0),
+        u32::try_from(shot.height()).unwrap_or(0),
+    );
+    let rgba = shot.rgba_data().map_err(|e| e.to_string())?;
+    let rgb = rgba
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .flat_map(|p| [p[0], p[1], p[2]])
+        .collect();
+    Ok(Some(Still {
+        rgb,
+        size,
+        at: [x0, y0, w, h],
+    }))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1356,73 +1427,4 @@ mod tests {
         t.split(':')
             .fold(0.0, |a, x| a * 60.0 + x.parse::<f64>().unwrap())
     }
-}
-
-/// Whether Fusion may see the screen. It doesn't ask.
-pub fn may_see() -> bool {
-    screen_allowed() == Allowed::Yes
-}
-
-/// A picture of one part of the screen.
-pub struct Still {
-    pub rgb: Vec<u8>,
-    pub size: (u32, u32),
-    /// Where it is, in points from the top left of the main screen: what was asked for, as far as one screen shows it.
-    pub at: [f64; 4],
-}
-
-/// What a part of the screen shows now (x, y, width, height in points). It never asks for permission: without it, None.
-pub fn still(at: [f64; 4]) -> Result<Option<Still>, String> {
-    use screencapturekit::cg::CGRect;
-    use screencapturekit::screenshot_manager::{CGImageExt, SCScreenshotManager};
-    if screen_allowed() != Allowed::Yes {
-        return Ok(None);
-    }
-    let content = SCShareableContent::get().map_err(|e| e.to_string())?;
-    let (cx, cy) = (at[0] + at[2] / 2.0, at[1] + at[3] / 2.0);
-    let displays = content.displays();
-    let on = displays
-        .iter()
-        .find(|d| {
-            let f = d.frame();
-            (f.origin.x..f.origin.x + f.size.width).contains(&cx)
-                && (f.origin.y..f.origin.y + f.size.height).contains(&cy)
-        })
-        .ok_or("That part isn't on a screen.")?;
-    let f = on.frame();
-    let (x0, y0) = (at[0].max(f.origin.x), at[1].max(f.origin.y));
-    let (x1, y1) = (
-        (at[0] + at[2]).min(f.origin.x + f.size.width),
-        (at[1] + at[3]).min(f.origin.y + f.size.height),
-    );
-    let (w, h) = (x1 - x0, y1 - y0);
-    if w < 1.0 || h < 1.0 {
-        return Ok(None);
-    }
-    let filter = SCContentFilter::create()
-        .with_display(on)
-        .with_excluding_windows(&[])
-        .build()
-        .map_err(|e| e.to_string())?;
-    let scale = f64::from(filter.point_pixel_scale()).max(1.0);
-    let config = SCStreamConfiguration::new()
-        .with_source_rect(CGRect::new(x0 - f.origin.x, y0 - f.origin.y, w, h))
-        .with_width((w * scale) as u32)
-        .with_height((h * scale) as u32)
-        .with_shows_cursor(false);
-    let shot = SCScreenshotManager::capture_image(&filter, &config).map_err(|e| e.to_string())?;
-    let size = (
-        u32::try_from(shot.width()).unwrap_or(0),
-        u32::try_from(shot.height()).unwrap_or(0),
-    );
-    let rgba = shot.rgba_data().map_err(|e| e.to_string())?;
-    let rgb = rgba
-        .chunks_exact(4)
-        .flat_map(|p| [p[0], p[1], p[2]])
-        .collect();
-    Ok(Some(Still {
-        rgb,
-        size,
-        at: [x0, y0, w, h],
-    }))
 }

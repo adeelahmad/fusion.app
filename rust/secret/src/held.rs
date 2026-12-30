@@ -1,4 +1,6 @@
-use zeroize::{Zeroize, Zeroizing};
+#[cfg(unix)]
+use zeroize::Zeroize;
+use zeroize::Zeroizing;
 
 /// Where a [`crate::Secret`]'s bytes are.
 pub enum Held {

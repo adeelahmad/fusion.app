@@ -1,0 +1,1 @@
+- **Photos, videos and recordings dated later than now** (from a camera whose clock is ahead) come into the library within minutes. They stayed out until that time came, and a favourite from Google among them lost its star until then.

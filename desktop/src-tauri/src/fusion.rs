@@ -100,6 +100,8 @@ pub struct Live {
     limited: AtomicBool,
     /// Cameras, microphones or screens are being recorded (ADR-158).
     recording: AtomicBool,
+    /// What the person presses and types is being recorded as a task (ADR-216).
+    task: AtomicBool,
     /// The clipboard history is on; until when it's paused (ms since 1970; 0: it isn't, -1: until it's resumed).
     clips: AtomicBool,
     clips_until: AtomicI64,
@@ -289,7 +291,11 @@ pub fn tray_action(app: &AppHandle, id: &str) -> bool {
         A_RESUME => post(app, "/api/pause/resume", json!({"where": "here"})),
         A_LIMIT_ONE => post(app, "/api/workers", json!({"limit": 1, "by": "menu bar"})),
         A_LIMIT_CONFIGURED => post(app, "/api/workers", json!({"limit": null, "by": "menu bar"})),
-        A_STOP_RECORDING => post(app, "/api/recorder/stop", json!({})),
+        A_STOP_RECORDING => {
+            // (a task being shown, or what the cameras and microphones record: whichever is on)
+            let task = app.try_state::<Live>().is_some_and(|l| l.task.load(Ordering::Relaxed));
+            post(app, if task { "/api/routines/record/stop" } else { "/api/recorder/stop" }, json!({}));
+        }
         A_CLIPS_15 => post(app, "/api/clips/pause", json!({"minutes": 15})),
         A_CLIPS_60 => post(app, "/api/clips/pause", json!({"minutes": 60})),
         A_CLIPS_PAUSE => post(app, "/api/clips/pause", json!({})),
@@ -316,7 +322,7 @@ pub fn item_enabled(app: &AppHandle, action: &str) -> bool {
         A_RESUME => known && paused,
         A_LIMIT_ONE => known && !limited,
         A_LIMIT_CONFIGURED => known && limited,
-        A_STOP_RECORDING => l.recording.load(Ordering::Relaxed),
+        A_STOP_RECORDING => l.recording.load(Ordering::Relaxed) || l.task.load(Ordering::Relaxed),
         _ => true,
     }
 }
@@ -383,10 +389,12 @@ fn poll(app: &AppHandle) {
     let paused = api.as_ref().and_then(|a| a.get("/api/pause").ok()).map(|v| v["here"]["paused"]["paused"].as_bool().unwrap_or(false));
     let limited = api.as_ref().and_then(|a| a.get("/api/workers").ok()).map(|v| !v["limit"].is_null());
     let recording = api.as_ref().and_then(|a| a.get("/api/recorder").ok()).is_some_and(|v| v["state"].as_str().is_some_and(|s| s != "off"));
+    // a task being shown to Fusion (what's pressed and typed): said as plainly as a recording
+    let task = api.as_ref().and_then(|a| a.get("/api/routines/record").ok()).is_some_and(|v| v["state"].as_str() == Some("on"));
     let known = paused.is_some() && limited.is_some();
     let (paused, limited) = (paused.unwrap_or(false), limited.unwrap_or(false));
     // every one is looked at and kept (no short cut), and any that differs counts
-    let now = [(&live.known, known), (&live.paused, paused), (&live.limited, limited), (&live.recording, recording)];
+    let now = [(&live.known, known), (&live.paused, paused), (&live.limited, limited), (&live.recording, recording), (&live.task, task)];
     // (from its settings' file: the same whether Fusion answers or not)
     let rules = desktop_core::clips::Rules::read(&P::home());
     let clips_paused = rules.on && rules.paused(desktop_core::clips::now());
@@ -398,6 +406,7 @@ fn poll(app: &AppHandle) {
     }
     let tip = match (known, paused, limited) {
         _ if recording => "Fusion: recording".to_string(),
+        _ if task => "Fusion: recording what you press and type".to_string(),
         (false, _, _) => "Fusion: not answering".to_string(),
         (true, true, _) => "Fusion: paused".to_string(),
         (true, false, true) => "Fusion: one file at a time".to_string(),
@@ -409,7 +418,7 @@ fn poll(app: &AppHandle) {
         crate::tray::apply(app, &crate::load_settings(app).config);
         if let Some(t) = app.tray_by_id("main") {
             // (words beside the icon, where the system shows them: a recording is never out of sight)
-            let _ = t.set_title(recording.then_some("Recording"));
+            let _ = t.set_title((recording || task).then_some("Recording"));
             let _ = t.set_tooltip(Some(&tip));
         }
     }

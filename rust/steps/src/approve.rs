@@ -603,11 +603,16 @@ fn notification_body(a: &Approval) -> String {
     if !a.message.trim().is_empty() {
         lines.push(a.message.trim().to_string());
     }
-    let mut on = format!("Flow {}", a.flow);
-    if let Some(name) = &a.resource_name {
-        on.push_str(&format!(", file {name}"));
+    // (what Fusion does itself says so in its message: there's no such flow to open)
+    let flow = !["assistant", "routines", "Using apps"].contains(&a.flow.as_str());
+    let on = [
+        flow.then(|| format!("Flow {}", a.flow)),
+        a.resource_name.as_ref().map(|n| format!("file {n}")),
+    ];
+    let on: Vec<String> = on.into_iter().flatten().collect();
+    if !on.is_empty() {
+        lines.push(on.join(", "));
     }
-    lines.push(on);
     if !a.who.is_empty() {
         lines.push(format!(
             "For {} to answer; {} must approve.",

@@ -51,7 +51,6 @@ Meetings, screen recordings and home videos, searchable frame by frame.
 - **Watch with captions** (Developed and tested): Play any video on its page with a poster frame and captions.
 - **Video toolkit** (Tested on a Mac): Frames every few seconds, shot cuts, motion and still stretches, clips, summary reels, tracked objects, and frames to a video or PDF.
 - **Video training sets** (Tested on a Mac): Scores shots for looks, watermarks and motion, drops the poor ones, captions the rest and exports them for training.
-- **Record a task** (Open (coming soon)): In progress: press Record, do a task, and your clicks and keys become steps you can read. Password fields are left out.
 - **Subtitles and blurring** (Developed, not yet tested for real): Subtitles from the transcript, a translation or your own text, and copies with faces, private text and private words hidden.
 - **Split, convert and enlarge** (Tested on a Mac): Long meetings in named parts, videos small enough to send, and old ones made larger with a before and after view.
 - **Long videos on your iPhone** (Developed, not yet tested for real): They start in seconds in the Fusion app and suit a weak connection, locked on their way.
@@ -302,6 +301,7 @@ Train small models that are truly yours, and prove they got better.
 - **Vision and computer-use models** (Open (coming soon)): Train models on your screen and meeting datasets.
 - **Larger local models** (Open (coming soon)): Fine-tune larger language models on your own graphics card.
 - **Live training progress** (Experimental): Watch a rented training as it happens, and see the scores beside your workflows.
+- **Train your own agent** (Developed, not yet tested for real): Press Record, do a task in your Mac's apps, press Stop. Fusion does it again when you ask, checks with you before it sends, buys or deletes anything, and a small model on your computer learns from it.
 
 ## Create
 
@@ -337,7 +337,7 @@ Private by default, one app, running on your own hardware.
 - **A copy before every update** (Tested on a Mac): Fusion saves its databases and settings before an update, so you can go back.
 - **Locked databases** (Tested on a Mac): Lock what Fusion knows with a key kept in your computer's own secret store. A passphrase or your recovery key opens it again.
 - **A vault, and locked copies** (Developed, not yet tested for real): Move a recording, photo or document into a vault that only Fusion opens. Copies in your own storage can be locked too, and a GPG key can be one more way in.
-- **Your own password manager** (Developed, not yet tested for real): Connect KeePass, Bitwarden or 1Password. Fusion keeps no password of its own, and asks you before one is used. Signing in for you comes with recorded routines.
+- **Your own password manager** (Developed, not yet tested for real): Connect KeePass, Bitwarden or 1Password. Fusion keeps no password of its own, and asks you before one is used. A task you recorded can sign in with it.
 - **Encrypted backups** (Tested on a Mac): Pick a drive or cloud drive once. Fusion backs up by itself, checks the backups and puts everything back on a new computer. Very large archives are still being proven, so keep another copy for now.
 - **Take everything with you** (Developed, not yet tested for real): One button copies your whole library to a drive in formats other apps open: contacts, calendars, notes, email, files and chats.
 - **Your own storage** (Developed and tested): Connect cloud or network storage, and keep files there instead of on your disk.
@@ -605,7 +605,6 @@ Private by default, one app, running on your own hardware.
 - Actions on screen inferred by a vision model from keyframe pairs (clicks, typing, keys, scrolling)
 - Task label by the person, review and correction of each step ('Steps on screen'), action dataset for computer-use models
 - Video playback on its page, watching copy, poster, WebVTT captions
-- Record your clicks and keys between Record and Stop, as named steps such as “press Send in Mail”
 - Small video nodes from the owner's scripts: frames every N seconds, shot cuts, drop repeated frames (Keyframes in 3 parts, Keyframes kept), motion events and still stretches, cut a clip, summary reel, frames to a video or a PDF, objects tracked across frames; built-in flow video-analysis
 - Video workflows by frames and by shots; Scene search page (/scenes): find shots by words, by a dropped or pasted still, or like a frame, with % match, timecodes and the clip; video-scenes runs by itself on new videos; MCP search_scenes
 - Video training set (video-dataset): shots scored for looks (LAION aesthetic), watermark and motion, poor ones dropped, clipped, captioned (Florence-2), exported for finetrainers and as a Hugging Face video folder
@@ -814,6 +813,7 @@ Private by default, one app, running on your own hardware.
 - Sync between devices through iCloud Drive or any synced folder: choose the dictionary, the clipboard history and the search index (words, meaning, which kinds of files); locked with your passphrase; other devices' files found from Search
 - Ask's own model comes taught to do what you say: several things in one request, on this computer; it learns from your own requests you pick too; judged on requests it never saw before it's used, and one click goes back; a larger 4B model to pick in Ask
 - Your models: Fusion's own chat model taught what's in your files, on this computer (a LoRA trained in the binary); questions written from the files you tick, read by you; answers before and after on questions kept out of the teaching; used in Ask by name, or downloaded as a PEFT adapter
+- Train your own agent: record a task between Record and Stop as named steps such as “press Send in Mail”, check them, have it done again with a yes before anything is sent, bought or deleted, put it on the canvas as blocks, show it the right button when one moved, and teach a small model on this computer from all of that, with before and after
 
 ### Vision and business
 

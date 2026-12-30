@@ -26,8 +26,8 @@ to read their mail and find a photo. So Fusion has to earn its place there first
 flowchart LR
   day["Use it every day: mail, notes, photos, files"] --> found["AI finds and suggests"]
   found --> yes["You confirm or correct"]
-  yes --> graph["A graph you can trust"]
-  graph --> models["Models trained at home, yours"]
+  yes --> known["A graph you can trust"]
+  known --> models["Models trained at home, yours"]
   models --> day
 ```
 
@@ -90,7 +90,8 @@ languages and names, search that knows what you mean, faces, voices, and the ass
 happens overnight while the computer is idle. A new model is used only when it beats the old one on examples it hasn't
 seen, and you can go back.
 
-Next come agents: show Fusion a task once, correct it when it slips, and keep a small agent of your own that does it.
+Agents learn the same way: show Fusion a task once, correct it when it slips, and keep a small agent of your own that
+does it.
 
 ## Where it stands
 
@@ -99,11 +100,11 @@ Next come agents: show Fusion a task once, correct it when it slips, and keep a 
 
 | Part of the vision | Built | Being built | Later |
 |---|---|---|---|
-| **Everyday app** | Mail, notes, files, photos, contacts, to-dos, feeds, documents under people, birthdays, briefings, **@** links | Calendars that write back, a full export in one press, chats brought in from other assistants | Families' own Fusions talking to each other |
-| **Yours, at home** | One program for Mac, Linux and Windows; local models; backups; several machines; phone and tablet app; encryption, off until you turn it on | Password managers | A second main computer with a live copy |
-| **AI in everything** | An assistant on every page, with permission modes and Undo; MCP for reading, for making datasets you review, and for doing what the pages do, with risky steps asking first | Small everyday agents | |
-| **You confirm** | Suggestions to confirm for people's voices and faces; pairs to judge; transcripts to correct | Confirming everything found, most common first; the games; an AI you name | An AI that takes its own turns in the games |
-| **An AI you own** | Datasets; models taught from your corrections, by night if you like; a small model of Fusion's own | An agent trained by showing it a task | Vision and computer-use models, larger chat models |
+| **Everyday app** | Mail, notes, files, photos, contacts, to-dos, feeds, documents under people, birthdays, briefings, **@** links, calendars that write back, everything out in one press, chats brought in from other assistants | | Families' own Fusions talking to each other |
+| **Yours, at home** | One program for Mac, Linux and Windows; local models; backups; several machines; phone and tablet app; encryption, off until you turn it on; your own password manager | | A second main computer with a live copy |
+| **AI in everything** | An assistant on every page, with permission modes and Undo; MCP for reading, for making datasets you review, and for doing what the pages do, with risky steps asking first; small everyday agents | | |
+| **You confirm** | Suggestions to confirm for people's voices and faces; pairs to judge; transcripts to correct; everything found, most common first | The games; an AI you name | An AI that takes its own turns in the games |
+| **An AI you own** | Datasets; models taught from your corrections, by night if you like; a small model of Fusion's own; an agent trained by showing it a task | | Vision and computer-use models, larger chat models |
 
 ## What still leans on others
 

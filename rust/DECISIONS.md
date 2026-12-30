@@ -7902,6 +7902,46 @@ OPML); full-text services such as Mercury (they learn what is read).
 
 **One-way doors:** the table `feed_posts`, the page `/feeds` and its `?post=`, `/api/feeds/posts`, and `leave` and `group` in `feeds.json`.
 
+## ADR-216: Train your own agent: a task shown once becomes named steps, and a small model learns from them
+
+**Date:** 2026-12-30. **Status:** accepted (the owner asked for it: "press record take actions and save as a routine or blocks on workflow
+canvas", "capturing using Apple's own accessibilities with a small vision model"; the names picked by the thread).
+
+**Context.** Fusion can use a Mac's apps with a small model (fusion-pilot, ADR-218). A person's own tasks are long, and a small model
+finds them hard; but a person can show one in a minute. ADR-055's screen datasets infer actions from a video without listening to
+the keyboard. The owner now wants the recording itself, on only between Record and Stop.
+
+**Decision.**
+1. **A step names a thing, never a place** (`rust/routines`, fusion-routines): the app, the window, the role and the name macOS's
+   Accessibility gives, in fusion-pilot's `Step`. So it can be read, changed by hand, found after a window moved, and asked about.
+2. **Listening is as small as it can be.** A listen-only event tap, on from Record to Stop, half an hour at most. It starts only from a press at
+   this computer: not from another device, not by an AI (`fusion_actions::never`). The menu bar says Recording. Keys go nowhere but into the
+   step being made. Secure input, a password field, or a place that can't be told: the words aren't kept, the step is "you type this".
+   Fusion's own windows aren't part of a task.
+3. **Nothing is written before the person has seen the steps** and saves them. Until then it's in memory.
+4. **Doing it again needs no model.** Steps are matched by name. A thing that isn't there is a question to the person, with a guess; the answer
+   mends the task. A step that sends, buys or deletes asks first (`fusion_pilot::guard`, `fusion_steps::approve`), so the answer can come
+   from the page, a notification or the phone. No AI may give it. One thing uses the computer at a time.
+5. **The agent is a model taught in the learning loop** (ADR-184): `Loop::Agent`. It's asked what comes next, as fusion-pilot asks. Its lessons are
+   the rows of the dataset `your-agent`: the screen as words before each step, and the right step. It practises on an invented Mac too
+   (`fusion_routines::practice`), and is judged on other tasks and the person's held-out steps. It's taught on this computer, as text;
+   nothing that looks at pictures is trained.
+6. **An AI can do all of it but two things** (the owner: "everything is mcp and ai native"). Each route has a named action, so Ask, the
+   assistant and AI apps over MCP (through the named actions, not tools of its own) reach it with the usual permission modes. No AI starts a
+   recording or answers what a task asks. Doing a task, or finding a way by itself, is marked as something to ask about first; the second also
+   needs Use my apps turned on (ADR-218), and isn't taken from a phone or a browser elsewhere. An AI app
+   signed in over MCP (ADR-223) doesn't have the second: that's `use_apps`, with its own switch. An app that writes a task's steps asks first.
+7. **Forgetting is real.** What was on a screen can be private. Deleting a task, or Forget what it saw, takes those rows out of every version of the
+   dataset.
+
+**Looked at and not taken:** recording the screen as pictures and training a model that looks (needs a graphics card, and pictures hold
+far more that's private); replaying positions and times, as macro recorders do (breaks when anything moves); listening always and
+finding repeated tasks (nobody asked for that, and it would need far stronger protection).
+
+**One-way doors:** `<home>/routines/<id>.json` and its fields; the nodes `computer.step` and `computer.routine` with their settings; the
+dataset `your-agent` and its row kind `next_step`; the learning loop's name `agent`, `<home>/tune/agent/`, and model names that start
+with `agent/`; the page `/train-agent`; `/api/routines`.
+
 ## ADR-228: Guests are asked by the calendar's service when it does that, and by Fusion's own email when it doesn't
 
 **Date:** 2026-12-30. **Status:** accepted (a calendar that matches Apple's and Google's was the owner's ask; the shape picked by the thread). It
@@ -8047,7 +8087,7 @@ already have a vault that was built and audited for this.
 two people; a vault's is a slow key from a master password, which these three have); Apple Passwords and browsers' stores (no way to ask them);
 KeePassXC's browser socket and Proton Pass's program (later, maybe).
 
-**Not there yet:** locking with the screen; routines, which bring the first use of `fill`; 1Password tried with a real account.
+**Not there yet:** locking with the screen; 1Password tried with a real account.
 
 **One-way doors:** the pointer `login:`, `<home>/logins.db` (managers, who may, what was used; no secrets), the page `/settings/passwords`, `/api/logins`.
 

@@ -44,7 +44,7 @@ const MANIFEST: &str = "copy.json";
 /// Beside a file's place while going back.
 const BESIDE: &str = "going-back";
 /// The folders of settings, and the databases kept in a folder of their own.
-const FOLDERS: [&str; 2] = ["flows", "prompts"];
+const FOLDERS: [&str; 3] = ["flows", "prompts", "routines"];
 const INNER: [&str; 1] = ["clips/clips.db"];
 /// The same two programs taking turns on a home don't make a copy each time.
 const AGAIN: f64 = 86400.0;

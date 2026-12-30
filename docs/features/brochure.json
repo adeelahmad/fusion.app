@@ -226,12 +226,6 @@
     "r"
    ],
    [
-    "⌨️",
-    "Record a task",
-    "In progress: press Record, do a task, and your clicks and keys become steps you can read. Password fields are left out.",
-    "s"
-   ],
-   [
     "💬",
     "Subtitles and blurring",
     "Subtitles from the transcript, a translation or your own text, and copies with faces, private text and private words hidden.",
@@ -1541,6 +1535,12 @@
     "Live training progress",
     "Watch a rented training as it happens, and see the scores beside your workflows.",
     "x"
+   ],
+   [
+    "🕹️",
+    "Train your own agent",
+    "Press Record, do a task in your Mac's apps, press Stop. Fusion does it again when you ask, checks with you before it sends, buys or deletes anything, and a small model on your computer learns from it.",
+    "u"
    ]
   ]
  },
@@ -1713,7 +1713,7 @@
    [
     "🔑",
     "Your own password manager",
-    "Connect KeePass, Bitwarden or 1Password. Fusion keeps no password of its own, and asks you before one is used. Signing in for you comes with recorded routines.",
+    "Connect KeePass, Bitwarden or 1Password. Fusion keeps no password of its own, and asks you before one is used. A task you recorded can sign in with it.",
     "u"
    ],
    [

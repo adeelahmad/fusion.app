@@ -311,12 +311,8 @@ fn start(api: &Arc<Api>, task: &str, mcp: bool) -> std::result::Result<u64, Stri
             ))
         }
     };
-    #[cfg(target_os = "macos")]
-    if !fusion_pilot::eyes::has_eyes() {
-        fusion_pilot::eyes::use_eyes(Some(Box::<crate::pilot_eyes::Sight>::default()));
-    }
     // (tried here so that what's missing is said at once)
-    drop(fusion_pilot::here()?);
+    drop(here()?);
     let turn = fusion_pilot::turn()
         .ok_or("Something is using this computer's apps already. Stop it first.".to_string())?;
     let id = {
@@ -349,7 +345,7 @@ fn start(api: &Arc<Api>, task: &str, mcp: bool) -> std::result::Result<u64, Stri
     let started = std::thread::Builder::new()
         .name("pilot".into())
         .spawn(move || {
-            let end = match fusion_pilot::here() {
+            let end = match here() {
                 _ if mcp
                     && !who.allows(&format!(
                         "An app connected over MCP asks to use your apps: “{task}”. Let it?"
@@ -385,6 +381,15 @@ fn start(api: &Arc<Api>, task: &str, mcp: bool) -> std::result::Result<u64, Stri
         });
     }
     Ok(id)
+}
+
+/// This computer's desktop, with what names the buttons an app doesn't.
+pub fn here() -> std::result::Result<Box<dyn fusion_pilot::Desk>, String> {
+    #[cfg(target_os = "macos")]
+    if !fusion_pilot::eyes::has_eyes() {
+        fusion_pilot::eyes::use_eyes(Some(Box::<crate::pilot_eyes::Sight>::default()));
+    }
+    fusion_pilot::here()
 }
 
 fn allowed() -> bool {

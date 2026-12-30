@@ -167,6 +167,37 @@ fn a_taught_model_stops_carries_on_and_is_judged() {
 }
 
 #[test]
+fn two_taught_models_dont_mix() {
+    let _alone = super::loops_alone();
+    let h = fixture("teachers").unwrap();
+    let (st, home) = (h.api.store().unwrap(), h.home());
+    let of = |examples, good: &[f64]| {
+        let f = Arc::new(Fake::default());
+        {
+            let mut s = f.state.lock().unwrap();
+            (s.examples, s.good) = (examples, good.to_vec());
+        }
+        f
+    };
+    let (ask, agent) = (of(0, &[]), of(30, &[1.0; 8]));
+    assert_eq!(Loop::parse("agent"), None, "not before it has a teacher");
+    teacher::set(Loop::Ask, Some(ask.clone())).unwrap();
+    teacher::set(Loop::Agent, Some(agent.clone())).unwrap();
+    assert_eq!(Loop::parse("agent"), Some(Loop::Agent));
+    let opts = TurnOptions::default();
+    let r = learn::turn(&st, &home, Loop::Agent, Why::Auto, &opts, None).unwrap();
+    // (a better one waits for the person, unless they chose otherwise)
+    assert_eq!(r.state, "waiting", "{r:?}");
+    assert_eq!(agent.state.lock().unwrap().using, None);
+    assert_eq!(ask.state.lock().unwrap().trained, 0);
+    let r = learn::turn(&st, &home, Loop::Ask, Why::Auto, &opts, None).unwrap();
+    assert_eq!(r.state, "needs_corrections");
+    teacher::set(Loop::Ask, None).unwrap();
+    assert!(learn::loops().contains(&Loop::Agent) && !learn::loops().contains(&Loop::Ask));
+    teacher::set(Loop::Agent, None).unwrap();
+}
+
+#[test]
 fn how_sure_a_gain_is() {
     let old = vec![0.0; 40];
     assert!(eval::sure(&old, &vec![1.0; 40]) > 0.999);

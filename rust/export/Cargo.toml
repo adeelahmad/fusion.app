@@ -25,6 +25,7 @@ fusion-files = { path = "../files" }
 fusion-mail = { path = "../mail" }
 fusion-pages = { path = "../pages" }
 fusion-papers = { path = "../papers" }
+fusion-routines = { path = "../routines" }
 fusion-stores = { path = "../stores" }
 fusion-xmp = { path = "../xmp" }
 rusqlite = { version = "=0.43.0", default-features = false }

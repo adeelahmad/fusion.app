@@ -211,7 +211,8 @@ export const PLACES: Place[] = [
   {id: 'teach', href: '/teach', tool: true, label: 'Teach', icon: 'teach', about: 'Judge, datasets, training', groups: [
     {sections: [
       {href: '/teach', label: 'Teach Fusion', about: 'A pair to judge, what Fusion learned, and your datasets'},
-      {href: '/models', label: 'Your models', about: 'An AI model of your own, taught from your files on this computer', under: ['/models/']}
+      {href: '/models', label: 'Your models', about: 'An AI model of your own, taught from your files on this computer', under: ['/models/']},
+      {href: '/train-agent', label: 'Train your own agent', about: 'Show Fusion a task once, and it does it again', can: ['Record a task', 'Save it as a routine', 'Put its steps on the canvas', 'Teach it from what you put right', 'Use the apps on your Mac']}
     ]},
     {label: 'Judge', sections: [
       {href: '/same', label: 'Same or not?', about: 'Is it the same voice, face or picture?', was: 'People › Same or not?'},

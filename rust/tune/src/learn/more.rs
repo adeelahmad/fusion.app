@@ -169,7 +169,7 @@ pub fn corrections(st: &Store, home: &Path, lp: Loop) -> Result<i64> {
             .filter(|l| l.kind.checked())
             .count() as i64),
         Loop::Cheap => count(st, "prefer_picks", "SELECT COUNT(*) AS n FROM prefer_picks"),
-        Loop::Ask => super::teacher::needed(lp)?.corrections(st, home),
+        Loop::Ask | Loop::Agent => super::teacher::needed(lp)?.corrections(st, home),
     }
 }
 
@@ -185,7 +185,7 @@ pub fn in_use(home: &Path, lp: Loop) -> Option<String> {
             let c = fusion_reads::cheap::load(home);
             c.on.then(|| c.model_name()).filter(|m| !m.is_empty())
         }
-        Loop::Ask => super::teacher::of(lp).and_then(|t| t.in_use(home)),
+        Loop::Ask | Loop::Agent => super::teacher::of(lp).and_then(|t| t.in_use(home)),
     }
 }
 
@@ -215,7 +215,7 @@ pub fn switch(
             c.model = model.to_string();
             fusion_reads::cheap::save(home, &c).map_err(value_error)
         }
-        Loop::Ask => super::teacher::needed(lp)?.switch(st, home, name),
+        Loop::Ask | Loop::Agent => super::teacher::needed(lp)?.switch(st, home, name),
     }
 }
 
@@ -237,7 +237,10 @@ pub fn train(
         Loop::Rerank => rerank(st, home, opts, current, api),
         Loop::Speech => speech(st, home, s, opts.by_night, api),
         Loop::Cheap => cheap(st, home, s),
-        Loop::Ask => Err(value_error("Ask's model is taught by its own teacher")),
+        Loop::Ask | Loop::Agent => Err(value_error(format!(
+            "{} is taught by its own teacher",
+            lp.title()
+        ))),
     }
 }
 

@@ -398,7 +398,7 @@ fn case(r: &practice::Request) -> Case {
 }
 
 /// At most `most` of these, spread evenly.
-fn spread<T>(of: Vec<T>, most: usize) -> Vec<T> {
+pub fn spread<T>(of: Vec<T>, most: usize) -> Vec<T> {
     let n = of.len();
     if n <= most {
         return of;
@@ -416,7 +416,7 @@ fn spread<T>(of: Vec<T>, most: usize) -> Vec<T> {
 struct Asks;
 
 /// The model Ask uses, when it's one of Fusion's own: that one is taught.
-fn asks_with(home: &Path) -> &'static Own {
+pub fn asks_with(home: &Path) -> &'static Own {
     let files = fusion_ask::settings::Files {
         home: home.to_path_buf(),
     };
@@ -456,7 +456,7 @@ fn lessons(home: &Path, rows: &[Value]) -> Option<(Vec<Example>, Vec<Example>, u
     Some((examples(&all), examples(&check), mine))
 }
 
-fn digest(of: &[Example]) -> String {
+pub fn digest(of: &[Example]) -> String {
     let mut h = Sha256::new();
     for e in of {
         h.update(e.prompt.as_bytes());
@@ -568,7 +568,15 @@ impl Teacher for Asks {
         std::fs::create_dir_all(&dir).map_err(|e| wrong(format!("{}: {e}", dir.display())))?;
         write(&dir.join("made.json"), &m)?;
         let mut far = String::from("reading the requests");
-        match taught(own, &examples, &check, &mut place, job.stop, &mut far)? {
+        match taught(
+            own,
+            ("Teaching the model for Chats", teach::LONGEST),
+            &examples,
+            &check,
+            &mut place,
+            job.stop,
+            &mut far,
+        )? {
             Some(lora) => {
                 lora.save(&dir).map_err(|e| wrong(e.0))?;
                 (m.at, m.done) = (now(), true);
@@ -668,9 +676,10 @@ fn means_the_same(way: &str, r: &practice::Request) -> bool {
     said(way) == said(&r.asked)
 }
 
-/// The teaching itself. None: told to stop (`place` has where it was, once it was learning).
-fn taught(
+/// The teaching itself, for `what`: what it's called in the memory list, and the most tokens of one example. None: told to stop (`place` has where it was, once it was learning).
+pub fn taught(
     own: &Own,
+    what: (&str, usize),
     examples: &[Example],
     check: &[Example],
     place: &mut Option<Place>,
@@ -680,17 +689,26 @@ fn taught(
     let (weights, tokenizer) = local_ai::files_of(own).map_err(wrong)?;
     // (the faster way only where it leaves the rest of the computer enough)
     let room = |light: bool| {
-        teach::room(&weights, teach::MOST_TOKENS, light).map_err(|e| wrong(e.to_string()))
+        teach::room(&weights, teach::MOST_TOKENS, light)
+            .map(|r| {
+                r + if what.1 > teach::LONGEST {
+                    1536 * MIB
+                } else {
+                    0
+                }
+            })
+            .map_err(|e| wrong(e.to_string()))
     };
     let light = room(false)? > fusion_memory::total_memory() / 10 * 6;
     let room = room(light)?;
     let plan = Plan {
         light,
+        longest: what.1,
         ..Plan::of(examples.len())
     };
     let mut step = |s: Step| {
         match s {
-            Step::Reading(i, n) => *far = format!("read {i} of {n} requests"),
+            Step::Reading(i, n) => *far = format!("read {i} of {n} examples"),
             Step::Learning { done, of, .. } => *far = format!("{done} of {of} steps"),
             Step::Checked { .. } => {}
         }
@@ -699,8 +717,7 @@ fn taught(
     let mut on_cpu = false;
     loop {
         local_ai::unload();
-        let _room = fusion_memory::admit("Teaching the model for Chats", room, WAIT)
-            .map_err(|e| wrong(e.to_string()))?;
+        let _room = fusion_memory::admit(what.0, room, WAIT).map_err(|e| wrong(e.to_string()))?;
         let device = if on_cpu {
             fusion_candle::Device::Cpu
         } else {

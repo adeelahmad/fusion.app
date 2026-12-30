@@ -66,13 +66,18 @@ pub enum Loop {
     Cheap,
     /// The model behind Ask, taught by the part of the app that runs it ([`teacher`]; ADR-184).
     Ask,
+    /// The model that uses the computer, taught by what a person showed it and put right (ADR-216).
+    Agent,
 }
+
+/// The loops another part of the app teaches.
+const TAUGHT: [Loop; 2] = [Loop::Ask, Loop::Agent];
 
 /// Every loop this Fusion has, in the order the Learning page shows them: the built-in ones, and those a
 /// [`teacher`] was given for.
 pub fn loops() -> Vec<Loop> {
     let mut all = LOOPS.to_vec();
-    all.extend(teacher::of(Loop::Ask).map(|_| Loop::Ask));
+    all.extend(TAUGHT.into_iter().filter(|l| teacher::of(*l).is_some()));
     all
 }
 
@@ -103,6 +108,7 @@ impl Loop {
             Loop::Speech => "speech",
             Loop::Cheap => "cheap",
             Loop::Ask => "ask",
+            Loop::Agent => "agent",
         }
     }
 
@@ -115,6 +121,7 @@ impl Loop {
             "speech" | "whisper" => Some(Loop::Speech),
             "cheap" | "cheap-model" | "cheap_model" => Some(Loop::Cheap),
             "ask" => teacher::of(Loop::Ask).map(|_| Loop::Ask),
+            "agent" => teacher::of(Loop::Agent).map(|_| Loop::Agent),
             other => Kind::parse(other).map(Loop::Same),
         }
     }
@@ -127,6 +134,7 @@ impl Loop {
             Loop::Speech => "Speech model".into(),
             Loop::Cheap => "Cheap model".into(),
             Loop::Ask => "Chats".into(),
+            Loop::Agent => "Your agent".into(),
         }
     }
 
@@ -139,6 +147,7 @@ impl Loop {
             Loop::Speech => "What was said?",
             Loop::Cheap => "Better answer?",
             Loop::Ask => "Was that a good answer?",
+            Loop::Agent => "What comes next?",
         }
     }
 
@@ -151,6 +160,7 @@ impl Loop {
             Loop::Speech => ("/datasets?tab=finetune".into(), "Datasets › Fine-tune"),
             Loop::Cheap => ("/prefer".into(), "Better answer?"),
             Loop::Ask => ("/chats".into(), "Chats"),
+            Loop::Agent => ("/train-agent".into(), "Train your own agent"),
         }
     }
 
@@ -162,7 +172,7 @@ impl Loop {
             Loop::Rerank => "reranking",
             Loop::Speech => "speech",
             Loop::Cheap => crate::prefer::SFT,
-            Loop::Ask => teacher::of(Loop::Ask).map_or("ask", |t| t.dataset()),
+            Loop::Ask | Loop::Agent => teacher::of(self).map_or(self.name(), |t| t.dataset()),
         }
     }
 
@@ -174,6 +184,7 @@ impl Loop {
             Loop::Speech => "word accuracy (1 - WER)",
             Loop::Cheap => "answer overlap (F1)",
             Loop::Ask => "requests done right",
+            Loop::Agent => "right next steps",
         }
     }
 
@@ -182,9 +193,14 @@ impl Loop {
         matches!(self, Loop::Speech | Loop::Cheap)
     }
 
+    /// Whether another part of the app teaches it, on this computer ([`teacher`]).
+    pub fn has_teacher(self) -> bool {
+        TAUGHT.contains(&self)
+    }
+
     /// Whether a run may stay `training` between two looks (away from here, or a long one carried on here).
     fn carries_on(self) -> bool {
-        self.trains_away() || self == Loop::Ask
+        self.trains_away() || self.has_teacher()
     }
 }
 
@@ -273,7 +289,7 @@ impl Settings {
                 runs_a_day: 1,
                 ..d
             },
-            Loop::Ask => Settings { runs_a_day: 1, ..d },
+            Loop::Ask | Loop::Agent => Settings { runs_a_day: 1, ..d },
             _ => d,
         }
     }
@@ -782,7 +798,7 @@ pub fn turn(
     let apart = !opts.by_night && matches!(why, Why::Manual | Why::Auto);
     // a training still going on: looked at (or carried on), never a second one beside it
     if let Some(r) = training(st, lp)? {
-        if lp == Loop::Ask {
+        if lp.has_teacher() {
             drop(one);
             return teacher::go(st, home, lp, r, opts.by_night, apart, api);
         }
@@ -857,7 +873,7 @@ pub fn turn(
             ),
         );
     }
-    if lp == Loop::Ask {
+    if lp.has_teacher() {
         let t = teacher::needed(lp)?;
         if let Some(why_not) = t.ready(st, home) {
             return end(st, r, "needs_setup", why_not);
@@ -1119,10 +1135,10 @@ pub fn look_all(
         let one = turn_lock().lock().unwrap_or_else(|e| e.into_inner());
         if let Some(r) = training(st, lp)? {
             // the night's own long training carries on at night
-            if lp == Loop::Ask && r.why == Why::Night.name() {
+            if lp.has_teacher() && r.why == Why::Night.name() {
                 continue;
             }
-            let after = if lp == Loop::Ask {
+            let after = if lp.has_teacher() {
                 drop(one);
                 teacher::go(st, home, lp, r, false, true, api)?
             } else {

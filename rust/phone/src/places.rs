@@ -162,6 +162,7 @@ pub const PLACES: &[Place] = &[
         ("", &[
             ("/teach", "Teach Fusion", "A pair to judge, what Fusion learned, and your datasets"),
             ("/models", "Your models", "An AI model of your own, taught from your files on this computer"),
+            ("/train-agent", "Train your own agent", "Show Fusion a task once, and it does it again"),
         ]),
         ("Judge", &[
             ("/same", "Same or not?", "Is it the same voice, face or picture?"),

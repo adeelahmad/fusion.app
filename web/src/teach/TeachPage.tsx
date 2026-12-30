@@ -138,7 +138,7 @@ function Judge() {
 
 // ------------------------------------------------------------------------------------------ what it learned
 
-const KNOWS: Record<string, string> = {face: 'Knowing faces', voice: 'Knowing voices', picture: 'Knowing pictures', speech: 'Writing down your speech', cheap: 'The cheap model', rank: 'Finding the right passage'};
+const KNOWS: Record<string, string> = {face: 'Knowing faces', voice: 'Knowing voices', picture: 'Knowing pictures', agent: 'Your agent', speech: 'Writing down your speech', cheap: 'The cheap model', rank: 'Finding the right passage'};
 const share = (x: number) => Math.round(Math.max(0, Math.min(1, x)) * 100);
 
 function Bars({before, now, waits}: {before: number | null; now: number | null; waits: boolean}) {

@@ -41,6 +41,7 @@ finished export is never written over: the next one gets a new folder.
 | Datasets, Models | Your examples (`.jsonl`) and the models you taught | Hugging Face tools, whisper.cpp |
 | Words | Your dictionary and snippets | A spreadsheet |
 | Workflows | Your workflows (`.json`) the feeds you follow (`.opml`) and the posts you starred (`.csv`) | A text editor, any feed reader |
+| Tasks | The steps of each task you showed your agent, to read (`.md`) and for programs (`.json`) | A text editor |
 | Databases | All of Fusion's databases, readable | Any SQLite app |
 
 `Start here.html` lists all this, with what's missing if something couldn't be read. `checksums.sha256` lets you check that every file

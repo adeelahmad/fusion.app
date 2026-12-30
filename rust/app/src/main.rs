@@ -68,6 +68,7 @@ mod python;
 mod recorder;
 mod remote;
 mod remote_papers;
+mod routines;
 mod sandbox;
 mod sandboxes;
 mod search;
@@ -1305,6 +1306,9 @@ fn start_services(alone: bool) {
     fusion_reads::api::add_handler(imports::route);
     // cameras, microphones, screens and windows recorded at once (`/api/recorder…`, ADR-158)
     fusion_reads::api::add_handler(recorder::route);
+    // tasks shown once and done again, and the agent that learns from them (`/api/routines…`, ADR-216)
+    fusion_reads::api::add_handler(routines::route);
+    routines::agent::start(fusion_reads::api::home(&api));
     // using the apps on this Mac when told to in plain words (`/api/pilot…`, ADR-218)
     fusion_reads::api::add_handler(pilot::route);
     // the serverless track's functions (`/api/functions…`, ADR-106, ADR-114)
@@ -1482,6 +1486,7 @@ fn app_routes(
         // a plugin's calls of the API: its screens', and its programs' with its token (ADR-162)
         .merge(plugin_calls::router(host, mcp::home(env)))
         .merge(phones::router(phones))
+        .merge(routines::router())
         .merge(pilot::router()) // using this Mac's apps (ADR-218)
         // the browser extension and the browsers it's in (ADR-208)
         .merge(browsers::router(env, host))

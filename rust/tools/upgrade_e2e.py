@@ -35,7 +35,9 @@ ALLOW = {
     "gauges": "how busy the workflows are, a row a minute: the minute going on is still counted",
 }
 # what a newer program works out again: (table, column, value) of rows it may replace; and columns that only say when
-AGAIN = {("resource_facts", "producer", b"lang.detect@1")}
+AGAIN = {("resource_facts", "producer", b"lang.detect@1"),
+         # (how far the notices have looked, which moves on with every look)
+         *(("state", "k", k) for k in (b"results_t", b"runs_t", b"members_t", b"ask_t", b"disk_t"))}
 WHEN = {("runs", "updated"), ("runs", "cursor"), ("runs", "counts")}
 # a run that was going on may go on and end: what that changes in it
 GOING, ENDS = (b"running", b"queued", b"waiting"), ("state", "finished", "error")

@@ -649,7 +649,7 @@ fn words(lp: Loop, r: &Run) -> String {
 fn order() -> Vec<Loop> {
     let mut all = super::loops();
     all.sort_by_key(|l| match l {
-        Loop::Ask => 1,
+        Loop::Ask | Loop::Agent => 1,
         Loop::Cheap => 2,
         Loop::Speech => 3,
         _ => 0,
@@ -766,13 +766,17 @@ fn teach_all(
             text,
             run: None,
         };
-        if lp == Loop::Ask
+        if lp.has_teacher()
             && s.auto
             && let Some(teacher) = super::teacher::of(lp)
         {
-            doing("making examples for Ask");
+            doing(&format!("making examples: {}", lp.title().to_lowercase()));
             if let Err(e) = teacher.gather(st, home, &over) {
-                log::info!("learning: no new examples for Ask: {}", e.message);
+                log::info!(
+                    "learning: no new examples for the {} loop: {}",
+                    lp.name(),
+                    e.message
+                );
             }
         }
         if let Err(why) = worth(st, home, lp, &s)? {

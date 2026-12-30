@@ -1,0 +1,21 @@
+[package]
+name = "fusion-routines"
+version = "0.1.0"
+license = "MIT"
+edition = "2024"
+rust-version = "1.97"
+publish = false
+description = "Tasks a person shows Fusion once (ADR-216): what they pressed and typed as named steps, the parts that change each time, and the workflow made of them"
+
+[dependencies]
+fusion-pilot = { path = "../pilot" }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+
+[lints.rust]
+unsafe_code = "deny"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+
+[workspace]

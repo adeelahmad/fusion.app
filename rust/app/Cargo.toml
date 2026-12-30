@@ -99,6 +99,8 @@ fusion-images = { path = "../images" }
 # Fusion's datasets (plan P8, ADR-028): the fusion_datasets extension, /api/datasets and /api/ontology
 fusion-datasets = { path = "../datasets" }
 # Fusion's fine-tuning of the embedding model (ADR-034): the fusion_tune extension, the adapter in use, /api/tune
+fusion-pilot = { path = "../pilot" }
+fusion-routines = { path = "../routines" }
 fusion-tune = { path = "../tune" }
 # facts and questions in every resource's text (ADR-118)
 fusion-facts = { path = "../facts" }
@@ -138,7 +140,6 @@ fusion-cypher = { path = "../cypher" }
 indexmap = "2"
 fusion-tables = { path = "../tables" }
 fusion-recorder = { path = "../recorder" }
-fusion-pilot = { path = "../pilot" }
 # refining datasets (ADR-054): OpenRefine in a microVM, Python fixes, the data.openrefine and data.python nodes
 fusion-refine = { path = "../refine" }
 # the Sandboxes page and `fusion sandbox ls|…`: the microVMs and images, read and managed through the SDK

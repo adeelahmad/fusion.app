@@ -113,6 +113,7 @@ def library(app, home, server):
     api("POST", "/api/contacts", {"name": "Harbour Dental", "business": True, "fields": [{"kind": "phone", "label": "work", "value": "+61 400 000 001"}]})
     api("POST", "/api/contacts", {"name": "Grace Park", "job": "Architect", "fields": [{"kind": "phone", "label": "mobile", "value": "+61 400 000 002"}]})
     api("POST", "/api/dictionary", {"kind": "snippet", "text": "Kind regards, John", "shortcut": ";kr"})
+    api("POST", "/api/routines", {"title": "Weekly report", "steps": [{"do": "open", "app": "Mail"}, {"do": "press", "on": {"app": "Mail", "role": "button", "name": "New Message"}}]})
     api("POST", "/api/datasets", {"title": "Replies", "slug": "replies"})
     api("POST", "/api/datasets/replies/rows", {"rows": [{"kind": "qa", "input": "Where?", "output": "In Lisbon"}]})
     api("POST", "/api/files/share", {"refs": [ref["Booking.pdf"]], "path": str(trip / "Lisbon/Booking.pdf"), "days": 7, "password": SECRET})
@@ -198,6 +199,7 @@ def opened(folder, files, about, ref):
     data = [json.loads(x) for x in read("Datasets/Replies/version 1.jsonl").splitlines()]
     check(len(data) == 1 and "Lisbon" in json.dumps(data), "a dataset is JSON Lines")
     check(any(r["shortcut"] == ";kr" for r in rows(folder / "Words/dictionary.csv")), "the dictionary is a spreadsheet")
+    check("2. Press “New Message”" in read("Tasks/Weekly report.md") and json.loads(read("Tasks/Weekly report.json"))["title"] == "Weekly report", "a recorded task is its steps in words, and as it's kept")
     feeds = ET.parse(folder / "Workflows/feeds.opml").findall(".//outline")
     check([f.get("xmlUrl") for f in feeds] == ["https://example.org/feed.xml"], "feeds are OPML")
     stars = rows(folder / "Workflows/starred posts.csv")
@@ -255,7 +257,7 @@ def main():
             check(st == 400 and says in str(v), f"refused: {body} ({st} {str(v)[:160]})")
         check(not list(usb.iterdir()), "and nothing was written")
         st, v = app.api("GET", "/api/everything")
-        check(st == 200 and len(v["parts"]) == 18 and v["sizes"]["own_files"] >= 3 and not v["locked"], f"the page's numbers ({st} {str(v.get('sizes'))})")
+        check(st == 200 and len(v["parts"]) == 19 and v["sizes"]["own_files"] >= 3 and not v["locked"], f"the page's numbers ({st} {str(v.get('sizes'))})")
 
         before = {n: (p.stat().st_mtime_ns, p.stat().st_size) for n, p in tree(home).items() if n.split("/")[0] in ("mail", "notes", "flows", "files") or n.endswith("secrets.json")}
         with sync_playwright() as p:

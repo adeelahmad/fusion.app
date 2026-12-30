@@ -428,6 +428,23 @@ impl Fake {
                         v.push(self.turn(Role::Checkbox, "Gift wrap"));
                         v.push(button("Buy now", |w| w.bought.push("Desk lamp".into())));
                     }
+                    p if p.contains("bakery.example") => {
+                        window = "Bakery".into();
+                        if p.contains("orders") {
+                            v.push(text("Signed in. Your order: two loaves on Friday"));
+                            v.push((Element::new(Role::Link, "Receipt"), Does::Nothing));
+                        } else {
+                            let mut e = self.field("Password", "bakery password");
+                            e.0.secret = true;
+                            e.0.value.clear();
+                            v.push(e);
+                            v.push(button("Sign in", |w| {
+                                if !w.take("bakery password").is_empty() {
+                                    w.page = "www.bakery.example/orders".into();
+                                }
+                            }));
+                        }
+                    }
                     p if p.contains("news.example") => {
                         window = "Harbour News".into();
                         v.push(text("The ferry runs every hour again from Monday"));
@@ -912,7 +929,11 @@ impl Desk for Fake {
         let s = self.screen();
         Place {
             app: s.id,
-            site: s.address,
+            site: if s.address.is_empty() {
+                String::new()
+            } else {
+                format!("https://{}", s.address)
+            },
         }
     }
 

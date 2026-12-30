@@ -367,6 +367,7 @@ fn known_routes() -> &'static [(String, String)] {
             .chain(&crate::share::ROUTES)
             .chain(&crate::gym::ROUTES)
             .chain(&crate::recorder::ROUTES)
+            .chain(&crate::routines::ROUTES)
             .chain(&crate::pilot::ROUTES)
             .chain(&crate::talk::ROUTES)
             .chain(&crate::writing::ROUTES)

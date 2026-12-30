@@ -10,12 +10,9 @@ import {ErrorNote, Loading} from '../components/Page';
 import {ago, dateTime} from '../format';
 import {List, PlacePage, Row, State} from '../place/parts';
 import {LoginList} from './LoginPicker';
+import {Ask, Kind, Manager, Unlock, Waiting, oops} from './Waiting';
 import './logins.css';
 
-type Kind = 'keepass' | 'bitwarden' | '1password';
-
-interface Manager {id: string; kind: Kind; name: string; path: string; key_file: string | null; open: boolean}
-interface Ask {id: number; needs: 'unlock' | 'allow'; asker_name: string; manager: string; manager_name: string; login_name: string; user: string; place: string; is_app: boolean; since: number}
 interface Allowed {id: number; asker_name: string; login_name: string; user: string; place: string; since: number; last: number | null}
 interface Used {at: number; asker_name: string; login_name: string; what: string; place: string; ok: boolean; why: string | null}
 interface Passwords {managers: Manager[]; asks: Ask[]; allowed: Allowed[]; used: Used[]; minutes: number; found: {bitwarden: string[]; '1password': string[]}}
@@ -24,35 +21,6 @@ const MINUTES = [1, 5, 15, 30, 60, 240];
 const WHAT: Record<string, string> = {username: 'user name', password: 'password', code: 'one-time code'};
 /** A place as it's kept (`https://bakery.example`, `app:com.example.Bread`), as people say it. */
 const place = (p: string) => p.replace(/^(https?:\/\/|app:)/, '');
-const oops = (e: unknown) => ToastQueue.negative(e instanceof Error ? e.message : String(e), {timeout: 8000});
-
-function Unlock({m, onDone}: {m: Manager; onDone: (p: Passwords) => void}) {
-  let [master, setMaster] = useState('');
-  let [busy, setBusy] = useState(false);
-  let own = m.kind === '1password';
-  let unlock = async (e?: FormEvent) => {
-    e?.preventDefault();
-    setBusy(true);
-    let given = master;
-    setMaster('');
-    try {
-      onDone(await post<Passwords>(`/api/logins/managers/${m.id}/unlock`, {master: given}));
-    } catch (err) {
-      oops(err);
-    } finally {
-      setBusy(false);
-    }
-  };
-  if (own) {
-    return <div className="fu-loginunlock"><Button variant="accent" isPending={busy} onPress={() => unlock()}>Unlock in 1Password</Button></div>;
-  }
-  return (
-    <form className="fu-loginunlock" onSubmit={unlock} autoComplete="off">
-      <TextField type="password" aria-label={`Master password of ${m.name}`} placeholder="Master password" value={master} onChange={setMaster} autoComplete="off" isDisabled={busy} />
-      <Button variant="accent" type="submit" isPending={busy} isDisabled={!master && !m.key_file}>Unlock</Button>
-    </form>
-  );
-}
 
 function Connect({found, onDone}: {found: Passwords['found']; onDone: (p: Passwords) => void}) {
   let [kind, setKind] = useState<Kind | null>(null);
@@ -179,35 +147,13 @@ export default function PasswordsPage() {
       setBusy('');
     }
   };
-  let say = (a: Ask, answer: 'once' | 'always' | 'no') => act(`ask${a.id}`, () => post<Passwords>(`/api/logins/asks/${a.id}`, {answer}));
 
   return (
     <PlacePage title="Passwords"
-      lead="Routines and helpers can sign in with logins from the password manager you already use. Fusion fills them in where they belong, after you say yes. It never keeps, shows or sends a password. Routines are still being built, so nothing uses a login yet."
+      lead="A task you recorded can sign in with a login from the password manager you already use. Fusion fills them in where they belong, after you say yes. It never keeps, shows or sends a password."
       actions={open > 0 && <Button variant="secondary" isPending={busy === 'lock'} onPress={() => act('lock', () => post<Passwords>('/api/logins/lock'), 'Locked')}>Lock now</Button>}>
 
-      {!!st.asks.length && (
-        <List title="Waiting for you">
-          {st.asks.map(a => {
-            let m = st!.managers.find(x => x.id === a.manager);
-            return a.needs === 'unlock' ? (
-              <Row key={a.id} icon="lock" title={`Unlock ${a.manager_name}`} meta={`${a.asker_name} wants to sign in at ${a.place}`}
-                end={<Button variant="secondary" isPending={busy === `ask${a.id}`} onPress={() => say(a, 'no')}>No</Button>}>
-                {m && <Unlock m={m} onDone={setData} />}
-              </Row>
-            ) : (
-              <Row key={a.id} icon="lock" title={`Let ${a.asker_name} sign in at ${a.place}?`}
-                meta={<>{`With ${a.login_name}${a.user ? ` (${a.user})` : ''}.`}{a.is_app && ' This is an app, so Fusion can’t check that the login belongs there. Say yes only if you know it does.'}</>}>
-                <div className="fu-placeacts">
-                  <Button variant="accent" isPending={busy === `ask${a.id}`} onPress={() => say(a, 'once')}>This time</Button>
-                  <Button variant="secondary" onPress={() => say(a, 'always')}>{`Always for ${a.asker_name}`}</Button>
-                  <Button variant="secondary" onPress={() => say(a, 'no')}>No</Button>
-                </div>
-              </Row>
-            );
-          })}
-        </List>
-      )}
+      <Waiting asks={st.asks} managers={st.managers} onDone={setData} onFail={reload} />
 
       {!!st.managers.length && (
         <List title="Your password managers" note={open ? 'Unlocked in memory only' : undefined}>

@@ -520,6 +520,12 @@ pub fn never(method: &str, path: &str) -> Option<&'static str> {
     if p.starts_with("/api/approvals/") && m != "GET" {
         return Some("answering an approval is yours to do");
     }
+    if p == "/api/routines/record" && m == "POST" {
+        return Some("recording what's pressed and typed is started by a person, on the page");
+    }
+    if p == "/api/routines/run/answer" {
+        return Some("what a task asks before a step is yours to answer");
+    }
     if p == "/api/browsers" && m == "POST" {
         // (its code has to be compared with the one in the browser)
         return Some("a browser is let in only by you, on Fusion's own page");

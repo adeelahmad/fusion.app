@@ -18,7 +18,7 @@ thing you have, and under a line, what Fusion does with it:
 | **Collections** | [Things that go together](collections.md), as a list, a gallery, a table or a board |
 | **Capture** | Record, add files or a link, and see what is being read ([capture.md](capture.md)). Cameras and screens, Watched folders, Email accounts, Phone, Clipboard, Screen, moving in from Google, Apple or Notion, Dictionary |
 | **Automate & agents** | [Agents](agents.md) that look after day-to-day jobs. Your workflows with their steps, on or off, and how they went. Runs, Waiting for you, Marketplace, Plugins, Functions, Webhooks |
-| **Teach** | A pair to judge, what Fusion learned from your answers, and your datasets. Same or not?, Better answer?, Which passage answers?, Topics, Make examples, Prompts, Models in use, Training runs, Benchmarks, Playground |
+| **Teach** | A pair to judge, what Fusion learned from your answers, and your datasets. Same or not?, Better answer?, Which passage answers?, Topics, Make examples, Prompts, Models in use, Train your own agent, Training runs, Benchmarks, Playground |
 
 ## What the marks on the buttons mean
 

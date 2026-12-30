@@ -12,7 +12,7 @@ How many atomic steps it takes to go from a computer with nothing of Fusion's on
 
 ## In short
 
-- 378 built features a person uses (7 more rows are build, CI or research work with nothing to set up; 9 are planned and not built yet).
+- 379 built features a person uses (7 more rows are build, CI or research work with nothing to set up; 8 are planned and not built yet).
 - **Base install:** 4 steps on a Mac, 4 on Linux.
 - **Median from nothing to a feature:** 10 steps on a Mac, 10 on Linux (v0.1.0: 15 and 13). Fewest: 4 and 4. Most: 26 and 26 (v0.1.0: 43 and 39).
 - **No source build for anything on Linux any more:** the tarball has the sandbox, so the 20 features that needed Fusion built from source (15 steps instead of 4, and a long build) now need at most 3 more steps (KVM access, then a first download).
@@ -506,6 +506,7 @@ Then the Welcome screen offers **Explore the demo** and **Add a folder**. Nothin
 | Sync between devices through iCloud Drive or any synced folder | 10 (4+6) ? | 10 (4+6) ? | None. | Own steps: Open **Settings › Sync between devices**; Click **Make one**; Click **Save**; Turn on **Sync with your other devices**; Turn on what to sync; Do the same on the other computer with that passphrase. Two computers with iCloud Drive on, or another folder they share. |
 | Ask's own model comes taught to do what you say | 9 (4+5) ? | 9 (4+5) ? | Blocks: Demo data. | Own steps: Open **Ask**; Type two things to do in one request; Press Enter. Fusion's own free model, on this computer: no AI key, no graphics card. It downloads once, 1.1 GB. |
 | Your models | 18 (4+14) ? | 18 (4+14) ? | Blocks: A watched folder. files of your own; about 4 GB free for models. | Own steps: Open **Teach › Your models**; Type what it should know about; Click **Find files**; Tick the files; Click **Write the questions**; Wait; Read them; Click **Teach it**; Wait; Click **Use it in Ask**. Fusion's own free model does all of it: no AI key, no graphics card. The page says how long teaching takes first. |
+| Train your own agent | 12 (4+8) ? | 12 (4+8) ? | None. | Own steps: Open **Teach › Train your own agent**; Click **Record**; Turn Fusion on in **System Settings › Privacy & Security › Accessibility**; Do the task; Click **Stop**; Name it; Click **Save**; Click **Do it**. Works on a Mac. Teaching the agent is one more press, **Teach it now**, and needs Fusion's own model (downloaded with the first question to it). |
 
 ### Vision and business
 
@@ -562,5 +563,5 @@ Then the Welcome screen offers **Explore the demo** and **Add a folder**. Nothin
 ## Not counted
 
 - 7 rows with nothing for a user to set up: Branding kit; Releases; Security updates; CI; Real-server proofs; North star; Competitor scan.
-- 9 planned or idea rows: not built yet ([the feature list](FEATURES.md)).
+- 8 planned or idea rows: not built yet ([the feature list](FEATURES.md)).
 

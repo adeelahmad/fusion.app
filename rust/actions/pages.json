@@ -912,6 +912,13 @@
    "words": "Checkboxes from your notes, promises from calls and asks from email, in one list, Add one by Siri, phone or Apple Watch, Tick off, with a due day, Link one to anything with @"
   },
   {
+   "href": "/train-agent",
+   "label": "Train your own agent",
+   "also": "",
+   "about": "Show Fusion a task once, and it does it again",
+   "words": "Record a task, Save it as a routine, Put its steps on the canvas, Teach it from what you put right, Use the apps on your Mac"
+  },
+  {
    "href": "/try",
    "label": "Try everything",
    "also": "",

@@ -240,6 +240,7 @@ nav:
           - Teaching whisper your words: user/speech-dataset.md
           - Learning: user/learning.md
           - Your models: user/your-models.md
+          - Train your own agent: user/train-your-own-agent.md
           - Fine-tuning and evals: user/fine-tuning-and-evals.md
           - Training on a rented GPU: user/remote-training.md
           - Better answer?: user/better-answer.md

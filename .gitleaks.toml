@@ -19,4 +19,9 @@ regexes = [
   '''^AIzaSyA1234567890abcdefghijklmnopqrstuv$''',
   '''^AKIAABCDEFGHIJKLMNOP$''',
   '''w5N_XgL0n3I9PlFUP0THsR8U''',
+  # invented logins in the password manager's and the export's own tests
+  '''s3cret-of-the-bakery''',
+  '''planted-secret-7f3a9c''',
+  # a line of a Cargo.lock: the name of a library, libcrux-secrets
+  '''^libcrux-[a-z0-9-]+$''',
 ]

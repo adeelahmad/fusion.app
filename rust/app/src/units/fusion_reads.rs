@@ -490,6 +490,9 @@ pub async fn handle(route: &str, params: HashMap<String, String>, req: Request) 
         // an email being written, pictures in it too, and a file that goes with it
         "PUT /api/mail/drafts/{id}" => 9 * 1024 * 1024 + 1,
         "POST /api/mail/drafts/{id}/files" => 32 * 1024 * 1024 + 1,
+        // a whole phone's contacts, pictures and all, and one contact's picture
+        "POST /api/contacts/import" => fusion_contacts::api::MOST_FILE + 1,
+        "PUT /api/contacts/{id}/photo" => fusion_contacts::api::MOST_PHOTO + 1,
         // something copied, for the clipboard history
         "POST /api/clips" => fusion_clips::MAX_BYTES + 1,
         // a spoken question (16 kHz mono WAV, up to 8 minutes)

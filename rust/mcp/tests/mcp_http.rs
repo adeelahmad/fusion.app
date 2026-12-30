@@ -105,9 +105,20 @@ async fn fake_api(
             "facets": {"kind": {"label": "Status"}},
         })),
         ("GET", "/api/files/5") => ok(file_doc()),
-        ("GET", "/api/ask/chats") => ok(json!([
-            {"id": 7, "title": "Launch budget", "updated": 1699693200.0, "questions": 2}
-        ])),
+        ("GET", "/api/ask/history") => ok(
+            json!({"total": 2, "sources": {"fusion": 1, "claude": 1}, "chats": [
+                {"id": 7, "title": "Launch budget", "source": "claude", "starred": true, "updated": 1699693200.0, "questions": 2}
+            ]}),
+        ),
+        ("PUT", "/api/ask/chats/7") => ok(json!({"id": 7, "title": body["title"]})),
+        ("POST", "/api/ask/import") => ok(json!({"job": "j1", "paths": body["paths"]})),
+        ("GET", "/api/assistant") => ok(json!({"mode": "autopilot"})),
+        ("POST", "/api/ask") => {
+            assert_eq!(body["act"], false, "asked over MCP, it only reads");
+            ok(json!({"run": "r7", "chat_id": body["chat_id"]}))
+        }
+        ("GET", "/api/ask/runs/r7") => ok(json!({"status": "done", "chat_id": 7, "error": null,
+            "result": {"answer": "12,000 euros [#5 @ 00:00:00]", "sources": [{"id": 5}]}})),
         ("GET", "/api/ask/export") => ok(
             json!({"name": "ask-7-launch-budget.jsonl", "mime": "application/x-ndjson",
             "text": "{\"messages\":[{\"role\":\"user\",\"content\":\"Budget?\"}]}\n"}),
@@ -238,12 +249,17 @@ async fn fake_api(
         }
         ("POST", "/api/datasets")
         | ("POST", "/api/datasets/tools/rows")
-        | ("PATCH", "/api/datasets/tools/rows/ab12") => {
+        | ("PATCH", "/api/datasets/tools/rows/ab12")
+        | ("POST", "/api/pilot/do") => {
             lock(&s.changes).push((format!("{method} {path}"), body.clone()));
             match path.as_str() {
                 "/api/datasets" => ok(
                     json!({"dataset": {"id": 2, "slug": body["slug"], "title": body["title"],
                     "draft": null, "versions": [], "exporters": []}}),
+                ),
+                "/api/pilot/do" => ok(
+                    json!({"mcp": true, "jobs": [{"task": "Turn on dark mode", "state": "asking",
+                               "lines": [], "question": [1, "Let it?"]}]}),
                 ),
                 "/api/datasets/tools/rows" => ok(json!({"version": 2, "added": 1, "already": 1})),
                 _ => ok(
@@ -440,10 +456,13 @@ async fn the_tools_answer_over_streamable_http() {
             "{t}"
         );
         assert_eq!(t["inputSchema"]["type"], "object", "{t}");
+        // (find_login only reads, but is the owner's own token's alone)
+        let name = t["name"].as_str().unwrap();
         assert_eq!(
             t["annotations"]["readOnlyHint"],
-            !(fusion_mcp::datasets::is_write(t["name"].as_str().unwrap())
-                || tools::OWNER_TOOLS.contains(&t["name"].as_str().unwrap())),
+            !(fusion_mcp::datasets::is_write(name)
+                || (tools::OWNER_TOOLS.contains(&name)
+                    && !["find_login", "apps_status"].contains(&name))),
             "{t}"
         );
     }
@@ -507,6 +526,48 @@ async fn the_tools_answer_over_streamable_http() {
         r["structuredContent"]["chats"][0]["title"], "Launch budget",
         "{r}"
     );
+    assert_eq!(r["structuredContent"]["chats"][0]["source"], "claude");
+    assert_eq!(r["structuredContent"]["more"], true);
+    let r = call(
+        port,
+        "mcptok",
+        "change_chat",
+        json!({"chat": 7, "title": "Budget"}),
+    )
+    .await;
+    assert_eq!(r["structuredContent"]["title"], "Budget", "{r}");
+    let r = call(port, "mcptok", "change_chat", json!({"chat": 7})).await;
+    assert_eq!(r["isError"], true, "{r}");
+    let r = call(
+        port,
+        "mcptok",
+        "import_chats",
+        json!({"paths": ["/home/you/export.zip"]}),
+    )
+    .await;
+    assert_eq!(r["structuredContent"]["job"], "j1", "{r}");
+    let r = call(
+        port,
+        "mcptok",
+        "ask_chat",
+        json!({"chat": 7, "question": "How much?"}),
+    )
+    .await;
+    assert_eq!(
+        r["structuredContent"]["answer"], "12,000 euros [#5 @ 00:00:00]",
+        "{r}"
+    );
+    // (deleting asks first, and here there's nobody to ask)
+    for (tool, args) in [
+        ("delete_chats", json!({"chats": [7]})),
+        ("undo_chat_import", json!({})),
+    ] {
+        let r = call(port, "mcptok", tool, args).await;
+        assert!(
+            r["isError"] == true && r.to_string().contains("asks the owner first"),
+            "{r}"
+        );
+    }
     let r = call(
         port,
         "mcptok",
@@ -840,6 +901,23 @@ async fn the_tools_answer_over_streamable_http() {
     assert_eq!(changes[2].1, json!({"app": "MCP token", "input": "q2"}));
     assert_eq!(changes.len(), 3, "the empty edit reached nothing");
 
+    // the Mac's apps: the app is told who asks, and only the task goes along
+    let r = call(
+        port,
+        "mcptok",
+        "use_apps",
+        json!({"task": "Turn on dark mode", "from": "me"}),
+    )
+    .await;
+    assert_eq!(r["structuredContent"]["tasks"][0]["state"], "asking", "{r}");
+    assert_eq!(
+        lock(&api.changes)[3],
+        (
+            "POST /api/pilot/do".to_string(),
+            json!({"task": "Turn on dark mode", "from": "mcp"})
+        )
+    );
+
     // a tool that doesn't exist, and arguments that don't fit: errors, not a crash
     let (status, _, v) = rpc(port, Some("mcptok"), None, "/mcp",
         &json!({"jsonrpc": "2.0", "id": 9, "method": "tools/call", "params": {"name": "delete_everything", "arguments": {}}})).await;
@@ -1056,6 +1134,7 @@ async fn the_service_follows_its_settings() {
         secrets: store.clone(),
         api_base: "http://127.0.0.1:18924".into(),
         recordings: None,
+        actions: None,
         version: "1".into(),
         log: {
             let logged = logged.clone();
@@ -1512,6 +1591,7 @@ fn with_fake_cloudflared(
         secrets: store,
         api_base: "http://127.0.0.1:18939".into(),
         recordings: None,
+        actions: None,
         version: "1".into(),
         log: Arc::new(|_: &str| {}),
         find: Arc::new(move |name: &str| (name == "cloudflared").then(|| program.clone())),
@@ -1923,6 +2003,7 @@ async fn without_cloudflared_its_choice_says_so() {
         secrets: Arc::new(MemorySecrets::default()),
         api_base: "http://127.0.0.1:18939".into(),
         recordings: None,
+        actions: None,
         version: "1".into(),
         log: Arc::new(|_: &str| {}),
         find: Arc::new(|_| None),
@@ -2005,6 +2086,8 @@ async fn a_way_in_for_links_opens_nothing_else() {
     })));
     assert_eq!(get_via(run.edge, &host, &page).await, 200);
     assert_eq!(get_via(run.edge, &host, &file).await, 200);
+    let piece = format!("{page}/stream/480-1.ts");
+    assert_eq!(get_via(run.edge, &host, &piece).await, 200);
     assert_eq!(get_via(run.edge, "other.example.com", &page).await, 404);
     for p in [
         "/",
@@ -2015,6 +2098,8 @@ async fn a_way_in_for_links_opens_nothing_else() {
         "/files",
         &format!("{page}/other"),
         &format!("{file}/x"),
+        &format!("{piece}/x"),
+        &format!("{page}/stream/"),
         &format!("/x{page}"),
     ] {
         assert_eq!(get_via(run.edge, &host, p).await, 404, "{p}");

@@ -188,7 +188,7 @@ function One({id, fresh}: {id: string; fresh: boolean}) {
   );
 }
 
-const BY: Record<string, string> = {menu: 'Right-click', finder: 'Finder', share: 'Share menu', service: 'Services menu', cli: 'Command line', web: 'Browser'};
+const BY: Record<string, string> = {menu: 'Right-click', finder: 'Finder', share: 'Share menu', service: 'Services menu', cli: 'Command line', web: 'Bookmark or share', browser: 'Browser'};
 
 function when(at: number) {
   let d = new Date(at * 1000);
@@ -230,7 +230,9 @@ function Doors() {
       <Fold id="browser" store="send.open" title="From a web page">
         {() => (
           <div className="fu-sendsay">
-            <p>Drag this to your bookmarks bar. Press it on any page to send the page, with what you’ve selected.</p>
+            <p>The extension for Chrome, Edge and Firefox saves a page as you see it, what you selected, or one part of it.</p>
+            <p><Act href="/capture/browser">Add it to your browser</Act></p>
+            <p>Without it, drag this to your bookmarks bar. Press it on any page to send the page, with what you’ve selected.</p>
             {/* (React won't write a javascript: address, so it's put on by hand) */}
             <p><a className="fu-btn fu-sm" ref={a => a?.setAttribute('href', mark)} onClick={e => e.preventDefault()}>Send to Fusion</a></p>
           </div>

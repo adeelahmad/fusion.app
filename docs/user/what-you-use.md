@@ -18,7 +18,7 @@ this page.
 - **Never opened**: you may not know it's there. Press its name to open it.
 
 What you did before counting began is included where your archive still has a trace of it: your workflow runs, your
-questions to Ask, your notes, datasets and so on, in the namespace that's open.
+questions to Chats, your notes, datasets and so on, in the namespace that's open.
 
 A use is counted when Fusion accepts what you pressed. For something that then takes a while, such as training a model,
 only you know how it ended.

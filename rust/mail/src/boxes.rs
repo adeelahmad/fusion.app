@@ -366,8 +366,13 @@ pub fn index(st: &Store, id: i64, e: Option<&Email>) -> Result<()> {
         )?;
         db::exec(
             st,
-            "UPDATE mail_inbox SET snippet = ?, people = ? WHERE id = ?",
-            &[text(&snippet(e)), text(&to), int(id)],
+            "UPDATE mail_inbox SET snippet = ?, people = ?, code = ? WHERE id = ?",
+            &[
+                text(&snippet(e)),
+                text(&to),
+                opt(crate::codes::find(e).as_deref()),
+                int(id),
+            ],
         )?;
     }
     db::exec(
@@ -510,6 +515,11 @@ impl Cond {
     }
 }
 
+/// Sent, nobody has answered, and the day the person said to be reminded has come (`?`: now).
+const UNANSWERED: &str = "i.nudge <= ? AND i.gone IS NULL AND NOT EXISTS (SELECT 1 FROM mail_inbox b \
+     WHERE b.thread = i.thread AND b.id <> i.id AND b.bulk = 0 \
+     AND COALESCE(b.dated, b.at) > COALESCE(i.dated, i.at))";
+
 fn condition(st: &Store, a: &Asked) -> Result<(Cond, String)> {
     let t = now();
     let q = search::read(a.q.as_deref().unwrap_or_default(), t, a.off);
@@ -525,8 +535,17 @@ fn condition(st: &Store, a: &Asked) -> Result<(Cond, String)> {
     match view.as_str() {
         "inbox" => {
             c.role(false, &["inbox"], account);
-            c.sql.push("(i.snoozed IS NULL OR i.snoozed <= ?)".into());
-            c.args.push(Py::Float(t));
+            let here = c.sql.pop().unwrap_or_default();
+            c.args.extend([Py::Float(t), Py::Float(t)]);
+            let own = if let Some(x) = account {
+                c.args.push(text(x));
+                " AND i.account = ?"
+            } else {
+                ""
+            };
+            c.sql.push(format!(
+                "(({here} AND (i.snoozed IS NULL OR i.snoozed <= ?)) OR ({UNANSWERED}{own}))"
+            ));
         }
         "sent" => c.role(false, &["sent"], account),
         "drafts" => c.role(false, &["drafts"], account),
@@ -581,10 +600,14 @@ fn condition(st: &Store, a: &Asked) -> Result<(Cond, String)> {
     Ok((c, view))
 }
 
-/// When a message counts as having come: its date (never past the day after it came, whatever it says), or when it
-/// was to come back.
-const CAME: &str =
-    "MAX(MIN(COALESCE(i.dated, i.at), COALESCE(i.at, i.dated) + 86400), COALESCE(i.snoozed, 0))";
+/// When a message counts as having come at `t`: its date (never past the day after it came, whatever it says), when it
+/// was to come back, or when it was time to say that nobody answered.
+fn came(t: f64) -> String {
+    format!(
+        "MAX(MIN(COALESCE(i.dated, i.at), COALESCE(i.at, i.dated) + 86400), COALESCE(i.snoozed, 0), \
+         CASE WHEN i.nudge <= {t:.3} THEN i.nudge ELSE 0 END)"
+    )
+}
 
 /// A page of conversations, newest first: `{total, items}`. An item is a conversation with a message in the view.
 pub fn list(st: &Store, a: &Asked, mine: &HashSet<String>) -> Result<Value> {
@@ -601,8 +624,9 @@ pub fn list(st: &Store, a: &Asked, mine: &HashSet<String>) -> Result<Value> {
     let rows = db::all(
         st,
         &format!(
-            "SELECT COALESCE(i.thread, -i.id) AS t, MAX({CAME}) AS came, group_concat(i.id) AS ids \
-             FROM mail_inbox i WHERE {cond} GROUP BY t ORDER BY came DESC, t DESC LIMIT ? OFFSET ?"
+            "SELECT COALESCE(i.thread, -i.id) AS t, MAX({}) AS came, group_concat(i.id) AS ids \
+             FROM mail_inbox i WHERE {cond} GROUP BY t ORDER BY came DESC, t DESC LIMIT ? OFFSET ?",
+            came(now())
         ),
         &args,
     )?;
@@ -715,6 +739,12 @@ fn conversation(
         .iter()
         .filter_map(|(r, _)| get_f(r, "snoozed"))
         .fold(None, |m: Option<f64>, s| Some(m.map_or(s, |m| m.max(s))));
+    let time = now();
+    let sent_last = all
+        .iter()
+        .rev()
+        .find(|(r, _)| get_i(r, "bulk") != Some(1))
+        .and_then(|(r, _)| get_f(r, "nudge"));
     Ok(json!({
         "thread": t,
         "id": get_i(last, "id"),
@@ -738,12 +768,57 @@ fn conversation(
         "attachments": files,
         "bulk": get_i(last, "bulk") == Some(1),
         "saved": all.iter().any(|(r, _)| get_i(r, "resource_id").is_some()),
+        "muted": all.iter().any(|(r, _)| get_i(r, "muted") == Some(1)),
+        // (the day it was sent, when nobody has answered and it's time to say so)
+        "unanswered": sent_last.filter(|n| *n <= time).and_then(|_| get_f(last, "dated")),
+        // (a code is no use the day after)
+        "code": all
+            .iter()
+            .rev()
+            .filter(|(r, _)| get_f(r, "dated").is_some_and(|d| time - d < CODE_LASTS))
+            .find_map(|(r, _)| get_s(r, "code")),
     }))
+}
+
+/// How long a code to type somewhere is shown, in seconds.
+pub(crate) const CODE_LASTS: f64 = 3600.0;
+
+/// How many conversations a kept search finds that aren't read yet.
+fn unread_of(st: &Store, q: &str) -> Result<i64> {
+    let (c, _) = condition(
+        st,
+        &Asked {
+            view: "archive".into(),
+            q: Some(q.into()),
+            ..Asked::default()
+        },
+    )?;
+    count(
+        st,
+        &format!(
+            "SELECT COUNT(DISTINCT COALESCE(i.thread, -i.id)) FROM mail_inbox i WHERE i.seen = 0 AND {}",
+            c.sql.join(" AND ")
+        ),
+        &c.args,
+    )
+}
+
+/// Whether this message is one a query finds, wherever it is.
+pub(crate) fn is_found(st: &Store, id: i64, q: &str) -> Result<bool> {
+    let q = search::read(q, now(), 0);
+    let mut sql = "SELECT 1 FROM mail_inbox i WHERE i.id = ?".to_string();
+    let mut args = vec![int(id)];
+    for p in q.parts {
+        sql.push_str(" AND ");
+        sql.push_str(&p.sql);
+        args.extend(p.args);
+    }
+    Ok(db::one(st, &sql, &args)?.is_some())
 }
 
 /// The folders, with how many messages are unread and how many are still to come from the server, and the counts the
 /// page shows beside its views.
-pub fn overview(st: &Store) -> Result<Value> {
+pub fn overview(st: &Store, searches: &[crate::settings::Search]) -> Result<Value> {
     people::ensure(st)?;
     let folders = db::all(
         st,
@@ -791,8 +866,13 @@ pub fn overview(st: &Store) -> Result<Value> {
             &[],
         )
     };
+    let kept = searches
+        .iter()
+        .map(|s| Ok(json!({"id": s.id, "name": s.name, "q": s.q, "unread": unread_of(st, &s.q)?})))
+        .collect::<Result<Vec<_>>>()?;
     Ok(json!({
         "folders": list,
+        "searches": kept,
         "unread": {"primary": inbox("primary")?, "mailings": inbox("mailings")?},
         "snoozed": count(st, "SELECT COUNT(*) FROM mail_inbox WHERE snoozed > ?", &[Py::Float(now())])?,
         "drafts": drafts("'draft'")?,
@@ -831,6 +911,8 @@ pub enum Do {
     Snooze(Option<f64>),
     /// Gone for good: only what's in the bin or in spam.
     Delete,
+    /// Out of the Inbox, and its conversation's answers skip it from now on (false: they don't any more).
+    Mute(bool),
 }
 
 /// The accounts that are set up, which are the ones there's a server to tell.
@@ -960,6 +1042,7 @@ impl Hand<'_> {
 
     /// Out of everywhere and into the bin or spam (`role`).
     fn throw(&mut self, id: i64, role: &str) -> Result<()> {
+        self.set(id, "nudge", Py::None)?;
         let list = spots(self.st, id)?;
         if list.is_empty() {
             // an old message with no folder (from a mailbox file): only here
@@ -1008,6 +1091,7 @@ impl Hand<'_> {
                         self.put(id, &s, &to)?;
                     }
                 }
+                self.set(id, "nudge", Py::None)?;
                 self.snooze(id, None)
             }
             Do::Trash => self.throw(id, "trash"),
@@ -1036,16 +1120,33 @@ impl Hand<'_> {
                     None => Ok(()),
                 }
             }
-            Do::Snooze(until) => self.snooze(id, *until),
+            Do::Snooze(until) => {
+                // (one that's here because nobody answered is asked about later instead)
+                if get_f(&one(self.st, id)?, "nudge").is_some() {
+                    return self.set(id, "nudge", until.map_or(Py::None, Py::Float));
+                }
+                self.snooze(id, *until)
+            }
+            Do::Mute(on) => {
+                self.set(id, "muted", if *on { int(1) } else { Py::None })?;
+                if *on {
+                    return self.one(id, &Do::Archive);
+                }
+                Ok(())
+            }
             Do::Delete => self.delete(id),
         }
     }
 
     fn snooze(&self, id: i64, until: Option<f64>) -> Result<()> {
+        self.set(id, "snoozed", until.map_or(Py::None, Py::Float))
+    }
+
+    fn set(&self, id: i64, column: &str, v: Py) -> Result<()> {
         db::exec(
             self.st,
-            "UPDATE mail_inbox SET snoozed = ? WHERE id = ?",
-            &[until.map_or(Py::None, Py::Float), int(id)],
+            &format!("UPDATE mail_inbox SET {column} = ? WHERE id = ?"),
+            &[v, int(id)],
         )?;
         Ok(())
     }
@@ -1127,6 +1228,19 @@ fn whole(st: &Store, ids: &[i64], d: &Do) -> Result<Vec<i64>> {
         let sent = |roles: &[String]| {
             roles.iter().any(|r| r == "sent") && !roles.iter().any(|r| r == "inbox")
         };
+        if matches!(d, Do::Archive) {
+            // (a sent one waiting for an answer is in the inbox too: done with)
+            out.extend(
+                db::all(
+                    st,
+                    "SELECT id FROM mail_inbox WHERE nudge IS NOT NULL AND thread = ?",
+                    &[int(t)],
+                )?
+                .iter()
+                .filter_map(|r| get_i(r, "id"))
+                .filter(|i| all.iter().any(|x| x.0 == *i && sent(&x.2))),
+            );
+        }
         match d {
             Do::Star(true) | Do::Read(false) => {
                 // (the newest that came in: marking your own answer unread says nothing)
@@ -1149,7 +1263,8 @@ fn stood(st: &Store, id: i64) -> Result<Value> {
     let folders: Vec<String> = spots(st, id)?.into_iter().map(|s| s.folder).collect();
     Ok(
         json!({"id": id, "folders": folders, "read": get_i(&r, "seen").unwrap_or(1) == 1,
-              "starred": get_i(&r, "starred") == Some(1), "snoozed": get_f(&r, "snoozed")}),
+              "starred": get_i(&r, "starred") == Some(1), "snoozed": get_f(&r, "snoozed"),
+              "nudge": get_f(&r, "nudge"), "muted": get_i(&r, "muted") == Some(1)}),
     )
 }
 
@@ -1210,6 +1325,9 @@ pub fn undo(st: &Store, set: &MailSettings, was: &[Value]) -> Result<(Value, Has
         h.one(id, &Do::Read(w["read"].as_bool().unwrap_or(true)))?;
         h.one(id, &Do::Star(w["starred"].as_bool().unwrap_or(false)))?;
         h.snooze(id, w["snoozed"].as_f64())?;
+        h.set(id, "nudge", w["nudge"].as_f64().map_or(Py::None, Py::Float))?;
+        let muted = w["muted"].as_bool() == Some(true);
+        h.set(id, "muted", if muted { int(1) } else { Py::None })?;
         let before: Vec<String> = w["folders"]
             .as_array()
             .into_iter()
@@ -1340,15 +1458,9 @@ pub fn contacts(st: &Store, q: &str, mine: &HashSet<String>, limit: usize) -> Re
     let like = format!("%{}%", q.replace(['%', '_'], ""));
     let mut found: std::collections::HashMap<String, (String, f64)> = Default::default();
     let mut add = |name: &str, address: &str, worth: f64| {
-        let machine = [
-            "noreply",
-            "no-reply",
-            "donotreply",
-            "do-not-reply",
-            "mailer-daemon",
-        ]
-        .iter()
-        .any(|m| address.starts_with(m));
+        let machine = crate::answer::MACHINES
+            .iter()
+            .any(|m| address.starts_with(m));
         let hit = q.is_empty()
             || address.starts_with(&q)
             || address.split('@').nth(1).is_some_and(|d| d.starts_with(&q))
@@ -1390,6 +1502,26 @@ pub fn contacts(st: &Store, q: &str, mine: &HashSet<String>, limit: usize) -> Re
         let address = get_s(&r, "address").unwrap_or_default().to_lowercase();
         let n = get_i(&r, "n").unwrap_or(0).min(40);
         add(&get_s(&r, "name").unwrap_or_default(), &address, n as f64);
+    }
+    // the person's own contacts (ADR-203), whether or not they've written before
+    if !db::all(
+        st,
+        "SELECT 1 AS x FROM sqlite_master WHERE type = 'table' AND name = 'contact_values'",
+        &[],
+    )?
+    .is_empty()
+    {
+        for r in db::all(
+            st,
+            "SELECT v.value AS address, COALESCE(p.name, c.name) AS name FROM contact_values v \
+             JOIN contact_cards c ON c.id = v.card_id LEFT JOIN voices p ON p.id = c.voice_id \
+             WHERE v.kind = 'email' AND c.gone IS NULL AND (v.value LIKE ?1 OR lower(COALESCE(p.name, c.name)) LIKE ?1) \
+             ORDER BY name LIMIT 200",
+            &[text(&like)],
+        )? {
+            let address = get_s(&r, "address").unwrap_or_default();
+            add(&get_s(&r, "name").unwrap_or_default(), &address, 25.0);
+        }
     }
     let mut list: Vec<(String, (String, f64))> = found.into_iter().collect();
     list.sort_by(|a, b| b.1.1.total_cmp(&a.1.1).then_with(|| a.0.cmp(&b.0)));

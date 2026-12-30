@@ -168,7 +168,7 @@ impl Searcher<'_> {
             }
         }
         if notes.is_empty() {
-            return Err("no web search is set up: Settings › Ask (SearXNG's address, a Brave key, or DuckDuckGo on)".into());
+            return Err("no web search is set up: Settings › Search and chats (SearXNG's address, a Brave key, or DuckDuckGo on)".into());
         }
         Ok(Found {
             hits: Vec::new(),
@@ -546,7 +546,7 @@ pub async fn fetch(
         }
         if !allowed && let Some(bad) = addrs.iter().find(|a| !public(a.ip())) {
             return Err(format!(
-                "{host} is on this machine or a private network ({}): pages are read only from the public web (Settings › Ask lists hosts allowed anyway)",
+                "{host} is on this machine or a private network ({}): pages are read only from the public web (Settings › Search and chats lists hosts allowed anyway)",
                 bad.ip()
             ));
         }

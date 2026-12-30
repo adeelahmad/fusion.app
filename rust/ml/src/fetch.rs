@@ -51,10 +51,17 @@ pub fn fetch_part(
     fetch_from(url, Some(start), dest, Some(pin), log)
 }
 
+/// Whether a download may go to this place, or why not.
+pub type MayFetch = fn(&Path) -> std::result::Result<(), String>;
+
 /// Asked before a download with its size (0: not known): an error keeps it from starting. The app sets it to the limit on
 /// what Fusion takes (ADR-188).
 pub static ROOM: std::sync::OnceLock<fn(u64) -> std::result::Result<(), String>> =
     std::sync::OnceLock::new();
+
+/// Asked before a download, with where it goes: an error keeps it from starting. The app sets it to what's turned off
+/// under Storage (ADR-213).
+pub static ALLOWED: std::sync::OnceLock<MayFetch> = std::sync::OnceLock::new();
 
 /// How long after its start a download is waited for: a small one is here by then, and a step that comes later
 /// doesn't wait at all.
@@ -259,6 +266,9 @@ fn download(
     log: &dyn Fn(&str),
 ) -> Result<PathBuf> {
     let failed = |e: &dyn std::fmt::Display| MlError(format!("download failed: {url}: {e}"));
+    if let Some(ask) = ALLOWED.get() {
+        ask(dest).map_err(MlError)?;
+    }
     if let Some(ask) = ROOM.get() {
         ask(pin.map_or(0, |p| p.0)).map_err(MlError)?;
     }

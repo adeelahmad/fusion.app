@@ -20,75 +20,33 @@ pub const PLACES: &[Place] = &[
     Place { id: "home", title: "Search and ask", icon: "magnifyingglass", about: "Answers, scenes, exact searches, the dashboard", groups: &[("", &[
         ("/review", "To review", "Names, homes, email and approvals waiting on you"),
         ("/briefing", "Briefing", "What matters this morning, or how the day went and what's next, to read or hear"),
-        ("/calendar", "Calendar", "Your calendars together, your own events, and invitations from email"),
-        ("/ask", "Ask", "A conversation about your files"),
         ("/make", "Make", "Texts, podcast episodes, videos, translations and pictures from your files"),
         ("/check", "Check", "Questions about a text, picture or sound, how alike two things are, and passport photos"),
         ("/noticed", "Worth knowing", "What your files say together: clashes, papers that run out, bills above the price"),
         ("/find", "Search", "Every file, by words and by meaning"),
         ("/find/advanced", "Advanced search", "A form for exact searches"),
         ("/find/folders", "Search a folder", "Notes and code in a folder on this computer, by words and by meaning"),
-        ("/scenes", "Scenes", "Moments in videos, by what is in them"),
         ("/dashboard", "Dashboard", "What is in the archive and how it is used"),
         ("/try", "Try everything", "What Fusion does, step by step, on an invented family"),
     ])] },
-    Place { id: "library", title: "Library", icon: "square.stack", about: "Homes, collections, tags, days", groups: &[
+    Place { id: "people", title: "People", icon: "person.2", about: "Catch up, family, documents, faces", groups: &[
         ("", &[
-            ("/resources?tab=all", "Everything", "Every file"),
-            ("/photos", "Photos", "Every photo and video by day, with people, places and albums"),
-            ("/search", "Recordings", "Every recording, as a table with filters"),
-            ("/resources?tab=all&kind=video", "Videos", ""),
-            ("/resources?tab=all&kind=image", "Pictures", ""),
-            ("/resources?tab=all&kind=document", "Documents", ""),
-            ("/resources?tab=all&kind=email", "Email", ""),
-            ("/resources?tab=all&kind=webpage", "Web pages", ""),
+            ("/people", "Everyone", ""),
+            ("/catch-up", "Catch up", "What you said you would do, and what to ask about"),
+            ("/contacts", "Contacts", "How to reach people, from your phone, Google or Outlook"),
+            ("/family", "Family", "Who is what to whom"),
+            ("/birthdays", "Birthdays", "Whose is next, and a reminder in time"),
+            ("/papers", "Documents", "Passports, reports and other papers, under the people they belong to"),
+            ("/people?show=unnamed", "To name", "Voices without a name"),
         ]),
-        ("Organised by you", &[
-            ("/files", "Files", "Your folders, as they are on your computer"),
-            ("/homes", "Homes", "Projects and areas of your life"),
-            ("/todos", "To-dos", "What there is to do, in your projects and areas"),
-            ("/collections", "Collections", ""),
-            ("/tags", "Tags", ""),
-            ("/share", "Share", "Who may have a file, and packages of only that"),
-        ]),
-        ("Organised by Fusion", &[
-            ("/kinds", "Kinds", "Bills, contracts, meetings and more"),
-            ("/day", "Days", "What happened on a day"),
-            ("/data", "Data", "Your library, spreadsheets, databases and GitHub as tables"),
-            ("/resources", "Found inside", "What the nodes read, saw and heard in your files"),
-        ]),
-        ("Tidy up", &[
-            ("/homes/needs", "Needs a home", ""),
-            ("/kinds/needs", "Needs a kind", ""),
-            ("/duplicates", "Duplicates", ""),
-            ("/search?f.kind=failed", "Files that failed", ""),
-        ]),
-    ] },
-    Place { id: "notes", title: "Notes", icon: "square.and.pencil", about: "Pages of your own, one inside another", groups: &[
-        ("", &[
-            ("/notes", "All notes", "Write anything, and link it to everything else"),
-            ("/notes/templates", "Templates", "Notes that start with their headings in place"),
-            ("/notes/trash", "Trash", "Deleted notes, kept for 30 days"),
-        ]),
-    ] },
-    Place { id: "graph", title: "Graph", icon: "point.3.connected.trianglepath.dotted", about: "How people, places and topics connect", groups: &[
-        ("", &[
+        ("How it all connects", &[
+
             ("/graph", "Graph map", "People, places and topics, and how they connect"),
             ("/graph?tab=groups", "Groups", "People and names that come up together"),
             ("/graph?tab=claims", "Claims", "Who said what"),
             ("/graph?tab=ask", "Ask the graph", "A question about how people and things connect"),
             ("/graph?tab=same", "Possible doubles", "Two names that may be one person or thing"),
             ("/graph?tab=history", "Changes to undo", "Merges and fixes, and taking them back"),
-        ]),
-    ] },
-    Place { id: "people", title: "People", icon: "person.2", about: "Catch up, family, documents, faces", groups: &[
-        ("", &[
-            ("/people", "Everyone", ""),
-            ("/catch-up", "Catch up", "What you said you would do, and what to ask about"),
-            ("/family", "Family", "Who is what to whom"),
-            ("/birthdays", "Birthdays", "Whose is next, and a reminder in time"),
-            ("/papers", "Documents", "Passports, reports and other papers, under the people they belong to"),
-            ("/people?show=unnamed", "To name", "Voices without a name"),
         ]),
         ("How Fusion knows them", &[
             ("/people?show=voices", "Voices", ""),
@@ -99,16 +57,9 @@ pub const PLACES: &[Place] = &[
             ("/people?view=table", "As a table", "Who is most linked, and merging several at once"),
         ]),
     ] },
-    Place { id: "capture", title: "What comes in", icon: "tray.and.arrow.down", about: "Watched folders, email, clipboard, screen", groups: &[
+    Place { id: "email", title: "Mail", icon: "envelope", about: "Read, write and file your email", groups: &[
         ("", &[
-            ("/capture", "Bring things in", "Record, add files or a link, and see what is being read"),
-            ("/capture/record", "Cameras and screens", "Record several cameras, microphones and screens of your computer at once"),
-            ("/capture/new", "Just in", "What came in last"),
-            ("/send", "Sent to Fusion", "What you sent from other apps, with your notes"),
-        ]),
-        ("Comes in by itself", &[
-            ("/watch", "Watched folders", "Folders Fusion reads, and what is waiting"),
-            ("/inbox", "Email", "Read, write and file your mail"),
+            ("/inbox", "Inbox", "Read, write and file your mail"),
             (
                 "/inbox?view=important",
                 "Important email",
@@ -118,7 +69,80 @@ pub const PLACES: &[Place] = &[
             ("/inbox?view=snoozed", "Snoozed email", "Back in the inbox when you said"),
             ("/inbox?view=sent", "Sent email", ""),
             ("/inbox?view=drafts", "Email drafts", "Emails you haven't sent yet"),
+        ]),
+    ] },
+    Place { id: "docs", title: "Docs", icon: "square.stack", about: "Notes, audio, videos, PDFs, images and every other file", groups: &[
+        ("", &[
+            ("/resources?tab=all", "Everything", "Every file"),
+            ("/feeds", "Feeds", "What's new on the sites and podcasts you follow"),
+            ("/resources?tab=all&kind=audio", "Audio", "Calls, meetings, voice notes and anything else to listen to"),
+            ("/resources?tab=all&kind=video", "Videos", ""),
+            ("/resources?tab=all&kind=pdf", "PDFs", ""),
+            ("/resources?tab=all&kind=image", "Images", "Photos, scans, screenshots and other pictures"),
+            ("/resources?tab=all&kind=document", "Documents", "PDFs, Word files, slides, sheets and text"),
+            ("/resources?tab=all&kind=webpage", "Web pages", ""),
+            ("/resources?tab=all&kind=email", "Saved email", "The email that is kept with your files"),
+            ("/search", "Recordings", "Everything with speech in it, as a table with filters"),
+        ]),
+        ("Notes", &[
+            ("/notes", "Notes", "Write anything, and link it to everything else"),
+            ("/notes/all", "All notes", "Every note in one list, to sort, narrow and tidy"),
+            ("/notes/templates", "Templates", "Notes that start with their headings in place"),
+            ("/notes/trash", "Trash", "Deleted notes, kept for 30 days"),
+        ]),
+        ("Organised by you", &[
+            ("/files", "Files", "Your folders, as they are on your computer"),
+            ("/homes", "Homes", "Projects and areas of your life"),
+            ("/tags", "Tags", ""),
+            ("/share", "Share", "Who may have a file, and packages of only that"),
+        ]),
+        ("Organised by Fusion", &[
+            ("/kinds", "Kinds", "Bills, contracts, meetings and more"),
+            ("/data", "Data", "Your library, spreadsheets, databases and GitHub as tables"),
+            ("/resources", "Found inside", "What the nodes read, saw and heard in your files"),
+        ]),
+        ("Tidy up", &[
+            ("/homes/needs", "Needs a home", ""),
+            ("/kinds/needs", "Needs a kind", ""),
+            ("/duplicates", "Duplicates", ""),
+            ("/search?f.kind=failed", "Files that failed", ""),
+        ]),
+    ] },
+    Place { id: "chats", title: "Chats", icon: "bubble.left.and.bubble.right", about: "Talk with the AI about everything you have", groups: &[
+        ("", &[
+            ("/chats", "Chats", "Talk with the AI, with your chats from ChatGPT, Claude and Gemini"),
+        ]),
+    ] },
+    Place { id: "calendar", title: "Calendar", icon: "calendar", about: "Events, invitations and what happened on a day", groups: &[
+        ("", &[
+            ("/calendar", "Calendar", "Your calendars, birthdays and to-dos, kept in step with your phone’s calendar"),
+            ("/day", "Days", "What happened on a day"),
+        ]),
+    ] },
+    Place { id: "todos", title: "To-dos", icon: "checklist", about: "Everything there is to do, in one list", groups: &[
+        ("", &[("/todos", "To-dos", "What there is to do, in your projects and areas")]),
+    ] },
+    Place { id: "photos", title: "Photos & videos", icon: "photo.on.rectangle", about: "Every photo and video by day, with people, places and albums", groups: &[
+        ("", &[
+            ("/photos", "Photos & videos", "Every photo and video by day, with people, places and albums"),
+            ("/scenes", "Scenes", "Moments in videos, by what is in them"),
+            ("/clips", "Clips", "Moments of your recordings, kept under a name"),
+        ]),
+    ] },
+    Place { id: "collections", title: "Collections", icon: "folder", about: "Things that go together, as a list, a gallery, a table or a board", groups: &[
+        ("", &[("/collections", "Collections", "Anything together: recordings, pictures, documents, emails, people")]),
+    ] },
+    Place { id: "capture", title: "What comes in", icon: "tray.and.arrow.down", about: "Watched folders, email, clipboard, screen", groups: &[
+        ("", &[
+            ("/capture", "Bring things in", "Record, add files or a link, and see what is being read"),
+            ("/capture/record", "Cameras and screens", "Record several cameras, microphones and screens of your computer at once"),
+            ("/capture/new", "Just in", "What came in last"),
+            ("/send", "Sent to Fusion", "What you sent from other apps, with your notes"),
+        ]),
+        ("Comes in by itself", &[
+            ("/watch", "Watched folders", "Folders Fusion reads, and what is waiting"),
             ("/capture/email", "Email accounts", ""),
+            ("/capture/browser", "Browser", "Save pages from Chrome, Edge or Firefox"),
             ("/capture/phone", "Phone", "Your iPhone or iPad"),
             ("/capture/google-photos", "Photos from Google", "Everything in Google Photos into folders of your own"),
             ("/capture/photos", "Photos from Apple", "Your iCloud library into folders of your own"),
@@ -157,8 +181,9 @@ pub const PLACES: &[Place] = &[
             ("/playground", "Playground", "Try models side by side"),
         ]),
     ] },
-    Place { id: "automate", title: "Automate", icon: "arrow.triangle.branch", about: "Workflows and what they run", groups: &[
+    Place { id: "automate", title: "Automate & agents", icon: "arrow.triangle.branch", about: "What Fusion does by itself", groups: &[
         ("", &[
+            ("/agents", "Agents", "Small helpers that each look after one job by themselves"),
             ("/workflows", "Workflows", ""),
             ("/workflows/runs", "Runs", ""),
             ("/approvals", "Waiting for you", "Steps that need your OK"),
@@ -190,8 +215,9 @@ pub const PLACES: &[Place] = &[
         ("AI", &[
             ("/settings/models", "Models", "What answers, reads and listens"),
             ("/settings/costs", "Costs", "Budgets, and what was spent"),
-            ("/settings/search", "Search and Ask", "Answers, web results, words left out"),
+            ("/settings/search", "Search and chats", "Answers, web results, words left out"),
             ("/settings/assistant", "Assistant", "What it may do without asking, and what it remembers"),
+            ("/settings/apps", "Apps that ask", "Let a chat app or a program ask your library, as if it were an AI model"),
             ("/settings/map", "Map and fields", "How people, places and topics are found, and your own fields"),
         ]),
         ("Machines", &[
@@ -203,11 +229,13 @@ pub const PLACES: &[Place] = &[
             ("/settings/computer", "Speed and addresses", "How much of this computer Fusion uses, its ports and logs"),
         ]),
         ("Your data", &[
-            ("/storage", "Storage", "Where files are kept, and limits"),
+            ("/storage", "Storage", "What each feature takes, and turning them off"),
             ("/system/backups", "Backups", "Copies of the catalogue"),
+            ("/settings/passwords", "Passwords", "KeePass, Bitwarden or 1Password, on the computer Fusion runs on"),
+            ("/settings/export", "Export everything", "All of it in one folder, in formats other apps open"),
             ("/settings/use", "What you use", "How often you use each part of Fusion, kept on this computer"),
             ("/settings/files", "Files Fusion reads", "Which files, watched folders, and what is written next to them"),
-            ("/settings/connected", "Connected apps", "Email accounts, Telegram and screen capture"),
+            ("/settings/connected", "Connected apps", "Email accounts, Mattermost, Telegram and screen capture"),
             ("/settings/privacy", "Privacy", "Usage statistics, and where keys and settings are kept"),
         ]),
     ] },
@@ -267,7 +295,7 @@ pub(crate) fn all() -> Vec<Block> {
             "bubble.left",
             "Assistant",
             "Ask it to do anything in Fusion",
-            Act::Web("/ask".into()),
+            Act::Web("/chats".into()),
         ),
     ];
     b.extend(PLACES.iter().map(|p| {

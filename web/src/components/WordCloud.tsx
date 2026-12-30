@@ -170,7 +170,7 @@ export function WordCloud({source, onWord, caption, height = 300, field: initial
           <ActionButton size="S" isQuiet onPress={async () => {
             try {
               await put('/api/stopwords', {leave_out: picked});
-              ToastQueue.positive(`“${picked}” is left out of clouds now (Settings › Search and Ask › Stop words)`, {timeout: 4000});
+              ToastQueue.positive(`“${picked}” is left out of clouds now (Settings › Search and chats › Stop words)`, {timeout: 4000});
               setPicked(null);
               res.reload();
             } catch (e: any) {

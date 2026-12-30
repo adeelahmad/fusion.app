@@ -13,6 +13,7 @@ import {usePalette} from '../../theme';
 import type {LineInfo} from './Insights';
 import type {Chapter} from './Chapters';
 import {HighlightToolbar, HL_FILL, marksByLine, useTranscriptSelection} from './Highlights';
+import {doubtTitle, useDoubts, type Piece} from './doubts';
 import type {Highlight, HLColor, LineMark, Selected} from './Highlights';
 
 export interface SpeakerMatch {
@@ -45,6 +46,7 @@ interface Props {
   garbled?: Map<number, string>;
   highlights?: Highlight[];
   onMark?: (sel: Selected, color: HLColor, comment: boolean) => void;
+  onClip?: (sel: Selected) => void;
   onOpenHighlight?: (id: number) => void;
 }
 
@@ -118,6 +120,7 @@ export function Reading(p: Props) {
   }, [doc.notes]);
   let lengths = useMemo(() => new Map(doc.segments.map(s => [s.idx, s.text.length])), [doc.segments]);
   let marks = useMemo(() => marksByLine(p.highlights, lengths), [p.highlights, lengths]);
+  let doubts = useDoubts(doc.media.id, doc.segments);
   let {sel, clear} = useTranscriptSelection(box);
   let found = useMemo(() => findLines(doc.segments, find), [doc.segments, find]);
   let findIdx = found.length ? found[((findAt % found.length) + found.length) % found.length] : -1;
@@ -147,7 +150,7 @@ export function Reading(p: Props) {
             name={p.names.get(b.speaker) || b.speaker || 'Nobody'} slot={p.slots.get(b.speaker)} voice={doc.speakers.find(s => s.label === b.speaker)?.voice || null}
             match={p.matches?.speakers[b.speaker] || null} threshold={p.matches?.threshold ?? 0.6}
             lines={p.lines} notes={notes} tags={p.tags} translation={p.translation} garbled={p.garbled}
-            onSeek={p.onSeek} onSpeaker={p.onSpeaker} onNote={p.onNote} marks={marks} onOpenHighlight={p.onOpenHighlight} />
+            onSeek={p.onSeek} onSpeaker={p.onSpeaker} onNote={p.onNote} marks={marks} doubts={doubts} onOpenHighlight={p.onOpenHighlight} />
         );
       })}
       {sel && p.onMark && (
@@ -157,7 +160,10 @@ export function Reading(p: Props) {
         }} onComment={() => {
           p.onMark!(sel, 'yellow', true);
           clear();
-        }} />
+        }} onClip={p.onClip && (() => {
+          p.onClip!(sel);
+          clear();
+        })} />
       )}
     </div>
   );
@@ -182,6 +188,7 @@ interface BlockProps {
   onNote: (idx: number) => void;
   garbled?: Map<number, string>;
   marks: Map<number, LineMark[]>;
+  doubts: Map<number, Piece[]>;
   onOpenHighlight?: (id: number) => void;
 }
 
@@ -196,7 +203,7 @@ export function certainty(voice: string | null, m: SpeakerMatch | null, threshol
   return null;
 }
 
-const BlockView = memo(function BlockView({b, active, findIdx, find, name, slot, voice, match, threshold, lines, notes, tags, translation, onSeek, onSpeaker, onNote, garbled, marks, onOpenHighlight}: BlockProps) {
+const BlockView = memo(function BlockView({b, active, findIdx, find, name, slot, voice, match, threshold, lines, notes, tags, translation, onSeek, onSpeaker, onNote, garbled, marks, doubts, onOpenHighlight}: BlockProps) {
   let pal = usePalette();
   let sure = certainty(voice, match, threshold);
   let color = pal.slot(slot ?? 99);
@@ -230,7 +237,7 @@ const BlockView = memo(function BlockView({b, active, findIdx, find, name, slot,
           {b.segs.map(s => (
             <SegmentText key={s.idx} s={s} active={s.idx === active} findHere={s.idx === findIdx} find={find} info={lines.get(s.idx)}
               notes={notes.get(s.idx)} tags={tags} onSeek={onSeek} onNote={onNote} garbled={garbled?.get(s.idx)}
-              marks={marks.get(s.idx)} onOpenHighlight={onOpenHighlight} />
+              marks={marks.get(s.idx)} doubts={doubts.get(s.idx)} onOpenHighlight={onOpenHighlight} />
           ))}
         </p>
         {translation && b.segs.some(s => s.translation) && (
@@ -243,14 +250,14 @@ const BlockView = memo(function BlockView({b, active, findIdx, find, name, slot,
   );
 });
 
-function SegmentText({s, active, findHere, find, info, notes, tags, onSeek, onNote, garbled, marks, onOpenHighlight}: {
+function SegmentText({s, active, findHere, find, info, notes, tags, onSeek, onNote, garbled, marks, doubts, onOpenHighlight}: {
   s: Segment; active: boolean; findHere: boolean; find: string; info?: LineInfo; notes?: {id: number; text: string}[]; tags: boolean;
-  onSeek: (t: number) => void; onNote: (idx: number) => void; garbled?: string; marks?: LineMark[]; onOpenHighlight?: (id: number) => void;
+  onSeek: (t: number) => void; onNote: (idx: number) => void; garbled?: string; marks?: LineMark[]; doubts?: Piece[]; onOpenHighlight?: (id: number) => void;
 }) {
   let text = s.text;
   // what's drawn over the words: what find found (or else the names, places... it picked out) and the highlights;
   // the line is cut where any of them starts or ends and each piece wears all that cover it
-  type Deco = {a: number; b: number; kind: 'find' | 'entity' | 'mark'; title?: string; color?: HLColor; id?: number};
+  type Deco = {a: number; b: number; kind: 'find' | 'entity' | 'mark' | 'doubt'; title?: string; color?: HLColor; id?: number};
   let decos: Deco[] = [];
   if (find && text.toLowerCase().includes(find.toLowerCase())) {
     let lower = text.toLowerCase();
@@ -272,6 +279,13 @@ function SegmentText({s, active, findHere, find, info, notes, tags, onSeek, onNo
   for (let m of marks || []) {
     decos.push({a: m.a, b: m.b, kind: 'mark', color: m.color, id: m.id});
   }
+  let from = 0;
+  for (let d of doubts || []) {
+    if (d.p !== undefined) {
+      decos.push({a: from, b: from + d.text.length, kind: 'doubt', title: doubtTitle(d.p)});
+    }
+    from += d.text.length;
+  }
   let parts: ReactNode[] = [];
   if (!decos.length) {
     parts.push(text);
@@ -285,6 +299,10 @@ function SegmentText({s, active, findHere, find, info, notes, tags, onSeek, onNo
       let ent = covers.find(d => d.kind === 'entity');
       if (ent) {
         piece = <span className={entity} title={ent.title}>{piece}</span>;
+      }
+      let doubt = covers.find(d => d.kind === 'doubt');
+      if (doubt) {
+        piece = <span data-unsure className="fu-unsure" title={doubt.title}>{piece}</span>;
       }
       if (covers.some(d => d.kind === 'find')) {
         piece = <mark className={findMark({isCurrent: findHere})}>{piece}</mark>;

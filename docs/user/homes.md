@@ -3,9 +3,9 @@
 Homes say where things belong for you. Fusion borrows the PARA way of organising (projects, areas, resources,
 archive) and keeps it small: organise just enough to keep things easier.
 
-![Library › Homes: projects and areas, with what belongs to each](../screenshots/brochure/homes.jpg)
+![Docs › Homes: projects and areas, with what belongs to each](../screenshots/brochure/homes.jpg)
 
-Open it from the **Library** menu: **Homes**.
+Open **Docs › Homes**.
 
 A home is where a thing belongs, so each thing has one. To put things side by side, in as many sets as you like, use a
 [collection](collections.md).
@@ -59,7 +59,7 @@ hand stays where you put it.
 ## To-dos
 
 A home's page has its own **To-dos**: what there is to do for that project or area. All of them together are in
-**Library › To-dos**. See [To-dos](todos.md).
+**To-dos**. See [To-dos](todos.md).
 
 ## Review
 
@@ -102,7 +102,7 @@ to five batches of home and kind guesses. They wait in **Needs a home** and **Ne
 
 ## The day page
 
-**Library › Days** shows one day: what was recorded, the files from it (documents, emails, pictures), each with its
+**Calendar › Days** shows one day: what was recorded, the files from it (documents, emails, pictures), each with its
 home, the people heard that day, what was filed and the notes written. **Back** and **Next** go to the nearest day
 with something in it. See [the day page](day.md).
 

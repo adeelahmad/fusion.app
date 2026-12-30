@@ -145,7 +145,7 @@ AI apps connected over MCP have the same as the tool `decide`.
 
 `media.ask` (**Ask Gemma**) answers a question about a text, a picture or a sound in words: "What is written on the
 sign?", "List the dishes on the table". Gemma 4 E2B does it on this computer. It hears up to 30 seconds of a sound. Set
-**Use Gemma 4** in Settings › AI and Ask uses it too. On four processor cores a picture takes about 20 seconds and a short sound about 7. It is a small model: check names,
+**Use Gemma 4** in Settings › AI and Chats uses it too. On four processor cores a picture takes about 20 seconds and a short sound about 7. It is a small model: check names,
 numbers, counts and small print.
 
 ## Speech

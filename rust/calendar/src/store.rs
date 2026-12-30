@@ -12,16 +12,24 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
 use crate::invites;
-use crate::own::{self, Own};
+use crate::items;
 use crate::read::{self, Book, Time};
 use crate::zone::{self, Tz};
 
 pub const FOLDER: &str = "calendars";
 const LIST: &str = "calendars.json";
-const OWN: &str = "own.json";
-/// The two that are always there.
+/// The ones that are always there: the owner's own, email's, and what Fusion knows from elsewhere (people's days, to-dos
+/// with a day), which the app brings.
 pub const MINE: &str = "own";
 pub const EMAIL: &str = "email";
+pub const BIRTHDAYS: &str = "birthdays";
+pub const TODOS: &str = "todos";
+const ALWAYS: [(&str, &str, &str); 4] = [
+    (MINE, "My events", "blue"),
+    (EMAIL, "Invitations in email", "green"),
+    (BIRTHDAYS, "Birthdays", "pink"),
+    (TODOS, "To-dos", "grey"),
+];
 /// What a calendar can be shown in, in the order they're handed out.
 pub const COLOURS: [&str; 8] = [
     "blue", "green", "orange", "purple", "red", "teal", "pink", "grey",
@@ -33,7 +41,7 @@ pub struct Calendar {
     pub id: String,
     pub name: String,
     pub colour: String,
-    /// address | file | own | email
+    /// address | file | own | email | local (another of the owner's, on this computer) | caldav (kept in step)
     pub kind: String,
     /// Where it's read from. Whoever has it can read the calendar, so it never leaves this file.
     pub url: String,
@@ -43,12 +51,39 @@ pub struct Calendar {
     pub added: f64,
     pub checked: Option<f64>,
     pub error: Option<String>,
+    /// The account it's from (`fusion_dav::accounts`).
+    pub account: String,
+    /// Shared with the owner to read only.
+    pub read_only: bool,
+    /// Whether Fusion reminds of its events; not said: when nothing else does.
+    pub remind: Option<bool>,
+}
+
+impl Calendar {
+    /// Whether its events can be changed here.
+    pub fn writes(&self) -> bool {
+        matches!(self.kind.as_str(), "own" | "local" | "caldav") && !self.read_only
+    }
+
+    /// Whether it's one of the owner's from outside, that they brought to Fusion.
+    pub fn brought(&self) -> bool {
+        matches!(self.kind.as_str(), "address" | "file" | "caldav")
+    }
+
+    /// Whether Fusion says it when one of its events is about to start. The owner's other devices do that for a calendar
+    /// they have too, so there it's off until it's asked for.
+    pub fn reminds(&self) -> bool {
+        self.remind
+            .unwrap_or(matches!(self.kind.as_str(), "own" | "local"))
+    }
 }
 
 #[derive(Default, Serialize, Deserialize)]
 #[serde(default)]
 struct Kept {
     calendars: Vec<Calendar>,
+    /// Where a new event goes; empty: nobody chose.
+    first: String,
 }
 
 static FILES: Mutex<()> = Mutex::new(());
@@ -111,19 +146,16 @@ pub fn list(home: &Path) -> Result<Vec<Calendar>, String> {
     listed(home)
 }
 
-fn listed(home: &Path) -> Result<Vec<Calendar>, String> {
+pub(crate) fn listed(home: &Path) -> Result<Vec<Calendar>, String> {
     let mut all = load::<Kept>(&folder(home).join(LIST))?.calendars;
-    for (n, (id, name)) in [(MINE, "My events"), (EMAIL, "Invitations in email")]
-        .into_iter()
-        .enumerate()
-    {
+    for (n, (id, name, colour)) in ALWAYS.into_iter().enumerate() {
         if !all.iter().any(|c| c.id == id) {
             all.insert(
                 n.min(all.len()),
                 Calendar {
                     id: id.into(),
                     name: name.into(),
-                    colour: COLOURS[n].into(),
+                    colour: colour.into(),
                     kind: id.into(),
                     on: true,
                     ..Calendar::default()
@@ -141,9 +173,83 @@ pub fn change<T>(
 ) -> Result<T, String> {
     let _held = held();
     let mut all = listed(home)?;
+    let was = all.clone();
     let out = f(&mut all)?;
-    save(home, LIST, &Kept { calendars: all })?;
+    if all != was {
+        let first = first_said(home)?;
+        save(
+            home,
+            LIST,
+            &Kept {
+                calendars: all,
+                first,
+            },
+        )?;
+    }
     Ok(out)
+}
+
+/// The calendar somebody chose for new events, under the lock.
+pub(crate) fn first_said(home: &Path) -> Result<String, String> {
+    Ok(load::<Kept>(&folder(home).join(LIST))?.first)
+}
+
+/// Where a new event goes, under the lock.
+pub(crate) fn first_of(home: &Path) -> Result<String, String> {
+    let said = first_said(home)?;
+    let there = listed(home)?.iter().any(|c| c.id == said && c.writes());
+    Ok(if there { said } else { MINE.into() })
+}
+
+pub(crate) fn set_first(home: &Path, id: &str) -> Result<(), String> {
+    let mut kept: Kept = load(&folder(home).join(LIST))?;
+    kept.first = id.into();
+    save(home, LIST, &kept)
+}
+
+/// Where a new event goes.
+pub fn first(home: &Path) -> Result<String, String> {
+    let _held = held();
+    first_of(home)
+}
+
+/// Chooses where a new event goes.
+pub fn choose(home: &Path, id: &str) -> Result<(), String> {
+    let _held = held();
+    if !listed(home)?.iter().any(|c| c.id == id && c.writes()) {
+        return Err("That calendar can only be read.".into());
+    }
+    set_first(home, id)
+}
+
+/// Another calendar of the owner's, on this computer.
+pub fn make(home: &Path, name: &str, colour: Option<&str>) -> Result<Calendar, String> {
+    let name: String = name.trim().chars().take(80).collect();
+    if name.is_empty() {
+        return Err("name: what to call it".into());
+    }
+    change(home, |all| {
+        let c = Calendar {
+            id: short(&format!("{} {name}", fusion_catalogue::clock::time())),
+            name,
+            colour: colour
+                .filter(|c| COLOURS.contains(c))
+                .map_or_else(|| self::colour(all), str::to_string),
+            kind: "local".into(),
+            on: true,
+            added: fusion_catalogue::clock::time(),
+            ..Calendar::default()
+        };
+        all.push(c.clone());
+        Ok(c)
+    })
+}
+
+/// The files of a calendar that's gone.
+pub(crate) fn clean(home: &Path, id: &str) {
+    for n in [format!("{id}.ics"), items::file(id)] {
+        let _ = std::fs::remove_file(folder(home).join(n));
+    }
 }
 
 /// A colour no calendar has yet.
@@ -165,7 +271,7 @@ pub fn keep(home: &Path, id: &str, raw: &str) -> Result<Arc<Book>, String> {
 
 /// Stops keeping one: its copy goes too.
 pub fn forget(home: &Path, id: &str) -> Result<(), String> {
-    if id == MINE || id == EMAIL {
+    if ALWAYS.iter().any(|a| a.0 == id) {
         return Err("This one is always here. Turn it off to hide it.".into());
     }
     change(home, |all| {
@@ -176,13 +282,13 @@ pub fn forget(home: &Path, id: &str) -> Result<(), String> {
         }
         Ok(())
     })?;
-    let _ = std::fs::remove_file(folder(home).join(format!("{id}.ics")));
+    clean(home, id);
     Ok(())
 }
 
 /// A file read as a calendar, or as it was read last when it hasn't changed. Repeats are worked out so many years
 /// ahead, so one is read again now and then.
-fn book(p: &Path, z: Tz, of: impl FnOnce() -> Option<String>) -> Arc<Book> {
+fn book(p: &Path, z: Tz, of: impl FnOnce() -> Option<Book>) -> Arc<Book> {
     let Ok(m) = std::fs::metadata(p) else {
         return Arc::default();
     };
@@ -196,7 +302,7 @@ fn book(p: &Path, z: Tz, of: impl FnOnce() -> Option<String>) -> Arc<Book> {
     {
         return b.clone();
     }
-    let b = Arc::new(of().and_then(|s| read::read(&s, z)).unwrap_or_default());
+    let b = Arc::new(of().unwrap_or_default());
     // (a home that was left behind isn't kept in memory)
     if seen.len() > 200 {
         seen.clear();
@@ -205,11 +311,24 @@ fn book(p: &Path, z: Tz, of: impl FnOnce() -> Option<String>) -> Arc<Book> {
     b
 }
 
-fn book_of(home: &Path, c: &Calendar, z: Tz) -> Arc<Book> {
+pub(crate) fn book_of(home: &Path, c: &Calendar, z: Tz) -> Arc<Book> {
     let dir = folder(home);
-    if c.id == MINE {
-        let p = dir.join(OWN);
-        return book(&p, z, || Some(own::ics(&load::<Vec<Own>>(&p).ok()?, z)));
+    if matches!(c.kind.as_str(), "own" | "local" | "caldav") {
+        let p = dir.join(items::file(&c.id));
+        // (events from before there was such a file)
+        let p = if c.id == MINE && !p.exists() {
+            dir.join("own.json")
+        } else {
+            p
+        };
+        return book(&p, z, || {
+            let all = items::load(home, &c.id, z).ok()?;
+            let mut b = read::read(&items::whole(&all), z)?;
+            if c.kind == "caldav" {
+                b.waiting = items::state(&all);
+            }
+            Some(b)
+        });
     }
     let p = dir.join(if c.id == EMAIL {
         invites::FILE.to_string()
@@ -218,11 +337,12 @@ fn book_of(home: &Path, c: &Calendar, z: Tz) -> Arc<Book> {
     });
     book(&p, z, || {
         let s = fusion_crypt::door::read(&p).ok()?;
-        Some(if c.id == EMAIL {
-            invites::kept(&String::from_utf8_lossy(&s))
+        let s = String::from_utf8_lossy(&s);
+        if c.id == EMAIL {
+            read::read(&invites::kept(&s), z)
         } else {
-            String::from_utf8_lossy(&s).into_owned()
-        })
+            read::read(&s, z)
+        }
     })
 }
 
@@ -233,33 +353,99 @@ pub struct Event {
     pub name: String,
     pub colour: String,
     pub time: Time,
+    /// It can be changed here.
+    pub writes: bool,
+    /// Its service hasn't heard of the last change, and why not.
+    pub waits: bool,
+    pub error: String,
+    /// The owner's own answer, when they're asked: accepted | declined | tentative | '' (nothing yet).
+    pub said: Option<String>,
+    /// The owner asks the people in it.
+    pub mine: bool,
 }
 
 impl Event {
     /// The same for the same time of the same event.
     pub fn key(&self) -> String {
-        format!("{}-{}", short(&self.time.what.uid), self.time.start)
+        format!("{}-{}", self.event(), self.time.start)
+    }
+
+    /// The event itself, whenever it happens: what `event:` links to.
+    pub fn event(&self) -> String {
+        short(&self.time.what.uid)
     }
 
     pub fn json(&self, z: Tz) -> Value {
         let t = &self.time;
         let w = &t.what;
         let at = |s: i64| zone::local(z, s).format("%Y-%m-%dT%H:%M").to_string();
-        let mine = self.calendar == MINE;
         json!({
-            "id": self.key(),
+            "id": self.key(), "event": self.event(),
             "calendar": self.calendar, "calendar_name": self.name, "colour": self.colour,
             "title": w.title, "place": w.place, "notes": w.notes, "link": w.link,
-            "organizer": w.organizer, "people": w.guests,
+            "organizer": w.organizer, "mine": self.mine, "people": w.guests,
             "start": if t.all_day { t.first.to_string() } else { at(t.start) },
             "end": if t.all_day { t.last.to_string() } else { at(t.end) },
-            "at": t.start, "until": t.end,
+            "at": t.start, "until": t.end, "time": t.at,
             "day": t.first.to_string(), "last": t.last.to_string(),
             "all_day": t.all_day, "repeats": w.repeats, "free": w.free,
-            // which of the owner's own events it is, to change it
-            "own": mine.then(|| w.uid.trim_end_matches("@fusion")),
+            "writes": self.writes, "waits": self.waits, "error": self.error, "said": self.said,
+            "remind": w.remind,
         })
     }
+}
+
+fn said(t: &Time, me: &[String]) -> Option<String> {
+    let mine = |g: &&read::Guest| me.iter().any(|m| m.eq_ignore_ascii_case(&g.email));
+    t.what.guests.iter().find(mine).map(|g| g.said.clone())
+}
+
+fn event_of(c: &Calendar, b: &Book, t: &Time, me: &[String]) -> Event {
+    let waiting = b.waiting.get(&t.what.uid);
+    Event {
+        calendar: c.id.clone(),
+        name: c.name.clone(),
+        colour: c.colour.clone(),
+        time: t.clone(),
+        writes: c.writes(),
+        waits: waiting.is_some(),
+        error: waiting.cloned().unwrap_or_default(),
+        said: said(t, me),
+        mine: me.iter().any(|m| m.eq_ignore_ascii_case(&t.what.asker)),
+    }
+}
+
+/// An event by what `event:` links to it with: the time asked for (as [`Time::at`]), else the next it's on, else the
+/// last. `from`: the calendar to look in.
+pub fn find(
+    home: &Path,
+    z: Tz,
+    id: &str,
+    at: Option<i64>,
+    from: Option<&str>,
+    me: &[String],
+) -> Result<Option<Event>, String> {
+    let now = zone::now();
+    let mut cals = list(home)?;
+    cals.retain(|c| from.is_none_or(|f| f == c.id));
+    cals.sort_by_key(|c| (!c.on, c.id == EMAIL));
+    for c in &cals {
+        let b = book_of(home, c, z);
+        let mut best: Option<&Time> = None;
+        for t in b.times.iter().filter(|t| short(&t.what.uid) == id) {
+            if at.is_some_and(|a| a == t.at) {
+                best = Some(t);
+                break;
+            }
+            if best.is_none_or(|b| b.end <= now) {
+                best = Some(t);
+            }
+        }
+        if let Some(t) = best {
+            return Ok(Some(event_of(c, &b, t, me)));
+        }
+    }
+    Ok(None)
 }
 
 /// Everything on from one day to another, both counted, in order; an event in two calendars once. `me`: the owner's
@@ -286,22 +472,15 @@ pub fn on(
         }
         for t in b.between(from, to) {
             let w = &t.what;
-            let no = w.guests.iter().any(|g| {
-                g.said == "declined" && me.iter().any(|m| m.eq_ignore_ascii_case(&g.email))
-            });
-            if no
+            let said = said(t, me);
+            if said.as_deref() == Some("declined")
                 || (c.id == EMAIL && elsewhere.contains(&w.uid))
                 || (!w.uid.is_empty() && !seen.insert((w.uid.clone(), t.start)))
                 || !alike.insert((w.title.to_lowercase(), t.start, t.end))
             {
                 continue;
             }
-            all.push(Event {
-                calendar: c.id.clone(),
-                name: c.name.clone(),
-                colour: c.colour.clone(),
-                time: t.clone(),
-            });
+            all.push(event_of(c, &b, t, me));
         }
     }
     // (what's on all day first)
@@ -314,70 +493,4 @@ pub fn on(
         ))
     });
     Ok(all)
-}
-
-/// A new event of the owner's, or one changed; as it's kept.
-pub fn put_own(home: &Path, id: Option<&str>, b: &Value) -> Result<Own, String> {
-    let _held = held();
-    let mut all: Vec<Own> = load(&folder(home).join(OWN))?;
-    let i = match id {
-        Some(id) => Some(
-            all.iter()
-                .position(|e| e.id == id)
-                .ok_or("That event isn't in Fusion any more.")?,
-        ),
-        None => None,
-    };
-    let mut e = i.map_or_else(Own::default, |i| all[i].clone()).with(b)?;
-    let now = SystemTime::now()
-        .duration_since(SystemTime::UNIX_EPOCH)
-        .unwrap_or_default();
-    e.changed = now.as_secs_f64();
-    match i {
-        Some(i) => all[i] = e.clone(),
-        None => {
-            e.id = short(&format!("{} {} {}", now.as_nanos(), e.title, all.len()));
-            all.push(e.clone());
-        }
-    }
-    save(home, OWN, &all)?;
-    Ok(e)
-}
-
-/// One of the owner's events, as it's kept.
-pub fn own(home: &Path, id: &str) -> Result<Own, String> {
-    let _held = held();
-    load::<Vec<Own>>(&folder(home).join(OWN))?
-        .into_iter()
-        .find(|e| e.id == id)
-        .ok_or_else(|| "That event isn't in Fusion any more.".into())
-}
-
-/// Deletes one; or, of one that repeats, only the time it's on a day. What it was.
-pub fn drop_own(home: &Path, id: &str, day: Option<&str>) -> Result<Own, String> {
-    let _held = held();
-    let mut all: Vec<Own> = load(&folder(home).join(OWN))?;
-    let i = all
-        .iter()
-        .position(|e| e.id == id)
-        .ok_or("That event isn't in Fusion any more.")?;
-    let was = all[i].clone();
-    match day {
-        Some(d) if !was.repeats.is_empty() => {
-            let d = zone::day(d).ok_or("day: which day, like 2026-12-29")?;
-            all[i].skip.push(d.to_string());
-        }
-        _ => {
-            all.remove(i);
-        }
-    }
-    save(home, OWN, &all)?;
-    Ok(was)
-}
-
-/// The owner's events as an `.ics` file.
-pub fn own_ics(home: &Path) -> Result<String, String> {
-    let _held = held();
-    let all: Vec<Own> = load(&folder(home).join(OWN))?;
-    Ok(own::ics(&all, zone::here()))
 }

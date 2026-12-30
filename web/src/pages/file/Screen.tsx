@@ -40,14 +40,14 @@ export function Screen({fileId, captionQuery, onPlay}: {fileId: number; captionQ
   let note: ReactNode = null;
   if (here && p.pictureBroken) {
     note = "This browser doesn't play the video: the sound plays.";
-  } else if (pic?.error) {
+  } else if (pic?.error && !pic.streams) {
     note = (
       <>
         {`The video couldn't be prepared: ${pic.error}. `}
         <button type="button" className="fu-screen-retry" onClick={p.retryPicture}>Try again</button>
       </>
     );
-  } else if (pic && pic.plays === 'copy' && !pic.ready) {
+  } else if (pic && pic.plays === 'copy' && !pic.ready && !pic.streams) {
     note = `Preparing video…${pic.progress ? ` ${Math.round(pic.progress * 100)}%` : ''} The sound plays meanwhile.`;
   }
   return (
@@ -68,9 +68,9 @@ export function Screen({fileId, captionQuery, onPlay}: {fileId: number; captionQ
       </div>
       <div className={style({display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap'})}>
         <span className={style({font: 'ui-sm', color: 'neutral-subdued', flexGrow: 1, minWidth: 0})}>
-          {here && pic?.ready && !p.pictureBroken ? (pic.plays === 'copy' ? 'A copy made for the browser (720p at most)' : 'The original') : ''}
+          {here && pic?.streams && !p.pictureBroken ? 'As sharp as the connection allows (1080p at most)' : here && pic?.ready && !p.pictureBroken ? (pic.plays === 'copy' ? 'A copy made for the browser (720p at most)' : 'The original') : ''}
         </span>
-        <ToggleButton size="S" isQuiet isSelected={p.captions} onChange={p.setCaptions} aria-label="Captions">
+        <ToggleButton size="S" isQuiet isSelected={p.captions} onChange={p.setCaptions} aria-label="CC captions">
           <CloseCaptions /><Text>CC</Text>
         </ToggleButton>
         <ActionButton size="S" isQuiet aria-label="Fullscreen" isDisabled={!here} onPress={p.fullscreen}>

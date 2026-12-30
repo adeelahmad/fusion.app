@@ -38,6 +38,11 @@ macro_rules! with_watcher {
     }};
 }
 
+/// The watcher looks at its queue now.
+pub fn look_for_recordings() {
+    with_watcher!(|w| w.poke());
+}
+
 /// The watcher's word on a recording now: queued, running, or None.
 fn progress_of(path: &str) -> Option<String> {
     with_watcher!(|w| w
@@ -204,6 +209,16 @@ impl Host for AppHost {
         }
     }
 
+    fn utc_offset(&self, at: f64) -> i64 {
+        let t = at as i64;
+        let wall = fusion_calendar::zone::local(fusion_calendar::zone::here(), t);
+        wall.and_utc().timestamp() - t
+    }
+
+    fn worth_starting(&self, flow: &fusion_flow::Flow) -> bool {
+        crate::agents::worth_starting(&self.api, flow)
+    }
+
     fn transcribing(&self) -> bool {
         with_watcher!(|w| w.run_going()).unwrap_or(false)
     }
@@ -268,6 +283,11 @@ impl Host for AppHost {
 
     fn file_state(&self, path: &Path) -> FileState {
         file_state(path)
+    }
+
+    /// A feature turned off under Storage (ADR-213).
+    fn off(&self, step: &str) -> Option<String> {
+        fusion_reads::budget::features::step_off(&fusion_reads::api::home(&self.api), step)
     }
 
     fn as_any(&self) -> &dyn std::any::Any {
@@ -470,6 +490,11 @@ fn backfill_languages(api: Arc<Api>) {
     }
 }
 
+/// Whether a feature was turned off under Storage (ADR-213).
+fn off_here(api: &Api, id: &str) -> bool {
+    fusion_reads::budget::features::is_off(&fusion_reads::api::home(api), id)
+}
+
 /// Search by meaning (ADR-075), caught up in the background a minute after the app starts and every ten minutes: the
 /// recordings and the files with text (documents, emails, OCR) that have no passages for the model Settings › Ask
 /// chooses, or whose text changed since, one at a time. Only when that model costs nothing (the built-in local model, Ollama, LM Studio):
@@ -482,6 +507,12 @@ fn backfill_meaning(api: Arc<Api>) {
             std::thread::sleep(std::time::Duration::from_secs(60));
             let (mut all, mut said) = (true, String::new());
             loop {
+                if off_here(&api, "meaning") {
+                    // (all of it is looked at again once it's back on: things came in meanwhile)
+                    all = true;
+                    std::thread::sleep(std::time::Duration::from_secs(30));
+                    continue;
+                }
                 match meaning_catch_up(&api, all) {
                     Ok(lines) => {
                         for l in lines {
@@ -547,6 +578,9 @@ fn meaning_catch_up(api: &Arc<Api>, all: bool) -> Result<Vec<String>, String> {
         let stale = fusion_reads::rag_texts::stale(&st, &emb).map_err(|e| e.message)?;
         for x in stale {
             work.hold();
+            if off_here(api, "meaning") {
+                return Ok(lines);
+            }
             match fusion_reads::rag_texts::build_one(&st, &emb, x, false) {
                 Ok(o) => {
                     files += usize::from(o.made);
@@ -578,6 +612,9 @@ fn meaning_catch_up(api: &Arc<Api>, all: bool) -> Result<Vec<String>, String> {
                     continue;
                 }
                 work.hold();
+                if off_here(api, "meaning") {
+                    return Ok(lines);
+                }
                 match fusion_reads::rag::build_ids(&st, &[m], &cfg, &emb, None, false) {
                     Ok(r) => {
                         let get = |k: &str| {
@@ -729,6 +766,16 @@ fn runner(
         if let Err(p) = catalog.register(step) {
             fusion_reads::logs::warning(&format!(
                 "briefings: {kind} isn't taken: {}",
+                fusion_plugins::home::problems_text(&p)
+            ));
+        }
+    }
+    // agents (ADR-205): `agent.look`, `agent.plan`, `agent.do`
+    for step in crate::agents::steps() {
+        let kind = step.spec().kind.clone();
+        if let Err(p) = catalog.register(step) {
+            fusion_reads::logs::warning(&format!(
+                "agents: {kind} isn't taken: {}",
                 fusion_plugins::home::problems_text(&p)
             ));
         }

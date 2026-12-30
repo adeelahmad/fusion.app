@@ -296,7 +296,15 @@ impl DerivedStore {
             .filter_map(|r| r.into_iter().next().map(|v| v.to_str()))
             .collect();
             for (key, path, young) in part {
-                if *young || named.contains(key) {
+                // (a locked vault's: the rows that name it are out of the catalogue until it's opened)
+                let vault = || {
+                    std::fs::read_dir(path)
+                        .into_iter()
+                        .flatten()
+                        .flatten()
+                        .any(|f| door::in_vault(&f.path()))
+                };
+                if *young || named.contains(key) || vault() {
                     out.kept += 1;
                     continue;
                 }

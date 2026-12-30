@@ -17,7 +17,7 @@
 //!
 //! The menu bar icon (right click) also runs Fusion: Pause Workers, Resume Workers, Limit Workers to 1, Limit to
 //! Configured, Add File…, Search… ([`tray_action`]), each enabled as Fusion's state allows ([`item_enabled`], kept
-//! up to date by [`watch`]). Search… and the global shortcut (`quickShortcut`, Alt+Space unless changed) open
+//! up to date by [`watch`]). Search… and the global shortcut (`quickShortcut`, [`crate::hotkeys`]) open
 //! Quick Search ([`open_quick`]: `quick.html`, a small window that finds your words and snippets, what you copied,
 //! lines of the archive and recordings; it puts a text into the app you came from ([`crate::clipboard::insert`]) and
 //! opens a recording in the main window). With `minimizeToMenuBar` on, minimizing or closing the window puts the app in the menu bar
@@ -31,7 +31,7 @@ use desktop_core::fusion as P;
 use serde_json::{json, Value};
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicI64, Ordering};
 use std::sync::Mutex;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 
 /// The menu bar's Fusion actions.
@@ -83,8 +83,12 @@ pub const TRAY_ITEMS: [&str; 12] = [
 pub const TRAY_ITEMS: [&str; 7] = [A_STOP_RECORDING, A_PAUSE, A_RESUME, A_LIMIT_ONE, A_LIMIT_CONFIGURED, A_ADD, A_SEARCH];
 /// Fusion's Settings page, opened in the web app's window by the app menu's Settings… (Cmd+, on a Mac,
 /// Ctrl+, elsewhere): the web app's router follows `popstate`, so the page changes without a reload.
+/// The web app's box that finds everything (⌘K), from the menu: also where the page can't hear the keys (a PDF's own viewer).
+pub const FIND_SCRIPT: &str = "window.fusionFind && window.fusionFind()";
 pub const SETTINGS_SCRIPT: &str = "if (location.pathname !== '/settings') { history.pushState(null, '', '/settings'); \
      dispatchEvent(new PopStateEvent('popstate')); }";
+/// Started with this, the app opens Quick Search; the running one does when it's started again with it.
+pub const SEARCH_ARG: &str = "--search";
 /// Quick Search's window.
 pub const QUICK: &str = "quick";
 
@@ -660,72 +664,138 @@ pub fn out_of_menu_bar(app: &AppHandle) {
 /// The app Quick Search was opened from (its process id).
 static CAME_FROM: AtomicI32 = AtomicI32::new(0);
 
+/// Quick Search stays while you're in System Settings turning Spotlight's shortcut off, its steps in view.
+static STAYS: AtomicBool = AtomicBool::new(false);
+/// When Quick Search last hid because it lost the focus.
+static LEFT: Mutex<Option<Instant>> = Mutex::new(None);
+
+/// The global shortcut: opens Quick Search, or closes it again when it's in front.
+pub fn toggle_quick(app: &AppHandle) {
+    let a = app.clone();
+    let _ = app.run_on_main_thread(move || {
+        let open = a.get_webview_window(QUICK).is_some_and(|w| w.is_visible().unwrap_or(false) && w.is_focused().unwrap_or(false));
+        // (Linux takes the focus from the window as the keys go down, so it has hidden itself by now)
+        let just =
+            LEFT.lock().unwrap_or_else(std::sync::PoisonError::into_inner).take().is_some_and(|t| t.elapsed() < Duration::from_millis(300));
+        if open {
+            leave_quick(&a);
+        } else if !just {
+            open_quick(&a);
+        }
+    });
+}
+
+/// Closes Quick Search and goes back to the app it was opened from.
+fn leave_quick(app: &AppHandle) {
+    STAYS.store(false, Ordering::Relaxed);
+    if let Some(q) = app.get_webview_window(QUICK) {
+        let _ = q.hide();
+    }
+    crate::clipboard::back_to(CAME_FROM.load(Ordering::Relaxed));
+}
+
 /// Open Quick Search (made the first time, then shown and hidden): it hides again when it loses the focus.
 pub fn open_quick(app: &AppHandle) {
+    open_quick_at(app, "quick-open");
+}
+
+/// Quick Search with its keys in view: Search Shortcut… in the menu.
+pub fn open_quick_keys(app: &AppHandle) {
+    open_quick_at(app, "quick-keys");
+}
+
+fn open_quick_at(app: &AppHandle, what: &'static str) {
     let a = app.clone();
     let _ = app.run_on_main_thread(move || {
         // where what's picked goes: the app in front now (0: none)
         CAME_FROM.store(crate::clipboard::front().unwrap_or(0), Ordering::Relaxed);
+        STAYS.store(false, Ordering::Relaxed);
+        #[cfg(feature = "tray-menu")]
+        crate::hotkeys::look_again(&a);
         let w = match a.get_webview_window(QUICK) {
             Some(w) => w,
-            None => match WebviewWindowBuilder::new(&a, QUICK, WebviewUrl::App("quick.html".into()))
-                .title("Search Fusion")
-                .inner_size(680.0, 460.0)
-                .decorations(false)
-                .always_on_top(true)
-                .skip_taskbar(true)
-                .resizable(false)
-                .visible(false)
-                .center()
-                .build()
-            {
-                Ok(w) => {
-                    #[cfg(not(target_os = "macos"))]
-                    let _ = w.remove_menu(); // Windows, Linux: the app menu isn't Quick Search's
-                    let h = w.clone();
-                    w.on_window_event(move |e| {
-                        if let tauri::WindowEvent::Focused(false) = e {
-                            let _ = h.hide();
-                        }
-                    });
-                    w
-                }
+            None => match quick_window(&a, what) {
+                Ok(w) => w,
                 Err(e) => {
                     log::warn!("quick search: {e}");
                     return;
                 }
             },
         };
-        let _ = w.center();
+        on_this_screen(&a, &w);
         let _ = w.show();
         let _ = w.set_focus();
-        let _ = a.emit_to(QUICK, "quick-open", ());
+        #[cfg(target_os = "linux")]
+        focus_once_shown(w);
+        let _ = a.emit_to(QUICK, what, ());
     });
 }
 
-/// The global shortcut that opens Quick Search (`quickShortcut`); empty: none. Replaces the one bound before.
-#[cfg(feature = "tray-menu")]
-pub fn bind_quick(app: &AppHandle, keys: &str) -> Result<(), String> {
-    use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
-    static BOUND: Mutex<Option<String>> = Mutex::new(None);
-    let gs = app.global_shortcut();
-    let mut bound = BOUND.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-    if let Some(old) = bound.take() {
-        let _ = gs.unregister(old.as_str());
-    }
-    let keys = keys.trim();
-    if keys.is_empty() {
-        return Ok(());
-    }
-    gs.on_shortcut(keys, |app, _, e| {
-        if e.state == ShortcutState::Pressed {
-            open_quick(app);
+/// Linux shows a window a moment after it's asked to, and a window that isn't there yet can't be given the keyboard:
+/// the asking is done again until it has it (half a second at most).
+#[cfg(target_os = "linux")]
+fn focus_once_shown(w: tauri::WebviewWindow) {
+    std::thread::spawn(move || {
+        for _ in 0..10 {
+            std::thread::sleep(Duration::from_millis(50));
+            if w.is_focused().unwrap_or(true) {
+                return;
+            }
+            let _ = w.set_focus();
         }
-    })
-    .map_err(|e| format!("{keys}: {e} (another app may be using these keys)"))?;
-    *bound = Some(keys.to_string());
-    log::info!("quick search on {keys}");
-    Ok(())
+    });
+}
+
+fn quick_window(app: &AppHandle, what: &str) -> tauri::Result<tauri::WebviewWindow> {
+    // (a page that's only being made doesn't hear events yet)
+    let page = if what == "quick-keys" { "quick.html#keys" } else { "quick.html" };
+    let w = WebviewWindowBuilder::new(app, QUICK, WebviewUrl::App(page.into()))
+        .title("Search Fusion")
+        .inner_size(QUICK_SIZE.0, QUICK_SIZE.1)
+        .decorations(false)
+        .always_on_top(true)
+        .visible_on_all_workspaces(true)
+        .skip_taskbar(true)
+        .resizable(false)
+        .visible(false)
+        .center()
+        .build()?;
+    #[cfg(not(target_os = "macos"))]
+    let _ = w.remove_menu(); // Windows, Linux: the app menu isn't Quick Search's
+    let h = w.clone();
+    w.on_window_event(move |e| {
+        if matches!(e, tauri::WindowEvent::Focused(false)) && !STAYS.load(Ordering::Relaxed) {
+            let _ = h.hide();
+            *LEFT.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(Instant::now());
+        }
+    });
+    Ok(w)
+}
+
+/// Quick Search's size, in points.
+const QUICK_SIZE: (f64, f64) = (680.0, 460.0);
+
+/// On the screen the pointer is on, in the middle and a third of the free height down.
+fn on_this_screen(app: &AppHandle, w: &tauri::WebviewWindow) {
+    let here = app.cursor_position().ok().and_then(|p| app.monitor_from_point(p.x, p.y).ok().flatten());
+    let Some(m) = here.or_else(|| app.primary_monitor().ok().flatten()) else {
+        let _ = w.center();
+        return;
+    };
+    let (at, size, scale) = (m.position(), m.size(), m.scale_factor());
+    let x = f64::from(at.x) + (f64::from(size.width) - QUICK_SIZE.0 * scale).max(0.0) / 2.0;
+    let y = f64::from(at.y) + (f64::from(size.height) - QUICK_SIZE.1 * scale).max(0.0) / 3.0;
+    let _ = w.set_position(tauri::PhysicalPosition::new(x.round() as i32, y.round() as i32));
+}
+
+/// macOS let the chosen keys go: Quick Search says so where it's open, a notice where it isn't.
+#[cfg(feature = "tray-menu")]
+pub fn quick_keys_changed(app: &AppHandle) {
+    if app.get_webview_window(QUICK).is_some_and(|w| w.is_visible().unwrap_or(false)) {
+        let _ = app.emit_to(QUICK, "quick-keys", ());
+    } else if let Some(k) = crate::hotkeys::state()["works"].as_str() {
+        notify("Fusion", &format!("{k} opens Quick Search now."));
+    }
 }
 
 /// Quick Search's search, the same one as ⌘K in the app (`GET /api/spotlight`): `part` is `names` (at once: pages,
@@ -834,19 +904,49 @@ pub async fn fusion_quick_keep(kind: String, id: String, text: String) -> Result
     Ok(v["new"].as_bool().unwrap_or(false))
 }
 
-/// Hide Quick Search (Escape).
+/// Hide Quick Search (Escape), and go back to the app it was opened from, or `stay` in the one in front now.
 #[tauri::command]
-pub fn fusion_quick_hide(app: AppHandle) {
-    if let Some(q) = app.get_webview_window(QUICK) {
-        let _ = q.hide();
+pub fn fusion_quick_hide(app: AppHandle, stay: Option<bool>) {
+    if stay == Some(true) {
+        CAME_FROM.store(0, Ordering::Relaxed); // (you're in another app by now)
     }
+    leave_quick(&app);
 }
 
-/// Quick Search's shortcut: the one in force, or (keys given) a new one, checked, saved in Preferences and bound.
+/// Quick Search's keys ([`crate::hotkeys::state`]), after new ones when `keys` is given: checked, bound, and saved in
+/// Preferences.
+#[cfg(feature = "tray-menu")]
 #[tauri::command]
-pub fn fusion_quick_shortcut(app: AppHandle, keys: Option<String>) -> Result<String, String> {
+pub fn fusion_quick_shortcut(app: AppHandle, keys: Option<String>) -> Result<Value, String> {
     if let Some(k) = keys {
         crate::wrapper::wrapper_set(app.clone(), json!({"quickShortcut": k.trim()})).map_err(|e| e.to_string())?;
+    } else {
+        crate::hotkeys::look_again(&app);
     }
-    Ok(crate::wrapper::effective(&app).quick_shortcut)
+    if crate::hotkeys::state()["waiting"].is_null() {
+        STAYS.store(false, Ordering::Relaxed);
+    }
+    Ok(crate::hotkeys::state())
+}
+
+/// New keys are being pressed (`on`), so the ones in force must not close Quick Search; or no longer.
+#[cfg(feature = "tray-menu")]
+#[tauri::command]
+pub fn fusion_quick_listen(app: AppHandle, on: bool) {
+    crate::hotkeys::rest(&app, on);
+}
+
+/// Opens the Mac's keyboard settings; Quick Search moves to the corner and stays, with the steps.
+#[cfg(feature = "tray-menu")]
+#[tauri::command]
+pub fn fusion_quick_system(app: AppHandle) -> Result<(), String> {
+    crate::hotkeys::open_settings()?;
+    STAYS.store(true, Ordering::Relaxed);
+    if let Some(w) = app.get_webview_window(QUICK) {
+        if let Ok(Some(m)) = w.current_monitor() {
+            let gap = (40.0 * m.scale_factor()) as i32;
+            let _ = w.set_position(tauri::PhysicalPosition::new(m.position().x + gap, m.position().y + gap));
+        }
+    }
+    Ok(())
 }

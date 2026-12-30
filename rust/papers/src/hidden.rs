@@ -5,7 +5,8 @@
 //! - shown only when the owner asks ([`shown`]), one paper at a time;
 //! - never in a log, an activity entry, a suggestion's reason or an error;
 //! - masked ([`mask`]) in what goes to an AI service that isn't on this computer, to a connected AI app, and in
-//!   exports, wherever the words came from: the paper's own text, an email, a conversation.
+//!   exports, wherever the words came from: the paper's own text, an email, a conversation. The one export that has
+//!   them is everything at once, by the owner to a place of theirs ([`taken_away`]).
 //!
 //! The mask knows the values the owner keeps, and the numbers that follow a label such as "passport no" even in a
 //! file nobody has filed yet. A field the owner stops hiding is theirs to send: the mask leaves it alone.
@@ -50,6 +51,28 @@ pub(crate) fn shown(st: &Store, resource_id: i64) -> Result<Vec<(i64, String)>> 
     )?
     .iter()
     .filter_map(|r| Some((num(r, "id")?, text(r, "value").to_string())))
+    .collect())
+}
+
+/// A paper's fields as the owner takes them away in an export of everything: `(label, value, hidden)`, nothing masked.
+/// They're told so before it starts (ADR-219).
+pub fn taken_away(st: &Store, resource_id: i64) -> Result<Vec<(String, String, bool)>> {
+    if !schema::here(st)? {
+        return Ok(Vec::new());
+    }
+    Ok(all(
+        st,
+        "SELECT label, value, secret FROM paper_fields WHERE resource_id = ? ORDER BY pos, id",
+        &[i(resource_id)],
+    )?
+    .iter()
+    .map(|r| {
+        (
+            text(r, "label").to_string(),
+            text(r, "value").to_string(),
+            num(r, "secret") == Some(1),
+        )
+    })
     .collect())
 }
 

@@ -51,9 +51,9 @@ if it asks for it. The shell runs in the sandbox's microVM, which `make` builds 
 available and goes on with the rest. *Archive tools see* (`scope`) keeps a recording's agent to its own
 transcript (`resource`, the default) or lets it search every recording (`archive`).
 
-**Model.** *Model endpoint* empty or `main` uses Settings › AI (local by default). Name one of Settings › Ask
+**Model.** *Model endpoint* empty or `main` uses Settings › AI (local by default). Name one of Settings › Search and chats
 › Models' endpoints to use another, such as a frontier model; its key stays there. *Use the fallback model*
-hands over to Settings › Ask's fallback when the first can't be reached.
+hands over to Settings › Search and chats's fallback when the first can't be reached.
 
 **Limits.** Every one has a default and can be changed on the node:
 

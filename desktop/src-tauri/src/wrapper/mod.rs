@@ -653,6 +653,8 @@ const M_FILL: &str = "wrap-fill";
 const M_OPEN_BROWSER: &str = "wrap-open-browser";
 const M_PREFS: &str = "wrap-prefs";
 const M_SETTINGS: &str = "wrap-settings";
+const M_FIND: &str = "wrap-find";
+const M_KEYS: &str = "wrap-quick-keys";
 
 /// The menu bar (tray) icon's own actions (`crate::tray`, feature `tray-menu`).
 #[allow(dead_code)]
@@ -710,6 +712,7 @@ fn menu<R: Runtime>(app: &AppHandle<R>, cfg: &WrapperConfig) -> tauri::Result<Me
             // Preferences (Dock and menu bar icons, zoom, opening at login) move to Cmd+Option+,.
             &item(M_SETTINGS, &text("wrapper-menu-settings", "Settings…"), Some("CmdOrCtrl+,"))?,
             &item(M_PREFS, &text("wrapper-menu-preferences", "Window Preferences…"), Some("CmdOrCtrl+Alt+,"))?,
+            &item(M_KEYS, &text("wrapper-menu-search-keys", "Search Shortcut…"), None)?,
             &PredefinedMenuItem::separator(app)?,
             &PredefinedMenuItem::hide(app, None)?,
             &PredefinedMenuItem::quit(app, None)?,
@@ -727,6 +730,10 @@ fn menu<R: Runtime>(app: &AppHandle<R>, cfg: &WrapperConfig) -> tauri::Result<Me
             &PredefinedMenuItem::copy(app, None)?,
             &PredefinedMenuItem::paste(app, None)?,
             &PredefinedMenuItem::select_all(app, None)?,
+            &PredefinedMenuItem::separator(app)?,
+            // A Mac's web view has the keys first and leaves the menu what it didn't use; elsewhere the menu would
+            // take them too, and the page has them already.
+            &item(M_FIND, &text("wrapper-menu-find", "Find Anything…"), cfg!(target_os = "macos").then_some("Cmd+K"))?,
         ],
     )?;
     let view = Submenu::with_items(
@@ -810,6 +817,12 @@ fn on_menu<R: Engine>(app: &AppHandle<R>, e: MenuEvent) {
             let _ = w.set_focus();
             let _ = w.eval(crate::fusion::SETTINGS_SCRIPT);
         }
+        M_FIND => {
+            let _ = w.show();
+            let _ = w.set_focus();
+            let _ = w.eval(crate::fusion::FIND_SCRIPT);
+        }
+        M_KEYS => presence::choose_keys(),
         _ => {}
     }
 }
@@ -882,7 +895,12 @@ pub fn wrapper_set<R: Engine>(app: AppHandle<R>, changes: Value) -> Result<Value
     let old_user = user(&app);
     let old = old_user.merge(&baked);
     let (u, new, checked) = changed(&baked, &old_user, &changes)?;
-    save_user(&app, u).map_err(CommandError::from)?;
+    // keys another app has aren't saved: the ones before go on working
+    presence::rebind(&old, &new).map_err(CommandError::invalid)?;
+    if let Err(e) = save_user(&app, u) {
+        let _ = presence::rebind(&new, &old);
+        return Err(CommandError::from(e));
+    }
     let state = app.state::<Wrapper>();
     *state.checked.lock().unwrap_or_else(PoisonError::into_inner) = Some(checked.clone());
     capture::configure(new.capture_keys, checked.release.clone());

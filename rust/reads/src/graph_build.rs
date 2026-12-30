@@ -575,7 +575,10 @@ pub fn context(st: &Store, dbp: Option<Arc<Settings>>) -> Result<Context> {
     let mut people: HashMap<String, (i64, String)> = HashMap::new();
     for v in db::all(
         st,
-        "SELECT id, name FROM voices WHERE COALESCE(auto, 0) = 0",
+        &format!(
+            "SELECT id, name FROM voices WHERE COALESCE(auto, 0) = 0{}",
+            fusion_catalogue::people::told_apart(st)?
+        ),
         &[],
     )? {
         let name = str_or_empty(at(&v, "name"));
@@ -1831,7 +1834,10 @@ pub fn stale(st: &Store, limit: i64) -> Result<Vec<i64>> {
 fn people_changed(st: &Store) -> Result<()> {
     let mut names: Vec<String> = db::all(
         st,
-        "SELECT name FROM voices WHERE COALESCE(auto, 0) = 0",
+        &format!(
+            "SELECT name FROM voices WHERE COALESCE(auto, 0) = 0{}",
+            fusion_catalogue::people::told_apart(st)?
+        ),
         &[],
     )?
     .iter()

@@ -78,7 +78,7 @@ CREATE TABLE IF NOT EXISTS person_dates (
   note TEXT,
   remind INTEGER NOT NULL DEFAULT 7,  -- told this many days before, and on the day; -1: never
   told TEXT,                       -- the last time it was told: the day it's for, and before|day
-  by TEXT NOT NULL,                -- you | paper
+  by TEXT NOT NULL,                -- you | paper | contact (on their contact card)
   created REAL NOT NULL, updated REAL NOT NULL,
   UNIQUE (voice_id, kind, name));
 CREATE TABLE IF NOT EXISTS person_date_answers (  -- birthdays read on a document that the owner said no to

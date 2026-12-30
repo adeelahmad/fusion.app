@@ -35,6 +35,8 @@ use serde_json::{Value, json};
 use tokio::sync::oneshot;
 use tower::ServiceExt;
 
+pub mod apps;
+
 use crate::guard::{Guard, fail};
 use crate::original::Original;
 
@@ -96,6 +98,9 @@ struct Pending {
 pub struct Step {
     pub id: String,
     pub chat: Option<i64>,
+    /// The connected AI app that took it over MCP; empty: Fusion's own chat.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub app: String,
     pub tool: String,
     pub label: String,
     pub args: Value,
@@ -520,18 +525,130 @@ impl Assistant {
         }
         let mut answer = Value::Null;
         for c in &back {
-            answer = send(c).await?;
+            answer = send_for(c, &step.app).await?;
         }
         let mut done = step;
         done.undone = true;
         self.log(&done);
         Ok(answer)
     }
+
+    /// Does a step that was allowed: its answer, and what was kept of it when it changed something. `app`: the
+    /// connected app that takes it ("": Fusion's own chat).
+    async fn run(
+        &self,
+        turn: &Turn<'_>,
+        app: &str,
+        name: &str,
+        args: &Value,
+    ) -> Result<(Value, Option<Step>), String> {
+        let (name, args) = meant(name, args);
+        let args = &*args;
+        // (the names that stand for ids, looked up)
+        let args = match actions::action(name) {
+            Some(a) => &here(a, with_ids(a, args).await?, turn.chat)?,
+            None => args,
+        };
+        let (call, did) = if name == "fusion_api" {
+            let method = args["method"]
+                .as_str()
+                .unwrap_or("GET")
+                .to_ascii_uppercase();
+            let path = args["path"].as_str().unwrap_or_default().trim().to_string();
+            if let Some(why) = actions::never(&method, &path) {
+                return Err(format!("{method} {path} can't be called: {why}"));
+            }
+            let (path, inline) = match path.split_once('?') {
+                Some((p, q)) => (p.to_string(), q.to_string()),
+                None => (path, String::new()),
+            };
+            let mut query: Vec<(String, String)> = inline
+                .split('&')
+                .filter_map(|kv| {
+                    kv.split_once('=')
+                        .map(|(k, v)| (k.to_string(), v.replace('+', " ")))
+                })
+                .collect();
+            if let Some(q) = args["query"].as_object() {
+                for (k, v) in q {
+                    query.push((
+                        k.clone(),
+                        match v {
+                            Value::String(s) => s.clone(),
+                            v => v.to_string(),
+                        },
+                    ));
+                }
+            }
+            let body = (method != "GET" && method != "DELETE")
+                .then(|| args.get("body").cloned().unwrap_or_else(|| json!({})));
+            let did = actions::back::named(&method, &path, body.as_ref().unwrap_or(&Value::Null));
+            (
+                actions::Call {
+                    method,
+                    path,
+                    query,
+                    body,
+                },
+                did,
+            )
+        } else {
+            let a = actions::action(name).ok_or_else(|| format!("{name} isn't an action"))?;
+            (a.request(args)?, Some((a.name, args.clone())))
+        };
+        // (the bar shows where it's at work)
+        let _at = crate::marks::part_of(&call.path).map(|part| {
+            crate::marks::working(part, if app.is_empty() { "Assistant" } else { app })
+        });
+        let risk = size(name, args).map_or(Risk::Change, |s| s.risk);
+        // what an edit is about to change, so it can be put back
+        let before = match did.as_ref().filter(|_| risk != Risk::Read) {
+            Some((tool, args)) => match actions::back::look(tool, args) {
+                Some(look) => send_for(&look, app).await.unwrap_or(Value::Null),
+                None => Value::Null,
+            },
+            None => Value::Null,
+        };
+        let answer = send_for(&call, app).await?;
+        let mut took = None;
+        if risk != Risk::Read {
+            let back = did.as_ref().map_or_else(Vec::new, |(tool, args)| {
+                actions::back::calls(tool, args, &before, &answer)
+            });
+            let step = Step {
+                id: self.next_id("s"),
+                chat: turn.chat,
+                app: app.to_string(),
+                tool: name.to_string(),
+                label: label_of(name, args),
+                args: args.clone(),
+                answer: answer.clone(),
+                risk: risk.word().into(),
+                at: now(),
+                undo: (!back.is_empty()).then(|| "undo".to_string()),
+                back,
+                undone: false,
+            };
+            self.log(&step);
+            took = Some(step.clone());
+            (turn.note)(
+                json!({"type": "step", "id": step.id, "tool": name, "label": step.label,
+                               "risk": step.risk, "undo": step.undo.is_some()}),
+            );
+        }
+        Ok((answer, took))
+    }
 }
 
 /// A request through the whole app, signed in with the app's token; its JSON answer, or why it failed.
-async fn send(call: &actions::Call) -> Result<Value, String> {
-    let app = APP
+pub(crate) async fn send(call: &actions::Call) -> Result<Value, String> {
+    send_for(call, "").await
+}
+
+/// [`send`], saying who asked: `X-Fusion-Agent` is `assistant` for Fusion's own chat, `app` for a connected app
+/// (`app`: its name).
+async fn send_for(call: &actions::Call, app: &str) -> Result<Value, String> {
+    let whole = APP
         .get()
         .cloned()
         .ok_or("Fusion is still starting: try again in a moment")?;
@@ -550,10 +667,13 @@ async fn send(call: &actions::Call) -> Result<Value, String> {
         .header(header::AUTHORIZATION, format!("Bearer {token}"))
         .header(header::CONTENT_TYPE, "application/json")
         .header(fusion_config::brand::HEADER, "1")
-        .header("X-Fusion-Agent", "assistant")
+        .header(
+            "X-Fusion-Agent",
+            if app.is_empty() { "assistant" } else { "app" },
+        )
         .body(body)
         .map_err(|e| format!("a request Fusion can't make: {e}"))?;
-    let resp = app
+    let resp = whole
         .oneshot(req)
         .await
         .map_err(|e| format!("Fusion didn't answer: {e}"))?;
@@ -646,7 +766,8 @@ fn mirror(home: &Path, id: &str, view: &Value) -> Option<i64> {
     }
     let ask = approve::Ask {
         title: format!(
-            "The assistant asks: {}",
+            "{} asks: {}",
+            view["app"].as_str().unwrap_or("The assistant"),
             view["label"].as_str().unwrap_or_default()
         ),
         message,
@@ -819,9 +940,22 @@ fn walk<'v>(v: &'v Value, out: &mut Vec<(&'v str, &'v Value)>) {
 }
 
 /// The id of the only thing in a list's answer; Err: the names there are, to say which.
+/// What a thing holds isn't another one (a chat server's channels and people).
 fn only_one(list: &Value) -> Result<Value, String> {
+    fn outer<'v>(v: &'v Value, out: &mut Vec<(&'v str, &'v Value)>) {
+        let id = v.get("id").or_else(|| v.get("slug"));
+        if id.is_some_and(|i| !i.is_null()) {
+            let before = out.len();
+            walk(v, out);
+            out.truncate(before + 1);
+        } else if let Some(m) = v.as_object() {
+            m.values().for_each(|v| outer(v, out));
+        } else if let Some(a) = v.as_array() {
+            a.iter().for_each(|v| outer(v, out));
+        }
+    }
     let mut all = Vec::new();
-    walk(list, &mut all);
+    outer(list, &mut all);
     let mut ids: Vec<(&str, &Value)> = Vec::new();
     for (n, id) in all {
         if !ids.iter().any(|(_, i)| *i == id) {
@@ -1043,7 +1177,9 @@ fn about_mode(m: Mode) -> &'static str {
         Mode::Autopilot => {
             "reads and changes that can be undone go ahead; files and commands on this computer, deletes and paid steps ask"
         }
-        Mode::Everything => "nothing asks; budgets still stop what goes over them",
+        Mode::Everything => {
+            "nothing asks but exporting everything; budgets still stop what goes over them"
+        }
     }
 }
 
@@ -1188,14 +1324,29 @@ impl Assist for Assistant {
                 with_ids(a, args).await?;
             }
             let mode = mode(&self.home);
-            if actions::decide(mode, s.risk, self.allowed(turn.chat, &s.key)) == Need::Run {
+            let every_time = actions::every_time(&s.key);
+            let need = if every_time {
+                Need::Ask
+            } else if turn.wary {
+                actions::decide_wary(mode, s.risk)
+            } else {
+                actions::decide(mode, s.risk, self.allowed(turn.chat, &s.key))
+            };
+            if need == Need::Run {
                 return Ok(());
             }
             let id = self.next_id("q");
             let view = json!({"type": "permission", "id": id, "chat": turn.chat, "tool": name, "label": s.label,
-                              "args": args, "risk": s.risk.word(), "says": s.risk.says(), "at": now(),
+                              "args": args, "risk": s.risk.word(), "at": now(),
+                              "says": if every_time {
+                                  "anyone who gets the copy can read everything in it".to_string()
+                              } else if turn.wary {
+                                  format!("{}. It asks because of something it read, not only what you said", s.risk.says())
+                              } else {
+                                  s.risk.says().to_string()
+                              },
                               // a paid step asks each time: "for this conversation" isn't offered
-                              "for_chat": s.risk != Risk::Paid,
+                              "for_chat": s.risk != Risk::Paid && !turn.wary && !every_time,
                               "local": s.risk == Risk::Local});
             let answer = self.wait_for(turn, &id, view).await;
             match answer {
@@ -1242,94 +1393,7 @@ impl Assist for Assistant {
                     p.label, p.about
                 ));
             }
-            let (name, args) = meant(name, args);
-            let args = &*args;
-            // (the names that stand for ids, looked up)
-            let args = match actions::action(name) {
-                Some(a) => &here(a, with_ids(a, args).await?, turn.chat)?,
-                None => args,
-            };
-            let (call, did) = if name == "fusion_api" {
-                let method = args["method"]
-                    .as_str()
-                    .unwrap_or("GET")
-                    .to_ascii_uppercase();
-                let path = args["path"].as_str().unwrap_or_default().trim().to_string();
-                if let Some(why) = actions::never(&method, &path) {
-                    return Err(format!("{method} {path} can't be called: {why}"));
-                }
-                let (path, inline) = match path.split_once('?') {
-                    Some((p, q)) => (p.to_string(), q.to_string()),
-                    None => (path, String::new()),
-                };
-                let mut query: Vec<(String, String)> = inline
-                    .split('&')
-                    .filter_map(|kv| {
-                        kv.split_once('=')
-                            .map(|(k, v)| (k.to_string(), v.replace('+', " ")))
-                    })
-                    .collect();
-                if let Some(q) = args["query"].as_object() {
-                    for (k, v) in q {
-                        query.push((
-                            k.clone(),
-                            match v {
-                                Value::String(s) => s.clone(),
-                                v => v.to_string(),
-                            },
-                        ));
-                    }
-                }
-                let body = (method != "GET" && method != "DELETE")
-                    .then(|| args.get("body").cloned().unwrap_or_else(|| json!({})));
-                let did =
-                    actions::back::named(&method, &path, body.as_ref().unwrap_or(&Value::Null));
-                (
-                    actions::Call {
-                        method,
-                        path,
-                        query,
-                        body,
-                    },
-                    did,
-                )
-            } else {
-                let a = actions::action(name).ok_or_else(|| format!("{name} isn't an action"))?;
-                (a.request(args)?, Some((a.name, args.clone())))
-            };
-            let risk = size(name, args).map_or(Risk::Change, |s| s.risk);
-            // what an edit is about to change, so it can be put back
-            let before = match did.as_ref().filter(|_| risk != Risk::Read) {
-                Some((tool, args)) => match actions::back::look(tool, args) {
-                    Some(look) => send(&look).await.unwrap_or(Value::Null),
-                    None => Value::Null,
-                },
-                None => Value::Null,
-            };
-            let answer = send(&call).await?;
-            if risk != Risk::Read {
-                let back = did.as_ref().map_or_else(Vec::new, |(tool, args)| {
-                    actions::back::calls(tool, args, &before, &answer)
-                });
-                let step = Step {
-                    id: self.next_id("s"),
-                    chat: turn.chat,
-                    tool: name.to_string(),
-                    label: label_of(name, args),
-                    args: args.clone(),
-                    answer: answer.clone(),
-                    risk: risk.word().into(),
-                    at: now(),
-                    undo: (!back.is_empty()).then(|| "undo".to_string()),
-                    back,
-                    undone: false,
-                };
-                self.log(&step);
-                (turn.note)(
-                    json!({"type": "step", "id": step.id, "tool": name, "label": step.label,
-                                   "risk": step.risk, "undo": step.undo.is_some()}),
-                );
-            }
+            let (answer, _) = self.run(turn, "", name, args).await?;
             Ok(text_of(&answer, if turn.small { FEW } else { MOST }))
         })
     }
@@ -1364,7 +1428,7 @@ fn modes() -> Value {
     json!([
         {"id": "ask", "label": Mode::Ask.label(), "about": "The assistant asks before every step. Allow one for the whole conversation and it won't ask about that one again."},
         {"id": "autopilot", "label": Mode::Autopilot.label(), "about": "Reads and changes that can be undone go ahead. It asks the first time it reaches files or runs commands on this computer in a conversation, and before deleting, publishing or spending money."},
-        {"id": "everything", "label": Mode::Everything.label(), "about": "Nothing asks, not even deletes or paid steps. Budgets still stop what goes over them. Use it only when you're watching."}
+        {"id": "everything", "label": Mode::Everything.label(), "about": "Nothing asks, not even deletes or paid steps, but for exporting everything. Budgets still stop what goes over them. Use it only when you're watching."}
     ])
 }
 

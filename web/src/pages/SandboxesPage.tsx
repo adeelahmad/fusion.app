@@ -112,7 +112,7 @@ const live = (s: SandboxVm) => s.status === 'running' || s.status === 'starting'
 /** Where a VM came from, as a link when there is one to follow. */
 function StartedBy({s}: {s: SandboxVm}) {
   let go = (href: string) => (e: React.MouseEvent) => { e.preventDefault(); navigate(href); };
-  let link = s.run ? `/workflows/runs/${encodeURIComponent(s.run)}` : s.chat ? `/ask?chat=${encodeURIComponent(s.chat)}` : null;
+  let link = s.run ? `/workflows/runs/${encodeURIComponent(s.run)}` : s.chat ? `/chats/${encodeURIComponent(s.chat)}` : null;
   return (
     <div className={style({display: 'flex', flexDirection: 'column', gap: 2})}>
       <span className={row}>

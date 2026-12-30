@@ -19,6 +19,8 @@ import {clock, date, dateTime, duration, language, plural, size} from '../format
 import {useJob} from '../jobs';
 import {NotesPage} from '../notes/NotesPage';
 import {FactsPanel} from '../pages/file/Facts';
+import {ObjectsOf, ObjectsPanel} from '../pages/file/Objects';
+import {FoundPanel} from '../found/Found';
 import {FixDialog} from '../pages/file/FixDialog';
 import {runOnFile} from '../pages/file/AINotes';
 import {ChapterList, Chapters} from '../pages/file/Chapters';
@@ -40,6 +42,7 @@ import {FacesOf} from '../resources/PeopleInPicture';
 import {Recorded} from '../resources/Recorded';
 import {TagsEditor} from '../resources/Tags';
 import {Act, Fold as PlainFold} from '../place/parts';
+import {DocView} from '../preview/DocView';
 import {go} from '../shell/Shell';
 import {Line} from '../shell/icons';
 import {personSlots} from '../theme';
@@ -157,7 +160,9 @@ function RecordingDetails({c, id}: {c: Card; id: number}) {
             {() => <NotesPanel doc={doc!} onSeek={seek} onChanged={changed} onNote={i => navigate(`/file/${id}?tab=notes&line=${i}`)} onOpenHighlight={() => navigate(`/file/${id}?tab=notes`)} />}</Fold>
           <Fold id="moods" title="Moods and sounds" note={moods}>
             {() => <Insights fileId={id} analysis={analysis} onSeek={seek} onChanged={changed} />}</Fold>
+          <Fold id="found" title="What’s in it">{() => <FoundPanel target={`m${id}`} kind={m!.has_video ? 'video' : 'audio'} onSeek={seek} />}</Fold>
           {!!m.has_video && <Fold id="faces" title="Faces">{() => <FacesPanel fileId={id} tick={tick} onSeek={seek} />}</Fold>}
+          {!!m.has_video && <Fold id="objects" title="Objects">{() => <ObjectsPanel target={`m${id}`} kind="video" tick={tick} onSeek={seek} />}</Fold>}
           <Fold id="similar" title="Similar">{() => <SimilarPanel fileId={id} />}</Fold>
           <Fold id="tags" title="Tags">{() => <><TagsEditor target={`m${id}`} /><TagsPanel fileId={id} onChanged={changed} /></>}</Fold>
           <Fold id="links" title="Links">{() => <Linked of={`m${id}`} heading={false} />}</Fold>
@@ -223,18 +228,23 @@ function OtherDetails({c}: {c: Card}) {
         {r?.path && <Act icon="share" onPress={() => download(file, r!.name || c.name)}>Download</Act>}
       </Head>
       {c.type === 'picture' && <a className="fu-detpicture" href={c.href} onClick={e => go(e, c.href)}><img onError={e => { e.currentTarget.parentElement!.hidden = true; }} src={c.image || file} alt={c.description || c.title} loading="lazy" /></a>}
+      {c.type === 'document' && <DocView d={{ref: c.ref, kind: c.type, name: c.name, title: c.title}} />}
       {c.type === 'video' && r?.path && <PlayHere track={fileTrack(c.ref, c.title, file, true, c.href)} />}
       {(c.type === 'video' || c.type === 'recording') && <Recorded target={c.ref} />}
       {r && (
         <div className="fu-folds">
           {c.type === 'email' && <Fold id="email" title="The message">{() => <EmailOf target={c.ref} />}</Fold>}
-          {reads && c.type !== 'email' && (
+          {c.type === 'page' && (
             <Fold id="summary" title="How it starts" note={reader.data ? plural(reader.data.total, 'piece') + ' of text' : ''}>
               {() => <div className="fu-detstart">{(reader.data?.blocks || []).map(b => <p key={b.id}>{b.text.slice(0, 400)}</p>)}{reader.data && !reader.data.blocks.length && <p>No text read in it yet.</p>}</div>}</Fold>
           )}
           {r.resource_id != null && <Fold id="people" title="People">{() => <AssignPeople target={c.ref} />}</Fold>}
           {r.resource_id != null && ['document', 'email', 'picture'].includes(c.type) && <Fold id="paper" title="File under a person">{() => <PaperOf target={c.ref} />}</Fold>}
+          {r.resource_id != null && <Fold id="found" title="What’s in it">{() => <FoundPanel target={c.ref} kind={r!.kind} />}</Fold>}
           {c.type === 'picture' && <Fold id="faces" title="Faces">{() => <FacesOf resource={c.ref} />}</Fold>}
+          {(c.type === 'picture' || c.type === 'video') && (
+            <Fold id="objects" title="Objects">{() => <ObjectsOf target={c.ref} kind={c.type === 'picture' ? 'image' : 'video'} name={c.title} />}</Fold>
+          )}
           {names.length > 0 && (
             <Fold id="mentioned" title="Mentioned" note={names.length}>
               {() => <div className="fu-detnames">{names.slice(0, 40).map(n => <a key={n.key} href={`${c.href}?q=${encodeURIComponent(n.name)}`} onClick={e => go(e, `${c.href}?q=${encodeURIComponent(n.name)}`)}>{n.name}</a>)}</div>}</Fold>

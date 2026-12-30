@@ -24,6 +24,7 @@ objc2-core-foundation = "0.3"
 objc2-ui-kit = { version = "0.3", features = ["objc2-uniform-type-identifiers"] }
 block2 = "0.6"
 dispatch2 = "0.3"
+libc = "0.2"
 # the app's player and recorder, the file picker's kinds (the keyboard links none of these frameworks, so nothing here
 # may name one of their constants or functions: classes are looked up as the app runs)
 objc2-av-foundation = { version = "0.3", default-features = false, features = ["std", "AVAnimation", "AVAsset", "AVAssetResourceLoader", "AVAssetSegmentReport", "AVAssetWriter", "AVAssetWriterInput", "AVCaptureAudioDataOutput", "AVCaptureDevice", "AVCaptureInput", "AVCaptureOutput", "AVCaptureOutputBase", "AVCaptureSession", "AVCaptureSessionPreset", "AVCaptureVideoDataOutput", "AVCaptureVideoPreviewLayer", "AVMediaFormat", "AVPlayer", "AVPlayerItem", "block2", "dispatch2", "objc2-core-foundation", "objc2-core-media", "objc2-quartz-core", "objc2-uniform-type-identifiers"] }

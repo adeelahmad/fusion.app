@@ -1,0 +1,20 @@
+/* The Feeds page (ADR-206): the mail page's layout, a row without the tick, and a post to read. */
+.fu-feeds .fu-mailside section { margin: 0; }
+.fu-feeds .fu-mailside li[data-under] a { padding-inline-start: 24px; }
+.fu-feeds .fu-mailside li i { display: grid; place-items: center; width: 20px; height: 20px; border-radius: 6px; background: var(--fu-fill); color: var(--fu-ink-2); font: 700 .6875rem/1 var(--fu-font); flex: none; }
+.fu-feeds .fu-maillist li { grid-template-columns: 36px minmax(0, 1fr); }
+.fu-feedmore { display: block; margin: 16px auto 24px; }
+.fu-feedsteps { margin-inline-start: auto; display: inline-flex; }
+.fu-feedread > header, .fu-feedread > .fu-mailframe, .fu-feedread > .fu-linked { width: 100%; max-width: 720px; margin-inline: auto; }
+.fu-feedread > header { padding: 24px 0 20px; }
+.fu-feedread h1 { margin: 0; font: 700 1.75rem/1.25 var(--fu-font); overflow-wrap: anywhere; outline: none !important; }
+.fu-feedread > header p { margin-top: 8px; color: var(--fu-ink-2); font-size: .9375rem; }
+.fu-feeddo { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 16px; font-size: .9375rem; color: var(--fu-ink-2); }
+.fu-feeddo .fu-btn { display: inline-flex; align-items: center; gap: 8px; }
+.fu-feedread > .fu-linked { margin-top: 32px; }
+.fu-feeds[data-phone] .fu-maillist li { grid-template-columns: minmax(0, 1fr) 44px; padding-inline-start: 12px; }
+.fu-feeds[data-phone] .fu-maillist li > .fu-mailtap { grid-column: 2; }
+.fu-feeds[data-phone] .fu-mailopen { grid-column: 1 / 3; }
+.fu-feeds[data-phone] .fu-feedread > header { padding-top: 16px; }
+.fu-feeds[data-phone] .fu-feedread h1 { font-size: 1.4375rem; }
+@media print { .fu-feeddo { display: none; } }

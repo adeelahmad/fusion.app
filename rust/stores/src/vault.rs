@@ -9,6 +9,8 @@
 //! Moving in: the locked file is written, read back and compared with the original; then the catalogue points to it; then
 //! the original is deleted. A stop before the catalogue changed leaves the original as it was; one after it is finished at
 //! the next start ([`finish`]).
+//!
+//! The vault may have a lock of its own ([`crate::vault_lock`]): its files then have its key instead.
 
 use std::io::Read;
 use std::path::{Path, PathBuf};
@@ -26,13 +28,14 @@ use serde_json::{Value, json};
 use crate::offsite::Here;
 
 pub const DIR: &str = "vault";
-const ABOUT: &str = "about.json";
+pub(crate) const ABOUT: &str = "about.json";
 /// Left free beside the locked copy.
 const SPARE: u64 = 200 << 20;
 
 pub const SCHEMA: Schema = Schema {
     key: "fusion_vault",
-    steps: &[Step {
+    steps: &[
+        Step {
         version: 1,
         sql: "CREATE TABLE IF NOT EXISTS vault (
   folder TEXT PRIMARY KEY,             -- below <home>/vault
@@ -44,7 +47,14 @@ pub const SCHEMA: Schema = Schema {
   edited INTEGER NOT NULL DEFAULT 0,   -- 1: its lines changed since, so its transcript files are old
   at REAL);",
         tolerate: false,
-    }],
+        },
+        // 1: the vault is locked, and what Fusion found in this one is out of the databases (ADR-226)
+        Step {
+            version: 2,
+            sql: "ALTER TABLE vault ADD COLUMN sealed INTEGER NOT NULL DEFAULT 0;",
+            tolerate: true,
+        },
+    ],
     columns: &[],
 };
 
@@ -108,14 +118,14 @@ pub fn left_out(st: &Store, id: &str, column: &str) -> Result<String> {
 }
 
 /// What `about.json` says.
-struct About {
+pub(crate) struct About {
     folder: String,
     json: Value,
 }
 
 impl About {
     /// `(the locked file's name, where it was, its SHA-256)`: the file first, then what lay beside it.
-    fn files(&self) -> Vec<(String, PathBuf, String)> {
+    pub(crate) fn files(&self) -> Vec<(String, PathBuf, String)> {
         let text = |v: &Value| v.as_str().unwrap_or_default().to_string();
         self.json["files"]
             .as_array()
@@ -133,7 +143,7 @@ impl About {
     }
 }
 
-fn about(h: &Here, folder: &str) -> Result<About> {
+pub(crate) fn about(h: &Here, folder: &str) -> Result<About> {
     let p = root(&h.home).join(folder).join(ABOUT);
     let bytes = door::read(&p).map_err(|e| os(&e, &p))?;
     let json = serde_json::from_slice(&bytes).map_err(|e| err(format!("{}: {e}", p.display())))?;
@@ -158,15 +168,24 @@ impl<R: Read> Read for Counted<R> {
     }
 }
 
+/// Writes one of the vault's files, with its own key when it has one.
+fn write(h: &Here, to: &Path, from: impl Read) -> std::io::Result<u64> {
+    if crate::vault_lock::on(h) {
+        door::write_in_vault(to, from)
+    } else {
+        door::write(to, from)
+    }
+}
+
 /// A person's file locked as `to`, and read back. Its size and checksum.
-fn lock_file(from: &Path, to: &Path) -> std::io::Result<(u64, String)> {
+fn lock_file(h: &Here, from: &Path, to: &Path) -> std::io::Result<(u64, String)> {
     use sha2::Digest as _;
     let was = std::fs::metadata(from)?;
     let mut c = Counted {
         from: std::fs::File::open(from)?,
         sum: sha2::Sha256::new(),
     };
-    let size = door::write(to, &mut c)?;
+    let size = write(h, to, &mut c)?;
     let sum: String = c
         .sum
         .finalize()
@@ -243,6 +262,8 @@ pub fn put_in(h: &Here, st: &Store, what: What) -> Result<()> {
             "lock the databases first (System › Backups): they say what's in the vault",
         ));
     }
+    let _turn = crate::vault_lock::turn();
+    crate::vault_lock::needs_open(h)?;
     SCHEMA.ensure(st)?;
     let (path, name, beside) = row_of(st, what)?;
     if path.starts_with(root(&h.home)) {
@@ -280,7 +301,7 @@ pub fn put_in(h: &Here, st: &Store, what: What) -> Result<()> {
             } else {
                 format!("{n}{end}")
             };
-            let (size, sum) = lock_file(p, &dir.join(&to)).map_err(|e| os(&e, p))?;
+            let (size, sum) = lock_file(h, p, &dir.join(&to)).map_err(|e| os(&e, p))?;
             files
                 .push(json!({"file": to, "was": p.to_string_lossy(), "size": size, "sha256": sum}));
             first.get_or_insert((to, size, sum));
@@ -288,7 +309,7 @@ pub fn put_in(h: &Here, st: &Store, what: What) -> Result<()> {
         let (file, size, sum) = first.ok_or_else(|| err("nothing to move"))?;
         let about = json!({"format": 1, "id": what.name(), "name": name, "at": clock::time(), "files": files});
         let p = dir.join(ABOUT);
-        door::write(&p, about.to_string().as_bytes()).map_err(|e| os(&e, &p))?;
+        write(h, &p, about.to_string().as_bytes()).map_err(|e| os(&e, &p))?;
         let (_, col, id) = what.place();
         point(
             st,
@@ -315,6 +336,7 @@ pub fn put_in(h: &Here, st: &Store, what: What) -> Result<()> {
         let _ = std::fs::remove_dir_all(&dir);
         return Err(e);
     }
+    crate::vault_lock::moved_in();
     clear_originals(h, st, &folder)
 }
 
@@ -475,7 +497,10 @@ fn put_back(h: &Here, a: &About, to: Option<&Path>) -> Result<PathBuf> {
 
 /// Takes a file out of the vault: readable again, where it was or in the folder `to`. Where it is.
 pub fn take_out(h: &Here, st: &Store, what: What, to: Option<&Path>) -> Result<PathBuf> {
+    let _turn = crate::vault_lock::turn();
+    crate::vault_lock::needs_open(h)?;
     SCHEMA.ensure(st)?;
+    crate::vault_lock::made_readable(h, st, what)?;
     let (_, col, id) = what.place();
     let row = db::one(
         st,
@@ -527,25 +552,37 @@ pub fn take_out_folder(h: &Here, folder: &str, to: &Path) -> Result<PathBuf> {
     put_back(h, &about(h, folder)?, Some(to))
 }
 
+fn id_of(r: &pycompat::Dict) -> What {
+    match db::i(at(r, "media_id")) {
+        Some(n) => What::Recording(n),
+        None => What::File(db::i(at(r, "resource_id")).unwrap_or(0)),
+    }
+}
+
 /// What's in the vault, newest first, and where readable copies of it may still be.
 pub fn list(h: &Here, st: &Store) -> Result<Value> {
     let mut items = Vec::new();
+    let mut hidden = Vec::new();
     if crate::archive::has_table(st, "vault")? {
+        SCHEMA.ensure(st)?;
+        for r in db::all(
+            st,
+            "SELECT media_id, resource_id FROM vault WHERE sealed = 1",
+            &[],
+        )? {
+            hidden.push(id_of(&r).name());
+        }
         fusion_resources::schema::SCHEMA.ensure(st)?;
         for r in db::all(
             st,
             "SELECT v.folder, v.media_id, v.resource_id, v.was, v.size, v.at, v.moving, COALESCE(m.title, m.name, \
              r.title, r.name) AS name, (SELECT COUNT(*) FROM copies c WHERE c.media_id = v.media_id AND c.path IS NOT \
              NULL) AS copies FROM vault v LEFT JOIN media m ON m.id = v.media_id LEFT JOIN resources r ON r.id = \
-             v.resource_id ORDER BY v.at DESC",
+             v.resource_id WHERE v.sealed = 0 ORDER BY v.at DESC",
             &[],
         )? {
-            let id = match db::i(at(&r, "media_id")) {
-                Some(n) => What::Recording(n),
-                None => What::File(db::i(at(&r, "resource_id")).unwrap_or(0)),
-            };
             items.push(json!({
-                "id": id.name(),
+                "id": id_of(&r).name(),
                 "name": str_or_empty(at(&r, "name")),
                 "was": str_or_empty(at(&r, "was")),
                 "size": db::i(at(&r, "size")),
@@ -555,7 +592,9 @@ pub fn list(h: &Here, st: &Store) -> Result<Value> {
             }));
         }
     }
-    Ok(json!({"ready": ready(h), "items": items}))
+    Ok(
+        json!({"ready": ready(h), "items": items, "hidden": hidden, "lock": crate::vault_lock::status(h)}),
+    )
 }
 
 #[cfg(test)]
@@ -618,7 +657,7 @@ mod tests {
 
         // not while the databases are readable
         assert!(put_in(&h, &st, What::Recording(1)).is_err());
-        door::use_key([7; 32], true);
+        door::use_key(&[7; 32], true);
         std::fs::write(h.home.join(crate::locked::MARKER), "{}").map_err(io)?;
         assert!(ready(&h));
         assert!(
@@ -670,7 +709,7 @@ mod tests {
         assert!(!call.exists() && door::is_ours(&path_of(CALL)?));
         std::fs::remove_file(&words).map_err(io)?;
         // (with the databases readable again, too)
-        door::use_key([7; 32], false);
+        door::use_key(&[7; 32], false);
         assert_eq!(take_out(&h, &st, What::Recording(1), None)?, call);
         assert_eq!(std::fs::read(&call).map_err(io)?, SOUND);
         assert_eq!(path_of(CALL)?, call);

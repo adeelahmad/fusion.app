@@ -45,6 +45,10 @@ passes it on and can't read it. It sees that there was a call, when, and how big
 A device paired before Fusion could do this locks its calls after its next contact, by itself. To be sure nobody stood in
 between at that moment, unpair it and pair it again: the code on your screen carries your computer's key.
 
+There are two locks, one inside of the other. The second is ML-KEM, which a future quantum computer isn't known to open, so a
+call someone keeps today stays closed then too. It needs the newest app and the newest Fusion, and turns on by itself. If you
+go back to an older Fusion after that, the device can't reach it until you update again.
+
 1. On the computer, open **Capture › Phone** and press **Pair a device**.
 2. Point the device's camera at the code and tap the link. Fusion opens and pairs.
 
@@ -123,7 +127,7 @@ when iOS gives it time in the background, most often while the device charges, a
 **Over mobile data too**. Fusion never changes or deletes a photo on the device. This hasn't been tried on a real device
 yet.
 
-**All your photos by day**, also the ones from your computer, are under **More › Library › Photos**, with your favourites,
+**All your photos by day**, also the ones from your computer, are under **More › Photos & videos**, with your favourites,
 videos, screenshots, what you put away, and this day in other years. [More about photos](photos.md).
 
 **From another app**, tap **Share** and pick **Fusion** (the first time, under **More**): files, photos, web pages or

@@ -1,6 +1,6 @@
 # Voice chat
 
-Talk to **Ask** (and the assistant) and hear the answer. Your words show while you speak, and the answer is read from
+Talk to **Chats** (and the assistant) and hear the answer. Your words show while you speak, and the answer is read from
 its first sentence, while the rest is still being written. What you say is heard on this computer: on a Mac by Apple's
 speech recognition that runs on the Mac itself, everywhere else and for every other language by the speech model
 transcription already uses. The answer is spoken by your Mac's own voices, by Fusion's own voices, or by the browser's.
@@ -22,7 +22,7 @@ Nothing you say is kept or sent to Apple.
 
 ## Talk about something
 
-Press **Talk** on Home to start a conversation at once: Ask opens and listens, hands-free. On the page of a file, a collection, a
+Press **Talk** on Home to start a conversation at once: Chats opens and listens, hands-free. On the page of a file, a collection, a
 person or a topic, and beside anything you made, **Listen › Talk about it** does the same with that thing in hand. Its name shows
 above the question box, and your first question is asked about it. The answers come from your files, with their sources.
 
@@ -88,7 +88,7 @@ Fusion can read aloud in a copy of your own voice, in Urdu, Punjabi, Hindi and E
 
 - A speech model: Settings › Speech to text › Model (the one transcription uses, so it's usually set already). If
   it isn't, Settings › Voice says so and the microphone is off.
-- An AI model for the answers (Settings › AI), as Ask always does.
+- An AI model for the answers (Settings › AI), as Chats always does.
 
 ## How it works
 

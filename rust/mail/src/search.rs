@@ -1,8 +1,17 @@
 //! Finding mail with words and the usual signs: `from:` `to:` `subject:` `in:` `is:` `has:attachment` `filename:`
-//! `before:` `after:` `older_than:` `newer_than:`, a `-` before any of them, `"words together"`; anything else is
-//! looked for in the whole message.
+//! `before:` `after:` `older_than:` `newer_than:` `larger:` `smaller:` `body:`, a `-` before any of them, `"words together"`; anything else is
+//! looked for in the whole message. `OR` between two of them takes either, `( )` keeps some together
+//! (`from:(ada OR bob) larger:5M`). As in Gmail, `OR` holds tighter than words side by side: `a b OR c` is `a` and
+//! either of the others.
+
+use std::collections::VecDeque;
 
 use pycompat::Py;
+
+/// The most of a query that's read, in characters.
+const LONGEST: usize = 1000;
+/// How deep brackets go; one deeper is read with what's around it.
+const DEEPEST: usize = 12;
 
 /// A part of a query's condition: SQL over `mail_inbox i`, and its values.
 #[derive(Debug, Clone)]
@@ -23,23 +32,48 @@ fn text(s: &str) -> Py {
     Py::Str(s.into())
 }
 
-/// The query cut into its words: quotes keep words together, also after a sign (`from:"Ada L"`).
-fn words(q: &str) -> Vec<(bool, Option<String>, String)> {
+/// A piece of a query.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Token {
+    /// `(`, with a `-` before it, or a sign that's about everything in it (`from:(ada OR bob)`).
+    Open(bool, Option<String>),
+    Close,
+    Or,
+    /// A word: whether there's a `-` before it, its sign, and itself.
+    Word(bool, Option<String>, String),
+}
+
+/// The query cut into its pieces: quotes keep words together, also after a sign (`from:"Ada L"`).
+fn pieces(q: &str) -> Vec<Token> {
     let mut out = Vec::new();
-    let mut chars = q.chars().peekable();
+    let mut open = 0usize;
+    let mut chars = q.chars().take(LONGEST).peekable();
     while let Some(c) = chars.peek().copied() {
         if c.is_whitespace() {
             chars.next();
+            continue;
+        }
+        if c == ')' && open > 0 {
+            chars.next();
+            open -= 1;
+            out.push(Token::Close);
             continue;
         }
         let not = c == '-';
         if not {
             chars.next();
         }
-        let (mut key, mut word, mut quoted) = (None, String::new(), false);
-        while let Some(c) = chars.next_if(|c| quoted || !c.is_whitespace()) {
+        let (mut key, mut word, mut quoted, mut quotes) = (None, String::new(), false, false);
+        let mut group = false;
+        while let Some(c) =
+            chars.next_if(|c| quoted || !(c.is_whitespace() || *c == ')' && open > 0))
+        {
             match c {
-                '"' => quoted = !quoted,
+                '"' => (quoted, quotes) = (!quoted, true),
+                '(' if !quoted && !quotes && word.is_empty() => {
+                    group = true;
+                    break;
+                }
                 ':' if !quoted
                     && key.is_none()
                     && !word.is_empty()
@@ -51,11 +85,32 @@ fn words(q: &str) -> Vec<(bool, Option<String>, String)> {
                 c => word.push(c),
             }
         }
-        if !word.trim().is_empty() {
-            out.push((not, key, word.trim().to_string()));
+        if group {
+            open += 1;
+            out.push(Token::Open(not, key));
+        } else if word == "OR" && key.is_none() && !not && !quotes {
+            out.push(Token::Or);
+        } else if !word.trim().is_empty() {
+            out.push(Token::Word(not, key, word.trim().to_string()));
         }
     }
     out
+}
+
+/// `5M`, `200k`, `1.5mb` or a number, in bytes.
+fn bytes(s: &str) -> Option<f64> {
+    let low = s.to_ascii_lowercase();
+    let low = low.strip_suffix('b').unwrap_or(&low);
+    let (n, times) = match low.chars().last()? {
+        'k' => (&low[..low.len() - 1], 1024.0),
+        'm' => (&low[..low.len() - 1], 1_048_576.0),
+        'g' => (&low[..low.len() - 1], 1_073_741_824.0),
+        _ => (low, 1.0),
+    };
+    n.parse::<f64>()
+        .ok()
+        .filter(|n| n.is_finite() && *n >= 0.0)
+        .map(|n| n * times)
 }
 
 /// Seconds since 1970 at the start of `2026-12-05`, `2026/12/5`, `2026-12` or `2026` (UTC, `off` seconds east).
@@ -114,8 +169,86 @@ const WHEN: &str = "COALESCE(i.dated, i.at)";
 
 /// The query read. `off`: the reader's clock, in seconds east of UTC, for days.
 pub fn read(q: &str, now: f64, off: i64) -> Query {
-    let mut out = Query::default();
-    for (not, key, word) in words(q) {
+    let mut r = Reader {
+        left: pieces(q).into(),
+        now,
+        off,
+        place: None,
+    };
+    let parts = r.together(None, 0);
+    Query {
+        parts,
+        place: r.place,
+    }
+}
+
+struct Reader {
+    left: VecDeque<Token>,
+    now: f64,
+    off: i64,
+    place: Option<String>,
+}
+
+impl Reader {
+    /// What's side by side, to the end of these brackets: each has to be so.
+    fn together(&mut self, key: Option<&str>, deep: usize) -> Vec<Part> {
+        let mut out = Vec::new();
+        loop {
+            match self.left.front() {
+                None => return out,
+                Some(Token::Close) => {
+                    self.left.pop_front();
+                    return out;
+                }
+                // (one with nothing before it says nothing)
+                Some(Token::Or) => {
+                    self.left.pop_front();
+                }
+                Some(Token::Word(false, Some(k), w))
+                    if deep == 0
+                        && matches!(k.as_str(), "in" | "label")
+                        && self.left.get(1) != Some(&Token::Or) =>
+                {
+                    self.place = Some(w.clone());
+                    self.left.pop_front();
+                }
+                Some(_) => {
+                    let mut any: Vec<Part> = self.one(key, deep).into_iter().collect();
+                    while self.left.front() == Some(&Token::Or) {
+                        while self.left.front() == Some(&Token::Or) {
+                            self.left.pop_front();
+                        }
+                        if !matches!(self.left.front(), None | Some(Token::Close)) {
+                            any.extend(self.one(key, deep));
+                        }
+                    }
+                    out.extend(joined(any, " OR "));
+                }
+            }
+        }
+    }
+
+    /// A word, or what's in brackets.
+    fn one(&mut self, key: Option<&str>, deep: usize) -> Option<Part> {
+        let (not, p) = match self.left.pop_front()? {
+            Token::Open(not, own) => {
+                let key = own.as_deref().or(key);
+                if deep + 1 >= DEEPEST {
+                    return None;
+                }
+                (not, joined(self.together(key, deep + 1), " AND "))
+            }
+            Token::Word(not, own, w) => (not, self.word(own.as_deref().or(key), &w)),
+            Token::Or | Token::Close => return None,
+        };
+        let mut p = p?;
+        if not {
+            p.sql = format!("NOT ({})", p.sql);
+        }
+        Some(p)
+    }
+
+    fn word(&self, key: Option<&str>, word: &str) -> Option<Part> {
         let low = word.to_lowercase();
         let part = |sql: &str, args: Vec<Py>| {
             Some(Part {
@@ -123,59 +256,73 @@ pub fn read(q: &str, now: f64, off: i64) -> Query {
                 args,
             })
         };
-        let found = match key.as_deref() {
+        let found = match key {
+            // (a whole address is that address: `ada@example.com` isn't `nada@example.com`)
+            Some("from") if whole_address(word) => part(
+                "COALESCE(i.from_address, '') = ? COLLATE NOCASE",
+                vec![text(word)],
+            ),
             Some("from") => part(
                 "(COALESCE(i.from_address, '') LIKE ? ESCAPE '\\' OR COALESCE(i.from_name, '') LIKE ? ESCAPE '\\')",
-                vec![like(&word), like(&word)],
+                vec![like(word), like(word)],
             ),
             Some("to" | "cc") => part(
                 "COALESCE(i.people, '') LIKE ? ESCAPE '\\'",
-                vec![like(&word)],
+                vec![like(word)],
             ),
             Some("subject") => part(
                 "COALESCE(i.subject, '') LIKE ? ESCAPE '\\'",
-                vec![like(&word)],
+                vec![like(word)],
             ),
+            Some("body") => matching(word).and_then(|m| {
+                part(
+                    "i.id IN (SELECT rowid FROM mail_words WHERE mail_words MATCH ?)",
+                    vec![text(&format!("body : {m}"))],
+                )
+            }),
             Some("filename") => part(
                 "COALESCE(i.attachments, '') LIKE ? ESCAPE '\\'",
-                vec![like(&word)],
+                vec![like(word)],
             ),
-            Some("in" | "label") if !not => {
-                out.place = Some(word.clone());
-                continue;
-            }
+            Some("in" | "label") => within(&low, word),
             Some("has") if low.starts_with("attach") || low == "file" => {
                 part("COALESCE(i.attachments, '[]') <> '[]'", vec![])
             }
             Some("is") => match low.as_str() {
-                "unread" => part("i.seen = 0", vec![]),
+                "unread" => part("(i.seen = 0 AND i.seen IS NOT NULL)", vec![]),
                 "read" => part("COALESCE(i.seen, 1) = 1", vec![]),
                 "starred" => part("i.starred = 1", vec![]),
-                "important" => part("i.important = 1", vec![]),
-                "snoozed" => part("i.snoozed > ?", vec![Py::Float(now)]),
+                "important" => part("COALESCE(i.important, 0) = 1", vec![]),
+                "snoozed" => part("COALESCE(i.snoozed, 0) > ?", vec![Py::Float(self.now)]),
+                "muted" => part("COALESCE(i.muted, 0) = 1", vec![]),
                 "mailing" => part("i.bulk = 1", vec![]),
                 "saved" => part("i.resource_id IS NOT NULL", vec![]),
                 _ => None,
             },
+            Some("larger") => {
+                bytes(word).and_then(|b| part("COALESCE(i.size, 0) > ?", vec![Py::Float(b)]))
+            }
+            Some("smaller") => {
+                bytes(word).and_then(|b| part("COALESCE(i.size, 0) < ?", vec![Py::Float(b)]))
+            }
             Some("before") => {
-                day(&word, off).and_then(|d| part(&format!("{WHEN} < ?"), vec![Py::Float(d)]))
+                day(word, self.off).and_then(|d| part(&format!("{WHEN} < ?"), vec![Py::Float(d)]))
             }
             Some("after" | "since") => {
-                day(&word, off).and_then(|d| part(&format!("{WHEN} >= ?"), vec![Py::Float(d)]))
+                day(word, self.off).and_then(|d| part(&format!("{WHEN} >= ?"), vec![Py::Float(d)]))
             }
-            Some("newer_than") => {
-                span(&low).and_then(|s| part(&format!("{WHEN} >= ?"), vec![Py::Float(now - s)]))
-            }
+            Some("newer_than") => span(&low)
+                .and_then(|s| part(&format!("{WHEN} >= ?"), vec![Py::Float(self.now - s)])),
             Some("older_than") => {
-                span(&low).and_then(|s| part(&format!("{WHEN} < ?"), vec![Py::Float(now - s)]))
+                span(&low).and_then(|s| part(&format!("{WHEN} < ?"), vec![Py::Float(self.now - s)]))
             }
             _ => None,
         };
         // (a sign that isn't one, `re:` or a time, is looked for as it's written)
-        let found = found.or_else(|| {
-            let whole = match &key {
+        found.or_else(|| {
+            let whole = match key {
                 Some(k) => format!("{k} {word}"),
-                None => word.clone(),
+                None => word.to_string(),
             };
             let m = matching(&whole)?;
             Some(Part {
@@ -185,15 +332,52 @@ pub fn read(q: &str, now: f64, off: i64) -> Query {
                     .into(),
                 args: vec![text(&m), like(&whole), like(&whole), like(&whole)],
             })
-        });
-        if let Some(mut p) = found {
-            if not {
-                p.sql = format!("NOT ({})", p.sql);
-            }
-            out.parts.push(p);
-        }
+        })
     }
-    out
+}
+
+/// These as one, in brackets.
+fn joined(mut parts: Vec<Part>, by: &str) -> Option<Part> {
+    if parts.len() < 2 {
+        return parts.pop();
+    }
+    let sql: Vec<&str> = parts.iter().map(|p| p.sql.as_str()).collect();
+    Some(Part {
+        sql: format!("({})", sql.join(by)),
+        args: parts.iter().flat_map(|p| p.args.clone()).collect(),
+    })
+}
+
+fn whole_address(s: &str) -> bool {
+    s.split_once('@').is_some_and(|(n, d)| {
+        !n.is_empty() && !s.contains(char::is_whitespace) && d.contains('.') && !d.ends_with('.')
+    })
+}
+
+/// In a folder, as a condition: `-in:sent`, `in:inbox OR in:garden`.
+fn within(low: &str, word: &str) -> Option<Part> {
+    let role = match low {
+        "inbox" | "sent" | "drafts" | "trash" | "archive" => low,
+        "spam" | "junk" => "junk",
+        "bin" | "deleted" => "trash",
+        "draft" => "drafts",
+        _ => "",
+    };
+    let (sql, args) = if role.is_empty() {
+        (
+            "f.shown = ? COLLATE NOCASE OR f.name = ? COLLATE NOCASE",
+            vec![text(word), text(word)],
+        )
+    } else {
+        ("f.role = ?", vec![text(role)])
+    };
+    Some(Part {
+        sql: format!(
+            "i.id IN (SELECT p.inbox_id FROM mail_places p JOIN mail_folders f ON f.account = p.account \
+             AND f.name = p.folder WHERE ({sql}) AND p.inbox_id IS NOT NULL)"
+        ),
+        args,
+    })
 }
 
 #[cfg(test)]
@@ -202,14 +386,33 @@ mod tests {
 
     #[test]
     fn a_query_is_cut_into_its_signs_and_words() {
+        let word = |not, key: Option<&str>, w: &str| {
+            Token::Word(not, key.map(str::to_string), w.to_string())
+        };
         assert_eq!(
-            words("from:\"Ada L\" -is:unread lunch \"see you\" 10:30 re:"),
+            pieces("from:\"Ada L\" -is:unread lunch \"see you\" 10:30 re:"),
             [
-                (false, Some("from".into()), "Ada L".into()),
-                (true, Some("is".into()), "unread".into()),
-                (false, None, "lunch".into()),
-                (false, None, "see you".into()),
-                (false, None, "10:30".into()),
+                word(false, Some("from"), "Ada L"),
+                word(true, Some("is"), "unread"),
+                word(false, None, "lunch"),
+                word(false, None, "see you"),
+                word(false, None, "10:30"),
+            ]
+        );
+        assert_eq!(
+            pieces("from:(ada OR bob) -(a \"OR\") f(x) )"),
+            [
+                Token::Open(false, Some("from".into())),
+                word(false, None, "ada"),
+                Token::Or,
+                word(false, None, "bob"),
+                Token::Close,
+                Token::Open(true, None),
+                word(false, None, "a"),
+                word(false, None, "OR"),
+                Token::Close,
+                word(false, None, "f(x)"),
+                word(false, None, ")"),
             ]
         );
         let q = read(
@@ -236,6 +439,53 @@ mod tests {
                 .sql
                 .contains("mail_words")
         );
-        assert!(words("\"").is_empty() && words("-").is_empty());
+        assert!(pieces("\"").is_empty() && pieces("-").is_empty());
+        assert_eq!(bytes("5M"), Some(5_242_880.0));
+        assert_eq!(bytes("1.5kb"), Some(1536.0));
+        assert_eq!(bytes("big"), None);
+    }
+
+    #[test]
+    fn either_and_brackets() {
+        let shape = |q: &str| {
+            let r = read(q, 1e9, 0);
+            let parts: Vec<String> = r
+                .parts
+                .iter()
+                .map(|p| {
+                    assert_eq!(p.sql.matches('?').count(), p.args.len(), "{}", p.sql);
+                    p.sql
+                        .replace("i.starred = 1", "star")
+                        .replace("(i.seen = 0 AND i.seen IS NOT NULL)", "unread")
+                        .replace("i.bulk = 1", "bulk")
+                })
+                .collect();
+            (parts, r.place)
+        };
+        let is = |q: &str, want: &[&str]| assert_eq!(shape(q).0, want, "{q}");
+        is(
+            "is:starred is:unread OR is:mailing",
+            &["star", "(unread OR bulk)"],
+        );
+        is(
+            "(is:starred is:unread) OR is:mailing",
+            &["((star AND unread) OR bulk)"],
+        );
+        is("is:(starred OR unread)", &["(star OR unread)"]);
+        is("-(is:starred OR is:unread)", &["NOT ((star OR unread))"]);
+        is("OR is:starred OR", &["star"]);
+        is("(is:starred", &["star"]);
+        is("() is:starred", &["star"]);
+        // a place in brackets or beside an OR is a condition; alone it's where to look
+        assert_eq!(shape("in:sent is:starred").1.as_deref(), Some("sent"));
+        assert_eq!(shape("in:sent OR is:starred").1, None);
+        assert_eq!(shape("-in:sent").0.len(), 1);
+        assert_eq!(
+            shape("from:ada@example.com").0[0].matches("LIKE").count(),
+            0
+        );
+        // however deep, it's read
+        let deep = format!("{}is:starred{}", "(".repeat(300), ")".repeat(300));
+        shape(&deep);
     }
 }

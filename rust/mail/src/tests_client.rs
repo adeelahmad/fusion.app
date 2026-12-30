@@ -250,6 +250,7 @@ impl Home {
             &home,
             &MailSettings {
                 accounts: vec![a.clone()],
+                ..MailSettings::default()
             },
         )
         .unwrap();
@@ -624,4 +625,314 @@ fn an_attachment_becomes_a_file_of_its_own_once() {
     assert_eq!(a["name"], "lease.txt");
     assert_ne!(a["ref"], a["email"]);
     assert_eq!(keep().1["ref"], a["ref"]);
+}
+
+impl Home {
+    /// New mail as the watcher brings it, `ago` seconds old. Its number.
+    fn come(&mut self, id: &str, from: &str, subject: &str, more: &str, ago: i64) -> i64 {
+        let when =
+            mail_parser::DateTime::from_timestamp(fusion_catalogue::clock::time() as i64 - ago);
+        let raw = format!(
+            "From: {from}\nTo: {ME}\nSubject: {subject}\nMessage-ID: <{id}@example.com>\nDate: {}\n{more}\nHello.\n",
+            when.to_rfc822()
+        );
+        self.there.put("INBOX", &raw, false);
+        let uid = self.there.boxes[0].next - 1;
+        let spool = self.home.join("mail/john/spool");
+        std::fs::create_dir_all(&spool).unwrap();
+        let path = spool.join(format!("{id}.eml"));
+        std::fs::write(&path, raw.replace('\n', "\r\n")).unwrap();
+        let mut sink = crate::watch::Catalogue {
+            api: self.api.clone(),
+            account: self.a.clone(),
+        };
+        let m = crate::imap::SpooledMessage {
+            mailbox: "INBOX".into(),
+            uid_validity: 7,
+            uid,
+            stem: id.into(),
+            size: raw.len() as u64,
+            path: path.clone(),
+        };
+        crate::imap::MessageSink::deliver(&mut sink, &m).unwrap();
+        crate::inbox::known(&self.st, &path.to_string_lossy(), None)
+            .unwrap()
+            .unwrap()
+            .0
+    }
+
+    fn does(&self, route: &str, params: &[(&str, &str)], body: Value) -> Value {
+        let (status, v) = call(&self.api, route, params, body);
+        assert_eq!(status, 200, "{route}: {v}");
+        v
+    }
+
+    fn sql(&self, q: &str) {
+        fusion_reads::db::exec(&self.st, q, &[]).unwrap();
+        fusion_reads::db::commit(&self.st).unwrap();
+    }
+}
+
+#[test]
+fn a_rule_is_done_once_to_new_mail_and_to_the_inbox_when_asked() {
+    let mut h = Home::new("client-rules");
+    h.round();
+    let v = h.does(
+        "POST /api/mail/rules",
+        &[],
+        json!({"q": "from:seeds.example", "read": true, "put": "move", "folder": "Garden", "now": true}),
+    );
+    assert_eq!(v["ran"]["done"], 1, "{v}");
+    assert!(h.view(&[("tab", "mailings")]).is_empty());
+    // the same rule again isn't two
+    h.does(
+        "POST /api/mail/rules",
+        &[],
+        json!({"q": "from:seeds.example", "read": true, "put": "move", "folder": "Garden"}),
+    );
+    let own = h.get("GET /api/mail/own", &[]);
+    assert_eq!(own["rules"].as_array().unwrap().len(), 1, "{own}");
+
+    let id = h.come(
+        "kale",
+        "Seeds Weekly <news@seeds.example>",
+        "Kale again",
+        "",
+        60,
+    );
+    let garden = [("view", "folder"), ("folder", "Garden")];
+    assert!(h.view(&garden).contains(&"Kale again".to_string()));
+    h.round();
+    assert!(
+        h.there
+            .holds("Garden")
+            .contains(&"kale@example.com".to_string())
+    );
+    assert!(h.there.boxes[6].has.iter().all(|m| m.read));
+
+    // put back by hand, it stays
+    h.act(json!({"do": "inbox", "ids": [id], "whole": true}));
+    let row = crate::inbox::row(&h.st, id).unwrap();
+    assert_ne!(*fusion_reads::db::at(&row, "ruled"), pycompat::Py::None);
+    assert_eq!(
+        crate::rules::arrived(&h.api, id, "INBOX", &h.a),
+        crate::rules::Ruled::Stays
+    );
+    assert!(
+        h.view(&[("view", "inbox")])
+            .contains(&"Kale again".to_string())
+    );
+    // old mail brought in isn't touched
+    h.come(
+        "old",
+        "Seeds Weekly <news@seeds.example>",
+        "Last year",
+        "",
+        90 * 86400,
+    );
+    assert!(
+        h.view(&[("view", "inbox")])
+            .contains(&"Last year".to_string())
+    );
+
+    let n = own["rules"][0]["id"].to_string();
+    h.does("DELETE /api/mail/rules/{id}", &[("id", &n)], Value::Null);
+    assert_eq!(h.get("GET /api/mail/own", &[])["rules"], json!([]));
+    let (status, _) = call(
+        &h.api,
+        "POST /api/mail/rules",
+        &[],
+        json!({"q": "", "read": true}),
+    );
+    assert_eq!(status, 400);
+}
+
+#[test]
+fn a_muted_conversation_stays_out_of_the_inbox() {
+    let mut h = Home::new("client-mute");
+    h.round();
+    let plan = h.id("Garden plan");
+    let done = h.act(json!({"do": "mute", "ids": [plan], "whole": true}));
+    assert!(h.view(&[("tab", "primary")]).is_empty());
+    assert_eq!(
+        h.view(&[("view", "archive"), ("q", "is:muted")]),
+        ["Garden plan"]
+    );
+    let foo = "Foo Bar <foo@example.org>";
+    let re = "In-Reply-To: <plan@example.com>\nReferences: <plan@example.com>\n";
+    h.come("more", foo, "Re: Garden plan", re, 60);
+    assert!(h.view(&[("view", "inbox"), ("q", "garden")]).is_empty());
+    // unmuted, the next answer comes
+    h.act(json!({"do": "unmute", "ids": [plan], "whole": true}));
+    h.come("more2", foo, "Re: Garden plan", re, 30);
+    assert_eq!(h.view(&[("tab", "primary")]), ["Garden plan"]);
+    // and Undo of a mute takes it all back
+    h.act(json!({"undo": done["undo"]}));
+    assert!(h.view(&[("view", "archive"), ("q", "is:muted")]).is_empty());
+}
+
+#[test]
+fn a_letter_nobody_answered_comes_back_until_it_is_answered() {
+    let mut h = Home::new("client-nudge");
+    h.round();
+    let plan = h.id("Garden plan");
+    h.act(json!({"do": "archive", "ids": [plan], "whole": true}));
+    let sent = |at: &str| {
+        h.sql(&format!(
+            "UPDATE mail_inbox SET nudge = {at} WHERE message_id LIKE '%answer@example.com%'"
+        ));
+    };
+    let now = fusion_catalogue::clock::time();
+    sent(&format!("{}", now + 60.0));
+    assert!(h.view(&[("tab", "primary")]).is_empty());
+    sent(&format!("{}", now - 60.0));
+    let v = h.get("GET /api/mail/box", &[("tab", "primary")]);
+    assert_eq!(v["items"][0]["subject"], "Garden plan", "{v}");
+    assert!(v["items"][0]["unanswered"].is_number(), "{v}");
+    // later, then done with
+    let id = v["items"][0]["id"].clone();
+    h.act(json!({"do": "snooze", "ids": [id], "whole": true, "until": now + 3600.0}));
+    assert!(h.view(&[("tab", "primary")]).is_empty());
+    sent(&format!("{}", now - 60.0));
+    let done = h.act(json!({"do": "archive", "ids": [id], "whole": true}));
+    assert!(h.view(&[("tab", "primary")]).is_empty());
+    h.act(json!({"undo": done["undo"]}));
+    assert_eq!(h.view(&[("tab", "primary")]), ["Garden plan"]);
+    // answered: nothing to say
+    let re =
+        "In-Reply-To: <answer@example.com>\nReferences: <plan@example.com> <answer@example.com>\n";
+    let new = h.come("yes", "Foo Bar <foo@example.org>", "Re: Garden plan", re, 5);
+    let v = h.get("GET /api/mail/box", &[("tab", "primary")]);
+    assert_eq!(v["items"][0]["unanswered"], Value::Null, "{v}");
+    h.act(json!({"do": "archive", "ids": [new]}));
+    assert!(h.view(&[("tab", "primary")]).is_empty());
+}
+
+#[test]
+fn templates_searches_reminders_and_codes_are_kept_and_shown() {
+    let mut h = Home::new("client-own");
+    h.round();
+    let v = h.does(
+        "PUT /api/mail/own",
+        &[],
+        json!({"templates": [{"name": " Thanks ", "subject": "Thank you\nBcc: x@x.example",
+                              "html": "<p onclick=\"x()\">Hello {name}</p><script>x()</script>"}],
+               "searches": [{"q": "from:foo"}]}),
+    );
+    assert_eq!(
+        v["templates"],
+        json!([{"id": 1, "name": "Thanks", "subject": "Thank you Bcc: x@x.example", "html": "<p>Hello {name}</p>"}])
+    );
+    let b = h.get("GET /api/mail/boxes", &[]);
+    assert_eq!(
+        b["searches"],
+        json!([{"id": 1, "name": "from:foo", "q": "from:foo", "unread": 1}])
+    );
+    // one list changed leaves the others
+    let v = h.does("PUT /api/mail/own", &[], json!({"searches": []}));
+    assert_eq!(v["templates"].as_array().unwrap().len(), 1);
+
+    let (_, d) = call(
+        &h.api,
+        "POST /api/mail/drafts",
+        &[],
+        json!({"mode": "new", "account": "john"}),
+    );
+    assert!(d["id"].is_number(), "{d}");
+    let id = d["id"].to_string();
+    let put = |days: Value| {
+        call(
+            &h.api,
+            "PUT /api/mail/drafts/{id}",
+            &[("id", &id)],
+            json!({"remind": days}),
+        )
+    };
+    let v = put(json!(4));
+    assert_eq!(v.1["remind"], 4, "{v:?}");
+    assert_eq!(put(json!(0)).0, 400);
+    assert_eq!(put(Value::Null).1["remind"], Value::Null);
+
+    h.come(
+        "code",
+        "Example Bank <no-reply@bank.example>",
+        "Your security code is 482 913",
+        "",
+        30,
+    );
+    let code = |h: &Home| {
+        let v = h.get(
+            "GET /api/mail/box",
+            &[("view", "archive"), ("q", "security")],
+        );
+        v["items"][0]["code"].clone()
+    };
+    assert_eq!(code(&h), "482913");
+    h.sql("UPDATE mail_inbox SET dated = dated - 7200 WHERE code IS NOT NULL");
+    assert_eq!(code(&h), Value::Null);
+}
+
+#[test]
+fn a_rule_whose_model_cant_be_asked_leaves_the_mail_and_says_so() {
+    let mut h = Home::new("client-rules-ai");
+    h.round();
+    let v = h.does(
+        "POST /api/mail/rules",
+        &[],
+        json!({"q": "from:bill.example", "ask": "It asks for money", "by": "gone", "put": "archive"}),
+    );
+    let n = v["rule"]["id"].to_string();
+    // a search beside it goes on working
+    h.does(
+        "POST /api/mail/rules",
+        &[],
+        json!({"q": "from:bill.example", "star": true}),
+    );
+    let bill = h.come("bill", "Bill <hello@bill.example>", "You owe", "", 60);
+    let other = h.come("tea", "Tea <hello@tea.example>", "Tea", "", 60);
+    let at = |id: i64, k: &str| {
+        let row = crate::inbox::row(&h.st, id).unwrap();
+        fusion_reads::py::number(fusion_reads::db::at(&row, k)).unwrap_or(0.0)
+    };
+    // what no model is asked about isn't held up
+    assert!(at(other, "ruled") > 0.0);
+    for _ in 0..200 {
+        if at(bill, "ruled") > 0.0 {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    assert!(at(bill, "ruled") > 0.0);
+    assert!(at(bill, "starred") > 0.0);
+    assert!(
+        h.view(&[("view", "inbox")])
+            .contains(&"You owe".to_string())
+    );
+    let own = h.get("GET /api/mail/own", &[]);
+    let why = own["trouble"][n.as_str()].as_str().unwrap_or_default();
+    assert!(why.contains("gone"), "{own}");
+    // tried without examples, the newest email comes to be sorted by hand
+    let v = h.does("POST /api/mail/rules/try", &[], json!({"by": "examples"}));
+    assert!(v["emails"][0]["yes"].is_null(), "{v}");
+    assert!(v["emails"].as_array().unwrap().len() > 2, "{v}");
+}
+
+#[test]
+fn a_message_another_app_deletes_right_after_it_moved_goes_here_too() {
+    let mut h = Home::new("client-between");
+    h.round();
+    let id = h.come("moved", "Tea <hello@tea.example>", "Moved and gone", "", 60);
+    // moved to the garden here and there, and deleted there before this looked at it
+    h.there.boxes[0]
+        .has
+        .retain(|m| !String::from_utf8_lossy(&m.raw).contains("moved@example.com"));
+    h.sql(&format!("DELETE FROM mail_places WHERE inbox_id = {id}"));
+    h.sql(&format!(
+        "INSERT INTO mail_places(account, folder, uid_validity, uid, inbox_id) VALUES ('{}', 'Garden', 0, -{id}, {id})",
+        h.a.id
+    ));
+    let garden = [("view", "folder"), ("folder", "Garden")];
+    assert!(h.view(&garden).contains(&"Moved and gone".to_string()));
+    h.round();
+    assert!(!h.view(&garden).contains(&"Moved and gone".to_string()));
 }

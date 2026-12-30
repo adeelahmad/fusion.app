@@ -63,7 +63,7 @@ fn is_phone_call(path: &str) -> bool {
         .is_some_and(|call| !call.is_empty() && !call.contains('/'))
 }
 
-/// What was shared by a link (ADR-194): `/s/<link>` and `/s/<link>/file`.
+/// What was shared by a link (ADR-194): `/s/<link>`, `/s/<link>/file` and `/s/<link>/stream/<part>`.
 pub const SHARED: &str = "/s/";
 
 static SHARED_HANDLER: RwLock<Option<HookHandler>> = RwLock::new(None);
@@ -73,11 +73,16 @@ pub fn set_shared_handler(h: Option<HookHandler>) {
     *SHARED_HANDLER.write().unwrap_or_else(|e| e.into_inner()) = h;
 }
 
-/// `/s/<link>` or `/s/<link>/file`, the link 64 hex digits.
+/// A link's address or one under it (as `SHARED`), the link 64 hex digits.
 fn is_shared(path: &str) -> bool {
     path.strip_prefix(SHARED).is_some_and(|rest| {
-        let link = rest.strip_suffix("/file").unwrap_or(rest);
-        link.len() == 64 && link.bytes().all(|b| b.is_ascii_hexdigit())
+        let (link, more) = rest.split_once('/').unwrap_or((rest, "file"));
+        link.len() == 64
+            && link.bytes().all(|b| b.is_ascii_hexdigit())
+            && (more == "file"
+                || more
+                    .strip_prefix("stream/")
+                    .is_some_and(|p| !p.is_empty() && !p.contains('/')))
     })
 }
 
@@ -188,6 +193,8 @@ pub struct Access {
     pub who: String,
     /// It may make datasets (fusion.datasets): the MCP token, or a connection the owner allowed it for.
     pub datasets: bool,
+    /// It may do Fusion's actions (fusion.actions, ADR-223): the MCP token, or a connection the owner let do things.
+    pub actions: bool,
     /// It's the owner's own MCP token: the tools that start work on their recordings (transcribe the rest,
     /// ADR-133) too. No OAuth app gets those.
     pub owner: bool,
@@ -202,6 +209,7 @@ impl Gate {
             return Some(Access {
                 who: "MCP token".into(),
                 datasets: true,
+                actions: true,
                 owner: true,
             });
         }
@@ -209,6 +217,7 @@ impl Gate {
         Some(Access {
             who,
             datasets: crate::oauth::has_scope(&scopes, crate::oauth::DATASETS_SCOPE),
+            actions: crate::oauth::has_scope(&scopes, crate::oauth::ACTIONS_SCOPE),
             owner: false,
         })
     }
@@ -427,6 +436,7 @@ mod tests {
             Some(Access {
                 who: "MCP token".into(),
                 datasets: true,
+                actions: true,
                 owner: true
             })
         );

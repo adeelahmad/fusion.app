@@ -8,7 +8,7 @@ export const CLASS_LABEL: Record<RecordingClass, string> = {conversation: 'Conve
 export const CLASS_HELP: Record<RecordingClass, string> = {
   conversation: 'Speech: in the library, search, people and the graph.',
   mixed: 'Speech with music: in the library like a conversation, marked so you can tell.',
-  music: 'Music: kept out of the library, search, people and the graph. Listed under Library › Music.',
+  music: 'Music: kept out of the library, search, people and the graph. Listed under Docs › Music.',
   duplicate: 'Hidden as a duplicate of another recording: kept out of the library, search, people and the graph. Listed under Duplicates, where it can be put back.'
 };
 

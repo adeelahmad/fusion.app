@@ -12,7 +12,7 @@ serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 fusion-db = { path = "../db" }
 # the catalogue's own rusqlite, bundled as in the app (ADR-015): `hooks` for the guard on what a query may read
-rusqlite = { version = "=0.43.0", default-features = false, features = ["cache", "bundled", "functions", "hooks", "limits"] }
+rusqlite = { version = "=0.43.0", default-features = false, features = ["cache", "bundled", "functions", "hooks", "limits", "serialize"] }
 csv = "1"
 getrandom = "0.3"
 

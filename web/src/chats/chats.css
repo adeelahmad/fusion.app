@@ -1,0 +1,12 @@
+/* Chats (ADR-220) */
+.fu-chatfind, .fu-chatfrom { box-sizing: border-box; width: 100%; min-height: 44px; padding: 8px 12px; border: 1px solid var(--fu-ink-3); border-radius: 12px; background: var(--fu-surface); color: var(--fu-ink); font: 400 1rem/1.4 var(--fu-font); }
+.fu-chatcount { color: var(--fu-ink-2); font: 400 .9375rem/1.4 var(--fu-font); }
+.fu-chatrow { display: flex; align-items: center; gap: 2px; min-width: 0; } .fu-chatrow > button:first-of-type { flex: 1; min-width: 0; }
+.fu-chatrow small { display: block; color: var(--fu-ink-2); font: 400 .875rem/1.4 var(--fu-font); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.fu-chatname { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; min-width: 0; } .fu-chatname h2 { margin: 0; min-width: 0; font: 700 1.1875rem/1.3 var(--fu-font); overflow-wrap: anywhere; } .fu-chatname span, .fu-chatname a { font: 400 .9375rem/1.4 var(--fu-font); color: var(--fu-ink-2); } .fu-chatname a { color: var(--fu-link); }
+.fu-chatfiles { display: flex; flex-wrap: wrap; gap: 8px; max-width: 100%; color: var(--fu-ink-2); font: 400 .9375rem/1.4 var(--fu-font); overflow-wrap: anywhere; } .fu-chatfiles a { color: var(--fu-link); } .fu-chatfiles img { display: block; max-width: min(280px, 100%); max-height: 220px; border-radius: 12px; border: 1px solid var(--fu-line); }
+.fu-bring { display: flex; flex-direction: column; align-items: flex-start; gap: 18px; font: 400 1rem/1.5 var(--fu-font); } .fu-bring > * { margin: 0; } .fu-bring p { margin: 0; } .fu-bring .fu-capwork { width: 100%; } .fu-bring a { color: var(--fu-link); }
+.fu-bringapps { display: flex; flex-wrap: wrap; gap: 8px; } .fu-bringapps .fu-btn { min-height: 44px; padding: 0 16px; border-radius: 999px; font-size: 1rem; }
+.fu-bring > .fu-placesteps { padding-inline-start: 22px; } .fu-bring .fu-photopath { width: 100%; }
+.fu-bringdone h3 { margin: 0; font: 700 1.25rem/1.35 var(--fu-font); } .fu-bringlast { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; width: 100%; padding-top: 16px; border-top: 1px solid var(--fu-line); } .fu-bringlast > p { flex: 1 1 260px; }
+.fu-chatdo { margin-inline-start: auto; display: flex; flex-wrap: wrap; }

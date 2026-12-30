@@ -35,6 +35,7 @@
 
 /* folders */
 .fu-mailside { display: flex; flex-direction: column; gap: 12px; padding: 16px 8px 12px 16px; overflow-y: auto; scrollbar-width: thin; }
+.fu-mailnew, .fu-mailside > * { flex: none; }
 .fu-mailnew {
   display: inline-flex; align-items: center; gap: 12px; align-self: flex-start; height: 52px; padding: 0 24px 0 18px; border: 0; border-radius: 16px; background: var(--fu-accent); color: var(--fu-accent-ink);
   font: 700 1rem/1 var(--fu-font); cursor: pointer; box-shadow: var(--fu-shadow);
@@ -201,6 +202,18 @@ li[data-unread] .fu-mailline b, li[data-unread] .fu-maildate { font-weight: 700;
 .fu-mailgoes button { display: grid; place-items: center; width: 28px; height: 28px; border: 0; border-radius: 8px; background: none; color: var(--fu-ink-2); cursor: pointer; }
 .fu-maillink { display: flex; align-items: center; gap: 8px; padding: 6px 16px; }
 .fu-maillink input { flex: 1; min-width: 0; height: 36px; padding: 0 10px; border: 1px solid var(--fu-ink-3); border-radius: 8px; background: var(--fu-surface); color: var(--fu-ink); font: 1rem var(--fu-font); }
+.fu-maildrafting { flex: 0 1 auto; max-height: 60%; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; margin: 0 12px; padding: 12px; border: 1px solid var(--fu-line); border-radius: 14px; background: var(--fu-surface); }
+.fu-maildrafting form { align-self: stretch; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.fu-maildrafting label { flex: 1 1 60%; font-weight: 600; font-size: .9375rem; }
+.fu-maildrafting input { flex: 1 1 200px; min-width: 0; height: 36px; padding: 0 10px; border: 1px solid var(--fu-ink-3); border-radius: 8px; background: var(--fu-surface); color: var(--fu-ink); font: 1rem var(--fu-font); }
+.fu-maildrafting p { margin: 0; font-size: .875rem; }
+.fu-maildrafting .fu-mailwrong { padding: 0; font-size: .9375rem; }
+.fu-maildrafting > * { flex: none; max-width: 100%; }
+.fu-maildrafted { white-space: pre-wrap; line-height: 1.5; overflow-wrap: anywhere; }
+.fu-maildrafted sup { padding: 0 2px; color: var(--fu-link); font-weight: 700; }
+.fu-maildrafted mark { padding: 1px 4px; border-radius: 4px; background: var(--fu-warn-bg); color: var(--fu-ink); font-weight: 600; }
+.fu-mailfrom { margin: 0; padding-inline-start: 24px; font-size: .9375rem; }
+.fu-mailfrom a { color: var(--fu-link); }
 .fu-mailwrong { padding: 8px 16px; color: var(--fu-bad); font-weight: 600; }
 .fu-mailwrite footer { display: flex; align-items: center; gap: 2px; padding: 8px 12px 12px; }
 .fu-mailsend { display: inline-flex; align-items: center; gap: 2px; margin-inline-end: 8px; }
@@ -247,6 +260,7 @@ li[data-unread] .fu-mailline b, li[data-unread] .fu-maildate { font-weight: 700;
 .fu-mail[data-phone] .fu-mailshort { display: inline; }
 .fu-mail[data-phone] .fu-mailfiles li { width: 100%; }
 .fu-mail[data-phone] .fu-mailanswer .fu-btn { flex: 1 0 40%; justify-content: center; }
+.fu-mail[data-phone] .fu-maildrafting .fu-btn { flex: 1 0 40%; justify-content: center; }
 .fu-mailfab { position: fixed; right: 16px; bottom: calc(var(--fu-tabbar, 0px) + 16px); z-index: 20; width: 60px; height: 60px; display: grid; place-items: center; border: 0; border-radius: 18px; background: var(--fu-accent); color: var(--fu-accent-ink); box-shadow: 0 6px 20px rgba(0, 0, 0, .3); cursor: pointer; }
 .fu-mail[data-phone] .fu-maildock { inset: auto 0 var(--fu-tabbar, 0px) 0; z-index: 45; }
 .fu-mail[data-phone] .fu-mailwrite:not([data-small]) { position: fixed; inset: 0; width: 100vw; height: 100vh; height: 100dvh; border: 0; border-radius: 0; padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); z-index: 60; }
@@ -257,5 +271,44 @@ li[data-unread] .fu-mailline b, li[data-unread] .fu-maildate { font-weight: 700;
 .fu-mail[data-phone] .fu-mailto { min-height: 48px; }
 @media (pointer: coarse) { .fu-mail input, .fu-mail select, .fu-mailbody { font-size: 1.0625rem; } }
 @media print { .fu-mail { display: block; height: auto; } .fu-mailside, .fu-mailbar, .fu-mailanswer, .fu-maildock, .fu-mailmsg header button.fu-mailtap { display: none; } .fu-mailread { overflow: visible; border: 0; } }
+.fu-mailcode { display: inline-flex; align-items: center; gap: 6px; min-height: 28px; padding: 0 12px 0 9px; border: 1px solid var(--fu-accent); border-radius: 999px; background: var(--fu-surface); color: var(--fu-link); font: 500 .8125rem/1 var(--fu-font); cursor: pointer; flex: none; }
+.fu-mailcode b { font-variant-numeric: tabular-nums; letter-spacing: .04em; }
+.fu-mailcode:hover { background: var(--fu-accent-tint); }
+.fu-mail[data-phone] .fu-mailcode { min-height: 44px; font-size: .9375rem; }
+.fu-maillabel { margin-inline-end: 8px; padding: 2px 8px; border-radius: 999px; background: var(--fu-warn-bg); color: var(--fu-warn); font-size: .8125rem; font-weight: 600; }
+.fu-maillabel[data-quiet] { background: var(--fu-fill-2); color: var(--fu-ink-2); }
+.fu-mailkeep { margin-inline-start: 8px; white-space: nowrap; }
+.fu-mailsubject .fu-chip .fu-link { margin-inline-start: 8px; }
+/* rules, templates and kept searches */
+.fu-mailmine { display: flex; flex-direction: column; gap: 20px; font: 1rem/1.4 var(--fu-font); color: var(--fu-ink); }
+.fu-mailmine, .fu-mailmine * { box-sizing: border-box; }
+.fu-mailmine h3 { margin: 0 0 4px; font: 700 1.0625rem/1.3 var(--fu-font); }
+.fu-mailmine p { margin: 0; color: var(--fu-ink-2); font-size: .9375rem; }
+.fu-mailmine ul { list-style: none; margin: 8px 0 0; padding: 0; }
+.fu-mailmine li { display: flex; align-items: center; gap: 4px; min-height: 48px; border-top: 1px solid var(--fu-line); }
+.fu-mailmine li > div { flex: 1; min-width: 0; padding: 6px 0; overflow-wrap: anywhere; }
+.fu-mailmine li[data-off] > div { opacity: .7; }
+.fu-mailmine li small { display: block; color: var(--fu-ink-2); font-size: .875rem; }
+.fu-mailmine .fu-mailform { display: flex; flex-direction: column; gap: 12px; padding: 14px 16px; border: 1px solid var(--fu-line); border-radius: 14px; }
+.fu-mailmine .fu-mailform > label { display: flex; flex-direction: column; gap: 4px; font-weight: 600; font-size: .9375rem; }
+.fu-mailmine .fu-mailform > label > small { font-weight: 400; color: var(--fu-ink-2); font-size: .875rem; }
+.fu-mailmine input:not([type=checkbox]), .fu-mailmine select, .fu-mailmine textarea { width: 100%; min-height: 40px; padding: 8px 10px; border: 1px solid var(--fu-ink-3); border-radius: 8px; background: var(--fu-surface); color: var(--fu-ink); font: 1rem/1.4 var(--fu-font); }
+.fu-mailmine .fu-mailform > .fu-mailcheck { display: flex; flex-direction: row; align-items: center; gap: 10px; min-height: 28px; font-weight: 400; }
+.fu-mailmine .fu-mailcheck input { width: 18px; height: 18px; margin: 0; accent-color: var(--fu-accent); }
+.fu-mailmine .fu-mailform > div { display: flex; flex-wrap: wrap; gap: 8px; }
+.fu-mailmine li small[data-bad] { color: var(--fu-negative); }
+.fu-mailform fieldset { border: 0; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.fu-mailform legend { padding: 0; margin-bottom: 6px; font-weight: 600; font-size: .9375rem; }
+.fu-mailmine .fu-mailform fieldset .fu-mailcheck { display: flex; align-items: center; gap: 10px; min-height: 32px; font-size: 1rem; cursor: pointer; }
+.fu-mailmine .fu-mailcheck input[type=radio] { width: 18px; min-height: 18px; padding: 0; flex: none; }
+.fu-mailtry { display: flex; flex-direction: column; gap: 10px; padding: 12px; border-radius: 12px; background: var(--fu-bg); }
+.fu-mailmine .fu-mailtry ul { margin: 0; }
+.fu-mailtry li:first-child { border-top: 0; }
+.fu-mailtry li b { font-size: .9375rem; }
+.fu-mailtry li em { font-style: normal; font-weight: 600; min-width: 34px; text-align: end; color: var(--fu-ink-2); }
+.fu-mailtry li[data-yes=true] em { color: var(--fu-positive); }
+.fu-mailtry span[role=group] { display: flex; gap: 6px; flex: none; }
+.fu-mailtry > div { display: flex; flex-wrap: wrap; gap: 8px; }
+.fu-mailmine .fu-mailtry .fu-btn.fu-sm[aria-pressed="true"] { background: var(--fu-accent); border-color: var(--fu-accent); color: var(--fu-accent-ink); }
 .fu-mailmark { color: var(--fu-warn); display: inline-flex; vertical-align: -3px; }
 .fu-mailline .fu-mailmark { margin-inline-end: 4px; }

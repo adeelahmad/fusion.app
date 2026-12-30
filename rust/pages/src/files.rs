@@ -313,16 +313,18 @@ struct Beside<'a> {
     /// Attachments go here, and are written when `keep`.
     files: PathBuf,
     /// Where notes going out together went, instead of where they are.
-    went: Option<&'a HashMap<i64, PathBuf>>,
+    went: Option<Went<'a>>,
     out: Vec<(PathBuf, Vec<u8>)>,
 }
 
 impl Beside<'_> {
     fn place(&self, r: &str) -> Option<(String, String)> {
-        let id: i64 = r.strip_prefix('x')?.parse().ok()?;
         if let Some(went) = self.went {
-            return Some((relative(&self.dir, went.get(&id)?)?, String::new()));
+            let (p, picture) = went(r)?;
+            let kind = if picture { "image" } else { "" };
+            return Some((relative(&self.dir, &p)?, kind.into()));
         }
+        let id: i64 = r.strip_prefix('x')?.parse().ok()?;
         let row = db::one(
             self.st,
             "SELECT path, kind FROM resources WHERE id = ? AND state = 'ok'",
@@ -386,42 +388,48 @@ impl ydoc::Places for Beside<'_> {
     }
 }
 
+/// What a link from a note in `dir` to something beside it is in Fusion (`m3`, `x12`), and whether that's a note.
+fn beside(st: &Store, root: &Path, dir: &Path, link: &str) -> Option<(String, bool)> {
+    if link.contains("://") || link.starts_with(['/', '#']) || link.starts_with("mailto:") {
+        return None;
+    }
+    let p = link.split_once('#').map_or(link, |(p, _)| p);
+    let mut to = dir.to_path_buf();
+    for c in Path::new(&md::decode(p)).components() {
+        match c {
+            Component::Normal(x) => to.push(x),
+            Component::ParentDir => {
+                to.pop();
+            }
+            _ => {}
+        }
+    }
+    to.strip_prefix(root).ok()?;
+    let find = |sql: &str| {
+        db::one(st, sql, &[s(to.to_string_lossy().into_owned())])
+            .ok()
+            .flatten()
+            .and_then(|r| i(at(&r, "id")))
+    };
+    if let Some(m) = find("SELECT id FROM media WHERE path = ?") {
+        return Some((format!("m{m}"), false));
+    }
+    let x = format!("x{}", find("SELECT id FROM resources WHERE path = ?")?);
+    let note = tree::find(st, &x).ok().flatten().is_some();
+    Some((x, note))
+}
+
 /// The note's words for the editor: links to files beside it become links to them in Fusion.
 fn for_editor(st: &Store, home: &Path, path: &Path, body: &str) -> String {
     let root = root(home);
     let dir = path.parent().map(Path::to_path_buf).unwrap_or_default();
     md::markdown(body, &mut |link, _| {
-        if link.contains("://") || link.starts_with(['/', '#']) || link.starts_with("mailto:") {
-            return None;
-        }
-        let (p, part) = link.split_once('#').unwrap_or((link, ""));
-        let mut to = dir.clone();
-        for c in Path::new(&md::decode(p)).components() {
-            match c {
-                Component::Normal(x) => to.push(x),
-                Component::ParentDir => {
-                    to.pop();
-                }
-                _ => {}
-            }
-        }
-        to.strip_prefix(&root).ok()?;
-        let find = |sql: &str| {
-            db::one(st, sql, &[s(to.to_string_lossy().into_owned())])
-                .ok()
-                .flatten()
-                .and_then(|r| i(at(&r, "id")))
-        };
-        if let Some(m) = find("SELECT id FROM media WHERE path = ?") {
-            return Some(format!("/file/{m}#ref=m{m}"));
-        }
-        let x = find("SELECT id FROM resources WHERE path = ?")?;
-        let note = tree::find(st, &format!("x{x}")).ok().flatten().is_some();
-        let _ = part;
-        Some(format!(
-            "/{}/x{x}#ref=x{x}",
-            if note { "notes" } else { "resource" }
-        ))
+        let (r, note) = beside(st, &root, &dir, link)?;
+        Some(match r.strip_prefix('m') {
+            Some(m) => format!("/file/{m}#ref={r}"),
+            None if note => format!("/notes/{r}#ref={r}"),
+            None => format!("/resource/{r}#ref={r}"),
+        })
     })
 }
 
@@ -718,26 +726,15 @@ pub fn markdown(st: &Store, home: &Path, n: &Note) -> Result<String> {
 
 // ------------------------------------------------------------------------------------------------ out of Fusion
 
-/// Notes as files to take away: one as Markdown, with its attachments or what's under it as a zip of folders.
-pub fn export(
-    st: &Store,
-    home: &Path,
-    n: &Note,
-    with_under: bool,
-) -> Result<(String, &'static str, Vec<u8>)> {
-    let all = if with_under {
-        tree::whole(st, n.id, None)?
-    } else {
-        vec![n.clone()]
-    };
-    // where each goes: `Trip.md`, and what's under it in `Trip/`
+/// Where notes leaving together go, by their file's number: `Trip.md`, and what's under it in `Trip/`. `all`: a parent
+/// before what's under it.
+pub fn go_to(all: &[Note]) -> HashMap<i64, PathBuf> {
     let mut dirs: HashMap<i64, PathBuf> = HashMap::new();
     let mut went: HashMap<i64, PathBuf> = HashMap::new();
     let mut names = std::collections::HashSet::new();
-    for x in &all {
+    for x in all {
         let dir = x
             .parent
-            .filter(|_| x.id != n.id)
             .and_then(|p| dirs.get(&p))
             .cloned()
             .unwrap_or_default();
@@ -758,35 +755,115 @@ pub fn export(
         }
         dirs.insert(x.id, dir.join(stem));
     }
+    went
+}
+
+/// Where something of Fusion's (`x12`, `m3`) goes when it leaves with the notes, and whether it's a picture.
+pub type Went<'a> = &'a dyn Fn(&str) -> Option<(PathBuf, bool)>;
+
+/// A note as the files it leaves as: itself, at `to`, and the pictures and files kept in its page, in `files`.
+pub fn leaving(
+    st: &Store,
+    home: &Path,
+    x: &Note,
+    to: &Path,
+    files: &Path,
+    went: Went,
+) -> Result<Vec<(PathBuf, Vec<u8>)>> {
+    let dir = to.parent().map(Path::to_path_buf).unwrap_or_default();
+    let page = match x.resource {
+        Some(r) => save::now(st, &format!("x{r}"))?.filter(|_| !x.sha.is_empty()),
+        None => None,
+    };
+    let had = text(Path::new(&x.path));
+    let Some(p) = page else {
+        // (only its file has the words: its links to what's beside it follow that to where it goes)
+        let had = had?;
+        let words = String::from_utf8_lossy(&had);
+        let (root, from) = (root(home), Path::new(&x.path).parent());
+        let moved = md::markdown(&words, &mut |link, _| {
+            let r = ref_of(link).or_else(|| Some(beside(st, &root, from?, link)?.0))?;
+            Some(md::encode(&relative(&dir, &went(&r)?.0)?))
+        });
+        return Ok(vec![(to.to_path_buf(), moved.into_bytes())]);
+    };
+    let mut places = Beside {
+        st,
+        root: root(home),
+        dir,
+        files: files.to_path_buf(),
+        went: Some(went),
+        out: Vec::new(),
+    };
+    let body = words(&p, &mut places)?;
+    let had = had.unwrap_or_default();
+    let had = String::from_utf8_lossy(&had);
+    let mut out = places.out;
+    out.push((
+        to.to_path_buf(),
+        compose(&split(&had).0, &x.title, x.created, &body).into_bytes(),
+    ));
+    Ok(out)
+}
+
+/// Another thing's page (a person's, a recording's), at `to`: its words and what's kept in it.
+pub fn page_leaving(
+    st: &Store,
+    home: &Path,
+    target: &str,
+    title: &str,
+    to: &Path,
+    files: &Path,
+    went: Went,
+) -> Result<Vec<(PathBuf, Vec<u8>)>> {
+    let Some(p) = save::now(st, target)? else {
+        return Ok(Vec::new());
+    };
+    let mut places = Beside {
+        st,
+        root: root(home),
+        dir: to.parent().map(Path::to_path_buf).unwrap_or_default(),
+        files: files.to_path_buf(),
+        went: Some(went),
+        out: Vec::new(),
+    };
+    let body = words(&p, &mut places)?;
+    let mut out = places.out;
+    if !body.trim().is_empty() {
+        out.push((
+            to.to_path_buf(),
+            compose(&[], title, None, &body).into_bytes(),
+        ));
+    }
+    Ok(out)
+}
+
+/// Notes as files to take away: one as Markdown, with its attachments or what's under it as a zip of folders.
+pub fn export(
+    st: &Store,
+    home: &Path,
+    n: &Note,
+    with_under: bool,
+) -> Result<(String, &'static str, Vec<u8>)> {
+    let all = if with_under {
+        tree::whole(st, n.id, None)?
+    } else {
+        vec![n.clone()]
+    };
+    let went = go_to(&all);
     let mut files: Vec<(PathBuf, Vec<u8>)> = Vec::new();
     for x in &all {
-        let Some((r, to)) = x.resource.and_then(|r| Some((r, went.get(&r)?.clone()))) else {
+        let Some(to) = x.resource.and_then(|r| went.get(&r)) else {
             continue;
         };
-        let page = save::now(st, &format!("x{r}"))?.filter(|_| !x.sha.is_empty());
-        let file = match page {
-            Some(p) => {
-                let mut places = Beside {
-                    st,
-                    root: root(home),
-                    dir: to.parent().map(Path::to_path_buf).unwrap_or_default(),
-                    files: PathBuf::from(FILES),
-                    went: Some(&went),
-                    out: Vec::new(),
-                };
-                let body = words(&p, &mut places)?;
-                for f in places.out {
-                    if !files.iter().any(|(p, _)| *p == f.0) {
-                        files.push(f);
-                    }
-                }
-                let had = text(Path::new(&x.path)).unwrap_or_default();
-                let had = String::from_utf8_lossy(&had);
-                compose(&split(&had).0, &x.title, x.created, &body).into_bytes()
+        for f in leaving(st, home, x, to, Path::new(FILES), &|r| {
+            let id: i64 = r.strip_prefix('x')?.parse().ok()?;
+            Some((went.get(&id)?.clone(), false))
+        })? {
+            if !files.iter().any(|(p, _)| *p == f.0) {
+                files.push(f);
             }
-            None => text(Path::new(&x.path))?,
-        };
-        files.push((to, file));
+        }
     }
     let name = safe(&n.title);
     if let [(_, one)] = files.as_slice() {
@@ -962,4 +1039,32 @@ pub fn rename(st: &Arc<Store>, n: &Note, title: &str) -> Result<()> {
         let _ = std::fs::remove_file(&old);
     }
     tell(st, id, title, n.created)
+}
+
+/// The words a note's file has, without its head and title.
+pub fn body(n: &Note) -> Result<String> {
+    let b = text(Path::new(&n.path))?;
+    Ok(body_of(&String::from_utf8_lossy(&b), &n.title))
+}
+
+/// Other words in a note's file. The file as it was is kept among its earlier versions.
+pub fn put_words(
+    st: &Store,
+    home: &Path,
+    roots: &fusion_files::roots::Roots,
+    n: &Note,
+    body: &str,
+) -> Result<()> {
+    let path = Path::new(&n.path);
+    let b = text(path)?;
+    let words = String::from_utf8_lossy(&b);
+    let (head, _) = split(&words);
+    let file = compose(&head, &n.title, n.created, body);
+    let next = own(home)?.join(format!(".{}.new", save::new_id()));
+    write(&next, file.as_bytes())?;
+    let done = fusion_files::versions::replace(st, roots, &n.path, &next);
+    if done.is_err() {
+        let _ = std::fs::remove_file(&next);
+    }
+    done
 }

@@ -48,7 +48,7 @@ iCloud then takes its own time, often under a minute.
 Search as usual. Under your own results, **On your other devices** lists what matches there. Open one to read its
 words and see where the file is. To play or change it, use the computer it's on.
 
-These files stay apart from your own: they aren't in your library, your counts or your datasets, and Ask doesn't read
+These files stay apart from your own: they aren't in your library, your counts or your datasets, and Chats doesn't read
 them.
 
 ## Delete

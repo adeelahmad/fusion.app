@@ -85,7 +85,10 @@ impl Known {
         let mut k = Known::default();
         for r in db::all(
             st,
-            "SELECT name FROM voices WHERE COALESCE(auto, 0) = 0",
+            &format!(
+                "SELECT name FROM voices WHERE COALESCE(auto, 0) = 0{}",
+                fusion_catalogue::people::told_apart(st)?
+            ),
             &[],
         )? {
             let n = fold(&db::at(&r, "name").to_str());

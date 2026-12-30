@@ -14,8 +14,10 @@ Studio) or a remote provider you pick.
 - **Licences.** Most are MIT, Apache-2.0, BSD or CC-BY. Two are for non-commercial use only: CodeFormer (only used
   when you pick it in *Restore faces*; GFPGAN is the default) and the speech-or-music model (`inavamos`). Check them
   before using Fusion's output commercially.
-- **No traits.** No model here guesses emotion, age, gender or anything else about a person from their face or
-  voice. Gaze says where a face is looking, never who it is.
+- **Two traits, as guesses.** Three small heads of Fusion's own guess gender from a face or a voice and a feeling from a
+  face; SenseVoice guesses the feeling in a voice. They ask before anything counts, and can be
+  [switched off](user/to-review.md#gender-and-feelings). No model here guesses age, origin or anything else about a person. How often
+  each is right is [below](#gender-and-feelings-how-often-theyre-right).
 
 ## Built-in models
 
@@ -184,6 +186,16 @@ into `<home>/models/docling`, each pinned by size and SHA-256 (`rust/layout/src/
 | TableFormer (encoder fp16, decoder with KV cache, boxes) | a table's rows and columns (only with *Tables: model*) | 210 MB | CDLA-Permissive-2.0 AND Apache-2.0 |
 | PP-OCRv6 detection and recognition, text-line orientation | scanned pages and regions with no text (not with *Scanned pages: off*) | 32 MB | Apache-2.0 |
 
+## Text on pictures and scans
+
+ocrs (12 MB) finds the lines and reads Latin letters. Each other script has a model of its own, downloaded the first time it's
+needed into `<home>/models/ocr-scripts`, pinned by revision, size and SHA-256 (`rust/vision/src/scripts.rs`).
+
+| Model | For | Size | Licence |
+|---|---|---|---|
+| [PP-OCRv5 mobile recognisers](https://huggingface.co/PaddlePaddle) (PaddleOCR) | Arabic script, Devanagari, Cyrillic, Greek, Korean, Thai, Tamil, Telugu, Chinese and Japanese | 8 to 17 MB each | Apache-2.0 |
+| [Indic Tiny OCR](https://huggingface.co/sulabhkatiyar/indic-tiny-ocr) (Sulabh Katiyar, made from PP-OCRv5) | Punjabi in Gurmukhi | 22 MB | Apache-2.0 |
+
 ## AI chat models (Settings › AI)
 
 Summaries, Ask, the AI steps in workflows, *Make data* and *Better answer?* use the model you set in **Settings ›
@@ -221,7 +233,7 @@ chat model Fusion runs itself, on your computer, with nothing to install.
 
   ![After Set up AI: Settings › AI with gpt-5-mini already picked for OpenAI, waiting for the key and Save](screenshots/brochure/setupaimodel.jpg)
 
-- **More models.** **Settings › Ask › Models** adds more endpoints. Ask can then answer with several models, and
+- **More models.** **Settings › Search and chats › Models** adds more endpoints. Chats can then answer with several models, and
   *Better answer?* and the Playground can compare them.
 - **Embeddings.** Collection indexes use your AI provider's embeddings when it has them, else the local
   EmbeddingGemma 2 above (`embed_provider: auto`). Each model keeps its own index; see [Search by meaning](search-by-meaning.md).
@@ -252,3 +264,21 @@ trained on your own data, on your computer or on a GPU you rent:
 
 Every trained model is measured against the one in use on held-out examples before Fusion offers to switch, and you
 can always switch back.
+
+## Gender and feelings: how often they're right
+
+Three small tables of weights ship inside Fusion (`rust/steps/assets`, 2 to 12 KB). Each reads a vector another model already
+makes: CLIP's of a face, or the voiceprint's. A guess less sure than its line below is dropped, not asked about.
+
+| Guess | Reads | Fitted on | Kept when | Right, when kept | Where it's weaker |
+|---|---|---|---|---|---|
+| Man's or woman's face | CLIP, the face straightened to 112 × 112 | FairFace, 13,900 faces (CC BY 4.0) | 80% sure or more: 83% of faces | 96.9% of 3,982 faces it hadn't seen | Black faces 93.9%, small children 87% to 92% |
+| Man's or woman's voice | Voiceprint (CAM++) | FLEURS, 2,995 clips in 12 languages (CC BY 4.0), and CREMA-D, 364 clips of 91 actors (ODbL), cleaned as Fusion cleans sound | 80% sure or more: 86% of clips | 98.2%, each language and each actor tried without having been heard | German 77% (and unsure of half), Hindi 91%. Every other language 97% or more |
+| How a face looks | CLIP, as above | CREMA-D, 2,339 clips of 91 actors (ODbL) | 60% sure or more: 17% of faces | 87%, on actors it hadn't seen | Actors' faces, not real life. It seldom says sad, angry or afraid |
+| How a voice sounds | SenseVoice | Already part of Fusion | Whenever it names one | 16 of 18 on CREMA-D, out of 420 clips | It says nothing for most lines |
+
+What a face or a voice looks and sounds like isn't who someone is or what they feel. The datasets call people men or women and
+nothing else, so the guesses do too; answer **Something else** to say otherwise.
+
+What people are doing and the kind of place come from CLIP with no training: on 2,400 photos of 15 actions, 78% of what it
+said was right, and it said something about 42% of them.

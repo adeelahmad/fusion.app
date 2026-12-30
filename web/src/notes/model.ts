@@ -39,9 +39,23 @@ export async function newNote(n: NewNote = {}): Promise<Note | null> {
   }
 }
 
-export async function today() {
+/** A new note that opens as a canvas to draw on. */
+export async function newCanvas(parent?: string) {
   try {
-    navigate((await post<Note>('/api/my-notes/today')).href);
+    let made = await post<Note>('/api/my-notes', {canvas: true, ...parent && {parent}});
+    fresh.add(made.ref);
+    navigate(made.href);
+  } catch (e) {
+    failed(e);
+  }
+}
+
+export const today = () => openDay();
+
+/** A day's note (today's, when no day is said), made if there's none yet. */
+export async function openDay(day?: string) {
+  try {
+    navigate((await post<Note>('/api/my-notes/today', day ? {day} : {})).href);
   } catch (e) {
     failed(e);
   }

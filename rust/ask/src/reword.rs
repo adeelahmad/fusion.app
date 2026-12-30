@@ -110,7 +110,7 @@ impl Ask {
             } else if e.over_budget.is_some() {
                 e.message
             } else {
-                format!("{} couldn't write this. Try again, or pick another model in Settings › Ask.", w.model)
+                format!("{} couldn't write this. Try again, or pick another model in Settings › Search and chats.", w.model)
             }
         })?;
         if reply.finish == "length" {

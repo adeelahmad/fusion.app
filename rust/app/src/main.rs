@@ -3,22 +3,28 @@
 //! behind the front door, to check the port against it.
 
 mod added;
+mod agents;
 mod ask;
 mod ask_model;
+mod askers;
 mod assistant;
 mod briefing;
+mod browsers;
 mod calendar;
 mod chats;
+mod chats_in;
 mod cli;
 mod clips;
 mod copies;
 mod data;
 mod data_graph;
+mod dav;
 mod dbpedia_node;
 mod demo;
 mod dictionary;
 mod ease;
 mod encryption;
+mod everything;
 mod facts_models;
 mod feature_use;
 mod feeds;
@@ -33,8 +39,12 @@ mod imports;
 mod incoming;
 mod learning;
 mod local_ai;
+mod logins;
 mod made;
+mod mail_answer;
 mod market;
+mod marks;
+mod mattermost;
 mod mcp;
 mod memory;
 mod menus;
@@ -47,6 +57,9 @@ mod offline;
 mod original;
 mod phones;
 mod photos;
+mod pilot;
+#[cfg(target_os = "macos")]
+mod pilot_eyes;
 mod place;
 mod plugin;
 mod plugin_calls;
@@ -64,6 +77,7 @@ mod share;
 mod socket;
 mod sources;
 mod spotlight;
+mod storage_features;
 mod synced;
 mod tables;
 mod talk;
@@ -255,6 +269,8 @@ fn leave(code: ExitCode) -> ExitCode {
 }
 
 fn run() -> ExitCode {
+    // a crash writes no copy of the memory, where the archive's key is
+    fusion_secret::no_dumps();
     // where the home is (ADR-188), before anything reads it: a drive that isn't connected is waited for, and the last of a
     // move is done
     {
@@ -299,13 +315,20 @@ fn run() -> ExitCode {
     fusion_catalogue::people::register();
     fusion_reads::homes::register();
     fusion_reads::shelf::register();
+    fusion_reads::moments::register();
+    fusion_reads::unsure::register();
     fusion_reads::shelf::refresh_with(fusion_steps::shelf::pick_files);
     fusion_reads::todos::register();
     fusion_reads::links::register();
+    // every event once, for search and links (ADR-202)
+    fusion_calendar::index::register();
     // fine-tuning the embedding model (ADR-034): its extension, and the adapter search by meaning uses
     fusion_tune::register();
     // facts and questions in every resource's text (ADR-118): the extension, and the models that find them
     fusion_facts::register();
+    // what models found, asked about and confirmed by the person (ADR-222)
+    fusion_confirm::register();
+    fusion_steps::who::register();
     fusion_facts::make::set_models(facts_models::load);
     // the models kept without a place in the memory budget, let go when idle or paused all the same
     fusion_memory::also("the question writer", fusion_facts::make::let_go);
@@ -321,7 +344,11 @@ fn run() -> ExitCode {
     fusion_files::register();
     // documents filed under people (ADR-148), and the numbers on them kept from whatever leaves this computer
     fusion_papers::register();
+    // the cards people have in address books, on Fusion's own record of a person (ADR-203)
+    fusion_contacts::register();
     fusion_gallery::register();
+    // what the sites followed wrote (ADR-206)
+    fusion_catalogue::extend::register(feeds::posts::EXTENSION);
     fusion_config::screen::set(fusion_papers::hidden::SCREEN);
     let _ = fusion_mcp::tools::SCREEN.set(fusion_papers::hidden::mask);
     let _ = fusion_telegram::bot::SCREEN.set(fusion_papers::hidden::mask);
@@ -407,6 +434,10 @@ fn run() -> ExitCode {
     // fusion import …: notes from Trilium, Notion and Apple Notes (ADR-176)
     if words.first().is_some_and(|w| w == "import") {
         return imports::command(&words[1..]);
+    }
+    // fusion export-everything: all of it in open formats (ADR-219)
+    if words.first().is_some_and(|w| w == "export-everything") {
+        return everything::command(&words[1..]);
     }
     // fusion grep …: a folder where it is, by words and by meaning (ADR-191)
     if words.first().is_some_and(|w| w == "grep") {
@@ -996,6 +1027,11 @@ async fn serve(
         home_place::start(api.clone());
         // (what's fetched, such as a model, stays within the limit under Storage)
         let _ = fusion_ml::fetch::ROOM.set(added::room);
+        // (and nothing is fetched for a feature that's off, ADR-213)
+        let _ = fusion_ml::fetch::ALLOWED.set(storage_features::may_download);
+        let _ = fusion_candle::fetch::ALLOWED.set(storage_features::may_download);
+        let _ = fusion_vision::models::ALLOWED.set(storage_features::may_download);
+        let _ = fusion_layout::models::ALLOWED.set(storage_features::may_download);
         fusion_server::runtime::start(api, &host, port, watch).await;
     }
     // Started by a supervisor (pytts serve, the desktop app): stop with it, however it ends.
@@ -1018,12 +1054,15 @@ async fn serve(
     phones::links_open_at(&phones);
     // the Telegram bot (rust/telegram: alerts from the notifications, questions to Ask; long polling, no port)
     let telegram = telegram::start(&units_env, &host, port).await;
+    // Mattermost (rust/mattermost: chosen channels read in, questions answered; Fusion calls it, no port)
+    let mattermost = mattermost::start(&units_env, &host, port).await;
     let app = app_routes(
         ask_routes(env, &host),
         &units_env,
         &host,
         mcp.clone(),
         telegram.clone(),
+        mattermost.clone(),
         phones.clone(),
     )
     .with_state(original.clone());
@@ -1060,6 +1099,7 @@ async fn serve(
             status = stopping.ended() => Ended::Original(status),
             () = fusion_server::restart_asked() => Ended::Original(ports::RESTART),
         };
+        let _ = tokio::task::spawn_blocking(logins::ended).await;
         // (a recording that's going is on the disk first, whatever else takes its time)
         let _ = tokio::task::spawn_blocking(recorder::end).await;
         done.cancel(); // (the file socket stops taking requests too)
@@ -1085,6 +1125,9 @@ async fn serve(
     }
     if let Some(t) = &telegram {
         t.stop().await; // what it read is confirmed to Telegram, so it isn't read again
+    }
+    if let Some(m) = &mattermost {
+        m.stop().await; // (where each channel was read to is kept)
     }
     flows::stop().await; // (Fusion's flow runner: running items finish, or go back to ready for the next start)
     fusion_stores::repository::quit(); // (a backup under way goes on at the next start)
@@ -1146,8 +1189,14 @@ fn start_services(alone: bool) {
     fusion_reads::api::add_handler(fusion_resources::api::route);
     // the picture of an area highlighted on a PDF (`/api/resource-highlights/{id}/image`, ADR-177)
     fusion_reads::api::add_handler(fusion_documents::excerpt::route);
+    // a document to look at: its pages, rows or words
+    fusion_reads::api::add_handler(fusion_documents::show::route);
     // Repair hears its cleaned clips with the whisper.cpp in this program (set once: a second start keeps it)
     let _ = fusion_server::repair::HEAR.set(voice::hear_clip);
+    // the words transcription wasn't sure of
+    fusion_reads::api::add_handler(fusion_reads::unsure::route);
+    // subtitles made elsewhere taken as a recording's transcript
+    fusion_reads::api::add_handler(fusion_reads::subtitles::route);
     // screen capture (`/api/capture…`, ADR-045): its settings and the recorder this process runs
     fusion_reads::api::add_handler(fusion_server::capture::route);
     // the Python node (`/api/python…`, P6b), before the flows' routes: a flow saved from the canvas has its
@@ -1186,6 +1235,8 @@ fn start_services(alone: bool) {
     // search over every kind of file with operators, tabs and tools (`/api/search/all…`, ADR-141)
     fusion_reads::api::add_handler(fusion_steps::finder::route);
     fusion_reads::api::add_handler(fusion_steps::shelf::route);
+    // moments of recordings kept as clips (`/api/moments`, ADR-209)
+    fusion_reads::api::add_handler(fusion_reads::moments::route);
     fusion_reads::api::add_handler(fusion_steps::decide::route);
     fusion_reads::api::add_handler(fusion_steps::checks::route);
     // a live camera or microphone read as it goes, nothing kept (`/api/live`, ADR-179)
@@ -1231,6 +1282,10 @@ fn start_services(alone: bool) {
     fusion_reads::api::add_handler(copies::route);
     // where the home folder is, and moving it (`/api/home…`, ADR-188)
     fusion_reads::api::add_handler(home_place::route);
+    // everything out in open formats (`/api/everything…`, ADR-219)
+    fusion_reads::api::add_handler(fusion_export::api::route);
+    // what each feature takes, and turning one off (`/api/storage/features…`, ADR-213)
+    fusion_reads::api::add_handler(storage_features::route);
     // examples from a spreadsheet, CSV or JSON file
     fusion_reads::api::add_handler(tables::route);
     fusion_reads::api::add_handler(encryption::route);
@@ -1250,6 +1305,8 @@ fn start_services(alone: bool) {
     fusion_reads::api::add_handler(imports::route);
     // cameras, microphones, screens and windows recorded at once (`/api/recorder…`, ADR-158)
     fusion_reads::api::add_handler(recorder::route);
+    // using the apps on this Mac when told to in plain words (`/api/pilot…`, ADR-218)
+    fusion_reads::api::add_handler(pilot::route);
     // the serverless track's functions (`/api/functions…`, ADR-106, ADR-114)
     fusion_reads::api::add_handler(functions::route);
     dbpedia_node::install(fusion_reads::api::home(&api));
@@ -1275,6 +1332,7 @@ fn start_services(alone: bool) {
     fusion_reads::api::add_handler(fusion_tune::api::route);
     // a resource's Facts and Questions tabs (`/api/facts…`, ADR-118)
     fusion_reads::api::add_handler(fusion_facts::api::route);
+    fusion_reads::api::add_handler(fusion_confirm::api::route);
     // Catch up (`/api/catch-up…`, ADR-144)
     fusion_reads::api::add_handler(fusion_catchup::api::route);
     // Worth knowing: what files say together (`/api/noticed…`, ADR-153)
@@ -1295,6 +1353,8 @@ fn start_services(alone: bool) {
     // documents and family (`/api/papers…`, `/api/family…`, ADR-148)
     fusion_papers::api::guard(&api);
     fusion_reads::api::add_handler(fusion_papers::api::route);
+    // `/api/contacts…` (ADR-203)
+    fusion_reads::api::add_handler(fusion_contacts::api::route);
     // and the "same or not" adapters the owner picked (ADR-082): faces, voices and pictures compared through them
     fusion_tune::same::view::load(&fusion_reads::api::home(&api));
     // refining datasets (`/api/refine…`, ADR-056): OpenRefine (a VM of Fusion's own, or the owner's) and Python fixes
@@ -1348,6 +1408,8 @@ fn start_services(alone: bool) {
     if alone || original::owns("notify") {
         // birthdays and other days of people, told in the bell in time (ADR-193)
         fusion_papers::days::start(api.clone());
+        // address books kept in step, and people with their contacts (ADR-203)
+        fusion_contacts::far::start(api.clone());
         fusion_reads::notify::start(api.clone());
     }
     if alone || original::owns("backup") {
@@ -1405,6 +1467,7 @@ fn app_routes(
     host: &str,
     mcp: Option<std::sync::Arc<fusion_mcp::Mcp>>,
     telegram: Option<std::sync::Arc<fusion_telegram::Telegram>>,
+    mattermost: Option<std::sync::Arc<fusion_mattermost::Mattermost>>,
     phones: phones::PhonesState,
 ) -> axum::Router<original::Original> {
     ask.merge(mcp::routes(env, host, mcp.clone()))
@@ -1412,14 +1475,21 @@ fn app_routes(
         .merge(remote::routes(env, host, mcp))
         // the assistant docked on every page: its mode, questions, steps (ADR-126)
         .merge(assistant::router(env, host))
+        .merge(marks::router(env, host)) // what waits, and agents at work, on the bar's buttons
         .merge(namespaces::router(env, host))
         .merge(telegram::routes(env, host, telegram))
+        .merge(mattermost::routes(env, host, mattermost))
         // a plugin's calls of the API: its screens', and its programs' with its token (ADR-162)
         .merge(plugin_calls::router(host, mcp::home(env)))
         .merge(phones::router(phones))
+        .merge(pilot::router()) // using this Mac's apps (ADR-218)
+        // the browser extension and the browsers it's in (ADR-208)
+        .merge(browsers::router(env, host))
         .merge(recorder::router()) // cameras, microphones and screens at once (ADR-158)
         .merge(triage::router()) // failed files (rust/server triage): Rust's own routes
         .merge(units::router())
+        // what a feature that's off isn't asked for (ADR-213)
+        .layer(axum::middleware::from_fn(storage_features::layer))
         // counts which parts of the app are used, only when usage statistics are on (ADR-107)
         .layer(axum::middleware::from_fn(usage::layer))
         // and which features you use, on this computer only (ADR-165)
@@ -1436,6 +1506,7 @@ fn ask_routes(env: &Env, host: &str) -> axum::Router<original::Original> {
     match fusion_ask::Ask::new(env.clone()) {
         Ok(ask) => {
             sent::read_links_with(ask.clone());
+            everything::set_up(ask.clone(), env);
             // every app action as the assistant's tools, under its permission mode (ADR-126)
             ask.set_assist(assistant::shared(std::path::Path::new(&home)));
             let state = ask::AskState {
@@ -1447,6 +1518,9 @@ fn ask_routes(env: &Env, host: &str) -> axum::Router<original::Original> {
                 .merge(added::router(state.clone()))
                 .merge(feeds::router(state.clone()))
                 .merge(calendar::router(state.clone()))
+                .merge(agents::router(state.clone()))
+                .merge(logins::router(state.clone()))
+                .merge(dav::router(state.clone()))
                 .merge(briefing::router(state.clone()))
                 .merge(data::router(state.clone()))
                 .merge(folder_search::router(state.clone()))
@@ -1454,7 +1528,9 @@ fn ask_routes(env: &Env, host: &str) -> axum::Router<original::Original> {
                 .merge(share::router(state.clone()))
                 .merge(gym::router(state.clone()))
                 .merge(talk::router(state.clone()))
+                .merge(askers::router(state.clone(), &mcp::home(env)))
                 .merge(write::router(state.clone()))
+                .merge(mail_answer::router(state.clone()))
                 .merge(writing::router(state.clone()))
                 .merge(search::router(state))
         }
@@ -1894,6 +1970,7 @@ mod router_tests {
             super::ask_routes(&env, "127.0.0.1"),
             &env,
             "127.0.0.1",
+            None,
             None,
             None,
             super::phones::state(&env, "127.0.0.1", 0, None),

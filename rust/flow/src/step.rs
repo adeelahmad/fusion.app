@@ -13,6 +13,7 @@ use serde_json::{Value, json};
 use tokio_util::sync::CancellationToken;
 
 use crate::error::{Problem, StepError};
+use crate::flow::Flow;
 use crate::predicate::{FactSource, Predicate, ResourceView};
 use crate::retry::RetryPolicy;
 use crate::types::Port;
@@ -601,6 +602,19 @@ pub trait Host: Send + Sync + 'static {
         None
     }
 
+    /// How far ahead of UTC the clock on the wall is at a moment, in seconds: what a schedule at a time of day goes by
+    /// (ADR-205).
+    fn utc_offset(&self, _at: f64) -> i64 {
+        0
+    }
+
+    /// Whether a flow whose schedule is due has anything to do (ADR-205): one that waits for something new to come in
+    /// starts no run, and so leaves no line in the history, until there is something. Asked on the scheduler's thread,
+    /// so it answers at once.
+    fn worth_starting(&self, _flow: &Flow) -> bool {
+        true
+    }
+
     /// Sends an event to the app's bus (`Api::publish`): `flow.run`, `flow.progress`, `flow.item`.
     fn publish(&self, _event: &Value) {}
 
@@ -623,6 +637,12 @@ pub trait Host: Send + Sync + 'static {
     /// `flows: {"<id>": false}`). Runs started by hand aren't asked.
     fn admits(&self, _flow: &str, _resource: &ResourceView) -> bool {
         true
+    }
+
+    /// Why a step doesn't run now, whoever asked: the feature it is, is off (ADR-213). It's skipped with this said, and
+    /// the steps after it get nothing from it.
+    fn off(&self, _step: &str) -> Option<String> {
+        None
     }
 
     /// The host itself, for steps that know its type (`env.host.as_any().downcast_ref::<AppHost>()`).

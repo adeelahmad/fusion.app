@@ -12,6 +12,7 @@ import {
 } from '@react-spectrum/ai';
 import {comment, mag} from '@react-spectrum/ai/loader';
 import {ActionButton} from '@react-spectrum/s2/ActionButton';
+import {ToggleButton} from '@react-spectrum/s2/ToggleButton';
 import {Button} from '@react-spectrum/s2/Button';
 import {Checkbox} from '@react-spectrum/s2/Checkbox';
 import {DialogContainer, DialogTrigger} from '@react-spectrum/s2/Dialog';
@@ -27,7 +28,7 @@ import Add from '@react-spectrum/s2/icons/Add';
 import ChevronLeft from '@react-spectrum/s2/icons/ChevronLeft';
 import History from '@react-spectrum/s2/icons/History';
 import {Asked, AT, completions, plainly, question, tagged} from '../mention/ask';
-import {get, useApi, ChatSummary, ChatMessage} from '../api';
+import {get, post, useApi, ChatSummary, ChatMessage} from '../api';
 import {ago, plural} from '../format';
 import {describe, JobEvent, toolLabel} from '../jobs';
 import {
@@ -40,7 +41,9 @@ import {useFit} from './ChatPanel';
 import {download} from '../download';
 import {RunOnPicker} from './RunOn';
 import {ChatPick, CollectFromChatsDialog, ExportChatsDialog} from './AskExport';
+import {AnswerTools, QuestionTools, TurnsContext, type Turns, type Versions} from './AskTurn';
 import {ChatChange, ChatChangesDialog} from './AskChanges';
+import {appName, ChatAct, ChatActDialog, ChatFiles, ChatHead, ChatMenu, HistoryFilter, useHistory} from '../chats/history';
 import {Question, answerQuestion, overview, undoStep, waiting} from '../assistant/assistant';
 import {ModePicker, ModeWarning, useMode} from '../assistant/ModePicker';
 import '../assistant/assistant.css';
@@ -71,8 +74,8 @@ const TOOL_LABELS: Record<string, string> = {
   what_it_learned_from: 'Looking at what it learned from',
   graph_find: 'Looking in the graph',
   graph_walk: 'Walking the graph',
-  search_conversations: 'Looking through earlier conversations',
-  read_conversation: 'Reading an earlier conversation',
+  search_conversations: 'Looking through earlier chats',
+  read_conversation: 'Reading an earlier chat',
   read_recording: 'Reading a transcript',
   recording_info: 'Looking at a recording',
   list_recordings: 'Listing recordings',
@@ -247,7 +250,7 @@ function Sources({sources}: {sources: AskSource[]}) {
           ...recs.map(s => <SourceListItem key={`r${s.id}`} href={`/file/${s.id}`}>{`#${s.id} ${s.name}`}</SourceListItem>),
           ...web.map(s => <SourceListItem key={`w${s.n}`} href={s.url} target="_blank" rel="noreferrer">{`W${s.n} ${s.title || s.url}`}</SourceListItem>),
           ...files.map(s => <SourceListItem key={`f${s.n}`}>{`F${s.n} ${s.path}${s.lines?.length ? ` (line ${s.lines.slice(0, 5).join(', ')})` : ''}`}</SourceListItem>),
-          ...talks.map(s => <SourceListItem key={`c${s.n}`} href={conversationHref(s)}>{`C${s.n} ${s.title || 'An earlier conversation'}${s.about && s.about !== 'Ask' ? ` (${s.about})` : ''}`}</SourceListItem>)
+          ...talks.map(s => <SourceListItem key={`c${s.n}`} href={conversationHref(s)}>{`C${s.n} ${s.title || 'An earlier chat'}${s.about && s.about !== 'Ask' && s.about !== 'Chats' ? ` (${s.about})` : ''}`}</SourceListItem>)
         ]}
       </SourceList>
     </MessageSource>
@@ -312,7 +315,7 @@ function QuestionCard({q}: {q: Question}) {
       )}
       <div className={style({display: 'flex', gap: 8, flexWrap: 'wrap'})}>
         <Button size="S" variant="accent" isDisabled={busy} onPress={() => reply('once')}>Allow once</Button>
-        {q.for_chat && <Button size="S" variant="secondary" isDisabled={busy} onPress={() => reply('chat')}>{q.local ? 'Allow in this conversation' : 'Allow this in this conversation'}</Button>}
+        {q.for_chat && <Button size="S" variant="secondary" isDisabled={busy} onPress={() => reply('chat')}>{q.local ? 'Allow in this chat' : 'Allow this in this chat'}</Button>}
         <Button size="S" variant="secondary" fillStyle="outline" isDisabled={busy} onPress={() => reply('no')}>Don’t allow</Button>
       </div>
     </div>
@@ -333,7 +336,7 @@ function spokenQuestion(q: Question): string {
   return `${what} ${needsPress(q) ? 'Choose on the screen.' : 'Yes, or no?'}`;
 }
 
-export function AskPanel({suggestions = [], initial, chat, height = 640, onAnswered, scope, placeholder, assistant, onChat, with: with_, now, talk}: {
+export function AskPanel({suggestions = [], initial, chat, height = 640, onAnswered, scope, placeholder, assistant, onChat, with: with_, now, talk, page, find}: {
   suggestions?: string[]; initial?: string; onAnswered?: (r: AskResult | null) => void;
   /** A CSS height, or 'fit': the window's height less the header (as the chat panel's). */
   height?: number | string;
@@ -353,9 +356,14 @@ export function AskPanel({suggestions = [], initial, chat, height = 640, onAnswe
   now?: {text: string; n: number};
   /** A conversation by voice to begin (each `n` once): hands-free, about these things if there are any. */
   talk?: {n: number; about: {ref: string; name: string}[]};
+  /** The Chats page: every chat can be searched, narrowed, named, starred and deleted, and the address follows. */
+  page?: boolean;
+  /** The words the page's list opens with. */
+  find?: string;
 }) {
   let opts = useApi<AskOptions>('/api/ask/options');
-  let chats = useApi<ChatSummary[]>(scope?.collection_id != null ? `/api/chats?collection=${scope.collection_id}`
+  let hist = useHistory(!!page, find);
+  let chats = useApi<ChatSummary[]>(page ? null : scope?.collection_id != null ? `/api/chats?collection=${scope.collection_id}`
     : scope?.file_id != null ? `/api/chats?file=${scope.file_id}` : '/api/chats');
   let o = opts.data;
   let [choice, setChoice] = useState<AskChoice | null>(null);
@@ -368,7 +376,9 @@ export function AskPanel({suggestions = [], initial, chat, height = 640, onAnswe
   // picking conversations to export or to make a collection from
   let [selecting, setSelecting] = useState(false);
   let [picked, setPicked] = useState<Set<number>>(new Set());
-  let [dialog, setDialog] = useState<{kind: 'export' | 'collect'; chats: ChatPick} | {kind: 'changes'} | null>(null);
+  let [dialog, setDialog] = useState<{kind: 'export' | 'collect'; chats: ChatPick} | {kind: 'changes'} | {kind: 'act'; act: ChatAct} | null>(null);
+  // the chat that's open, as the list has it (it may be further down the list than what's shown)
+  let [head, setHead] = useState<ChatHead | null>(null);
   let [run, setRun] = useState<{id: string; events: JobEvent[]; text: string; label: string} | null>(null);
   let [files, setFiles] = useState<AskAttachment[]>([]);
   // what a conversation by voice is about: its first question says so
@@ -451,6 +461,18 @@ export function AskPanel({suggestions = [], initial, chat, height = 640, onAnswe
     reloadChanges();
   }, [changedSoFar, reloadChanges]);
   let changed = changes.data?.changes || [];
+  // the versions there are of its questions, and how its answers are marked (read again when an answer is in)
+  let turns = useApi<Versions>(chatId != null && !run ? `/api/ask/chats/${chatId}/versions` : null);
+  let numberOf = useMemo(() => new Map(messages.filter(m => m.role === 'user').map((m, i) => [m.id, i])), [messages]);
+  let showVersion = async (version: number) => {
+    try {
+      await post(`/api/ask/chats/${chatId}/versions/${version}/show`);
+      await open(chatId!);
+      turns.reload();
+    } catch (e: any) {
+      ToastQueue.negative(e.message || String(e));
+    }
+  };
   let questions = useMemo(() => (run ? waiting(run.events as any) : []), [run]);
 
   let asking = questions.at(-1) ?? null;
@@ -523,6 +545,7 @@ export function AskPanel({suggestions = [], initial, chat, height = 640, onAnswe
       setChatId(view.chat_id);
     }
     chats.reload();
+    hist.reload();
     if (view.result?.collection) {
       collectionsChanged();
     }
@@ -544,15 +567,49 @@ export function AskPanel({suggestions = [], initial, chat, height = 640, onAnswe
   let items = useMemo(() => [...messages, ...live], [messages, live]);
   let lastAnswer = useMemo(() => messages.filter(m => m.role === 'assistant').at(-1), [messages]);
 
+  // A chat opens at its end. The list can lose the end while its rows and pictures are still being measured (a slow
+  // computer), so it's held there for a moment, until the person scrolls.
+  let thread = useRef<HTMLDivElement>(null);
+  let [opened, setOpened] = useState(0);
+  let [options, setOptions] = useState(false);
+  useEffect(() => {
+    let box = thread.current;
+    if (!opened || !box) {
+      return;
+    }
+    let times = 0;
+    let hold = window.setInterval(() => {
+      let list = box.querySelector('[role="grid"]');
+      if (list && list.scrollHeight - list.clientHeight - list.scrollTop > 1) {
+        list.scrollTop = list.scrollHeight;
+      }
+      if (++times >= 30) {
+        stop();
+      }
+    }, 100);
+    let does = ['wheel', 'touchstart', 'pointerdown', 'keydown'] as const;
+    let stop = () => {
+      window.clearInterval(hold);
+      does.forEach(d => box.removeEventListener(d, stop));
+    };
+    does.forEach(d => box.addEventListener(d, stop, {passive: true}));
+    return stop;
+  }, [opened]);
+
   let open = async (id: number) => {
     ctl.current?.abort();
+    window.clearTimeout(saving.current);
     setRun(null);
     setChatId(id);
     let [c, own] = await Promise.all([
-      get<{messages: ChatMessage[]}>(`/api/chats/${id}`),
+      get<{messages: ChatMessage[]}>(`/api/chats/${id}`).catch((e: any) => {
+        setMessages([{id: 'x', role: 'alert', text: e.message}]);
+        throw e;
+      }),
       chatSettings(id).catch(() => null)
     ]);
     setMessages(toMessages(c.messages));
+    setOpened(n => n + 1);
     if (own) {
       setChoice(choiceOf(own.settings, o ? defaultChoice(o) : own.defaults));
     }
@@ -560,8 +617,10 @@ export function AskPanel({suggestions = [], initial, chat, height = 640, onAnswe
 
   // a conversation linked to (?chat=12): opened once
   useEffect(() => {
-    if (chat) {
+    if (chat && chat !== chatId) {
       open(chat).catch(() => {});
+    } else if (page && !chat && chatId != null) {
+      startNew();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [chat]);
@@ -588,24 +647,29 @@ export function AskPanel({suggestions = [], initial, chat, height = 640, onAnswe
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [now, choice, running]);
 
-  let ask = async (question: string) => {
+  // `instead`: another go at the conversation's question of that number; what was there is kept as a version
+  let ask = async (question: string, instead?: number) => {
     if (!question.trim() || running || !choice) {
       return;
     }
-    if (about.length) {
+    if (about.length && instead == null) {
       question = `About ${about.map(tagged).join(' and ')}: ${question}`;
       setAbout([]);
     }
-    let attached = files;
-    let base: Message[] = [...messages, {id: `u${Date.now()}`, role: 'user', text: question,
-      meta: attached.length ? {attachments: attached.map(f => ({name: f.name, size: f.size}))} : undefined}];
+    let attached = instead == null ? files : [];
+    let before = messages;
+    let from = instead == null ? -1 : messages.findIndex(m => numberOf.get(m.id) === instead);
+    let base: Message[] = [...(from < 0 ? messages : messages.slice(0, from)), {id: `u${Date.now()}`, role: 'user', text: question,
+      meta: attached.length ? {attachments: attached.map(f => ({name: f.name, size: f.size}))} : from < 0 ? undefined : messages[from].meta}];
     setMessages(base);
-    setFiles([]);
+    if (instead == null) {
+      setFiles([]);
+    }
     try {
       // doing things in the app (ADR-154) goes step by step: room for more steps than a quick question
       let own = assistant ? {assistant: true, steps: Math.max(choice.steps || 0, 40), minutes: Math.max(choice.minutes || 0, 30)}
         : acts ? {act: true, steps: Math.max(choice.steps || 0, 24), minutes: Math.max(choice.minutes || 0, 15)} : {};
-      let r = await startAsk({...choice, ...own, ...(scope || {}), question, chat_id: chatId,
+      let r = await startAsk({...choice, ...own, ...(scope || {}), question, chat_id: chatId, ...(instead == null ? {} : {instead_of: instead}),
         ...(attached.length ? {attachments: attached.map(f => ({name: f.name, data: f.data}))} : {})});
       if (r.chat_id) {
         setChatId(r.chat_id);
@@ -617,8 +681,10 @@ export function AskPanel({suggestions = [], initial, chat, height = 640, onAnswe
       }
       follow(r.run, base);
     } catch (e: any) {
-      setFiles(attached);
-      setMessages([...base, {id: `x${Date.now()}`, role: 'alert', text: e.message}]);
+      if (instead == null) {
+        setFiles(attached);
+      }
+      setMessages([...(instead == null ? base : before), {id: `x${Date.now()}`, role: 'alert', text: e.message}]);
     }
   };
 
@@ -685,7 +751,20 @@ export function AskPanel({suggestions = [], initial, chat, height = 640, onAnswe
     setChoice(o ? defaultChoice(o) : null);
   };
 
-  let list = chats.data || [];
+  let list: ChatSummary[] = page ? hist.chats : chats.data || [];
+  let mine = page ? (hist.chats.find(c => c.id === chatId) || (head?.id === chatId ? head : null)) : null;
+  useEffect(() => {
+    if (mine) {
+      setHead(mine);
+    }
+  }, [mine]);
+  let gone = (ids: number[]) => {
+    if (chatId != null && ids.includes(chatId)) {
+      startNew();
+    }
+    setSelecting(false);
+    setPicked(new Set());
+  };
   let empty = messages.length === 0 && !run;
   let problem = o && !o.ai.ready && choice?.endpoint === 'main' ? `Set up an AI provider in Settings first (${o.ai.problem}).` : undefined;
   // the model's own search goes with the model: OpenAI's, Anthropic's and Gemini's have one
@@ -694,7 +773,7 @@ export function AskPanel({suggestions = [], initial, chat, height = 640, onAnswe
   let usableWeb = (o?.sources.web.backends || []).filter(b => b.usable && (b.name !== 'model' || ownSearch));
   let sourcesLabel = choice ? [
     choice.recordings && 'Recordings',
-    choice.conversations && 'Conversations',
+    choice.conversations && 'Chats',
     choice.web && 'Web',
     (choice.folders.length + (choice.dirs?.length || 0)) && plural(choice.folders.length + (choice.dirs?.length || 0), 'folder')
   ].filter(Boolean).join(', ') || 'No sources' : 'Sources';
@@ -705,7 +784,7 @@ export function AskPanel({suggestions = [], initial, chat, height = 640, onAnswe
       if (!meaning || meaning.problem) {
         return meaning?.problem ? ` (${meaning.problem})` : '';
       }
-      return meaning.indexed ? ` (${meaning.indexed} of ${plural(meaning.recordings, 'recording')} indexed)` : ' (not built yet: Ask settings)';
+      return meaning.indexed ? ` (${meaning.indexed} of ${plural(meaning.recordings, 'recording')} indexed)` : ' (not built yet: Settings › Search and chats)';
     }
     if (key === 'graph') {
       return graph?.available ? ` (${plural(graph.entities, 'name')})` : ' (nothing in it yet)';
@@ -731,7 +810,7 @@ export function AskPanel({suggestions = [], initial, chat, height = 640, onAnswe
           setSelecting(!selecting);
           setPicked(new Set());
         }}>{selecting ? 'Done' : 'Select'}</ActionButton>
-        {!selecting && <ActionButton size="S" isQuiet onPress={() => setDialog({kind: 'export', chats: scope ? list.map(c => c.id) : 'all'})}>Export all</ActionButton>}
+        {!selecting && <ActionButton size="S" isQuiet onPress={() => setDialog({kind: 'export', chats: page ? hist.all : scope ? list.map(c => c.id) : 'all'})}>{page && (hist.asked || hist.show !== 'all') ? 'Export these' : 'Export all'}</ActionButton>}
         {selecting && (
           <ActionButton size="S" isQuiet onPress={() => setPicked(pickedList.length === list.length ? new Set() : new Set(list.map(c => c.id)))}>
             {pickedList.length === list.length ? 'Clear' : 'Select all'}
@@ -743,6 +822,7 @@ export function AskPanel({suggestions = [], initial, chat, height = 640, onAnswe
           <span aria-live="polite" className={style({font: 'ui-xs', color: 'neutral-subdued'})}>{`${pickedList.length} selected`}</span>
           <ActionButton size="S" isDisabled={!pickedList.length} onPress={() => setDialog({kind: 'export', chats: pickedList})}>Export</ActionButton>
           <ActionButton size="S" isDisabled={!pickedList.length} onPress={() => setDialog({kind: 'collect', chats: pickedList})}>Make a collection</ActionButton>
+          {page && <ActionButton size="S" isDisabled={!pickedList.length} onPress={() => setDialog({kind: 'act', act: {kind: 'delete', chats: list.filter(c => picked.has(c.id))}})}>Delete</ActionButton>}
         </div>
       )}
     </div>
@@ -750,8 +830,9 @@ export function AskPanel({suggestions = [], initial, chat, height = 640, onAnswe
 
   let historyList = (
     <>
+      {page && <HistoryFilter h={hist} />}
       {selectBar}
-      {!list.length && <span className={style({font: 'body-xs', color: 'neutral-subdued'})}>Conversations are kept here.</span>}
+      {!list.length && !(page && (hist.loading || hist.asked || hist.show !== 'all')) && <span className={style({font: 'body-xs', color: 'neutral-subdued'})}>{page ? 'Your chats are kept here. Import brings in the ones you had in other apps.' : 'Chats are kept here.'}</span>}
       {list.map(c => {
         let item = (
           <button key={c.id} type="button" onClick={() => {
@@ -759,16 +840,26 @@ export function AskPanel({suggestions = [], initial, chat, height = 640, onAnswe
             open(c.id);
           }} aria-current={c.id === chatId ? 'true' : undefined} className={historyItem({isCurrent: c.id === chatId})}>
             <span className={style({font: 'ui-sm', display: 'block', truncate: true})}>{plainly(c.title || '')}</span>
-            <span className={style({font: 'ui-xs', color: 'neutral-subdued'})}>{ago(c.updated)}{c.questions ? ` · ${plural(c.questions, 'question')}` : ''}</span>
+            <span className={style({font: 'ui-xs', color: 'neutral-subdued'})}>{[(c as ChatHead).starred && '★', (c as ChatHead).source && (c as ChatHead).source !== 'fusion' && appName((c as ChatHead).source), ago(c.updated), c.questions && plural(c.questions, 'question')].filter(Boolean).join(' · ')}</span>
+            {(c as ChatHead).snippet && <small>{plainly((c as ChatHead).snippet!)}</small>}
           </button>
         );
+        if (page && !selecting) {
+          item = (
+            <div key={c.id} className="fu-chatrow">
+              {item}
+              <ChatMenu quiet c={c as ChatHead} onAct={act => setDialog({kind: 'act', act})} onExport={() => setDialog({kind: 'export', chats: [c.id]})} />
+            </div>
+          );
+        }
         return selecting ? (
           <div key={c.id} className={style({display: 'flex', alignItems: 'center', gap: 4, minWidth: 0})}>
-            <Checkbox aria-label={`Select ${c.title || `conversation ${c.id}`}`} isSelected={picked.has(c.id)} onChange={on => togglePick(c.id, on)} />
+            <Checkbox aria-label={`Select ${c.title || `chat ${c.id}`}`} isSelected={picked.has(c.id)} onChange={on => togglePick(c.id, on)} />
             <div className={style({flexGrow: 1, minWidth: 0})}>{item}</div>
           </div>
         ) : item;
       })}
+      {page && hist.canMore && <ActionButton isQuiet onPress={hist.more}>Show more</ActionButton>}
     </>
   );
 
@@ -777,7 +868,7 @@ export function AskPanel({suggestions = [], initial, chat, height = 640, onAnswe
 
   let controls = choice && o && (
     <div className={style({display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap'})}>
-      <Picker aria-label="Model" size="S" value={modelKey(choice.endpoint, choice.model)} styles={style({width: 220})}
+      <Picker aria-label="Model" size="S" value={modelKey(choice.endpoint, choice.model)} styles={style({width: {default: 220, isPage: 144}})({isPage: !!page})}
         onChange={k => {
           let [endpoint, ...rest] = String(k).split('::');
           change({endpoint, model: rest.join('::')});
@@ -822,16 +913,16 @@ export function AskPanel({suggestions = [], initial, chat, height = 640, onAnswe
                 </Checkbox>
                 {choice.fixes && (
                   <span className={style({font: 'body-xs', color: 'neutral-subdued'})}>
-                    The AI may correct misheard words, speakers, names and duplicates. Each one is listed under Changes above the conversation, with Undo.
+                    The AI may correct misheard words, speakers, names and duplicates. Each one is listed under Changes above the chat, with Undo.
                   </span>
                 )}
               </div>
             )}
             <Checkbox isSelected={choice.conversations} onChange={v => change({conversations: v})}>
-              {`Earlier conversations${o.sources.conversations ? ` (${o.sources.conversations.count})` : ''}`}
+              {`Earlier chats${o.sources.conversations ? ` (${o.sources.conversations.count})` : ''}`}
             </Checkbox>
             <Checkbox isSelected={choice.web} isDisabled={!usableWeb.length} onChange={v => change({web: v})}>
-              {usableWeb.length ? `The web (${usableWeb.map(b => b.label).join(', then ')})` : 'The web (set up a search in Ask settings)'}
+              {usableWeb.length ? `The web (${usableWeb.map(b => b.label).join(', then ')})` : 'The web (set up a search in Settings › Search and chats)'}
             </Checkbox>
             {o.sources.folders.length ? (
               <>
@@ -844,9 +935,9 @@ export function AskPanel({suggestions = [], initial, chat, height = 640, onAnswe
                 ))}
               </>
             ) : (
-              <span className={style({font: 'body-xs', color: 'neutral-subdued'})}>No folders in Ask settings yet.</span>
+              <span className={style({font: 'body-xs', color: 'neutral-subdued'})}>No folders in Settings › Search and chats yet.</span>
             )}
-            <span className={style({font: 'detail-sm', color: 'neutral-subdued', marginTop: 4})}>This conversation’s own folders (read only; nothing outside them)</span>
+            <span className={style({font: 'detail-sm', color: 'neutral-subdued', marginTop: 4})}>This chat’s own folders (read only; nothing outside them)</span>
             {(choice.dirs || []).map(d => (
               <div key={d} className={style({display: 'flex', gap: 4, alignItems: 'center'})}>
                 <span className={style({font: 'body-xs', flexGrow: 1, truncate: true})} title={d}>{d}</span>
@@ -878,7 +969,7 @@ export function AskPanel({suggestions = [], initial, chat, height = 640, onAnswe
               </span>
             )}
             <span className={style({font: 'body-xs', color: 'neutral-subdued', marginTop: 4})}>
-              {chatId != null ? 'These are this conversation’s own: changing them doesn’t change the defaults (Ask settings).' : 'A new conversation starts from the defaults in Ask settings; what you change here is kept with it.'}
+              {chatId != null ? 'These are this chat’s own: changing them doesn’t change the defaults (Sources and models).' : 'A new chat starts from the defaults (Sources and models); what you change here is kept with it.'}
             </span>
           </div>
         </Popover>
@@ -901,44 +992,70 @@ export function AskPanel({suggestions = [], initial, chat, height = 640, onAnswe
     </div>
   );
 
+  // on the Chats page, an open chat has its name, the way to the list and what's done with it in one row
+  let named = !!page && !!mine && !listing;
+  // on a phone the chat itself gets the room: the model, sources and limits are behind Options
+  let compact = narrow && named;
+  let lists = narrow ? (
+      <ActionButton isQuiet onPress={() => setListOpen(!listOpen)}>
+        {listing ? <ChevronLeft /> : <History />}
+        <Text>{listing ? 'Back to the chat' : `${page ? 'Your chats' : 'History'}${(page ? hist.total : list.length) ? ` (${(page ? hist.total : list.length).toLocaleString()})` : ''}`}</Text>
+      </ActionButton>
+    ) : (
+      <ActionButton isQuiet onPress={() => setShowList(!showList)} aria-label={showList ? 'Hide your chats' : 'Show your chats'}><History /></ActionButton>
+    );
+  let more = chatId != null && (
+    <>
+      {!named && <ActionButton isQuiet onPress={() => setDialog({kind: 'export', chats: [chatId!]})}><Text>Export</Text></ActionButton>}
+      <ActionButton isQuiet onPress={() => setDialog({kind: 'collect', chats: [chatId!]})}><Text>Make a collection</Text></ActionButton>
+      {changed.length > 0 && <ActionButton isQuiet onPress={() => setDialog({kind: 'changes'})}><Text>{`Changes (${changed.length})`}</Text></ActionButton>}
+    </>
+  );
+
+  let tools: Turns | null = chatId == null ? null : {
+    data: turns.data,
+    busy: running,
+    numberOf: id => numberOf.get(id),
+    asked: id => messages.slice(0, messages.findIndex(m => m.id === id)).filter(m => m.role === 'user').at(-1),
+    ask: (q, instead) => void ask(q, instead),
+    show: v => void showVersion(v),
+    marked: turns.reload
+  };
   return (
-    <div ref={root} className={style({display: 'flex', gap: 16, minHeight: 0, minWidth: 0, width: 'full'})} style={{height: height === 'fit' ? (fitted ?? 480) : height}}>
+    <div ref={root} className={style({display: 'flex', gap: 16, minHeight: 0, minWidth: 0, width: 'full'})} style={{height: compact ? `max(${options ? 760 : 560}px, calc(100dvh - 120px))` : height === 'fit' ? (fitted ?? 480) : height}}>
       {side && (
-        <nav aria-label="Earlier conversations" className={style({width: 240, flexShrink: 0, display: 'flex', flexDirection: 'column', gap: 8, overflowY: 'auto', borderWidth: 0, borderEndWidth: 1, borderStyle: 'solid', borderColor: 'gray-200', paddingEnd: 12})}>
-          <ActionButton onPress={startNew}><Add /><Text>New conversation</Text></ActionButton>
-          <span className={style({font: 'detail-sm', color: 'neutral-subdued', marginTop: 8})}>History</span>
+        <nav aria-label="Your chats" className={style({width: {default: 240, isPage: 300}, flexShrink: 0, display: 'flex', flexDirection: 'column', gap: 8, overflowY: 'auto', borderWidth: 0, borderEndWidth: 1, borderStyle: 'solid', borderColor: 'gray-200', paddingEnd: 12})({isPage: !!page})}>
+          <ActionButton onPress={startNew} styles={style({flexShrink: 0})}><Add /><Text>New chat</Text></ActionButton>
+          {!page && <span className={style({font: 'detail-sm', color: 'neutral-subdued', marginTop: 8})}>History</span>}
           {historyList}
         </nav>
       )}
       <div className={style({flexGrow: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 8})}>
+        {named && mine && (
+          <div className="fu-chatname">
+            {!compact && lists}
+            <h2>{plainly(mine.title || '')}</h2>
+            {mine.source !== 'fusion' && (/^https:\/\//.test(mine.url || '')
+              ? <a href={mine.url} target="_blank" rel="noreferrer">{`From ${appName(mine.source)}`}</a> : <span>{`From ${mine.source === 'other' ? 'another app' : appName(mine.source)}`}</span>)}
+            <ChatMenu c={mine} onAct={act => setDialog({kind: 'act', act})} onExport={() => setDialog({kind: 'export', chats: [mine.id]})} />
+            {!compact && <span className="fu-chatdo">{more}</span>}
+          </div>
+        )}
         <div className={style({display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap'})}>
-          {narrow ? (
-            <ActionButton isQuiet onPress={() => setListOpen(!listOpen)}>
-              {listing ? <ChevronLeft /> : <History />}
-              <Text>{listing ? 'Back to the conversation' : `History${list.length ? ` (${list.length})` : ''}`}</Text>
-            </ActionButton>
-          ) : (
-            <ActionButton isQuiet onPress={() => setShowList(!showList)} aria-label={showList ? 'Hide the history' : 'Show the history'}><History /></ActionButton>
-          )}
-          {!side && !listing && (messages.length > 0 || chatId != null) && <ActionButton isQuiet onPress={startNew}><Add /><Text>New conversation</Text></ActionButton>}
-          {!listing && controls}
-          {!listing && chatId != null && (
-            <>
-              <ActionButton isQuiet onPress={() => setDialog({kind: 'export', chats: [chatId]})}><Text>Export</Text></ActionButton>
-              <ActionButton isQuiet onPress={() => setDialog({kind: 'collect', chats: [chatId]})}><Text>Make a collection</Text></ActionButton>
-              {changed.length > 0 && (
-                <ActionButton isQuiet onPress={() => setDialog({kind: 'changes'})}><Text>{`Changes (${changed.length})`}</Text></ActionButton>
-              )}
-            </>
-          )}
+          {(!named || compact) && lists}
+          {!side && !listing && (messages.length > 0 || chatId != null) && <ActionButton isQuiet onPress={startNew}><Add /><Text>New chat</Text></ActionButton>}
+          {compact && <ToggleButton isQuiet isSelected={options} onChange={setOptions}>Options</ToggleButton>}
+          {!listing && (!compact || options) && controls}
+          {!listing && (!named || (compact && options)) && more}
         </div>
         {listing ? (
-          <nav aria-label="Earlier conversations" className={style({flexGrow: 1, minHeight: 0, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 4})}>
-            <ActionButton onPress={startNew} styles={style({alignSelf: 'start', marginBottom: 8})}><Add /><Text>New conversation</Text></ActionButton>
+          <nav aria-label="Your chats" className={style({flexGrow: 1, minHeight: 0, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 4})}>
+            <ActionButton onPress={startNew} styles={style({alignSelf: 'start', marginBottom: 8})}><Add /><Text>New chat</Text></ActionButton>
             {historyList}
           </nav>
         ) : (
-          <div className={style({flexGrow: 1, minHeight: 0})}>
+          <div ref={thread} className={style({flexGrow: 1, minHeight: 0})}>
+            <TurnsContext.Provider value={tools}>
             <Chat>
               <Thread items={items} aria-label="Conversation" styles={style({height: 'full'})}>
                 {m => {
@@ -947,11 +1064,8 @@ export function AskPanel({suggestions = [], initial, chat, height = 640, onAnswe
                       return (
                         <ThreadItem id={m.id} textValue={m.text} styles={style({display: 'flex', flexDirection: 'column', alignItems: 'end', gap: 4})}>
                           <UserMessage><Asked text={m.text} /></UserMessage>
-                          {!!m.meta?.attachments?.length && (
-                            <span className={style({font: 'body-xs', color: 'neutral-subdued'})}>
-                              {`Attached: ${m.meta.attachments.map((a: {name: string}) => a.name).join(', ')}`}
-                            </span>
-                          )}
+                          <ChatFiles chat={m.id.startsWith('u') && m.id.length < 12 ? chatId : null} files={m.meta?.attachments} />
+                          <QuestionTools id={m.id} text={m.text} />
                         </ThreadItem>
                       );
                     case 'status':
@@ -993,6 +1107,7 @@ export function AskPanel({suggestions = [], initial, chat, height = 640, onAnswe
                         <ThreadItem id={m.id} textValue={m.text} isStreaming={m.streaming}>
                           <div className={style({display: 'flex', flexDirection: 'column', gap: 8})}>
                             <Markdown text={linkSources(m.text, res?.sources)} />
+                            <ChatFiles chat={chatId} files={m.meta?.attachments} />
                             {/* a few things it could do: press one, or say it (ADR-154) */}
                             {m.id === lastAnswer?.id && !running && (m.steps || []).filter(s => s.type === 'choose').map((s, i) => (
                               <div key={i} role="group" aria-label="Which do you mean?" className={style({display: 'flex', gap: 8, flexWrap: 'wrap'})}>
@@ -1004,7 +1119,7 @@ export function AskPanel({suggestions = [], initial, chat, height = 640, onAnswe
                             {res && (res.status === 'budget' || res.fell_back || res.model) && (
                               <span className={style({font: 'body-xs', color: 'neutral-subdued'})}>
                                 {[res.model && `${nameOf(o?.endpoints.find(e => e.id === res.endpoint || e.model === res.model) || {id: '', label: ''}, res.model)}${res.fell_back ? ' (the fallback model)' : ''}`,
-                                  res.tool_calls != null && plural(res.tool_calls, 'step'),
+                                  !!res.tool_calls && plural(res.tool_calls, 'step'),
                                   res.pages ? plural(res.pages, 'page') : '',
                                   res.status === 'budget' && `answered when it ran out of ${res.cut}`].filter(Boolean).join(' · ')}
                               </span>
@@ -1015,6 +1130,7 @@ export function AskPanel({suggestions = [], initial, chat, height = 640, onAnswe
                                 download(`/api/docs/${res.report_id}/download`);
                               }}>download it</a>).</span>
                             )}
+                            {!m.streaming && <AnswerTools id={m.id} run={m.run} />}
                           </div>
                         </ThreadItem>
                       );
@@ -1023,7 +1139,7 @@ export function AskPanel({suggestions = [], initial, chat, height = 640, onAnswe
                 }}
               </Thread>
               {problem && <Alert variant="notice">{problem}</Alert>}
-              {opts.error && <Alert variant="negative">{`Ask isn't available: ${opts.error.message}`}</Alert>}
+              {opts.error && <Alert variant="negative">{`Chats can’t answer now: ${opts.error.message}`}</Alert>}
               {empty && !problem && suggestions.length > 0 && (
                 <MessageSuggestionList title="Try asking">
                   {suggestions.map(s => <MessageSuggestion key={s} onPress={() => setValue(new PromptFieldValue([{type: 'text', text: s}]))}>{s}</MessageSuggestion>)}
@@ -1043,7 +1159,9 @@ export function AskPanel({suggestions = [], initial, chat, height = 640, onAnswe
                 onChange={setValue}
                 isGenerating={running}
                 onStop={() => run && stopAsk(run.id).catch(() => {})}
-                aiDisclaimer={assistant
+                aiDisclaimer={named && messages.length > 0
+                  ? 'The AI you picked is sent this chat and what it reads for you. Check what matters against the source.'
+                  : assistant
                   ? 'The assistant acts in Fusion with the AI you picked. It asks before what your permission mode says it should; each step it took shows here, with Undo where it can be undone.'
                   : acts ? 'Answers come from the AI you picked, which is sent the parts of your recordings, pages and files it reads. Check what matters against the source. It can also do things in Fusion, and asks first as your permission mode says.'
                     : 'Answers come from the AI you picked, which is sent the parts of your recordings, pages and files it reads. Check what matters against the source.'}
@@ -1081,12 +1199,14 @@ export function AskPanel({suggestions = [], initial, chat, height = 640, onAnswe
                 </PromptFieldToolbar>
               </PromptField>
             </Chat>
+            </TurnsContext.Provider>
           </div>
         )}
       </div>
       <DialogContainer onDismiss={() => setDialog(null)}>
         {dialog?.kind === 'export' && <ExportChatsDialog chats={dialog.chats} />}
         {dialog?.kind === 'changes' && chatId != null && <ChatChangesDialog chat={chatId} changes={changed} onChanged={reloadChanges} />}
+        {dialog?.kind === 'act' && <ChatActDialog act={dialog.act} onGone={gone} />}
         {dialog?.kind === 'collect' && <CollectFromChatsDialog chats={dialog.chats} />}
       </DialogContainer>
     </div>

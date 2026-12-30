@@ -38,6 +38,75 @@
    ]
   },
   {
+   "method": "GET",
+   "path": "/api/agents",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "POST",
+   "path": "/api/agents",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "POST",
+   "path": "/api/agents/read",
+   "query": [],
+   "body": [
+    "text"
+   ]
+  },
+  {
+   "method": "DELETE",
+   "path": "/api/agents/{id}",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/agents/{id}",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "PATCH",
+   "path": "/api/agents/{id}",
+   "query": [],
+   "body": [
+    "on"
+   ]
+  },
+  {
+   "method": "PUT",
+   "path": "/api/agents/{id}",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "POST",
+   "path": "/api/agents/{id}/run",
+   "query": [],
+   "body": [
+    "try"
+   ]
+  },
+  {
+   "method": "POST",
+   "path": "/api/agents/{id}/stop",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "POST",
+   "path": "/api/agents/{id}/undo",
+   "query": [],
+   "body": [
+    "n",
+    "run"
+   ]
+  },
+  {
    "method": "POST",
    "path": "/api/ai/ask",
    "query": [],
@@ -119,6 +188,26 @@
   },
   {
    "method": "GET",
+   "path": "/api/app-keys",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "POST",
+   "path": "/api/app-keys",
+   "query": [],
+   "body": [
+    "name"
+   ]
+  },
+  {
+   "method": "DELETE",
+   "path": "/api/app-keys/{id}",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "GET",
    "path": "/api/approvals",
    "query": [
     "limit",
@@ -134,7 +223,7 @@
   },
   {
    "method": "POST",
-   "path": "/api/approvals/{id}/answer",
+   "path": "/api/approvals/{question}/answer",
    "query": [],
    "body": [
     "approve",
@@ -151,6 +240,20 @@
   {
    "method": "GET",
    "path": "/api/ask/chats",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "POST",
+   "path": "/api/ask/chats/remove",
+   "query": [],
+   "body": [
+    "chats"
+   ]
+  },
+  {
+   "method": "POST",
+   "path": "/api/ask/chats/{chat_id}/versions/{version}/show",
    "query": [],
    "body": []
   },
@@ -175,8 +278,29 @@
    ]
   },
   {
+   "method": "PUT",
+   "path": "/api/ask/chats/{id}",
+   "query": [],
+   "body": [
+    "starred",
+    "title"
+   ]
+  },
+  {
    "method": "GET",
    "path": "/api/ask/chats/{id}/changes",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/ask/chats/{id}/files/{name}",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/ask/chats/{id}/versions",
    "query": [],
    "body": []
   },
@@ -201,6 +325,32 @@
    "path": "/api/ask/export",
    "query": [],
    "body": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/ask/history",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/ask/import",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "POST",
+   "path": "/api/ask/import",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "POST",
+   "path": "/api/ask/import/undo",
+   "query": [],
+   "body": [
+    "batch"
+   ]
   },
   {
    "method": "GET",
@@ -275,6 +425,14 @@
    "path": "/api/ask/runs/{id}/stop",
    "query": [],
    "body": []
+  },
+  {
+   "method": "POST",
+   "path": "/api/ask/runs/{run}/rating",
+   "query": [],
+   "body": [
+    "good"
+   ]
   },
   {
    "method": "GET",
@@ -595,6 +753,37 @@
   },
   {
    "method": "GET",
+   "path": "/api/browsers",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "POST",
+   "path": "/api/browsers",
+   "query": [],
+   "body": [
+    "ask",
+    "name"
+   ]
+  },
+  {
+   "method": "POST",
+   "path": "/api/browsers/extension",
+   "query": [],
+   "body": [
+    "at",
+    "kind",
+    "open"
+   ]
+  },
+  {
+   "method": "DELETE",
+   "path": "/api/browsers/{id}",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "GET",
    "path": "/api/calendar",
    "query": [],
    "body": []
@@ -624,14 +813,18 @@
    "body": [
     "colour",
     "every",
-    "name"
+    "name",
+    "on",
+    "remind"
    ]
   },
   {
    "method": "POST",
    "path": "/api/calendar/events",
    "query": [],
-   "body": []
+   "body": [
+    "words"
+   ]
   },
   {
    "method": "GET",
@@ -646,8 +839,26 @@
    "body": []
   },
   {
+   "method": "GET",
+   "path": "/api/calendar/events/{id}",
+   "query": [],
+   "body": []
+  },
+  {
    "method": "PUT",
    "path": "/api/calendar/events/{id}",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "POST",
+   "path": "/api/calendar/events/{id}/answer",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/calendar/found/{ref}",
    "query": [],
    "body": []
   },
@@ -657,6 +868,23 @@
    "query": [],
    "body": [
     "keep"
+   ]
+  },
+  {
+   "method": "GET",
+   "path": "/api/calendar/search",
+   "query": [
+    "q"
+   ],
+   "body": []
+  },
+  {
+   "method": "POST",
+   "path": "/api/calendar/undo",
+   "query": [],
+   "body": [
+    "tell",
+    "undo"
    ]
   },
   {
@@ -1101,6 +1329,150 @@
   },
   {
    "method": "GET",
+   "path": "/api/contacts",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "POST",
+   "path": "/api/contacts",
+   "query": [],
+   "body": [
+    "book"
+   ]
+  },
+  {
+   "method": "POST",
+   "path": "/api/contacts/apart",
+   "query": [],
+   "body": [
+    "card",
+    "cards"
+   ]
+  },
+  {
+   "method": "GET",
+   "path": "/api/contacts/books",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "PUT",
+   "path": "/api/contacts/books/{id}",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "POST",
+   "path": "/api/contacts/delete",
+   "query": [],
+   "body": [
+    "refs"
+   ]
+  },
+  {
+   "method": "GET",
+   "path": "/api/contacts/deleted",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/contacts/export",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "POST",
+   "path": "/api/contacts/import",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "POST",
+   "path": "/api/contacts/import/undo",
+   "query": [],
+   "body": [
+    "batch"
+   ]
+  },
+  {
+   "method": "POST",
+   "path": "/api/contacts/join",
+   "query": [],
+   "body": [
+    "into",
+    "other"
+   ]
+  },
+  {
+   "method": "POST",
+   "path": "/api/contacts/label",
+   "query": [],
+   "body": [
+    "refs"
+   ]
+  },
+  {
+   "method": "GET",
+   "path": "/api/contacts/of",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/contacts/photo/{card}",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "POST",
+   "path": "/api/contacts/restore",
+   "query": [],
+   "body": [
+    "cards"
+   ]
+  },
+  {
+   "method": "GET",
+   "path": "/api/contacts/same",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "POST",
+   "path": "/api/contacts/sync",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "PUT",
+   "path": "/api/contacts/{id}/photo",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/contacts/{ref}",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "PUT",
+   "path": "/api/contacts/{ref}",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "DELETE",
+   "path": "/api/contacts/{ref}/photo",
+   "query": [],
+   "body": [
+    "method"
+   ]
+  },
+  {
+   "method": "GET",
    "path": "/api/dashboard",
    "query": [],
    "body": []
@@ -1473,6 +1845,48 @@
   },
   {
    "method": "GET",
+   "path": "/api/dav",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "POST",
+   "path": "/api/dav/accounts",
+   "query": [],
+   "body": [
+    "service"
+   ]
+  },
+  {
+   "method": "DELETE",
+   "path": "/api/dav/accounts/{id}",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "POST",
+   "path": "/api/dav/signin",
+   "query": [],
+   "body": [
+    "back",
+    "client_id",
+    "client_secret",
+    "port",
+    "service",
+    "user"
+   ]
+  },
+  {
+   "method": "POST",
+   "path": "/api/dav/signin/done",
+   "query": [],
+   "body": [
+    "code",
+    "state"
+   ]
+  },
+  {
+   "method": "GET",
    "path": "/api/day",
    "query": [],
    "body": []
@@ -1722,6 +2136,18 @@
   },
   {
    "method": "POST",
+   "path": "/api/encryption/vault/change",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "POST",
+   "path": "/api/encryption/vault/close",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "POST",
    "path": "/api/encryption/vault/in",
    "query": [],
    "body": [
@@ -1730,11 +2156,35 @@
   },
   {
    "method": "POST",
+   "path": "/api/encryption/vault/open",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "POST",
    "path": "/api/encryption/vault/out",
    "query": [],
    "body": [
     "id"
    ]
+  },
+  {
+   "method": "POST",
+   "path": "/api/encryption/vault/passphrase",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "POST",
+   "path": "/api/encryption/vault/plain",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "POST",
+   "path": "/api/encryption/vault/used",
+   "query": [],
+   "body": []
   },
   {
    "method": "GET",
@@ -1791,6 +2241,26 @@
    "query": [
     "limit"
    ],
+   "body": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/everything",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "POST",
+   "path": "/api/everything",
+   "query": [],
+   "body": [
+    "readable"
+   ]
+  },
+  {
+   "method": "POST",
+   "path": "/api/everything/stop",
+   "query": [],
    "body": []
   },
   {
@@ -2145,13 +2615,57 @@
    ]
   },
   {
+   "method": "GET",
+   "path": "/api/feeds/export",
+   "query": [],
+   "body": []
+  },
+  {
    "method": "POST",
    "path": "/api/feeds/import",
    "query": [],
    "body": [
+    "episodes",
     "first",
+    "leave",
     "opml"
    ]
+  },
+  {
+   "method": "GET",
+   "path": "/api/feeds/posts",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "POST",
+   "path": "/api/feeds/posts",
+   "query": [],
+   "body": [
+    "all",
+    "ids",
+    "read",
+    "read_at",
+    "until"
+   ]
+  },
+  {
+   "method": "GET",
+   "path": "/api/feeds/posts/{id}",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/feeds/posts/{id}/html",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "POST",
+   "path": "/api/feeds/posts/{id}/keep",
+   "query": [],
+   "body": []
   },
   {
    "method": "DELETE",
@@ -2163,7 +2677,11 @@
    "method": "PATCH",
    "path": "/api/feeds/{id}",
    "query": [],
-   "body": []
+   "body": [
+    "every",
+    "on",
+    "title"
+   ]
   },
   {
    "method": "DELETE",
@@ -2524,6 +3042,18 @@
   },
   {
    "method": "GET",
+   "path": "/api/files/{file_id}/subtitles",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "POST",
+   "path": "/api/files/{file_id}/subtitles",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "GET",
    "path": "/api/files/{file_id}/tags",
    "query": [
     "v"
@@ -2545,6 +3075,12 @@
   {
    "method": "POST",
    "path": "/api/files/{file_id}/tracks/{index}",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/files/{file_id}/unsure",
    "query": [],
    "body": []
   },
@@ -3945,12 +4481,6 @@
    "body": []
   },
   {
-   "method": "POST",
-   "path": "/api/jobs/{id}/cancel",
-   "query": [],
-   "body": []
-  },
-  {
    "method": "GET",
    "path": "/api/jobs/{id}/events",
    "query": [],
@@ -3959,6 +4489,12 @@
   {
    "method": "POST",
    "path": "/api/jobs/{id}/retry",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "POST",
+   "path": "/api/jobs/{job}/cancel",
    "query": [],
    "body": []
   },
@@ -4264,6 +4800,97 @@
    ]
   },
   {
+   "method": "GET",
+   "path": "/api/logins",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "DELETE",
+   "path": "/api/logins/allowed/{id}",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/logins/asks",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "POST",
+   "path": "/api/logins/asks/{id}",
+   "query": [],
+   "body": [
+    "answer"
+   ]
+  },
+  {
+   "method": "GET",
+   "path": "/api/logins/files",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "POST",
+   "path": "/api/logins/lock",
+   "query": [],
+   "body": [
+    "id"
+   ]
+  },
+  {
+   "method": "POST",
+   "path": "/api/logins/managers",
+   "query": [],
+   "body": [
+    "account",
+    "key_file",
+    "kind",
+    "path"
+   ]
+  },
+  {
+   "method": "DELETE",
+   "path": "/api/logins/managers/{id}",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "POST",
+   "path": "/api/logins/managers/{id}/unlock",
+   "query": [],
+   "body": [
+    "master"
+   ]
+  },
+  {
+   "method": "GET",
+   "path": "/api/logins/point",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "PUT",
+   "path": "/api/logins/settings",
+   "query": [],
+   "body": [
+    "minutes"
+   ]
+  },
+  {
+   "method": "GET",
+   "path": "/api/logins/state",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "DELETE",
+   "path": "/api/logins/used",
+   "query": [],
+   "body": []
+  },
+  {
    "method": "POST",
    "path": "/api/logout",
    "query": [],
@@ -4467,6 +5094,12 @@
   },
   {
    "method": "POST",
+   "path": "/api/mail/drafts/{id}/answer",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "POST",
    "path": "/api/mail/drafts/{id}/files",
    "query": [],
    "body": []
@@ -4562,6 +5195,18 @@
   },
   {
    "method": "GET",
+   "path": "/api/mail/own",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "PUT",
+   "path": "/api/mail/own",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "GET",
    "path": "/api/mail/people",
    "query": [],
    "body": []
@@ -4570,6 +5215,44 @@
    "method": "PUT",
    "path": "/api/mail/people",
    "query": [],
+   "body": []
+  },
+  {
+   "method": "POST",
+   "path": "/api/mail/rules",
+   "query": [],
+   "body": [
+    "now",
+    "put",
+    "q"
+   ]
+  },
+  {
+   "method": "POST",
+   "path": "/api/mail/rules/try",
+   "query": [],
+   "body": [
+    "skip"
+   ]
+  },
+  {
+   "method": "DELETE",
+   "path": "/api/mail/rules/{id}",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "POST",
+   "path": "/api/mail/rules/{id}/run",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/mail/servers",
+   "query": [
+    "address"
+   ],
    "body": []
   },
   {
@@ -4669,6 +5352,66 @@
   },
   {
    "method": "GET",
+   "path": "/api/marks",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/mattermost",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "POST",
+   "path": "/api/mattermost",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "DELETE",
+   "path": "/api/mattermost/{id}",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "PATCH",
+   "path": "/api/mattermost/{id}",
+   "query": [],
+   "body": [
+    "body",
+    "method"
+   ]
+  },
+  {
+   "method": "GET",
+   "path": "/api/mattermost/{id}/channels",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "PUT",
+   "path": "/api/mattermost/{id}/channels",
+   "query": [],
+   "body": [
+    "body",
+    "method"
+   ]
+  },
+  {
+   "method": "POST",
+   "path": "/api/mattermost/{id}/check",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "POST",
+   "path": "/api/mattermost/{id}/pair",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "GET",
    "path": "/api/mcp",
    "query": [],
    "body": []
@@ -4684,6 +5427,15 @@
    "path": "/api/mcp/named/retry",
    "query": [],
    "body": []
+  },
+  {
+   "method": "POST",
+   "path": "/api/mcp/oauth/act",
+   "query": [],
+   "body": [
+    "id",
+    "on"
+   ]
   },
   {
    "method": "POST",
@@ -4910,6 +5662,36 @@
   },
   {
    "method": "GET",
+   "path": "/api/moments",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "POST",
+   "path": "/api/moments",
+   "query": [],
+   "body": [
+    "media_id",
+    "note",
+    "t0",
+    "t1",
+    "title"
+   ]
+  },
+  {
+   "method": "DELETE",
+   "path": "/api/moments/{id}",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "PATCH",
+   "path": "/api/moments/{id}",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "GET",
    "path": "/api/monitor",
    "query": [],
    "body": []
@@ -4948,8 +5730,21 @@
    "path": "/api/my-notes",
    "query": [],
    "body": [
+    "canvas",
     "title"
    ]
+  },
+  {
+   "method": "GET",
+   "path": "/api/my-notes/all",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/my-notes/days",
+   "query": [],
+   "body": []
   },
   {
    "method": "GET",
@@ -4978,6 +5773,12 @@
   {
    "method": "GET",
    "path": "/api/my-notes/trash",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/my-notes/{of}/markdown",
    "query": [],
    "body": []
   },
@@ -5018,14 +5819,14 @@
    "body": []
   },
   {
-   "method": "GET",
-   "path": "/api/my-notes/{ref}/markdown",
+   "method": "POST",
+   "path": "/api/my-notes/{ref}/restore",
    "query": [],
    "body": []
   },
   {
    "method": "POST",
-   "path": "/api/my-notes/{ref}/restore",
+   "path": "/api/my-notes/{ref}/words",
    "query": [],
    "body": []
   },
@@ -5704,6 +6505,42 @@
   },
   {
    "method": "GET",
+   "path": "/api/pilot",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "POST",
+   "path": "/api/pilot/allow",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "POST",
+   "path": "/api/pilot/do",
+   "query": [],
+   "body": [
+    "task"
+   ]
+  },
+  {
+   "method": "PUT",
+   "path": "/api/pilot/settings",
+   "query": [],
+   "body": [
+    "mcp",
+    "on",
+    "picks"
+   ]
+  },
+  {
+   "method": "POST",
+   "path": "/api/pilot/stop",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "GET",
    "path": "/api/playground",
    "query": [],
    "body": []
@@ -6010,6 +6847,65 @@
    "query": [],
    "body": [
     "download"
+   ]
+  },
+  {
+   "method": "GET",
+   "path": "/api/questions",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/questions/about/{target}",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "POST",
+   "path": "/api/questions/about/{target}",
+   "query": [],
+   "body": [
+    "answer",
+    "group",
+    "topic",
+    "value",
+    "via"
+   ]
+  },
+  {
+   "method": "GET",
+   "path": "/api/questions/answers",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/questions/settings",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "POST",
+   "path": "/api/questions/settings",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "POST",
+   "path": "/api/questions/undo",
+   "query": [],
+   "body": [
+    "undo"
+   ]
+  },
+  {
+   "method": "POST",
+   "path": "/api/questions/{id}/answer",
+   "query": [],
+   "body": [
+    "find",
+    "via"
    ]
   },
   {
@@ -6363,6 +7259,12 @@
   },
   {
    "method": "GET",
+   "path": "/api/resources/objects",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "GET",
    "path": "/api/resources/results",
    "query": [],
    "body": []
@@ -6423,6 +7325,12 @@
   },
   {
    "method": "GET",
+   "path": "/api/resources/{id}/pages/{n}/image",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "GET",
    "path": "/api/resources/{id}/parts",
    "query": [],
    "body": []
@@ -6434,12 +7342,26 @@
    "body": []
   },
   {
+   "method": "GET",
+   "path": "/api/resources/{id}/stream/{part}",
+   "query": [],
+   "body": []
+  },
+  {
    "method": "POST",
    "path": "/api/resources/{ref}/highlights",
    "query": [],
    "body": [
     "color"
    ]
+  },
+  {
+   "method": "GET",
+   "path": "/api/resources/{ref}/shown",
+   "query": [
+    "chars"
+   ],
+   "body": []
   },
   {
    "method": "GET",
@@ -6491,6 +7413,12 @@
   {
    "method": "GET",
    "path": "/api/resources/{target}/metadata",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/resources/{target}/objects",
    "query": [],
    "body": []
   },
@@ -7168,6 +8096,20 @@
    "body": []
   },
   {
+   "method": "POST",
+   "path": "/api/storage/asks",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "POST",
+   "path": "/api/storage/asks/{id}",
+   "query": [],
+   "body": [
+    "yes"
+   ]
+  },
+  {
    "method": "GET",
    "path": "/api/storage/browse",
    "query": [],
@@ -7209,6 +8151,34 @@
   {
    "method": "GET",
    "path": "/api/storage/download",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/storage/features",
+   "query": [
+    "off"
+   ],
+   "body": []
+  },
+  {
+   "method": "PUT",
+   "path": "/api/storage/features/{id}",
+   "query": [],
+   "body": [
+    "on"
+   ]
+  },
+  {
+   "method": "DELETE",
+   "path": "/api/storage/features/{id}/downloads",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "DELETE",
+   "path": "/api/storage/features/{id}/made",
    "query": [],
    "body": []
   },

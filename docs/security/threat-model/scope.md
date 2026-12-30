@@ -46,8 +46,9 @@ them on.*
 | Flow engine and steps | Runs workflows, webhooks, approvals | `rust/flow`, `rust/steps`, `rust/app/src/flows.rs` | ✅ |
 | Ask and the agent | The chat, its tools, its shell | `rust/ask` | ✅ |
 | Actions | What Ask and the assistant may do in the app, the modes, and what no AI may call | `rust/actions` | ✅ |
-| MCP server and OAuth | Tools for AI apps: 48 that read, 6 that make datasets with a scope of their own, 4 for Fusion's own token; OAuth 2.1 sign-in; tunnels | `rust/mcp` | ✅ (off by default) |
+| MCP server and OAuth | Tools for AI apps: 49 that read, 6 that make datasets and 5 that do things, each with a scope of their own, 6 for Fusion's own token; OAuth 2.1 sign-in; tunnels | `rust/mcp` | ✅ (off by default) |
 | Telegram bot | Alerts, questions, approval buttons | `rust/telegram` | ✅ (off by default; real Telegram untested from CI) |
+| Mattermost | Channels read in, questions answered | `rust/mattermost` | ✅ (off by default; a real server untested from CI) |
 | Email | Watched IMAP accounts over rustls; sign-in with Google or Microsoft through an app you registered; mail to your own address only | `rust/mail` | ✅ (off by default) |
 | Capture | Screen capture, cameras and microphones, clipboard history, Send to Fusion, websites followed | `rust/recorder`, `rust/server/src/capture`, `rust/clips`, `rust/send`, `rust/app/src/feeds.rs` | ✅ (recording and clipboard off by default) |
 | Paired phones | Their calls, pairing, the lock on each call | `rust/app/src/phones.rs`, `rust/envelope`, `rust/phone`, `ios` | ⚙️ no real device yet |

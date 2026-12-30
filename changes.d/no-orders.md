@@ -1,0 +1,1 @@
+- **What Chats reads can't give it orders.** An email or a web page can hide instructions meant for an AI. Chats now gets everything it reads marked as material, tells you when a text tries it, and then asks you before it changes anything. It also won't open a web address that neither you nor anything it found gave. Docs: `docs/user/ask.md`.

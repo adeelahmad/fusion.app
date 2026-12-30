@@ -12,6 +12,7 @@ use axum::extract::{Query, State};
 use axum::http::{HeaderMap, Method, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::post;
+use fusion_crypt::door;
 use fusion_reads::api::{Api, Request};
 use fusion_reads::db;
 use pycompat::Py;
@@ -88,11 +89,11 @@ pub(crate) fn safe_name(name: &str) -> String {
 }
 
 pub(crate) fn same(a: &Path, b: &Path) -> bool {
-    let size = |p: &Path| std::fs::metadata(p).map(|m| m.len()).ok();
+    let size = |p: &Path| door::open(p).and_then(|f| f.len()).ok();
     if size(a).is_none() || size(a) != size(b) {
         return false;
     }
-    let (Ok(a), Ok(b)) = (std::fs::File::open(a), std::fs::File::open(b)) else {
+    let (Ok(a), Ok(b)) = (door::open(a), door::open(b)) else {
         return false;
     };
     let (mut a, mut b) = (std::io::BufReader::new(a), std::io::BufReader::new(b));
@@ -146,7 +147,7 @@ pub(crate) fn keep(
 }
 
 /// Dated when it was written, never later than `settle` ago.
-fn date(part: &Path, written: Option<SystemTime>, settle: Duration) {
+pub(crate) fn date(part: &Path, written: Option<SystemTime>, settle: Duration) {
     let settled = SystemTime::now()
         .checked_sub(settle + Duration::from_secs(2))
         .unwrap_or(UNIX_EPOCH);
@@ -320,7 +321,7 @@ fn named_by_inside(file: &Path, name: &str) -> Option<String> {
         return None;
     }
     let mut head = Vec::new();
-    std::fs::File::open(file)
+    door::open(file)
         .ok()?
         .take(fusion_resources::model::HEAD as u64)
         .read_to_end(&mut head)
@@ -489,7 +490,7 @@ fn done(r: Result<Result<Value, String>, tokio::task::JoinError>) -> Response {
 }
 
 /// What a link's file is called: its own name when it has a file's ending, else the page's title.
-fn link_name(url: &reqwest::Url, kind: &str, body: &[u8]) -> String {
+pub(crate) fn link_name(url: &reqwest::Url, kind: &str, body: &[u8]) -> String {
     let last = url
         .path_segments()
         .and_then(|mut s| s.next_back())

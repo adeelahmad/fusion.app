@@ -18,7 +18,7 @@ export interface Found {
   path: string;
 }
 
-const KINDS = ['person', 'thing', 'file', 'collection', 'home', 'tag', 'workflow', 'dataset', 'day', 'note', 'todo', 'date', 'mail', 'folder'];
+const KINDS = ['person', 'thing', 'file', 'collection', 'home', 'tag', 'workflow', 'dataset', 'day', 'note', 'todo', 'date', 'contact', 'mail', 'folder', 'chat'];
 /** A to-do or a subject can be a paragraph: a link says how it starts. */
 const LONGEST = 60;
 

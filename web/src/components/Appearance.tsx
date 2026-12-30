@@ -1,6 +1,7 @@
 // Appearance: light or dark, the accent colour (every button, switch, link and selection takes it), text size,
 // density and the attention map. It changes as you choose and is kept in this browser.
 import {useState} from 'react';
+import {ActionButton} from '@react-spectrum/s2/ActionButton';
 import {Dialog} from '@react-spectrum/s2/Dialog';
 import {Heading} from '@react-spectrum/s2/Heading';
 import {Content} from '@react-spectrum/s2/Content';
@@ -15,6 +16,7 @@ import {ToastQueue} from '@react-spectrum/s2/Toast';
 import {useScreens, wearTheme} from '../plugins/PluginFrame';
 import {DEFAULT_LOOK, Density, TextSize, Theme, useTheme} from '../theme';
 import {keep, kept} from '../kept';
+import {changeBar} from '../shell/bar';
 import {buttonFill, contrast, isHex, S2_ACCENT} from '../color';
 
 const ACCENTS: [string, string, string][] = [
@@ -121,6 +123,11 @@ export function Looks() {
           <SegmentedControlItem id="comfortable">Comfortable</SegmentedControlItem>
           <SegmentedControlItem id="compact">Compact</SegmentedControlItem>
         </SegmentedControl>
+      </section>
+      <section>
+        <h3>The bar on the left</h3>
+        <ActionButton onPress={() => changeBar()}>Change the bar…</ActionButton>
+        <p className="fu-muted">Put its buttons in your order, take off what you don’t use, and add any page.</p>
       </section>
       <section>
         <h3>Home shows</h3>

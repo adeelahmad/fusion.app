@@ -73,6 +73,13 @@ fn still_at(_: &std::fs::File, path: &Path) -> bool {
     path.exists()
 }
 
+/// Whether a download may go to this place, or why not.
+pub type MayFetch = fn(&Path) -> std::result::Result<(), String>;
+
+/// Asked before a download, with where it goes: an error keeps it from starting. The app sets it to what's turned off
+/// under Storage (ADR-213).
+pub static ALLOWED: std::sync::OnceLock<MayFetch> = std::sync::OnceLock::new();
+
 /// The file's path under `cache`, downloaded first if it isn't there yet (or is the wrong size). A line
 /// goes to `log` when a download starts, and every 5 s while a large one runs.
 pub fn hub_file(cache: &Path, file: &HubFile, log: &dyn Fn(&str)) -> Result<PathBuf> {
@@ -82,6 +89,9 @@ pub fn hub_file(cache: &Path, file: &HubFile, log: &dyn Fn(&str)) -> Result<Path
         .is_ok_and(|m| m.is_file() && m.len() == file.size)
     {
         return Ok(dest);
+    }
+    if let Some(ask) = ALLOWED.get() {
+        ask(&dest).map_err(Error)?;
     }
     let url = file.url();
     let failed = |e: &dyn std::fmt::Display| Error(format!("download failed: {url}: {e}"));

@@ -1,0 +1,1 @@
+- **Long videos start at once in the iPhone app too.** Watching a long or heavy video, or one iPhones can't play, starts within seconds, jumps anywhere and gets less sharp on a weak connection instead of stopping. The pieces come locked, like everything else the app asks for. It comes with the next build of the phone app.

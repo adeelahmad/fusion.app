@@ -515,3 +515,56 @@ fn a_summary_reads_the_files_too() -> Result<()> {
     );
     Ok(())
 }
+
+/// ADR-209: clips in a collection, in the person's own order beside anything else, and out of it when deleted.
+#[test]
+fn a_collection_holds_clips() -> Result<()> {
+    let d = dir("shelf-clips")?;
+    let (_, api) = fixture(&d)?;
+    with_files(&api)?;
+    let id = make(&api, "Best bits", None)?;
+    let st = api.store()?;
+    let mut clips = Vec::new();
+    for (media, title) in [(1, "The pier"), (2, "A boat")] {
+        let body = json!({"media_id": media, "t0": 1.0, "t1": 3.5, "title": title});
+        let pycompat::Py::Dict(body) = pycompat::from_json(&body) else {
+            return Err(fail("not a dict"));
+        };
+        let k = fusion_reads::moments::add(&st, &body)?;
+        clips.push(
+            db::i(db::at(&k, "id"))
+                .map(|i| (i, format!("k{i}")))
+                .ok_or_else(|| fail("no clip"))?,
+        );
+    }
+    ok(
+        &api,
+        ACT,
+        &[("id", &id)],
+        &json!({"action": "add", "refs": [clips[0].1, "x9001", clips[1].1]}),
+    )?;
+    ok(
+        &api,
+        ORDER,
+        &[("id", &id)],
+        &json!({"refs": [clips[1].1], "first": true}),
+    )?;
+    let v = things(&api, &id, &[])?;
+    assert_eq!(refs(&v), [&clips[1].1, &clips[0].1, "x9001"], "{v}");
+    assert_eq!(v["counts"], json!({"clip": 2, "document": 1}), "{v}");
+    let c = &v["items"][0]["clip"];
+    assert_eq!(
+        (&c["media_id"], &c["t0"], &c["t1"]),
+        (&json!(2), &json!(1.0), &json!(3.5)),
+        "{v}"
+    );
+    let only = things(&api, &id, &[("type", "clip"), ("sort", "title")])?;
+    assert_eq!(refs(&only), [&clips[1].1, &clips[0].1], "{only}");
+    // deleted, it's out of the collection; its recording forgotten, too
+    fusion_reads::moments::delete(&st, clips[1].0)?;
+    assert_eq!(refs(&things(&api, &id, &[])?), [&clips[0].1, "x9001"]);
+    db::exec(&st, "DELETE FROM media WHERE id = 1", &[])?;
+    db::commit(&st)?;
+    assert_eq!(refs(&things(&api, &id, &[])?), ["x9001"]);
+    Ok(())
+}

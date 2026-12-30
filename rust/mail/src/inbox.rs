@@ -483,6 +483,16 @@ pub fn thread(st: &Store, id: i64) -> Result<Value> {
                 json!(fusion_reads::py::number(db::at(r, "snoozed"))),
             );
             o.insert("snippet".into(), json!(db::at(r, "snippet").to_str()));
+            o.insert("muted".into(), json!(db::i(db::at(r, "muted")) == Some(1)));
+            let nudge = fusion_reads::py::number(db::at(r, "nudge"));
+            o.insert("nudge".into(), json!(nudge));
+            let fresh = fusion_reads::py::number(db::at(r, "dated"))
+                .is_some_and(|d| now() - d < boxes::CODE_LASTS);
+            let code = match db::at(r, "code") {
+                Py::Str(c) if fresh => json!(c),
+                _ => Value::Null,
+            };
+            o.insert("code".into(), code);
             o.insert("places".into(), places);
             o.insert("gone".into(), json!(!matches!(db::at(r, "gone"), Py::None)));
             o.insert("html".into(), json!(look.html.is_some()));

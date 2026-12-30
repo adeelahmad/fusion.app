@@ -35,6 +35,14 @@
     /** Opens one of Fusion's own pages, such as /resource/x12. */
     open: path => say({fusion: 'open', path: String(path)})
   });
+  // ⌘K (Ctrl+K) opens the app's own search from here too
+  const mac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
+  addEventListener('keydown', e => {
+    if ((mac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey) && !e.altKey && !e.shiftKey && !e.repeat && (e.key.toLowerCase() === 'k' || (e.code === 'KeyK' && !/^[ -~]$/.test(e.key)))) {
+      e.preventDefault();
+      say({fusion: 'find'});
+    }
+  }, true);
   const size = () => say({fusion: 'size', height: Math.ceil(document.documentElement.getBoundingClientRect().height)});
   addEventListener('load', () => {
     new ResizeObserver(size).observe(document.documentElement);

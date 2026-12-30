@@ -25,6 +25,7 @@ import {StopWords} from '../components/StopWords';
 import {AskSettings} from '../components/AskSettings';
 import {SEARCH_ID, SearchSettings} from '../components/SearchSettings';
 import {McpSettings} from '../components/McpSettings';
+import {MattermostSettings} from '../components/MattermostSettings';
 import {TelegramSettings} from '../components/TelegramSettings';
 import {EASE_ID, EaseCard} from '../components/Ease';
 import {MEMORY_ID, MemoryCard} from '../components/MemorySettings';
@@ -92,6 +93,7 @@ const LINKS: Record<string, [string, string]> = {
 const FIELDS_ID = 'your-fields';
 const ASK_ID = 'ask-settings';
 const MCP_ID = 'mcp-settings';
+const MATTERMOST_ID = 'mattermost-settings';
 const TELEGRAM_ID = 'telegram-settings';
 const CAPTURE_ID = 'capture-settings';
 const MAIL_ID = 'mail-settings';
@@ -256,6 +258,7 @@ export default function SettingsPage({topic: at}: {topic?: string}) {
   let showSearch = card(SEARCH_ID) && !onlyChanged && (!words.length || words.every(w => 'search answers ai answer web results searxng google model questions password'.includes(w)));
   let showAsk = card(ASK_ID) && !onlyChanged && (!words.length || words.every(w => 'ask sources folders files web search searxng brave duckduckgo models fallback endpoints research'.includes(w)));
   let showMcp = card(MCP_ID) && !onlyChanged && (!words.length || words.every(w => 'mcp remote access tunnel cloudflare token quick named domain hostname claude assistant'.includes(w)));
+  let showMattermost = card(MATTERMOST_ID) && !onlyChanged && (!words.length || words.every(w => 'mattermost chat channels bot server team messages read token questions slack'.includes(w)));
   let showTelegram = card(TELEGRAM_ID) && !onlyChanged && (!words.length || words.every(w => 'telegram bot botfather alerts phone chat token link failed files questions'.includes(w)));
   let showCapture = card(CAPTURE_ID) && !onlyChanged && (!words.length || words.every(w => 'screen capture record recording meeting video microphone pause exclude apps private keep'.includes(w)));
   let showMesh = card(MESH_ID) && !onlyChanged && (!words.length || words.every(w => 'mesh nebula vpn network phone laptop devices remote access certificate qr lighthouse revoke'.includes(w)));
@@ -304,8 +307,9 @@ export default function SettingsPage({topic: at}: {topic?: string}) {
           <button type="button" onClick={() => navigate('/settings/plugins')} className={navItem}><span>Plugins</span></button>
           <button type="button" onClick={() => navigate('/system/backups')} className={navItem}><span>Backups</span></button>
           {showSearch && <button type="button" onClick={() => jump(SEARCH_ID)} className={navItem}><span>Search answers and the web</span></button>}
-          {showAsk && <button type="button" onClick={() => jump(ASK_ID)} className={navItem}><span>Ask</span></button>}
+          {showAsk && <button type="button" onClick={() => jump(ASK_ID)} className={navItem}><span>Chats</span></button>}
           {showMcp && <button type="button" onClick={() => jump(MCP_ID)} className={navItem}><span>MCP and remote access</span></button>}
+          {showMattermost && <button type="button" onClick={() => jump(MATTERMOST_ID)} className={navItem}><span>Mattermost</span></button>}
           {showTelegram && <button type="button" onClick={() => jump(TELEGRAM_ID)} className={navItem}><span>Telegram</span></button>}
           {showCapture && <button type="button" onClick={() => jump(CAPTURE_ID)} className={navItem}><span>Screen capture</span></button>}
           {showMail && <button type="button" onClick={() => jump(MAIL_ID)} className={navItem}><span>Email accounts</span></button>}
@@ -371,6 +375,7 @@ export default function SettingsPage({topic: at}: {topic?: string}) {
           {showSearch && <SearchSettings />}
           {showAsk && <AskSection />}
           {showMcp && <McpSection />}
+          {showMattermost && <MattermostSection />}
           {showTelegram && <TelegramSection />}
           {showCapture && <CaptureSection />}
           {showMail && <MailSection />}
@@ -682,8 +687,8 @@ function AskSection() {
   return (
     <section id={ASK_ID} className="fu-section" data-attn="medium" style={{scrollMarginTop: 80}}>
       <div className={style({display: 'flex', flexDirection: 'column', gap: 2})}>
-        <h2 className="fu-h2">Ask</h2>
-        <span className="fu-muted">What the Ask page may use besides your recordings: folders on this computer, web searches, more models. Saved apart from the settings above (ask.json and, for keys, ask-secrets.json).</span>
+        <h2 className="fu-h2">Chats</h2>
+        <span className="fu-muted">What Chats may use besides your recordings: folders on this computer, web searches, more models. Saved apart from the settings above (ask.json and, for keys, ask-secrets.json).</span>
       </div>
       <AskSettings />
     </section>
@@ -698,6 +703,18 @@ function McpSection() {
         <span className="fu-muted">Open Fusion on your phone or another computer, give AI assistants its MCP server, and the Cloudflare tunnel both use. Saved apart from the settings above (remote-app.json and mcp.json; passwords and tokens in secrets.yml).</span>
       </div>
       <McpSettings />
+    </section>
+  );
+}
+
+function MattermostSection() {
+  return (
+    <section id={MATTERMOST_ID} className="fu-section" data-attn="medium" style={{scrollMarginTop: 80}}>
+      <div className={style({display: 'flex', flexDirection: 'column', gap: 2})}>
+        <h2 className="fu-h2">Mattermost</h2>
+        <span className="fu-muted">Channels read into your library, and questions asked of Fusion from Mattermost. Saved apart from the settings above (mattermost.json; tokens in secrets.yml, beside the AI key).</span>
+      </div>
+      <MattermostSettings />
     </section>
   );
 }

@@ -9,18 +9,21 @@ import {navigate, setParams, useLocation} from '../router';
 import {Empty, ErrorNote, Loading} from '../components/Page';
 import {Line} from '../shell/icons';
 import {PHONE, useMedia} from '../shell/Shell';
-import {act, Act, Box, Boxes, Draft, Folder, MailAccount, off, onUndo, oops, Row, View, VIEWS} from './model';
+import {ToastQueue} from '@react-spectrum/s2/Toast';
+import {act, Act, Box, Boxes, Draft, Folder, keep, MailAccount, off, onUndo, oops, Row, Rule, View, VIEWS} from './model';
 import {Menu, Tap, When} from './bits';
 import {Begin, Compose} from './Compose';
 import {Conversation} from './Conversation';
 import {Conversations, Drafts, RowAct} from './List';
 import {Keys} from './Keys';
+import {Mine} from './Mine';
 import './mail.css';
 
 const PER = 50;
 const SIGNS: [string, string][] = [
   ['from:ada', 'From someone'], ['to:ada', 'To someone'], ['subject:invoice', 'In the subject'], ['has:attachment', 'With files'], ['filename:pdf', 'A file by its name or kind'],
-  ['is:unread', 'Not read yet'], ['is:starred', 'Starred'], ['is:important', 'Important'], ['after:2026-01-01', 'Since a day'], ['before:2026-06-30', 'Until a day'], ['older_than:1y', 'Older than a year'], ['"exact words"', 'These words together'], ['-newsletter', 'Without a word']
+  ['is:unread', 'Not read yet'], ['is:starred', 'Starred'], ['is:important', 'Important'], ['after:2026-01-01', 'Since a day'], ['before:2026-06-30', 'Until a day'], ['older_than:1y', 'Older than a year'], ['"exact words"', 'These words together'], ['-newsletter', 'Without a word'],
+  ['from:ada OR from:bob', 'One or the other'], ['larger:5M', 'Large ones']
 ];
 
 function asked(params: URLSearchParams) {
@@ -50,6 +53,7 @@ export default function MailPage() {
   let [writing, setWriting] = useState<{key: number; begin: Begin}[]>([]);
   let [side, setSide] = useState(false);
   let [keys, setKeys] = useState(false);
+  let [mine, setMine] = useState<{rule?: Partial<Rule>} | null>(null);
   let [q, setQ] = useState(a.q);
   let [signs, setSigns] = useState(false);
   let search = useRef<HTMLInputElement>(null);
@@ -288,6 +292,14 @@ export default function MailPage() {
             <Place key={v.id} icon={v.icon} label={v.label} n={counts[v.id]} bold={v.id === 'inbox'} on={a.view === v.id && !a.q} href={`/inbox${qs({view: v.id === 'inbox' ? null : v.id, account: a.account})}`} onOpen={() => setSide(false)} />
           ))}
         </ul>
+        {!!b?.searches.length && (
+          <>
+            <h2>Searches</h2>
+            <ul>
+              {b.searches.map(s => <Place key={s.id} icon="search" label={s.name} n={s.unread} bold on={a.q === s.q} href={`/inbox${qs({q: s.q, account: a.account})}`} onOpen={() => setSide(false)} />)}
+            </ul>
+          </>
+        )}
         {own.length > 0 && (
           <>
             <h2>Folders</h2>
@@ -301,6 +313,7 @@ export default function MailPage() {
         )}
         <div className="fu-mailfoot">
           <Coming folders={b?.folders || []} waiting={b?.to_tell || 0} />
+          <button type="button" onClick={() => { setMine({}); setSide(false); }}><Line name="automate" size={18} />Rules and templates</button>
           <a href="/capture/email" onClick={e => { e.preventDefault(); navigate('/capture/email'); }}><Line name="settings" size={18} />Accounts and signature</a>
           {!phone && <button type="button" onClick={() => setKeys(true)}><Line name="bolt" size={18} />Keys</button>}
         </div>
@@ -361,6 +374,8 @@ export default function MailPage() {
                     <button type="button" aria-pressed={a.tab === 'mailings'} onClick={() => setParams({tab: 'mailings', page: null})}>Mailings{!!b?.unread.mailings && <small>{b.unread.mailings}</small>}</button>
                   </div>
                 ) : <strong>{label}</strong>}
+                {a.q && !b?.searches.some(s => s.q === a.q) && <button type="button" className="fu-link fu-mailkeep" onClick={() => keep('searches', {name: a.q, q: a.q}).then(() => { boxes.reload(); ToastQueue.neutral('Kept beside your folders. Rename it in Rules and templates.', {timeout: 5000}); }, oops)}>Save this search</button>}
+                {a.q && <button type="button" className="fu-link fu-mailkeep" onClick={() => setMine({rule: {q: a.q}})}>Make a rule</button>}
               </>
             )}
             <span className="fu-mailend">
@@ -386,7 +401,7 @@ export default function MailPage() {
           {phone && !chosen.length && <button type="button" className="fu-mailfab" aria-label="Write an email" onClick={() => begin({mode: 'new'})}><Line name="pen" size={24} /></button>}
         </div>
         {a.id > 0 && (
-          <Conversation key={a.id} id={a.id} view={a.view} folders={b?.folders || []} me={me} onBack={back} onStep={step} onBegin={begin} onChange={reload}
+          <Conversation key={a.id} id={a.id} view={a.view} folders={b?.folders || []} me={me} onBack={back} onStep={step} onBegin={begin} onChange={reload} onRule={r => setMine(r.q ? {rule: r} : {})}
             onDone={() => { spot.current = Math.max(0, spot.current); back(); }} newer={here > 0} older={here >= 0 && here < rows.length - 1} />
         )}
       </div>
@@ -397,6 +412,7 @@ export default function MailPage() {
         ))}
       </div>
       {keys && <Keys onClose={() => setKeys(false)} />}
+      {mine && <Mine begin={mine.rule} folders={[...new Set((b?.folders || []).filter(f => !f.role).map(f => f.name))]} onClose={() => setMine(null)} onChange={reload} />}
     </div>
   );
 }

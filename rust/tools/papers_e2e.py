@@ -10,7 +10,8 @@ person has to press for each job, and fails when one takes more than it should:
 
 It also tries: a section and a kind of the person's own, renamed, moved, taken away and put back (ADR-193); files chosen rather
 than dropped, and one that's nobody's; birthdays added, changed, linked and told about; family said once and read both ways, a document of two people, an email's attachment, a hidden number
-(not in lists, not to a connected app, not to an AI model elsewhere, not in the log), what's left out staying out, Undo,
+(not in lists, not to a connected app, not to an AI model elsewhere, not in the log), what's left out staying out, Undo, the document itself on the page
+(a PDF, a Word file, a spreadsheet, a text, a picture),
 and the pages at a desktop's and a phone's size, with screenshots.
 
     PARITY_FIXTURES=~/scratch/fixtures python3 rust/tools/papers_e2e.py   # KEEP=1 keeps the screenshots
@@ -25,9 +26,12 @@ import os
 import shutil
 import socket
 import sqlite3
+import struct
 import subprocess
 import sys
 import urllib.parse
+import zipfile
+import zlib
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -99,6 +103,119 @@ def make_files(work):
         base64.b64encode(att.read_bytes()).decode(), "--b1--", ""]))
     att.unlink()
     return made
+
+
+def zipped(path, parts):
+    with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as z:
+        for name, body in parts.items():
+            z.writestr(name, '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' + body)
+    return path
+
+
+def other_kinds(folder):
+    """A Word file, a spreadsheet, a plain text and a picture: what's in each, made up."""
+    folder.mkdir(parents=True)
+    w = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"'
+    r = 'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"'
+    x = 'xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"'
+    rel = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+    types_of = lambda *t: '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>' + "".join(f'<Override PartName="{a}" ContentType="application/vnd.openxmlformats-officedocument.{b}+xml"/>' for a, b in t) + "</Types>"  # noqa: E731
+    rels = lambda *t: '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' + "".join(f'<Relationship Id="{i}" Type="{rel}/{k}" Target="{to}"{more}/>' for i, k, to, more in t) + "</Relationships>"  # noqa: E731
+    zipped(folder / "camp letter.docx", {
+        "[Content_Types].xml": types_of(("/word/document.xml", "wordprocessingml.document.main")),
+        "_rels/.rels": rels(("r1", "officeDocument", "word/document.xml", "")),
+        "word/_rels/document.xml.rels": rels(("r1", "hyperlink", "javascript:document.title='ran'", ' TargetMode="External"'), ("r2", "hyperlink", "https://camp.example/", ' TargetMode="External"')),
+        "word/document.xml": f"""<w:document {w} {r}><w:body><w:p><w:pPr><w:jc w:val="center"/></w:pPr><w:r><w:rPr><w:b/><w:sz w:val="40"/></w:rPr><w:t>Summer camp</w:t></w:r></w:p>
+<w:p><w:r><w:t>Hana needs a tent, a torch and a hat.</w:t></w:r></w:p><w:p><w:hyperlink r:id="r1"><w:r><w:t>A bad link</w:t></w:r></w:hyperlink></w:p><w:p><w:hyperlink r:id="r2"><w:r><w:t>The camp's page</w:t></w:r></w:hyperlink></w:p>
+<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440"/></w:sectPr></w:body></w:document>"""})
+    cell = lambda at, v: f'<c r="{at}" t="inlineStr"><is><t>{v}</t></is></c>'  # noqa: E731
+    sheet = lambda rows: f"<worksheet {x}><sheetData>" + "".join(f'<row r="{i}">' + "".join(cell("ABC"[j] + str(i), v) for j, v in enumerate(row)) + "</row>" for i, row in enumerate(rows, 1)) + "</sheetData></worksheet>"  # noqa: E731
+    zipped(folder / "bills.xlsx", {
+        "[Content_Types].xml": types_of(("/xl/workbook.xml", "spreadsheetml.sheet.main"), ("/xl/worksheets/sheet1.xml", "spreadsheetml.worksheet"), ("/xl/worksheets/sheet2.xml", "spreadsheetml.worksheet")),
+        "_rels/.rels": rels(("r1", "officeDocument", "xl/workbook.xml", "")),
+        "xl/_rels/workbook.xml.rels": rels(("r1", "worksheet", "worksheets/sheet1.xml", ""), ("r2", "worksheet", "worksheets/sheet2.xml", "")),
+        "xl/workbook.xml": f'<workbook {x} {r}><sheets><sheet name="Power" sheetId="1" r:id="r1"/><sheet name="Water" sheetId="2" r:id="r2"/></sheets></workbook>',
+        "xl/worksheets/sheet1.xml": sheet([["Month", "Paid"], ["March", "81.20"], ["June", "96.75"]]),
+        "xl/worksheets/sheet2.xml": sheet([["Month", "Paid"], ["April", "40.10"]])})
+    (folder / "wifi at home.txt").write_text("How to get on the wifi\n\nPick Rivers House, then ask Sara.\n")
+    rows = b"".join(b"\0" + bytes(v for px in range(240) for v in ((40, 120, 200) if (px // 40 + y // 40) % 2 else (250, 240, 220))) for y in range(160))
+    chunk = lambda k, d: struct.pack(">I", len(d)) + k + d + struct.pack(">I", zlib.crc32(k + d))  # noqa: E731
+    (folder / "drawing.png").write_bytes(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", 240, 160, 8, 2, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b""))
+    return folder
+
+
+def drawn(img):
+    """Whether a picture is on the page with something in it."""
+    img.wait_for()
+    return img.evaluate("async e => { await e.decode().catch(() => {}); return e.complete && e.naturalWidth > 50; }")
+
+
+def accessible(page, what):
+    """The page as it stands against WCAG 2.2 AA (a11y_check.py opens it with nothing filed)."""
+    page.wait_for_function("!document.querySelector('[aria-busy=true]')")  # (what's being read again is dimmed)
+    page.wait_for_timeout(500)
+    page.evaluate((base.ROOT / "web" / "node_modules" / "axe-core" / "axe.min.js").read_text())
+    got = page.evaluate("async () => (await axe.run(document, {runOnly: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']})).violations.map(v => [v.id, v.nodes.slice(0, 3).map(n => n.html.slice(0, 160))])")
+    check(not got, f"{what}: nothing against WCAG 2.2 AA ({got})")
+
+
+def what_is_in_them(app, page, hand, site, shot, work):
+    """The documents themselves on the pages: a PDF, a Word file, a spreadsheet, a text and a picture."""
+    folder = other_kinds(work / "files" / "Other kinds")
+    page.goto(f"{site}/papers", wait_until="networkidle")
+    hand.drop(page.locator(".fu-droppage"), folder)
+    names = {"camp letter.docx", "bills.xlsx", "wifi at home.txt", "drawing.png"}
+    have = lambda: {c["name"]: c["ref"] for c in app.api("GET", "/api/search/all?every=1&per=100&quiet=1")[1]["results"] if c["name"] in names}  # noqa: E731
+    refs = until("the four are in the library", have, lambda h: set(h) == names, 90)
+    for name, ref in refs.items():
+        code, got = app.api("PUT", f"/api/papers/{ref}", {"people": ["Sara Rivers"], "type": "", "section": "other", "title": name.rsplit(".", 1)[0].capitalize(), "fields": []})
+        check(code == 200, f"{name} is filed ({got if code != 200 else code})")
+    page.goto(f"{site}/papers?person=Sara%20Rivers", wait_until="networkidle")
+    inside = page.get_by_role("complementary").get_by_role("region", name="What’s in")
+    pick = lambda n: page.locator(".fu-papergrid").get_by_role("button", name=n).click()  # noqa: E731
+    pick("Passport")
+    check(drawn(inside.get_by_role("img", name="Page 1 of 1")), "a PDF's page is on the page")
+    shot(page, "23-pdf-shown")
+    pick("Camp letter")
+    inside.get_by_text("Hana needs a tent").wait_for()
+    check(inside.locator("section.fu-docx").count() == 1, "a Word file is laid out as a page")
+    links = inside.locator("a").evaluate_all("l => l.map(a => a.getAttribute('href'))")
+    check(links == [None, "https://camp.example/"], f"a link in it that isn't an address leads nowhere ({links})")
+    shot(page, "24-word-shown")
+    pick("Bills")
+    inside.get_by_role("cell", name="96.75").wait_for()
+    inside.get_by_role("button", name="Water").click()
+    inside.get_by_role("cell", name="40.10").wait_for()
+    check(True, "a spreadsheet shows its rows, sheet by sheet")
+    shot(page, "25-sheet-shown")
+    accessible(page, "documents by their pages, a spreadsheet shown")
+    pick("Wifi at home")
+    inside.get_by_text("Pick Rivers House, then ask Sara.").wait_for()
+    pick("Drawing")
+    check(drawn(inside.locator("img.fu-pvpicture")), "a text shows its words, a picture itself")
+    small = page.locator(".fu-papergrid .fu-pvthumb")
+    page.wait_for_timeout(1500)
+    say = small.evaluate_all("l => l.map(e => e.querySelector('img') ? 'page' : e.querySelector('.fu-pvstart') ? 'words' : 'icon')")
+    check("icon" not in say and "words" in say and "page" in say, f"every one in the list shows how it starts ({say})")
+    page.get_by_role("radio", name="List").or_(page.get_by_role("button", name="List", exact=True)).first.click()
+    page.locator(".fu-row .fu-paperthumb").first.wait_for()
+    shot(page, "26-documents-list")
+    page.get_by_role("radio", name="Pages").or_(page.get_by_role("button", name="Pages", exact=True)).first.click()
+    page.goto(f"{site}/resources?tab=all&kind=document", wait_until="networkidle")
+    page.locator(".fu-rowpage .fu-pvthumb").first.wait_for()
+    page.get_by_role("complementary").get_by_role("region", name="What’s in").wait_for()
+    shot(page, "27-library-documents")
+    accessible(page, "the library's documents")
+    page.goto(f"{site}/resource/{refs['camp letter.docx']}", wait_until="networkidle")
+    page.get_by_role("region", name="What’s in").get_by_text("Hana needs a tent").wait_for()
+    shot(page, "28-word-page")
+    accessible(page, "a Word file's own page")
+    check(page.title() != "ran", "nothing in a document runs")
+    # one whose file has gone still says so, and shows the words read in it
+    (home_file := Path(app.api("GET", f"/api/resources/{refs['wifi at home.txt']}")[1]["path"])).rename(home_file.with_suffix(".away"))
+    code, got = app.api("GET", f"/api/resources/{refs['wifi at home.txt']}/shown")
+    home_file.with_suffix(".away").rename(home_file)
+    check(code in (404, 400) and "isn't on this computer" in json.dumps(got, ensure_ascii=False), f"a file that isn't there says so ({code} {got})")
 
 
 def papers(app, **q):
@@ -365,6 +482,7 @@ def the_pages(app, env, work, files):
             page.get_by_role("region", name="Omar Rivers’s family").wait_for()
             shot(page, "9-person-page")
             your_own(app, page, hand, site, shot, work)
+            what_is_in_them(app, page, hand, site, shot, work)
 
             phone = b.new_context(viewport={"width": 390, "height": 844}, device_scale_factor=3, is_mobile=True, has_touch=True, storage_state=page.context.storage_state())
             q = phone.new_page()
@@ -381,6 +499,7 @@ def the_pages(app, env, work, files):
             q.goto(f"{site}/papers", wait_until="networkidle")
             q.get_by_role("button", name="Passport").first.click()
             q.get_by_role("button", name="Show Number").wait_for()
+            check(drawn(q.get_by_role("img", name="Page 1 of 1")), "a phone shows the document too")
             shot(q, "13-phone-passport")
             check(not errors, f"no page errors ({errors})")
             b.close()

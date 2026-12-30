@@ -1,7 +1,7 @@
 // What the mail page works with (ADR-196): the shapes its API answers in, and what a person does with messages, each
 // with its Undo.
 import {ToastQueue} from '@react-spectrum/s2/Toast';
-import {post} from '../api';
+import {get, post, put} from '../api';
 import {plural} from '../format';
 import type {LineIcon} from '../shell/icons';
 
@@ -12,11 +12,13 @@ export interface From {address: string; name: string | null; me: boolean; unread
 export interface Row {
   thread: number; id: number; ids: number[]; account: string | null; subject: string | null; snippet: string | null; from: From[]; to: string | null;
   count: number; unread: boolean; starred: boolean; dated: number | null; snoozed: number | null; attachments: FileOf[]; bulk: boolean; saved: boolean; important: boolean; important_why: string[] | null;
+  muted: boolean; unanswered: number | null; code: string | null;
 }
 export interface Box {total: number; view: View; items: Row[]}
 export interface Folder {account: string; name: string; shown: string; role: string | null; unread: number; waiting: number; messages: number | null}
 export interface Boxes {
   folders: Folder[]; unread: {primary: number; mailings: number}; snoozed: number; drafts: number; outgoing: number; unsent: number; to_tell: number; refused: string[];
+  searches: (Search & {unread: number})[];
 }
 export interface MailAccount {id: string; label: string; title: string; user: string; from_name: string; signature: string; whole: boolean; enabled: boolean; has_secret: boolean;
   status: {state: string; error?: string | null}}
@@ -26,14 +28,40 @@ export interface Message {
   id: number; account: string | null; subject: string | null; from: {address: string | null; name: string | null}; dated: number | null;
   attachments: {name: string; mime: string; size: number}[] | null; bulk: boolean; relevant: boolean; reasons: string[] | null; resource_id: number | null; ref: string | null;
   people: string[]; this: boolean; unread: boolean; starred: boolean; important: boolean; important_why: string[] | null; snoozed: number | null; snippet: string; places: Place[]; gone: boolean; html: boolean;
-  leave_page: string | null; leave_address: string | null; to?: string[]; cc?: string[]; bcc?: string[]; body?: string; quoted?: boolean; error?: string;
+  muted: boolean; nudge: number | null; code: string | null; leave_page: string | null; leave_address: string | null; to?: string[]; cc?: string[]; bcc?: string[]; body?: string; quoted?: boolean; error?: string;
 }
 export interface Thread {thread: number; total: number; people: string[]; messages: Message[]}
 
 export interface Draft {
   id: number; account: string; mode: 'new' | 'reply' | 'all' | 'forward' | 'draft'; about: number | null; to: string; cc: string; bcc: string; subject: string; html: string; quoted: string;
   snippet: string; files: {n: number; name: string; mime: string; size: number}[]; state: 'draft' | 'waiting' | 'sending' | 'sent' | 'failed' | 'unsure';
-  send_at: number | null; error: string | null; sent_id: number | null; updated: number;
+  send_at: number | null; error: string | null; sent_id: number | null; updated: number; remind: number | null;
+}
+
+/** What's done with email as it comes (ADR-204). */
+export interface Rule {id?: number; name: string; q: string; read: boolean; star: boolean; put: '' | 'archive' | 'trash' | 'spam' | 'move'; folder: string; on: boolean;
+  /** What a model has to find true of it, which model, and the emails one learns from (ADR-225). */
+  ask?: string; by?: string; yes?: number[]; no?: number[]}
+export interface Template {id?: number; name: string; subject: string; html: string}
+export interface Search {id?: number; name: string; q: string}
+export interface Own {rules: Rule[]; templates: Template[]; searches: Search[]; trouble?: Record<string, string>}
+
+/** One more of the person's own templates or searches. */
+export async function keep(what: 'templates' | 'searches', one: Template | Search) {
+  let own = await get<Own>('/api/mail/own');
+  return put<Own>('/api/mail/own', {[what]: [...own[what], one]});
+}
+
+/** Which email a rule is for, in words. */
+export function about(r: Rule) {
+  let what = r.by === 'examples' ? 'Email like the ones you picked' : r.ask ? `“${r.ask}”` : '';
+  return what ? `${what}${r.q ? `, in ${r.q}` : ''}` : r.q;
+}
+
+/** What a rule does, in words. */
+export function does(r: Rule) {
+  let all = [r.read && 'mark as read', r.star && 'star', {'': '', archive: 'archive', trash: 'move to the bin', spam: 'mark as spam', move: `move to ${r.folder}`}[r.put]].filter(Boolean).join(', ');
+  return all.charAt(0).toUpperCase() + all.slice(1);
 }
 
 export const VIEWS: {id: View; label: string; icon: LineIcon; empty: [string, string]}[] = [
@@ -48,10 +76,11 @@ export const VIEWS: {id: View; label: string; icon: LineIcon; empty: [string, st
   {id: 'trash', label: 'Bin', icon: 'bin', empty: ['The bin is empty', 'What you delete waits here first.']}
 ];
 
-export type Act = 'read' | 'unread' | 'star' | 'unstar' | 'archive' | 'trash' | 'spam' | 'inbox' | 'move' | 'snooze' | 'unsnooze' | 'delete';
+export type Act = 'read' | 'unread' | 'star' | 'unstar' | 'archive' | 'trash' | 'spam' | 'inbox' | 'move' | 'snooze' | 'unsnooze' | 'delete' | 'mute' | 'unmute';
 
 const DONE: Partial<Record<Act, string>> = {
-  archive: 'archived', trash: 'moved to the bin', spam: 'marked as spam', inbox: 'moved to your inbox', move: 'moved', snooze: 'snoozed', unsnooze: 'back in your inbox', delete: 'deleted for good'
+  archive: 'archived', trash: 'moved to the bin', spam: 'marked as spam', inbox: 'moved to your inbox', move: 'moved', snooze: 'snoozed', unsnooze: 'back in your inbox', delete: 'deleted for good',
+  mute: 'muted: answers skip your inbox', unmute: 'no longer muted'
 };
 const undoing = new Set<() => void>();
 /** Called after an Undo, so the page shows what came back. */
@@ -179,3 +208,9 @@ export function nameIn(who: string) {
 }
 export const addressIn = (who: string) => (/<([^>]+)>\s*$/.exec(who)?.[1] || who).trim().toLowerCase();
 export const looksRight = (who: string) => /^[^\s@,]+@[^\s@,]+\.[^\s@,]+$|^[^\s@,]+@localhost$/.test(addressIn(who));
+
+/** How long nobody has answered, from when it was sent. */
+export function waited(sent: number, now = Date.now()) {
+  let days = Math.round((now / 1000 - sent) / 86400);
+  return days < 1 ? 'No answer yet' : `No answer in ${days === 1 ? 'a day' : `${days} days`}`;
+}

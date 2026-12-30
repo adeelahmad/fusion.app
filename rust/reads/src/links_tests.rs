@@ -87,9 +87,11 @@ fn every_kind_has_an_address_and_back() {
         ("tag:to read", "/tags/to%20read"),
         ("day:2027-01-01", "/day/2027-01-01"),
         ("todo:4", "/todos/4"),
+        ("event:0123456789abcdef", "/calendar?event=0123456789abcdef"),
         ("date:9", "/birthdays/9"),
         ("mail:31", "/inbox?id=31"),
         ("folder:2", "/files?folder=2"),
+        ("chat:6", "/chats/6"),
     ] {
         assert_eq!(path_of(r).as_deref(), Some(path));
         assert_eq!(ref_of(path).as_deref(), Some(r));

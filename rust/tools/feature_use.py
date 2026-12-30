@@ -31,7 +31,7 @@ USES = ROOT / "rust/app/uses.json"
 TESTED = ROOT / "rust/app/uses_tested.json"
 ROWS = ROOT / "docs/features/features.json"
 KEYS = {"id", "name", "place", "sent", "pages", "does", "steps", "left", "rows", "starts"}
-PLACES = {"Home", "Email", "Library", "Graph", "People", "Capture", "Teach", "Automate", "Settings"}
+PLACES = {"Home", "People", "Mail", "Docs", "Chats", "Calendar", "To-dos", "Photos & videos", "Collections", "Capture", "Automate & agents", "Teach", "Settings"}
 BUILT = {"d", "m", "w"}
 
 

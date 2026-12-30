@@ -11,11 +11,11 @@
 
 #![deny(unsafe_code)]
 
-pub mod app_api;
 pub mod bot;
 mod chat;
-pub mod format;
 pub mod settings;
+
+pub use fusion_chatapp::{app_api, format};
 
 use std::collections::{HashMap, VecDeque};
 use std::path::PathBuf;
@@ -58,7 +58,7 @@ pub const COMMANDS: [(&str, &str); 5] = [
         "Find recordings by their words: /search budget meeting",
     ),
     ("status", "What Fusion is doing now"),
-    ("new", "Start a new conversation with Ask"),
+    ("new", "Start a new chat"),
 ];
 
 /// Alerts waiting to be sent, at most (more are left out, and that's said in the log).

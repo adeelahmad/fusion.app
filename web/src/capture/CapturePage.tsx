@@ -233,7 +233,7 @@ export default function CapturePage() {
         )};
     }),
     ...(feeds.data?.feeds || []).map((f): Source => ({
-      key: `r${f.id}`, icon: 'share', title: f.title, meta: `Followed${f.taken ? `, ${plural(f.taken, 'item')} taken in` : ''}${f.error ? `, ${f.error}` : ''}`,
+      key: `r${f.id}`, icon: 'feed', title: f.title, meta: `Followed${f.taken ? `, ${plural(f.taken, 'item')} taken in` : ''}${f.error ? `, ${f.error}` : ''}`,
       tone: !f.on ? 'off' : f.error ? 'bad' : f.checked ? 'good' : 'wait', state: !f.on ? 'Off' : f.error ? 'Needs a look' : f.checked ? 'On' : 'Starting',
       card: () => <FeedCard f={f} reload={feeds.reload} />
     })),

@@ -354,7 +354,7 @@ pub type LocalEmbed =
 /// What a local embedding model that doesn't run inside Fusion gets: what happened and what to pick.
 pub fn not_built_in(model: &str) -> String {
     format!(
-        "The local embedding model \"{model}\" doesn't run inside Fusion. In Settings › Ask, pick a \
+        "The local embedding model \"{model}\" doesn't run inside Fusion. In Settings › Search and chats, pick a \
          built-in local model ({}) or an AI provider's embeddings, then build the index again.",
         BUILT_IN.join(" or ")
     )
@@ -524,7 +524,7 @@ impl Embedder {
             }
             _ => {
                 return Err(db::value_error(format!(
-                    "there's no index {index}: pick one of those Settings › Ask › Search by meaning lists"
+                    "there's no index {index}: pick one of those Settings › Search and chats › Search by meaning lists"
                 )));
             }
         }

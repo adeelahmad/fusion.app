@@ -17,7 +17,7 @@ export interface About {ref: string; name: string}
 /** Talk with the AI, about some things or about anything: the microphone opens there. */
 export function talkAbout(things: About[] = []) {
   intend({do: 'talk', about: JSON.stringify(things)});
-  navigate('/ask');
+  navigate('/chats');
 }
 
 function Whole({target}: {target: string}) {

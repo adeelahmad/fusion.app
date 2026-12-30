@@ -12,6 +12,7 @@ FUSION_VOICES is a folder the voices are kept in (151 MB, downloaded the first t
 Its work is PARITY_FIXTURES/listen-e2e; KEEP=1 keeps it."""
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -131,7 +132,7 @@ def pages(app, base, ref):
         check(not page.get_by_text("Microphone on.").count(), "an address can't turn the microphone on")
         page.goto(f"{base}/", wait_until="networkidle")
         page.get_by_role("link", name="Talk", exact=True).click()
-        page.wait_for_url("**/ask*")
+        page.wait_for_url(re.compile("/(ask|chats)"))
         wait("Talk on Home opens Ask, listening", lambda: page.get_by_text("Microphone on.").count(), 20)
         shot("talk")
         page.get_by_role("button", name="Turn off").first.click()

@@ -1,0 +1,27 @@
+/* Agents: the list, the form and an agent's page (AgentsPage.tsx, AgentPage.tsx). */
+.fu-agentask { display: grid; gap: 12px; margin: 4px 0 8px; padding: 18px; border: 1px solid var(--fu-line); border-radius: 20px; }
+.fu-agentask label, .fu-agentform label.fu-agentlabel { font: 700 1.0625rem/1.4 var(--fu-font); }
+.fu-agentask textarea, .fu-agentform textarea, .fu-agentform input[type="text"], .fu-agentform input[type="time"], .fu-agentform input[type="number"], .fu-agentform select { box-sizing: border-box; min-height: 44px; padding: 10px 14px; border: 1px solid var(--fu-ink-3); border-radius: 12px; background: var(--fu-surface); color: var(--fu-ink); font: 400 1rem/1.5 var(--fu-font); }
+.fu-agentask textarea, .fu-agentform textarea { width: 100%; resize: vertical; }
+.fu-agentask .fu-btn, .fu-agentform .fu-btn, .fu-agentpage .fu-btn { min-height: 44px; }
+.fu-agentrow { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; }
+.fu-agentrow > p { flex: 1 1 260px; margin: 0; color: var(--fu-ink-2); line-height: 1.45; }
+.fu-agentform { display: grid; gap: 28px; max-width: 760px; }
+.fu-agentform section { display: grid; gap: 10px; } .fu-agentform h2 { margin: 0; font: 800 1.1875rem/1.3 var(--fu-font); letter-spacing: -.01em; }
+.fu-agentform section > p { margin: 0; color: var(--fu-ink-2); line-height: 1.5; }
+.fu-agentform input[type="text"] { width: 100%; max-width: 420px; } .fu-agentform input[type="number"] { width: 92px; }
+.fu-agentform .fu-pills { justify-self: start; }
+.fu-agentpicks { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 4px 20px; margin: 0; padding: 0; list-style: none; }
+.fu-agentpicks .fu-check { width: 100%; min-height: 44px; text-align: left; font-weight: 600; } .fu-agentpicks small { display: block; margin: 0 0 6px 34px; color: var(--fu-ink-2); font: 400 .9375rem/1.4 var(--fu-font); }
+.fu-agentpage { display: grid; gap: 22px; max-width: 760px; }
+.fu-agentpage > p { margin: 0; line-height: 1.55; } .fu-agentabout { white-space: pre-line; }
+.fu-agentnote { padding: 14px 18px; border-radius: 16px; background: var(--fu-accent-tint); }
+.fu-agentnote p { margin: 0; line-height: 1.5; } .fu-agentnote p + p { margin-top: 6px; }
+.fu-agenttimes { margin: 0; padding: 0; list-style: none; }
+.fu-agenttimes > li { padding: 16px 0; } .fu-agenttimes > li + li { border-top: 1px solid var(--fu-line); }
+.fu-agenttimes h3 { margin: 0; font: 700 1.0625rem/1.4 var(--fu-font); overflow-wrap: anywhere; } .fu-agenttimes time, .fu-agenttimes small { color: var(--fu-ink-2); font: 400 .9375rem/1.4 var(--fu-font); }
+.fu-agenttimes p { margin: 6px 0 0; line-height: 1.5; white-space: pre-line; overflow-wrap: anywhere; }
+.fu-agentdid { margin: 8px 0 0; padding: 0; list-style: none; } .fu-agentdid li { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; min-height: 44px; }
+.fu-agentdid li > :first-child { flex: 1 1 220px; min-width: 0; overflow-wrap: anywhere; white-space: pre-line; } .fu-agentdid [data-undone] { text-decoration: line-through; color: var(--fu-ink-2); }
+.fu-agentdid button { min-width: 44px; min-height: 44px; }
+.fu-agentpage a:not([class]), .fu-agenttimes a:not([class]) { color: var(--fu-link); }

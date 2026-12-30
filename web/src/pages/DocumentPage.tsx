@@ -12,10 +12,12 @@ import {Text} from '@react-spectrum/s2/Text';
 import {style} from '@react-spectrum/s2/style' with {type: 'macro'};
 import Chat from '@react-spectrum/s2/icons/Chat';
 import {useApi} from '../api';
+import {Days} from '../calendar/Days';
 import {Linked} from '../mention/Linked';
 import {date, plural} from '../format';
 import {navigate, useLocation} from '../router';
 import {ErrorNote, Loading} from '../components/Page';
+import {DocView} from '../preview/DocView';
 import {AskPanel} from '../components/AskPanel';
 import {usePluginPanels} from '../plugins/PluginFrame';
 import {PanelDeck, PanelTab} from '../components/PanelDeck';
@@ -45,7 +47,7 @@ export interface Reader {
 }
 
 const KIND: Record<string, string> = {document: 'Document', email: 'Email', webpage: 'Web page'};
-const PANELS: PanelTab[] = [['people', 'People'], ['mentioned', 'Mentioned'], ['graph', 'Graph'], ['chat', 'Ask'], ['links', 'Links'], ['tags', 'Tags'],
+const PANELS: PanelTab[] = [['people', 'People'], ['mentioned', 'Mentioned'], ['graph', 'Graph'], ['chat', 'Chats'], ['links', 'Links'], ['tags', 'Tags'],
   ['notes', 'Notes'], ['language', 'Language'], ['datasets', 'Datasets'], ['analysis', 'What the nodes found'], ['details', 'Details']]
   .map(([key, label]) => ({key, label}));
 const FIRST_PANELS = ['people', 'mentioned', 'chat', 'notes', 'links'];
@@ -142,7 +144,10 @@ export function DocumentReader({target, about}: {target: string; about: ReactNod
       setMode('pdf');
     }
   }, [at]);
+  // any other document shows as it looks too: laid out, its rows, or its words on a page
+  let looks = !!d && !pdf && d.kind === 'document';
   let asPdf = pdf && mode === 'pdf';
+  let asLook = looks && mode === 'pdf';
   let marked = usePdfHighlights(pdf ? d!.ref : null);
   let viewer = useRef<PdfHandle | null>(null);
   let later = useRef<((v: PdfHandle) => void) | null>(null);
@@ -210,6 +215,11 @@ export function DocumentReader({target, about}: {target: string; about: ReactNod
   let docLang = d.language || undefined;
   let title = d.title || d.name || d.ref;
   let jump = (id: number) => {
+    if (asLook) {
+      setMode('text');
+      setTimeout(() => document.getElementById(`doc-piece-${id}`)?.scrollIntoView({block: 'start'}), 60);
+      return;
+    }
     let page = asPdf ? d!.blocks.find(b => b.id === id)?.page : null;
     if (page && viewer.current) {
       viewer.current.page(page);
@@ -217,12 +227,12 @@ export function DocumentReader({target, about}: {target: string; about: ReactNod
       document.getElementById(`doc-piece-${id}`)?.scrollIntoView({block: 'start', behavior: 'smooth'});
     }
   };
-  let modes = pdf && (
+  let modes = (pdf || looks) && (
     <SegmentedControl aria-label="Show it as" selectedKey={mode} onSelectionChange={k => {
       setMode(k as 'pdf' | 'text');
       keep('document.view', String(k));
     }}>
-      <SegmentedControlItem id="pdf">PDF</SegmentedControlItem>
+      <SegmentedControlItem id="pdf">{pdf ? 'PDF' : 'Document'}</SegmentedControlItem>
       <SegmentedControlItem id="text">Text</SegmentedControlItem>
     </SegmentedControl>
   );
@@ -298,7 +308,7 @@ export function DocumentReader({target, about}: {target: string; about: ReactNod
     plural(d.names.length, 'name')].filter(Boolean).join(' · ');
   return (
     <div className="fu-doc" data-wide={wide || undefined}>
-      {wide && !asPdf && pages.length > 1 && (
+      {wide && !asPdf && !asLook && pages.length > 1 && (
         <nav className="fu-doc-pages" aria-label="Pages">
           <h2 className="fu-doc-h3">Pages</h2>
           <ol>
@@ -313,7 +323,18 @@ export function DocumentReader({target, about}: {target: string; about: ReactNod
           <PdfView key={d.ref} target={d.ref} name={d.name || title} all={marked.all} reload={marked.reload} handle={viewer} first={at} modes={modes} />
         </Suspense>
       )}
-      {!asPdf && <section className="fu-section fu-doc-read" data-attn="medium" aria-label="The text">
+      {asLook && (
+        <section className="fu-section fu-doc-read" data-attn="medium" aria-label="The document">
+          <div className={style({display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', paddingBottom: 8})}>
+            {modes}
+            <span className={style({font: 'ui-sm', color: 'neutral-subdued'})}>{meta}</span>
+            <span className={style({flexGrow: 1})} />
+            <a href={`/api/resources/${d.ref}/file`} target="_blank" rel="noreferrer">Open the file</a>
+          </div>
+          <DocView d={d} tall wide={1600} />
+        </section>
+      )}
+      {!asPdf && !asLook && <section className="fu-section fu-doc-read" data-attn="medium" aria-label="The text">
         <div className={style({display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', paddingBottom: 8})}>
           {modes || <span className={style({font: 'title'})}>Text</span>}
           <span className={style({font: 'ui-sm', color: 'neutral-subdued'})}>{meta}</span>
@@ -357,6 +378,7 @@ export function DocumentReader({target, about}: {target: string; about: ReactNod
         )}
       </section>}
       <div className="fu-doc-side">
+        <Days target={d.ref} label="Days in this document" card />
         <PanelDeck key={plugged.tabs.length} tabs={[...(pdf ? PDF_PANELS : PANELS), ...plugged.tabs]} render={k => panel(k) ?? plugged.panel(k)} columns={1} slots={wide ? 2 : 2} defaults={pdf ? FIRST_PDF_PANELS : FIRST_PANELS} want={want}
           storageKey={pdf ? 'fusion.pdf.panels' : 'fusion.document.panels'} label="About this document" />
       </div>

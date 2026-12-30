@@ -27,7 +27,7 @@ Type a name in **New benchmark** and press Enter. Then fill in **The agent and t
 
 There are three kinds of conversation. You want all three, because each covers what the others miss.
 
-- **Real**: **Import my Ask chats** takes your newest Ask conversations, or paste conversations as JSON lines
+- **Real**: **Import my chats** takes your newest chats, or paste conversations as JSON lines
   (`{"turns": [{"role": "user", "content": "…"}, {"role": "assistant", "content": "…"}]}`, one a line; `messages`
   works too). Each one is masked on the way in, the way dataset rows are: the names of people in your graph, email
   addresses, phone and card numbers, addresses. Conversations where the agent never replied are left out.
@@ -139,5 +139,5 @@ Files: `bench.json` (`fusion-bench/1`), `items.json` (`fusion-bench-items/1`), `
 
 - Tools are always played by a model from your mock data. There is no way yet to point the agent at real tools in
   the sandbox.
-- Real conversations come from Ask or a paste. Other chat sources (Telegram, email threads) are planned.
+- Real conversations come from Chats or a paste. Other chat sources (Telegram, email threads) are planned.
 - Expert agreement is pairwise Cohen's kappa. It is not yet weighted for the three-option questions.

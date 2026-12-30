@@ -40,6 +40,7 @@ flowchart LR
 | Cloudflare API token and named tunnel token | `secrets.yml` (`cloudflare_api_token`, `cloudflare_tunnel_token`) | You (API token); Cloudflare (tunnel token) | ✅ |
 | The password for opening Fusion from anywhere (its Argon2id hash) and the sign-in provider's client secret | `secrets.yml` (`remote_app_password_hash`, `remote_app_client_secret`) | You | ✅ |
 | Telegram bot token | `secrets.yml` (`telegram_bot_token`) | You, from @BotFather; checked with Telegram before it is saved | ✅ |
+| Mattermost session or access token, and the bot's token | `secrets.yml` (`mattermost_<id>_token`, `mattermost_<id>_bot_token`) | You, by signing in or pasting it; checked with the server before it is saved. The password itself isn't kept | ✅ |
 | Hugging Face token | `secrets.yml` (`hf_token`), `tune/hub.json` | You | ✅ |
 | Label Studio token | `tune/label-studio.json` | Fusion or you | ✅ |
 | Ask's keys (for example a Brave Search key) | `ask-secrets.json` | You | ✅ |
@@ -59,11 +60,12 @@ flowchart LR
 | Mesh CA key and this machine's mesh key | `mesh-ca.key`, `mesh-host.key` | Fusion, when the mesh is first used | ✅ |
 | API token | `web.token`, an owner-only file, **never in the store** | Fusion, 24 random bytes | ✅ |
 | MCP OAuth tokens | Only their SHA-256 hashes, in `mcp-oauth.json` (owner-only); the tokens themselves are held by the app you allowed | Fusion | ✅ |
-| The key phones lock their calls for (Curve25519) | `phones.key`; its public half is in the pairing code | Fusion, when a device is first paired | ✅ |
+| The keys phones lock their calls for (Curve25519, ML-KEM-768) | `phones.key`; the first's public half and the second's hash are in the pairing code | Fusion, when a device is first paired | ✅ |
 | iPhone and iPad tokens (`fph_` plus 256 random bits) | Only their SHA-256 hashes, in `phones.json` (owner-only); each device keeps its own in its keychain (readable once the device was unlocked since it started, on that device only), and sends it only inside of locked calls (one that hasn't Fusion's key yet sends it in a header, and hands it to iOS's player as a cookie for that one address) | Fusion, per device paired | ✅ |
 
 Kept owner-only, not in the store: `push.json` (each device told of notices: the address its maker gave, and what locks
-a notice for it). Not secrets, but kept owner-only: `telegram.json` (the linked owner, a pairing code while there is one) and
+a notice for it). Not secrets, but kept owner-only: `telegram.json` (the linked owner, a pairing code while there is one),
+`mattermost.json` (each server's owner, who else is answered, the channels read, a pairing code while there is one) and
 `secret-store.json` (which files are in the store).
 
 ## Who can read them
@@ -101,6 +103,7 @@ The same choice is under **Settings › Secrets**, and as `PUT /api/settings/sec
 | An app connected by OAuth | Disconnect it in Settings › MCP and remote access (`POST /api/mcp/oauth/disconnect`); a refresh token used twice disconnects it by itself | ✅ |
 | Webhook token | A new one from the Webhooks tab (`POST /api/hooks/{id}/token`); the old one stops working | ✅ |
 | Telegram bot token | Revoke it in @BotFather and save the new one; a different bot's token forgets the linked owner | ✅ |
+| Mattermost session or tokens | End the session or delete the token in Mattermost (Profile › Security, or Bot Accounts), then sign in again or paste the new one | ✅ |
 | Email password | Change it at your provider, then in the account's settings | ✅ |
 | A mesh device | Revoke it in Settings › Mesh; every certificate it had goes on the blocklist | ✅ |
 | Mesh CA key | Only by throwing the mesh away (`POST /api/mesh/reset`, while the mesh is off) and enrolling every device again | ⚙️ no rotation in place |

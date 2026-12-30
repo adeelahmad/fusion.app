@@ -680,7 +680,7 @@ fn said(weights: &[Vec<f32>], bias: &[f32], row: &[f32]) -> Vec<f64> {
 }
 
 /// The question's classifier, fitted the first time it's asked.
-fn lesson(cache: &Path, q: &Question) -> MlResult<Arc<Lesson>> {
+pub fn lesson(cache: &Path, q: &Question) -> MlResult<Arc<Lesson>> {
     if let Some(l) = &q.lesson {
         return Ok(l.clone());
     }
@@ -929,7 +929,8 @@ pub fn route(api: &Arc<Api>, route: &str, req: &Request) -> Option<fusion_config
     (route == ROUTE).then(|| answer(api, req))
 }
 
-pub(crate) fn cache_of(api: &Api) -> PathBuf {
+/// Where EmbeddingGemma 2 is kept.
+pub fn cache_of(api: &Api) -> PathBuf {
     fusion_reads::api::home(api)
         .join("models")
         .join("fastembed")

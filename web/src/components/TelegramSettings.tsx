@@ -189,7 +189,7 @@ export function TelegramSettings() {
           </div>
           <span className={note}>{SENDS[v.send]} When more of the same comes within a few minutes, its message is updated instead of a new one sent.</span>
           <span className={note}>
-            Send the bot a question and Fusion answers from your recordings, as the Ask page does; the next question continues the
+            Send the bot a question and Fusion answers from your recordings, as Chats does; the next question continues the
             conversation. In the chat, /search finds recordings by their words, /status says what Fusion is doing, /new starts a new
             conversation.
           </span>

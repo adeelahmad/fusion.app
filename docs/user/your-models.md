@@ -27,8 +27,8 @@ name the question didn't say, and at least half of the words that were wanted. T
 
 ## Use it
 
-- **Use it in Ask** opens a conversation with your model. There it opens what it learned from at the right place
-  before it answers, so names and dates stay right, and says where it looked. Your models are in Ask's list of models from then on.
+- **Use it in Chats** opens a conversation with your model. There it opens what it learned from at the right place
+  before it answers, so names and dates stay right, and says where it looked. Your models are in the list of models in Chats from then on.
 - **Download** gives a zip with the model (a LoRA adapter in the PEFT layout), the questions it learned from, and a note
   on using it elsewhere.
 

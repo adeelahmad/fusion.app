@@ -917,7 +917,7 @@ function MapInner({data, height, selected, startAt, onSelect, onOpen, colorBy = 
     if (onOpen && nodeById.get(id)?.kind !== 'speaker') {
       items.push({label: 'Open its page', onPress: () => onOpen(id)});
     }
-    items.push({label: 'Ask about it', onPress: () => navigate(`/ask?q=${encodeURIComponent(`Tell me about ${nameOf(id)}: who or what it is, what is said about it, and how it connects to others.`)}`)});
+    items.push({label: 'Ask about it', onPress: () => navigate(`/chats?q=${encodeURIComponent(`Tell me about ${nameOf(id)}: who or what it is, what is said about it, and how it connects to others.`)}`)});
     if (pinnedIds.current.has(id)) {
       items.push({label: 'Unpin', onPress: () => {
         pinnedIds.current.delete(id);

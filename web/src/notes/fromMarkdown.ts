@@ -6,7 +6,7 @@ import {type BlockSnapshot, type Doc, Job} from '@blocksuite/store';
 import {embeds, refOf} from '../mention/refs';
 
 interface Piece {insert: string; attributes?: Record<string, unknown> & {link?: string}}
-const piecesOf = (b: BlockSnapshot) => (b.props.text as {delta?: Piece[]} | undefined)?.delta || [];
+export const piecesOf = (b: BlockSnapshot) => (b.props.text as {delta?: Piece[]} | undefined)?.delta || [];
 
 /** Addresses of this Fusion's are whole in a page; a picture that's a file beside the note is a link by its name. */
 function readable(markdown: string) {
@@ -47,14 +47,24 @@ function shown(b: BlockSnapshot): BlockSnapshot {
   return {...b, children};
 }
 
-/** Written into a block of the page (its `affine:note`), from this place on or at the end. */
-export async function fromMarkdown(doc: Doc, markdown: string, into: string, at?: number) {
+/** Markdown as blocks, not in the page yet. */
+export async function blocksOf(doc: Doc, markdown: string): Promise<BlockSnapshot[]> {
   let job = new Job({collection: doc.collection});
   let slice = await new MarkdownAdapter(job).toSliceSnapshot({file: readable(markdown), assets: job.assetsManager, workspaceId: doc.collection.id, pageId: doc.id});
-  let blocks = slice?.content.flatMap(x => x.children) || [];
+  return (slice?.content.flatMap(x => x.children) || []).map(shown);
+}
+
+/** Put in a block of the page, from this place on or at the end. */
+export async function putBlocks(doc: Doc, blocks: BlockSnapshot[], into: string, at?: number) {
+  let job = new Job({collection: doc.collection});
   for (let b of blocks) {
-    await job.snapshotToBlock(shown(b), doc, into, at === undefined ? undefined : at++);
+    await job.snapshotToBlock(b, doc, into, at === undefined ? undefined : at++);
   }
+}
+
+/** Written into a block of the page (its `affine:note`), from this place on or at the end. */
+export async function fromMarkdown(doc: Doc, markdown: string, into: string, at?: number) {
+  await putBlocks(doc, await blocksOf(doc, markdown), into, at);
   // (there's always a line to go on writing in)
   let last = doc.getBlock(into)?.model.children.at(-1);
   if (at === undefined && (!last || !last.text)) {

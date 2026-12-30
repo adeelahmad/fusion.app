@@ -1,5 +1,5 @@
-// Ask's conversations exported, and collections made of what the AI read in them (ADR-116). One, several or all
-// conversations: JSON in the OpenAI chat messages shape (a dataset row as it is), JSON Lines, Markdown, HTML or
+// Chats exported, and collections made of what the AI read in them (ADR-116). One, several or all
+// of them: JSON in the OpenAI chat messages shape (a dataset row as it is), JSON Lines, Markdown, HTML or
 // PDF, each in its own file (a zip) or all in one. "Make a collection" puts the files the AI opened through its
 // tools in a new collection.
 import {style} from '@react-spectrum/s2/style' with {type: 'macro'};
@@ -20,24 +20,27 @@ import {download} from '../download';
 import {plural} from '../format';
 import {collectionsChanged} from '../App';
 import {navigate} from '../router';
+import {appName} from '../chats/history';
 
-/** Which conversations: their numbers, or every one. */
-export type ChatPick = number[] | 'all';
+/** Which chats: their numbers, every one ('all'), the starred ones ('starred') or an app's ('from:chatgpt'). */
+export type ChatPick = number[] | string;
 
 const FORMATS = [
   {id: 'md', name: 'Markdown', says: 'Each question, its steps, the answer, its sources and any report.'},
   {id: 'json', name: 'JSON (OpenAI messages)', says: 'System, user, assistant with tool_calls, and tool messages, with Fusion’s facts under metadata.'},
-  {id: 'jsonl', name: 'JSON Lines (dataset rows)', says: 'One {"messages": [...]} row per conversation, ready to train on.'},
+  {id: 'jsonl', name: 'JSON Lines (dataset rows)', says: 'One {"messages": [...]} row per chat, ready to train on.'},
+  {id: 'chatgpt', name: 'ChatGPT’s own format', says: 'The conversations.json that ChatGPT gives you, which Open WebUI, LibreChat and many other tools bring in.'},
+  {id: 'sharegpt', name: 'ShareGPT', says: 'Turns as "human" and "gpt", which most training tools read.'},
   {id: 'html', name: 'HTML', says: 'A page to open in any browser; the steps fold away.'},
   {id: 'pdf', name: 'PDF', says: 'To print or send.'}
 ] as const;
 
 function count(chats: ChatPick) {
-  return chats === 'all' ? 'all conversations' : plural(chats.length, 'conversation');
+  return chats === 'all' ? 'all chats' : chats === 'starred' ? 'your starred chats' : typeof chats === 'string' ? `your chats from ${appName(chats.slice(5))}` : plural(chats.length, 'chat');
 }
 
 function chatsParam(chats: ChatPick) {
-  return chats === 'all' ? 'all' : chats.join(',');
+  return typeof chats === 'string' ? chats : chats.join(',');
 }
 
 /** The Export dialog (render inside a DialogTrigger or DialogContainer). */
@@ -46,8 +49,10 @@ export function ExportChatsDialog({chats}: {chats: ChatPick}) {
   let [combine, setCombine] = useState(true);
   let [steps, setSteps] = useState(true);
   let [system, setSystem] = useState(false);
-  let several = chats === 'all' || chats.length > 1;
+  let several = typeof chats === 'string' || chats.length > 1;
   let isJson = format === 'json' || format === 'jsonl';
+  let one = ['jsonl', 'chatgpt', 'sharegpt'].includes(format);
+  let words = one && format !== 'jsonl';  // (only what was said: these shapes have no place for steps)
   let f = FORMATS.find(x => x.id === format);
   return (
     <Dialog size="M">
@@ -60,11 +65,11 @@ export function ExportChatsDialog({chats}: {chats: ChatPick}) {
                 {FORMATS.map(x => <PickerItem key={x.id} id={x.id}>{x.name}</PickerItem>)}
               </Picker>
               {several && (
-                <Switch isSelected={combine || format === 'jsonl'} isDisabled={format === 'jsonl'} onChange={setCombine}>
+                <Switch isSelected={combine || one} isDisabled={one} onChange={setCombine}>
                   Put them all in one file (off: one file each, in a zip)
                 </Switch>
               )}
-              {!isJson && <Switch isSelected={steps} onChange={setSteps}>Include the steps (what the AI searched and read)</Switch>}
+              {!isJson && !words && <Switch isSelected={steps} onChange={setSteps}>Include the steps (what the AI searched and read)</Switch>}
               <Switch isSelected={system} onChange={setSystem}>Include the instructions the AI was given</Switch>
               {isJson && (
                 <span className={style({font: 'body-xs', color: 'neutral-subdued'})}>
@@ -77,7 +82,7 @@ export function ExportChatsDialog({chats}: {chats: ChatPick}) {
             <Button variant="secondary" onPress={close}>Cancel</Button>
             <Button variant="accent" onPress={() => {
               download(`/api/ask/export${qs({
-                chats: chatsParam(chats), format, combine: several && (combine || format === 'jsonl') ? 1 : 0,
+                chats: chatsParam(chats), format, combine: several && (combine || one) ? 1 : 0,
                 steps: steps ? 1 : 0, system: system ? 1 : 0
               })}`);
               close();
@@ -109,7 +114,7 @@ export function CollectFromChatsDialog({chats}: {chats: ChatPick}) {
       live = false;
     };
   }, [chatsParam(chats), cited]);
-  let suggested = read ? (read.conversations.length === 1 && read.conversations[0].title ? `Read in: ${read.conversations[0].title}` : `Read in ${plural(read.conversations.length, 'conversation')}`) : '';
+  let suggested = read ? (read.conversations.length === 1 && read.conversations[0].title ? `Read in: ${read.conversations[0].title}` : `Read in ${plural(read.conversations.length, 'chat')}`) : '';
   let n = read?.files.length ?? 0;
   return (
     <Dialog size="M">

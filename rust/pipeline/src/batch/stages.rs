@@ -224,6 +224,10 @@ impl Batch {
                     .push((round(t0, 3), round(t1, 3), segs));
                 job.st.borrow_mut().done_samples += b - a;
                 if save {
+                    let doubts = job.info.borrow().get_str(DOUBTS).cloned();
+                    if let Some(d) = doubts {
+                        part.borrow_mut().info.insert(s(DOUBTS), d);
+                    }
                     self.save_partial(&job.src, &part.borrow());
                 }
                 Ok(())
@@ -1012,22 +1016,27 @@ impl Batch {
         } else {
             let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<i32>();
             let mut task = tokio::task::spawn_blocking(move || {
-                whisper::transcribe(
-                    &o,
-                    &samples,
-                    move |pct| {
-                        let _ = tx.send(pct);
-                    },
-                    None,
-                )
+                whisper::with_doubts(|| {
+                    whisper::transcribe(
+                        &o,
+                        &samples,
+                        move |pct| {
+                            let _ = tx.send(pct);
+                        },
+                        None,
+                    )
+                })
             });
             loop {
                 tokio::select! {
                     Some(pct) = rx.recv() => progress(pct),
                     done = &mut task => {
                         break match done {
-                            Ok(Ok(segs)) => Ok(segs),
-                            Ok(Err(e)) => Err(Stop::failed("RuntimeError", e)),
+                            Ok((Ok(segs), doubts)) => {
+                                add_doubts(&mut job.info.borrow_mut(), &doubts);
+                                Ok(segs)
+                            }
+                            Ok((Err(e), _)) => Err(Stop::failed("RuntimeError", e)),
                             Err(e) => Err(Stop::failed("RuntimeError", format!("whisper crashed ({e})"))),
                         };
                     }
@@ -1101,6 +1110,31 @@ fn read_pieces(prepared: &Path, pieces: &[(i64, i64)]) -> fusion_config::Result<
     }
     Ok(out)
 }
+
+/// The words a piece wasn't sure of, in the file's `info` until they're saved ([`DOUBTS`]).
+fn add_doubts(info: &mut Dict, doubts: &[fusion_reads::unsure::Unsure]) {
+    let mut all = match info.remove_str(DOUBTS) {
+        Some(Py::List(v)) => v,
+        _ => Vec::new(),
+    };
+    all.extend(doubts.iter().map(fusion_reads::unsure::Unsure::to_py));
+    info.insert(s(DOUBTS), Py::List(all));
+}
+
+/// Taken out of the file's `info`: None when nothing was heard by Fusion's own Whisper this time.
+pub(super) fn take_doubts(info: &mut Dict) -> Option<Vec<fusion_reads::unsure::Unsure>> {
+    match info.remove_str(DOUBTS)? {
+        Py::List(v) => Some(
+            v.iter()
+                .filter_map(fusion_reads::unsure::Unsure::from_py)
+                .collect(),
+        ),
+        _ => None,
+    }
+}
+
+/// Where they wait in `info`.
+pub(super) const DOUBTS: &str = "_unsure";
 
 #[cfg(test)]
 mod tests {

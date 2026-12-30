@@ -1,7 +1,7 @@
 """The morning and evening briefing, and calendars (ADR-200, ADR-201), end to end with the real app and an invented day:
 
 - a calendar read by its address (a stand-in server), its address never given back; one that's wrong says so; an event
-  of the owner's own, added, moved and deleted in the page;
+  of the owner's own, added in the page;
 - the briefing says what's on, what's to do and whose birthday it is, on Home and on its own page; a to-do ticked there
   is done; a part left out isn't said;
 - the episode: made by pressing, and by itself once it's turned on, told of once, and played.
@@ -68,7 +68,7 @@ def calendar_server():
 
 def by_api(app, port):
     st, v = app.api("GET", "/api/calendar")
-    check(st == 200 and v["events"] == [], f"nothing on to begin with ({st} {str(v)[:200]})")
+    check(st == 200 and [e for e in v["events"] if not e["kind"]] == [], f"nothing on to begin with ({st} {str(v)[:200]})")
     st, v = app.api("GET", "/api/ask/settings")
     s = v["settings"]
     s["web"]["allow_hosts"] = ["127.0.0.1"]
@@ -155,28 +155,13 @@ def pages(app, env, voices):
             check("briefing" in card.inner_text(), f"Home has the briefing ({card.inner_text()!r})")
             shot(page, "1-home")
 
-            # the calendar: an event written, moved, deleted
-            page.goto(f"{site}/calendar", wait_until="networkidle")
-            page.get_by_role("button", name="New event").first.click()
-            page.get_by_label("What it is").fill("Lunch with Maya")
-            page.wait_for_timeout(600)
-            shot(page, "2-new-event")
-            page.get_by_role("button", name="Create", exact=True).click()
-            page.get_by_text("Lunch with Maya").first.wait_for()
-            mine = [e for e in app.api("GET", "/api/calendar")[1]["events"] if e["title"] == "Lunch with Maya"]
-            check(len(mine) == 1, f"one event is written ({mine})")
-            page.locator("section, main").get_by_role("button", name="Lunch with Maya").last.click()
-            page.locator(".fu-papercard").get_by_role("button", name="Change", exact=True).click()
-            page.get_by_label("What it is").fill("Supper with Maya")
-            page.get_by_role("button", name="Save", exact=True).click()
-            page.get_by_text("Supper with Maya").first.wait_for()
+            # the calendar: an event written (the rest of the page is calendar_e2e's)
+            page.goto(f"{site}/calendar?new", wait_until="domcontentloaded")
+            page.locator(".fu-calcard").get_by_label("What it is").fill("Lunch with Maya today 1pm")
+            page.locator(".fu-calcard").get_by_text("13:00 – 14:00").wait_for()
+            page.locator(".fu-calcard").get_by_role("button", name="Save").click()
+            until("one event is written", lambda: [e["start"][11:] for e in app.api("GET", "/api/calendar")[1]["events"] if e["title"] == "Lunch with Maya"], lambda t: t == ["13:00"], 10)
             shot(page, "3-calendar")
-            readable(page, "Calendar")
-            page.locator(".fu-papercard").get_by_role("button", name="Delete", exact=True).click()
-            until("the event is gone", lambda: str(app.api("GET", "/api/calendar")[1]["events"]), lambda t: "Supper" not in t, 10)
-            page.goto(f"{site}/calendar?add", wait_until="networkidle")
-            page.get_by_role("dialog").wait_for()
-            shot(page, "4-add-a-calendar")
 
             # the briefing
             page.goto(f"{site}/briefing?when=morning", wait_until="networkidle")
@@ -187,7 +172,7 @@ def pages(app, env, voices):
             until("ticked there, it's done", lambda: app.api("GET", "/api/briefing?when=morning")[1]["text"], lambda t: "ladder" not in t.lower(), 10)
             page.get_by_role("button", name="What goes in, and who reads it").click()
             page.get_by_role("switch", name="Birthdays").click(force=True)
-            until("a part left out isn't said", lambda: app.api("GET", "/api/briefing?when=morning")[1]["text"], lambda t: "Maya" not in t, 10)
+            until("a part left out isn't said", lambda: app.api("GET", "/api/briefing?when=morning")[1]["text"], lambda t: "birthday" not in t, 10)
             readable(page, "its choices")
             shot(page, "6-choices-all")
             page.get_by_role("radio", name="Evening").or_(page.get_by_role("button", name="Evening", exact=True)).first.click()

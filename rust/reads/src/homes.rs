@@ -165,6 +165,7 @@ pub fn kind_word(prefix: char) -> &'static str {
         'd' => "dataset",
         'c' => "collection",
         'm' => "recording",
+        'k' => "clip",
         'x' => "file",
         _ => "thing",
     }
@@ -182,10 +183,12 @@ pub fn parse(target: &str) -> Result<Target> {
     let prefix = chars.next().unwrap_or(' ');
     let id = chars.as_str().parse::<i64>().ok().filter(|n| *n > 0);
     match (prefix, id) {
-        ('e' | 't' | 'g' | 'v' | 'd' | 'c' | 'm' | 'x', Some(n)) => Ok(Target::Row(prefix, n)),
+        ('e' | 't' | 'g' | 'v' | 'd' | 'c' | 'm' | 'k' | 'x', Some(n)) => {
+            Ok(Target::Row(prefix, n))
+        }
         _ => Err(db::value_error(format!(
             "{t:?} isn't something that can be filed: use e7 (a graph thing), t9 (a topic), g3 (a group), v3 (a \
-             person), d4 (a dataset), c2 (a collection), m12 (a recording), x45 (a file) or f:<id> (a workflow)"
+             person), d4 (a dataset), c2 (a collection), m12 (a recording), k5 (a clip), x45 (a file) or f:<id> (a workflow)"
         ))),
     }
 }
@@ -238,6 +241,20 @@ pub fn describe(st: &Store, target: &str) -> Result<Option<Dict>> {
                     id,
                     "media",
                 )?,
+                'k' => crate::moments::get(st, id)?.map(|k| {
+                    let mut d = Dict::new();
+                    db::set(&mut d, "name", at(&k, "title").clone());
+                    db::set(
+                        &mut d,
+                        "detail",
+                        s(format!(
+                            "{}?t={}",
+                            str_or_empty(at(&k, "media_id")),
+                            crate::py::number(at(&k, "t0")).unwrap_or_default() as i64
+                        )),
+                    );
+                    d
+                }),
                 _ => row(
                     "SELECT COALESCE(NULLIF(title, ''), name) AS name, kind AS detail FROM resources WHERE id = ?",
                     id,
@@ -256,6 +273,7 @@ pub fn describe(st: &Store, target: &str) -> Result<Option<Dict>> {
                 'd' => format!("/datasets/{}", db::quote(&detail)),
                 'c' => format!("/collections/{id}"),
                 'm' => format!("/file/{id}"),
+                'k' => format!("/file/{detail}"),
                 _ => format!("/resource/x{id}"),
             };
             (name, detail, href)

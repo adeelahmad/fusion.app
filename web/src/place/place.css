@@ -2,6 +2,7 @@
 .fu-place, .fu-place * { box-sizing: border-box; }
 .fu-place { width: 100%; max-width: 1240px; padding: 20px 24px 72px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 32px; align-items: start; }
 .fu-place[data-side] { grid-template-columns: minmax(0, 1fr) minmax(320px, 400px); }
+.fu-place[data-roomy] { max-width: 1720px; } .fu-place[data-roomy][data-side] { grid-template-columns: minmax(0, 1fr) minmax(400px, 46%); }
 .fu-placemain { min-width: 0; display: flex; flex-direction: column; gap: 28px; }
 .fu-placehead { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; }
 .fu-placehead > div:first-child { flex: 1 1 260px; min-width: 0; }
@@ -33,6 +34,11 @@ li.fu-row[data-current] + li.fu-row { border-top-color: transparent; }
 .fu-rowbody > p { margin: 2px 0 0; color: var(--fu-ink-2); font-size: 1rem; line-height: 1.4; }
 .fu-rowbody .fu-resultchips { margin-top: 6px; }
 .fu-rowend { display: flex; align-items: center; gap: 8px; color: var(--fu-ink-2); text-align: right; font-variant-numeric: tabular-nums; }
+/* (a phone has no room for three buttons beside the words: they go under them) */
+@media (max-width: 600px) {
+  li.fu-row:has(> .fu-rowend > .fu-btn ~ .fu-btn ~ .fu-btn) { grid-template-columns: auto minmax(0, 1fr); }
+  li.fu-row:has(> .fu-rowend > .fu-btn ~ .fu-btn ~ .fu-btn) > .fu-rowend { grid-column: 2; flex-wrap: wrap; text-align: start; }
+}
 .fu-place .fu-rowicon, .fu-place .fu-rowplay { width: 48px; height: 48px; }
 .fu-rowdisc { width: 48px; height: 48px; border-radius: 50%; display: grid; place-items: center; font: 700 1.125rem/1 var(--fu-font); background: var(--fu-fill-2); color: var(--fu-ink); object-fit: cover; }
 .fu-state { font-weight: 700; white-space: nowrap; color: var(--fu-ink-2); }

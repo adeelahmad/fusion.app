@@ -203,9 +203,10 @@ export interface HighlightCalls {
   drop: (comment: number) => Promise<unknown>;
 }
 
-export function HighlightToolbar({sel, onColor, onComment, label = 'Highlight the selected words'}: {
+export function HighlightToolbar({sel, onColor, onComment, onClip, label = 'Highlight the selected words'}: {
+  /** Keep what's selected as a clip (a recording's words). */ onClip?: () => void;
   sel: {rect: {top: number; bottom: number; left: number; width: number}}; label?: string; onColor: (c: HLColor) => void; onComment: () => void}) {
-  let width = 296;
+  let width = onClip ? 344 : 296;
   let top = sel.rect.top > 56 ? sel.rect.top - 48 : sel.rect.bottom + 8;
   let left = Math.min(Math.max(8, sel.rect.left + sel.rect.width / 2 - width / 2), window.innerWidth - width - 8);
   let keep = (e: React.MouseEvent) => e.preventDefault();  // keep the selection while pressing
@@ -217,6 +218,7 @@ export function HighlightToolbar({sel, onColor, onComment, label = 'Highlight th
       ))}
       <span className={divider} />
       <button type="button" className={toolText} onMouseDown={keep} onClick={onComment}>Comment</button>
+      {onClip && <button type="button" className={toolText} onMouseDown={keep} onClick={onClip}>Clip</button>}
     </div>
   );
 }

@@ -185,20 +185,88 @@ fn made(r: &Value) -> Option<f64> {
     r["dated"].as_f64().or_else(|| r["added"].as_f64())
 }
 
-/// The call the player makes for a recording or a video. A video whose format Apple's player doesn't know is heard
-/// until your computer has made one it does: asking about it starts that.
-pub fn plays(c: &Client<'_>, id: &str) -> Result<String, Problem> {
-    let Some(n) = id.strip_prefix('m') else {
-        // (asks one small thing, so the address is one that answers now)
-        c.bytes("waiting?state=pending&limit=1")?;
-        return Ok(format!("file?id={}", encode(id)));
+/// Above this (kbit/s), a video comes in pieces, as in a browser on another computer (`web/src/pieces.ts`).
+const HEAVY: f64 = 1500.0;
+
+/// What a recording or a video is opened for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum For {
+    /// Its sound.
+    Hearing,
+    Watching,
+    /// The same, but never in pieces: they didn't play.
+    Whole,
+}
+
+/// How the player gets a recording or a video.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Plays {
+    /// The call that answers all of it; for one in pieces, each of them with `&part=` after it ([`crate::stream`]).
+    pub call: String,
+    pub pieces: bool,
+    /// What it answers has a picture.
+    pub film: bool,
+    /// It can be watched, whether or not this is its picture.
+    pub watch: bool,
+}
+
+/// Whether Fusion gives this device the pieces. (One from before they were a phone's call says no.)
+fn begins(c: &Client<'_>, call: &str) -> Result<bool, Problem> {
+    match c.fresh(&format!("{call}&part=index.m3u8")) {
+        Ok(b) => Ok(b.starts_with(b"#EXTM3U")),
+        Err(Problem::Said(_)) => Ok(false),
+        Err(e) => Err(e),
+    }
+}
+
+/// How a recording or a video plays here. A long or heavy video, or one whose format Apple's player doesn't know, comes
+/// in pieces. From a Fusion that doesn't make them, such a format is heard until your computer has made a copy the
+/// player does know: asking about it starts that.
+pub fn plays(c: &Client<'_>, id: &str, to: For) -> Result<Plays, Problem> {
+    let pieces = |call: String| Plays {
+        call,
+        pieces: true,
+        film: true,
+        watch: true,
     };
-    let v = c.json("GET", &format!("film?id={n}&hevc=1"), None)?;
-    let shows = v["video"] == true && v["ready"] == true;
-    Ok(format!(
-        "sound?id={n}{}",
-        if shows { "&video=1&hevc=1" } else { "" }
-    ))
+    let Some(n) = id.strip_prefix('m') else {
+        let id = encode(id);
+        if to == For::Watching {
+            let call = format!("pieces?id={id}");
+            if begins(c, &call)? {
+                return Ok(pieces(call));
+            }
+        } else {
+            // (asks one small thing, so the address is one that answers now)
+            c.bytes("waiting?state=pending&limit=1")?;
+        }
+        return Ok(Plays {
+            call: format!("file?id={id}"),
+            ..Plays::default()
+        });
+    };
+    let asked = |more: &str| c.json("GET", &format!("film?id={n}&hevc=1{more}"), None);
+    let shows = |v: &Value| v["video"] == true && v["ready"] == true;
+    let mut v = asked(if to == For::Whole { "" } else { "&stream=1" })?;
+    let offered = v["stream"].is_string();
+    if to == For::Watching && offered {
+        let heavy = v["kbps"].as_f64().is_none_or(|k| k == 0.0 || k > HEAVY);
+        let call = format!("stream?id={n}");
+        if (heavy || !shows(&v)) && begins(c, &call)? {
+            return Ok(pieces(call));
+        }
+        if !shows(&v) {
+            // (then a copy, which wasn't begun)
+            v = asked("")?;
+        }
+    }
+    let film = shows(&v);
+    Ok(Plays {
+        call: format!("sound?id={n}{}", if film { "&video=1&hevc=1" } else { "" }),
+        pieces: false,
+        film,
+        watch: film || offered,
+    })
 }
 
 /// A file as a result or in the library.
@@ -1948,16 +2016,81 @@ mod tests {
             .collect()
     }
 
+    /// How it plays with a Fusion that says this of the video; `cut`: it gives a phone the pieces.
+    fn way(film: &Value, cut: bool, id: &str, to: For) -> (Plays, Vec<String>) {
+        let asked = std::sync::Mutex::new(Vec::new());
+        let http = fake(|c| {
+            let call = c.url.split_once("/phone/v1/").unwrap().1.to_string();
+            asked.lock().unwrap().push(call.clone());
+            match call.split('?').next().unwrap() {
+                "film" => say(200, film),
+                "waiting" => say(200, &json!({"items": []})),
+                "stream" | "pieces" if cut => Ok(crate::client::Answer {
+                    status: 200,
+                    body: b"#EXTM3U\n".to_vec(),
+                }),
+                _ => say(404, &json!({"error": "no such call"})),
+            }
+        });
+        let p = plays(&Client::new(&http, &account(), "t"), id, to).unwrap();
+        (p, asked.into_inner().unwrap())
+    }
+
     #[test]
     fn a_video_is_shown_once_its_format_is_ready() {
-        let a = account();
         let at = |ready: bool, id: &str| {
-            let http = fake(|_| say(200, &json!({"video": true, "ready": ready})));
-            plays(&Client::new(&http, &a, "t"), id).unwrap()
+            way(
+                &json!({"video": true, "ready": ready}),
+                false,
+                id,
+                For::Watching,
+            )
+            .0
         };
-        assert_eq!(at(true, "m4"), "sound?id=4&video=1&hevc=1");
-        assert_eq!(at(false, "m4"), "sound?id=4");
-        assert_eq!(at(true, "x9"), "file?id=x9");
+        let p = at(true, "m4");
+        assert!(p.call == "sound?id=4&video=1&hevc=1" && p.film && p.watch && !p.pieces);
+        let p = at(false, "m4");
+        assert!(p.call == "sound?id=4" && !p.film && !p.watch);
+        assert_eq!(at(true, "x9").call, "file?id=x9");
+    }
+
+    #[test]
+    fn a_heavy_video_or_one_iphones_dont_know_comes_in_pieces() {
+        let film = |ready: bool, kbps: f64| json!({"video": true, "ready": ready, "kbps": kbps, "stream": "/media/4/stream/index.m3u8"});
+        for (ready, kbps) in [(true, 9000.0), (true, 0.0), (false, 800.0)] {
+            let (p, asked) = way(&film(ready, kbps), true, "m4", For::Watching);
+            assert!(
+                p.pieces && p.film && p.watch && p.call == "stream?id=4",
+                "{p:?}"
+            );
+            // (nothing asked for a copy to be made)
+            assert_eq!(
+                asked,
+                ["film?id=4&hevc=1&stream=1", "stream?id=4&part=index.m3u8"]
+            );
+        }
+        let (p, _) = way(&film(true, 800.0), true, "m4", For::Watching);
+        assert!(!p.pieces && p.film, "a light one as it is: {p:?}");
+        let (p, _) = way(&film(false, 9000.0), true, "m4", For::Hearing);
+        assert!(
+            p.call == "sound?id=4" && !p.film && p.watch,
+            "heard, and it can be watched: {p:?}"
+        );
+        let (p, asked) = way(&film(false, 9000.0), true, "m4", For::Whole);
+        assert!(
+            !p.pieces && asked == ["film?id=4&hevc=1"],
+            "{p:?} {asked:?}"
+        );
+        // a Fusion that makes them for browsers alone: a copy is asked for, as before
+        let (p, asked) = way(&film(false, 9000.0), false, "m4", For::Watching);
+        assert!(
+            !p.pieces && asked.last().unwrap() == "film?id=4&hevc=1",
+            "{asked:?}"
+        );
+        let (p, _) = way(&json!({}), true, "x9", For::Watching);
+        assert!(p.pieces && p.call == "pieces?id=x9");
+        let (p, _) = way(&json!({}), true, "x9", For::Hearing);
+        assert_eq!(p.call, "file?id=x9");
     }
 
     #[test]

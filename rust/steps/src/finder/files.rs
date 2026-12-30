@@ -211,7 +211,7 @@ impl Files {
         let mut parts = Vec::new();
         for (t, phrase) in rl::terms(value)? {
             let text = if self.fts {
-                self.found(rl::fts_term(&t, phrase, None))
+                self.found(rl::fts_either(&t, phrase))
             } else {
                 self.args.push(s(like_pattern(&t)));
                 "(r.id IN (SELECT t.resource_id FROM resource_text t WHERE t.text LIKE ? ESCAPE '\\'))".into()

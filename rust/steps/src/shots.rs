@@ -223,7 +223,7 @@ fn unique(keys: impl IntoIterator<Item = String>) -> Vec<String> {
 
 /// The frames' CLIP vectors: those `image.embed` kept already, the rest read now (and kept, so picture search finds
 /// them too).
-async fn vectors(
+pub(crate) async fn vectors(
     ctx: &StepCtx<'_>,
     pictures: Vec<Picture>,
 ) -> Result<HashMap<String, Vec<f32>>, StepError> {
@@ -309,7 +309,7 @@ pub fn zero_shot(v: &[f32], prompts: &[Vec<f32>]) -> Vec<f32> {
 }
 
 /// Text prompts' vectors, worked out once for each list.
-fn text_vectors(prompts: &[String]) -> Result<Vec<Vec<f32>>, StepError> {
+pub(crate) fn text_vectors(prompts: &[String]) -> Result<Vec<Vec<f32>>, StepError> {
     static CACHE: Mutex<BTreeMap<String, Vec<f32>>> = Mutex::new(BTreeMap::new());
     let mut cache = CACHE
         .lock()

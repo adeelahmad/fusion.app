@@ -5,7 +5,7 @@ topics, datasets, workflows, even other collections. Each shows what it is with 
 
 ![A collection as a gallery, with a picture, a document, a recording and a person side by side](../screenshots/brochure/collections.jpg)
 
-Open them from **Collections** on the rail, or **Library › Collections**.
+Open them from **Collections** in the bar on the left.
 
 ## A collection or a home?
 
@@ -61,7 +61,7 @@ Rules fill a collection by themselves: see **Rules and details**. **Pick files t
 pictures, documents, web pages and emails that match join as well. It's on for a new collection you make with rules, and
 off for collections you made before, until you turn it on. What you take out by hand stays out.
 
-## Summaries and Ask
+## Summaries and Chats
 
 Both read everything in the collection that has words: recordings by what's said, and documents, emails, web pages and
 pictures by the text found in them. Answers say where each fact is from, such as `[#12 @ 00:03:21]` for a recording or

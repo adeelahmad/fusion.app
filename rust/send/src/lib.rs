@@ -312,6 +312,34 @@ impl Outbox {
         Ok(what.id)
     }
 
+    /// Puts in a file that's made here and is nowhere on disk yet (a page saved in a browser): its id.
+    pub fn send_made(&self, mut what: Sent, name: &str, bytes: &[u8]) -> Result<String, String> {
+        what.v = 1;
+        what.with = what.with.clean();
+        what.id = new_id();
+        let whole = self.dir.join(&what.id);
+        let part = self.dir.join(format!(".{}", what.id));
+        let name = Path::new(name)
+            .file_name()
+            .map_or("File".into(), |n| n.to_string_lossy().into_owned());
+        what.files = vec![Item {
+            from: whole.join(FILES).join(&name),
+            name,
+            folder: false,
+        }];
+        private_dir(&self.dir)
+            .and_then(|()| private_dir(&part))
+            .and_then(|()| std::fs::create_dir_all(part.join(FILES)))
+            .and_then(|()| std::fs::write(part.join(FILES).join(&what.files[0].name), bytes))
+            .and_then(|()| write_whole(&part.join(WHAT), &what))
+            .and_then(|()| std::fs::rename(&part, &whole))
+            .map_err(|e| {
+                let _ = std::fs::remove_dir_all(&part);
+                room(&e, "Fusion's folder")
+            })?;
+        Ok(what.id)
+    }
+
     /// Says what goes with a file that's in Fusion's folder already (a phone sent it there): it's put on once the
     /// library has the file.
     pub fn kept(&self, mut what: Sent, at: &Path) -> Result<String, String> {

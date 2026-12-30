@@ -102,7 +102,7 @@ export function PhotosPage() {
   return (
     <div className="fu-ph">
       <div className="fu-phhead">
-        <h1>{of || 'Photos'}</h1>
+        <h1>{of || 'Photos & videos'}</h1>
         <form role="search" onSubmit={e => {
           e.preventDefault();
           let q = String(new FormData(e.currentTarget).get('q') || '').trim();
@@ -114,7 +114,7 @@ export function PhotosPage() {
         <Act icon="add" main onPress={() => pickFiles()}>Add photos</Act>
         <MenuButton small items={[
           ['/capture/google-photos', 'Bring them from Google Photos'], ['/capture/photos', 'Bring them from Apple Photos'],
-          ['/photos?only=archived', `Put away${more.data?.archived ? ` (${more.data.archived})` : ''}`], ['/duplicates', 'Find duplicates']
+          ['/photos?only=archived', `Put away${more.data?.archived ? ` (${more.data.archived})` : ''}`], ['/scenes', 'Find a moment in a video'], ['/duplicates', 'Find duplicates']
         ]} onPick={href => navigate(href)} align="end">More</MenuButton>
       </div>
       <nav className="fu-phnav" aria-label="Photos">

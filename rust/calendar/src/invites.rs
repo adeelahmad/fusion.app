@@ -16,6 +16,9 @@ use pycompat::Py;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
+use crate::change::{self, Op};
+use crate::guests::{self, Answered, Letter};
+use crate::items;
 use crate::read;
 use crate::store;
 use crate::zone::{self, Tz};
@@ -132,7 +135,7 @@ pub fn take(all: &mut Vec<Invite>, raw: &str, sure: bool, letter: i64, from: &st
     let mut n = 0;
     for cal in read::calendars(raw) {
         for a in asked(&cal) {
-            // (REPLY, COUNTER and the rest are between the people in it and whoever runs it)
+            // (a REPLY is read by [`look`]; COUNTER and the rest are between the people in it and whoever runs it)
             let off = match a.method.as_str() {
                 "REQUEST" | "PUBLISH" | "ADD" => first(a.event, &ICalendarProperty::Status)
                     .and_then(ICalendarValue::as_text)
@@ -255,13 +258,25 @@ pub fn received(st: &Store) -> fusion_config::Result<&'static str> {
     })
 }
 
-/// Reads the letters that came since the last look, a few hundred at a time; how many invitations changed, and
-/// whether there are more letters. `parts`: what's attached to a letter, from its file's bytes.
+/// What a look at the letters found.
+#[derive(Debug, Default)]
+pub struct Looked {
+    /// How many invitations changed.
+    pub found: usize,
+    /// There are more letters to read.
+    pub more: bool,
+    /// Guests of the owner's who answered: what they said, and the event with it in.
+    pub answers: Vec<(Answered, read::Time)>,
+}
+
+/// Reads the letters that came since the last look, a few hundred at a time. `parts`: what's attached to a letter, from
+/// its file's bytes; `me`: the owner's own addresses.
 pub fn look(
     st: &Store,
     home: &Path,
     parts: &dyn Fn(&[u8]) -> Vec<Part>,
-) -> Result<(usize, bool), String> {
+    me: &[String],
+) -> Result<Looked, String> {
     let _held = store::held();
     let p = store::folder(home).join(FILE);
     let words = |e: fusion_config::PyError| e.message;
@@ -273,19 +288,20 @@ pub fn look(
     .map_err(words)?
     .is_some();
     if !there {
-        return Ok((0, false));
+        return Ok(Looked::default());
     }
     let mut found: Found = store::load(&p)?;
     let last =
         i(&db::scalar(st, "SELECT COALESCE(MAX(id), 0) FROM mail_inbox", &[]).map_err(words)?)
             .unwrap_or(0);
     if last <= found.after {
-        return Ok((0, false));
+        return Ok(Looked::default());
     }
     let rows = db::all(
         st,
         &format!(
-            "SELECT i.id, i.path, i.relevant, COALESCE(NULLIF(i.from_name, ''), i.from_address, '') AS sender \
+            "SELECT i.id, i.path, i.relevant, COALESCE(NULLIF(i.from_name, ''), i.from_address, '') AS sender, \
+             COALESCE(i.from_address, '') AS address \
              FROM mail_inbox i WHERE i.id > ? AND (i.attachments LIKE '%calendar%' OR i.attachments LIKE '%.ics%') \
              AND {} ORDER BY i.id LIMIT ?",
             received(st).map_err(words)?
@@ -295,6 +311,7 @@ pub fn look(
     .map_err(words)?;
     let more = rows.len() as i64 == AT_ONCE;
     let mut n = 0;
+    let mut said: Vec<(Answered, read::Time)> = Vec::new();
     for r in &rows {
         let id = i(at(r, "id")).unwrap_or(0);
         found.after = found.after.max(id);
@@ -304,9 +321,20 @@ pub fn look(
             if (mime.contains("calendar") || name.to_lowercase().ends_with(".ics"))
                 && data.len() <= read::MOST_BYTES / 8
             {
+                let text = String::from_utf8_lossy(&data);
+                for a in guests::answers(&text, &at(r, "address").to_str(), zone::here()) {
+                    // (one that can't be put with its event doesn't keep the other letters from being read)
+                    match items::answered(home, &a, me, zone::here()) {
+                        Ok(Some(t)) => said.push((a, t)),
+                        Ok(None) => {}
+                        Err(e) => {
+                            fusion_reads::logs::warning(&format!("calendars: an answer: {e}"))
+                        }
+                    }
+                }
                 n += take(
                     &mut found.invites,
-                    &String::from_utf8_lossy(&data),
+                    &text,
                     i(at(r, "relevant")) == Some(1),
                     id,
                     &at(r, "sender").to_str(),
@@ -322,7 +350,11 @@ pub fn look(
         found.invites.drain(..over);
     }
     store::save(home, FILE, &found)?;
-    Ok((n, more))
+    Ok(Looked {
+        found: n,
+        more,
+        answers: said,
+    })
 }
 
 /// The invitations that wait for the owner: still to come, from someone Fusion doesn't know.
@@ -344,6 +376,11 @@ pub fn waiting(home: &Path, z: Tz) -> Result<Vec<Value>, String> {
                 name: String::new(),
                 colour: String::new(),
                 time: t,
+                writes: false,
+                waits: false,
+                error: String::new(),
+                said: None,
+                mine: false,
             };
             Some((
                 e.time.start,
@@ -367,4 +404,33 @@ pub fn say(home: &Path, id: &str, keep: bool) -> Result<(), String> {
         .ok_or("That invitation isn't in Fusion any more.")?;
     v.state = if keep { "kept" } else { "no" }.into();
     store::save(home, FILE, &found)
+}
+
+/// The owner's answer to an invitation that came by email, and the letter that says it to whoever asked. `id`:
+/// [`store::short`] of its name; `at`: only one of its times.
+pub fn answer(
+    home: &Path,
+    id: &str,
+    at: Option<i64>,
+    said: &str,
+    me: &[String],
+    z: Tz,
+) -> Result<Letter, String> {
+    let _held = store::held();
+    let mut found: Found = store::load(&store::folder(home).join(FILE))?;
+    let v = found
+        .invites
+        .iter_mut()
+        .find(|v| v.id == id && !v.off)
+        .ok_or("That invitation isn't in Fusion any more.")?;
+    let op = Op::Answer {
+        at,
+        said: said.into(),
+        me: me.to_vec(),
+    };
+    v.ics = change::apply(&v.ics, &op, z)?;
+    let letter = guests::reply(&v.ics, at, me, z)
+        .ok_or("The invitation doesn't say who asks, so there's nobody to answer.")?;
+    store::save(home, FILE, &found)?;
+    Ok(letter)
 }

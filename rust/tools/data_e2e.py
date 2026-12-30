@@ -262,7 +262,7 @@ def pages(app, work, shop, url, sync_playwright):
         page.on("pageerror", lambda e: errors.append(str(e)))
         page.goto(f"{url}/?token={app.token}", wait_until="load")
         page.wait_for_url(lambda u: "token=" not in u)
-        page.get_by_role("link", name=re.compile("Library")).first.wait_for()
+        page.get_by_role("link", name=re.compile("Docs")).first.wait_for()
         page.goto(f"{url}/data")
         page.get_by_role("link", name=re.compile("^recordings")).wait_for(timeout=30000)
         page.get_by_text("harbour/tides").wait_for()

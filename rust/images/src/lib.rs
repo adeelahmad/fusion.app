@@ -51,6 +51,7 @@ pub mod flatten;
 pub mod florence;
 pub mod gaze;
 pub mod heif;
+pub mod icons;
 #[cfg(target_os = "macos")]
 #[expect(
     unsafe_code,

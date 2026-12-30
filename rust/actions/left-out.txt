@@ -14,17 +14,19 @@ GET /api/datasets/{slug}/versions/{version}/card
 POST /api/mail/accounts/{id}/folders
 GET /api/calendar/events.ics
 GET /api/mail/contacts
+GET /api/contacts/of
+GET /api/contacts/photo/{card}
 GET /api/mail/inbox/{id}/html
+GET /api/feeds/posts/{id}/html
 GET /api/mail/inbox/{id}/files/{n}
-GET /api/mail/drafts/{id}
-PUT /api/mail/drafts/{id}
-DELETE /api/mail/drafts/{id}
 POST /api/mail/drafts/{id}/files
 DELETE /api/mail/drafts/{id}/files/{n}
-POST /api/mail/drafts/{id}/unsend
 POST /api/resources/{id}/highlights
 GET /api/resource-highlights/{id}/image
+GET /api/resources/{id}/shown
+GET /api/resources/{id}/pages/{n}/image
 GET /api/ask/chats/{id}/changes
+GET /api/ask/chats/{id}/files/{name}
 GET /api/plugins/theme
 GET /api/files/download
 GET /api/files/folders
@@ -142,6 +144,7 @@ GET /api/resources/{id}/derivatives
 GET /api/resources/{id}/derivatives/{did}/file
 GET /api/resources/{id}/annotated
 GET /api/resources/{id}/file
+GET /api/resources/{id}/stream/{part}
 GET /api/resources/{id}/frames
 GET /api/resources/{id}/parts
 GET /api/sample
@@ -167,6 +170,7 @@ POST /api/voice/warm
 
 [files are given with the Attach button or a folder: an AI has no file of its own to send]
 POST /api/feeds/import
+GET /api/feeds/export
 POST /api/added
 POST /api/files/prep
 GET /api/function-layers
@@ -200,6 +204,9 @@ POST /api/before-updates/{id}/restore
 [connecting an outside account or store takes a sign-in or a key that you type yourself]
 POST /api/mail/signin
 POST /api/mail/signin/done
+POST /api/dav/accounts
+POST /api/dav/signin
+POST /api/dav/signin/done
 GET /api/graph/dbpedia
 GET /api/graph/dbpedia/node
 PUT /api/graph/dbpedia/node
@@ -261,6 +268,8 @@ POST /api/telegram
 POST /api/telegram/pair
 POST /api/telegram/test
 POST /api/telegram/unlink
+POST /api/mattermost
+POST /api/mattermost/{id}/pair
 GET /api/tune/hub
 PUT /api/tune/hub
 GET /api/tune/labelstudio
@@ -361,11 +370,7 @@ POST /api/faces/regroup
 GET /api/faces/settings
 PUT /api/faces/settings
 GET /api/facts
-DELETE /api/facts/items/{id}
-PATCH /api/facts/items/{id}
 GET /api/facts/items/{id}/history
-POST /api/facts/items/{id}/restore
-POST /api/facts/{target}/items
 GET /api/failed/{id}
 DELETE /api/field-defs/{id}
 PATCH /api/field-defs/{id}
@@ -382,7 +387,6 @@ GET /api/flows/runs/{run}/items
 GET /api/flows/runs/{run}/items/{id}
 POST /api/flows/runs/{run}/items/{id}/approve
 POST /api/flows/runs/{run}/items/{id}/replay
-GET /api/flows/runs/{run}/steps
 GET /api/flows/runs/{run}/trace
 POST /api/flows/runs/{run}/{what}
 GET /api/flows/scores
@@ -402,7 +406,6 @@ POST /api/graph/duplicates/undo
 POST /api/graph/duplicates/{a}/{b}
 POST /api/graph/entities/{eid}/fix
 POST /api/graph/entities/{eid}/profile
-DELETE /api/graph/entities/{id}
 GET /api/graph/export
 POST /api/graph/export-selection
 GET /api/graph/frequent
@@ -436,9 +439,7 @@ POST /api/homes/ai
 GET /api/homes/of
 POST /api/homes/restore
 POST /api/homes/seed
-POST /api/homes/{id}/reviewed
 POST /api/kinds/ai
-PATCH /api/kinds/classes/{id}
 POST /api/kinds/guesses
 GET /api/kinds/links
 POST /api/kinds/links
@@ -452,8 +453,6 @@ POST /api/kinds/seed
 POST /api/library/duplicates/distinct
 POST /api/marketplace/check
 PUT /api/namespaces/order
-PATCH /api/namespaces/{id}
-POST /api/namespaces/{id}/restore
 GET /api/ontology/{kind}
 POST /api/ontology/{kind}
 DELETE /api/ontology/{kind}/{oid}
@@ -503,7 +502,6 @@ POST /api/states/task-success
 GET /api/states/tasks
 GET /api/stopwords
 PUT /api/stopwords
-POST /api/storage/cache/clear
 POST /api/storage/cache/evict
 POST /api/storage/copies/run
 POST /api/storage/copy

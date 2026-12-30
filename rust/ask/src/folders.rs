@@ -54,6 +54,18 @@ pub fn secret_name(path: &Path) -> bool {
         || path.components().any(|c| matches!(c, Component::Normal(n) if [".ssh", ".gnupg", ".aws", ".kube", ".docker"].contains(&n.to_string_lossy().as_ref())))
 }
 
+/// A file's contents: an attachment is locked when the library is. A file of the person's own that only looks locked is
+/// read as it is.
+pub(crate) fn opened(p: &Path) -> std::io::Result<fusion_crypt::door::Contents> {
+    fusion_crypt::door::open(p)
+        .or_else(|_| std::fs::File::open(p).map(fusion_crypt::door::Contents::Plain))
+}
+
+/// How long its contents are.
+pub(crate) fn length(p: &Path) -> u64 {
+    opened(p).and_then(|c| c.len()).unwrap_or(0)
+}
+
 impl Folders {
     pub fn new(list: &[FolderSetting], caps: &FileCaps, pytts_home: &Path) -> Folders {
         let resolved = list
@@ -352,12 +364,11 @@ impl Folders {
                 "{given} isn't a file (list_folder shows what's there)"
             ));
         }
-        let size = std::fs::metadata(&real).map(|m| m.len()).unwrap_or(0);
+        let size = length(&real);
         let cap = self.caps.max_file_kb * 1024;
         let bytes = {
             use std::io::Read;
-            let mut f =
-                std::fs::File::open(&real).map_err(|e| format!("can't open {given}: {e}"))?;
+            let mut f = opened(&real).map_err(|e| format!("can't open {given}: {e}"))?;
             let mut buf = Vec::new();
             f.by_ref()
                 .take(cap)

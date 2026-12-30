@@ -1,0 +1,20 @@
+:root { color-scheme: light dark; --ink: #131313; --soft: #505050; --line: #8f8f8f; --back: #fff; --main: #274dea; --on: #fff; --bad: #a4201a; }
+@media (prefers-color-scheme: dark) { :root { --ink: #f1f1f1; --soft: #b4b4b4; --line: #7a7a7a; --back: #1f1f1f; --main: #8aa4ff; --on: #131313; --bad: #ff9d95; } }
+body { width: 320px; margin: 0; padding: 14px; box-sizing: border-box; font: 14px/1.4 system-ui, sans-serif; color: var(--ink); background: var(--back); }
+h1 { font-size: 16px; margin: 0 0 6px; }
+p { margin: 0 0 10px; }
+form { display: flex; flex-direction: column; gap: 4px; }
+label, legend { font-weight: 600; font-size: 13px; padding: 0; }
+input:not([type=radio]), textarea { font: inherit; color: inherit; background: transparent; border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; margin-bottom: 6px; width: 100%; box-sizing: border-box; resize: vertical; }
+::placeholder { color: var(--soft); opacity: 1; }
+fieldset { border: 0; margin: 0 0 6px; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 2px 8px; }
+.pick { font-weight: 400; display: flex; align-items: center; gap: 6px; min-height: 26px; }
+.pick:has(:disabled) { color: var(--soft); }
+button { font: inherit; font-weight: 600; border: 0; border-radius: 6px; padding: 8px 14px; background: var(--main); color: var(--on); cursor: pointer; margin: 2px 0 8px; }
+button.plain { background: transparent; color: var(--main); border: 1px solid var(--line); }
+button:disabled { opacity: .6; cursor: default; }
+:focus-visible { outline: 2px solid var(--main); outline-offset: 2px; }
+.code { font: 600 22px/1.2 ui-monospace, monospace; letter-spacing: 1px; }
+.bad { color: var(--bad); }
+summary { cursor: pointer; margin-bottom: 6px; }
+#said:empty { display: none; }

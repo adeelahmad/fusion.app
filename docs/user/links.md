@@ -5,7 +5,7 @@ Type **@** and a few letters wherever you write, and pick what you mean. That's 
 ## What @ finds
 
 People, places and topics, recordings, pictures, documents and other files, collections, projects and areas, tags,
-workflows, datasets, days (`@tomorrow`, `@3 March`), to-dos, birthdays, folders and emails. With nothing typed after
+workflows, datasets, days (`@tomorrow`, `@3 March`), to-dos, birthdays, folders, emails and chats. With nothing typed after
 it, @ shows what you opened lately. Names come first, then files with those words inside them.
 
 Pick with the arrow keys and Enter, or click. **Esc** leaves the @ as you typed it. If what you want isn't there yet,
@@ -18,7 +18,7 @@ pick **New to-do** or **New note** at the end of the list, and it's made and lin
 - What you write about a project, an area or a collection
 - Notes on someone's documents, and in **Catch up**
 - Notes on a person, place or topic in the graph
-- **Ask**, where what you tag is what gets read
+- **Chats**, where what you tag is what gets read
 - An email, while you write it
 - The search box: `@Foo` goes straight to Foo's page
 

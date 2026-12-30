@@ -27,9 +27,11 @@ Fusion's web app on this computer. Made with [Kitchen](https://github.com/adeela
   in Fusion's queue), Search… and Quit (`src-tauri/src/fusion.rs`, `tray_action`). Minimizing or closing the
   window keeps the app in the menu bar, the Dock icon gone until it's shown again (Preferences:
   `minimizeToMenuBar`).
-- **Quick Search**: Option+Space anywhere (Preferences, or the window's own footer: `quickShortcut`) opens a
-  small window that searches the transcripts as you type; ↑ ↓ and Return open the recording at that line in the
-  main window (`ui-react/public/quick.html`, the `fusion_quick_*` commands).
+- **Quick Search**: Option+Space over any app opens a small window that finds what Cmd+K in Fusion does
+  (`ui-react/public/quick.html`, the `fusion_quick_*` commands); the same keys close it. The keys (`quickShortcut`) are
+  chosen with **Change** at its bottom or **Search Shortcut…** in the menu: `src-tauri/src/hotkeys.rs` binds them, and
+  `desktop-core/src/hotkeys.rs` knows which ones macOS keeps for itself (Cmd+Space, until Spotlight's shortcut is turned
+  off). `fusion-desktop --search` opens it in the running app. `rust/tools/search_keys_e2e.py` tries it all under Xvfb.
 
 ## Build it on a Mac
 

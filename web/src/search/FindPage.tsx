@@ -25,6 +25,7 @@ import {Line} from '../shell/icons';
 import {Answer} from './Answer';
 import {DetailsPanel} from './DetailsPanel';
 import {asOneLine, askedOf, Card, findHref, Found, mediaId, NARROW, useLanguage} from './model';
+import {InChats} from './InChats';
 import {OtherDevices} from './OtherDevices';
 import {ResultRow, RowAction, Thumb, tracksOf} from './ResultRow';
 import {usePlayList} from '../player';
@@ -261,6 +262,7 @@ export default function FindPage() {
               )}
               {q && page === 1 && !narrowed && (tab === 'all' || pics) && <PictureSearch q={q} quiet={!pics} />}
               {q && page === 1 && !narrowed && (tab === 'all' || tab === 'recordings') && <SoundSearch q={q} quiet={tab === 'all'} />}
+              {q && tab === 'all' && page === 1 && !narrowed && <InChats key={`c${q}`} q={q} />}
               {q && tab === 'all' && page === 1 && !narrowed && <OtherDevices key={q} q={q} />}
               {q && tab === 'all' && page === 1 && <WebResults q={q} when={asked.when} />}
             </>

@@ -1,8 +1,9 @@
 //! Reading lines in other scripts (ADR-132): Arabic script (Urdu, Shahmukhi Punjabi, Persian, Arabic, Pashto,
-//! Sindhi), Devanagari, Cyrillic, Greek, Korean, Thai, Tamil, Telugu, and Chinese/Japanese. ocrs still finds the
+//! Sindhi), Gurmukhi (Punjabi), Devanagari, Cyrillic, Greek, Korean, Thai, Tamil, Telugu, and Chinese/Japanese. ocrs still finds the
 //! lines (its detector marks text of any script); each line is then also read by the PP-OCRv5 mobile recogniser of
 //! every script asked for (PaddleOCR, Apache-2.0, one ONNX file and its character list per script, 8 to 17 MB),
-//! run on rten like ocrs. The reading that is surest and mostly in its own script's letters wins; a line none of
+//! run on rten like ocrs. PaddleOCR has none for Gurmukhi, so that one is Indic Tiny OCR (Apache-2.0, 22 MB): the same
+//! PP-OCRv5 mobile recogniser taught eleven Indian languages by its author (ADR-202). The reading that is surest and mostly in its own script's letters wins; a line none of
 //! them reads well keeps ocrs's Latin reading.
 //!
 //! The files download on first use into `<home>/models/ocr-scripts/`, each pinned by revision, size and SHA-256.
@@ -15,6 +16,33 @@ use rten_tensor::prelude::*;
 
 use crate::models::{self, Pinned};
 use crate::{Result, VisionError};
+
+/// Whose recogniser a script's is: what it is shown, what it answers, and how its files are called.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Family {
+    /// PaddleOCR's own: BGR pixels in, probabilities out, its characters in `inference.yml`.
+    Paddle,
+    /// Indic Tiny OCR: RGB pixels in, raw scores out, its characters (all eleven languages') in `vocab.json`.
+    IndicTiny,
+}
+
+impl Family {
+    /// Its two files in its repository: the model and its characters.
+    fn files(self) -> [&'static str; 2] {
+        match self {
+            Family::Paddle => ["inference.onnx", "inference.yml"],
+            Family::IndicTiny => ["model.onnx", "vocab.json"],
+        }
+    }
+
+    /// The share of a reading's letters that must be its script's own.
+    fn own_letters(self) -> f64 {
+        match self {
+            Family::Paddle => OWN_LETTERS,
+            Family::IndicTiny => OWN_LETTERS_OF_BOTH,
+        }
+    }
+}
 
 /// One script a recogniser reads.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -29,6 +57,7 @@ pub struct Script {
     revision: &'static str,
     onnx: Pinned,
     dict: Pinned,
+    family: Family,
     /// Written right to left: the recogniser reads the line's pixels left to right, so its letters come out
     /// reversed (runs of Latin letters and digits keep their order).
     rtl: bool,
@@ -39,7 +68,7 @@ const fn pin(name: &'static str, size: u64, sha256: &'static str) -> Pinned {
 }
 
 /// Every script Fusion can read besides Latin.
-pub const SCRIPTS: [Script; 9] = [
+pub const SCRIPTS: [Script; 10] = [
     Script {
         id: "arabic",
         name: "Arabic script (Urdu, Shahmukhi Punjabi, Persian, Arabic)",
@@ -58,7 +87,27 @@ pub const SCRIPTS: [Script; 9] = [
             6165,
             "21368419e6c016c31db55d316d59e11c128e1913e6e6fe10287084710043d3a6",
         ),
+        family: Family::Paddle,
         rtl: true,
+    },
+    Script {
+        id: "gurmukhi",
+        name: "Gurmukhi (Punjabi)",
+        languages: &["pa"],
+        repo: "sulabhkatiyar/indic-tiny-ocr",
+        revision: "d092c9c8b28ec2a8aff9ca29d152f25d128a77f7",
+        onnx: pin(
+            "gurmukhi.onnx",
+            22_355_551,
+            "6ee577bac29c0531bc38d5985d40d4ab8268d7fa8c0e01f951b12e10c8d31e56",
+        ),
+        dict: pin(
+            "gurmukhi.json",
+            3_874,
+            "0765eff12e6499e9e36aaca95d1cc28da70f7d51f98952070e3e66e159fadd0a",
+        ),
+        family: Family::IndicTiny,
+        rtl: false,
     },
     Script {
         id: "devanagari",
@@ -76,6 +125,7 @@ pub const SCRIPTS: [Script; 9] = [
             5027,
             "9bd172dd26440c8ce94d1cde5d5baea6aefdc7cf3c5c8492e0beedef656d4e54",
         ),
+        family: Family::Paddle,
         rtl: false,
     },
     Script {
@@ -96,6 +146,7 @@ pub const SCRIPTS: [Script; 9] = [
             6991,
             "5c76cc91fa98410178a09f498db10050d0ec1634a660053d3005ab7be581f501",
         ),
+        family: Family::Paddle,
         rtl: false,
     },
     Script {
@@ -114,6 +165,7 @@ pub const SCRIPTS: [Script; 9] = [
             3317,
             "17d85b2fe2d2f24cd4ab07bcbc33e0c126859b956ced36e281dc65e2d0c1f0bf",
         ),
+        family: Family::Paddle,
         rtl: false,
     },
     Script {
@@ -132,6 +184,7 @@ pub const SCRIPTS: [Script; 9] = [
             96_039,
             "f757fa1c40e99edcf27e9cce879b93eb2a51fa46f5ef39095689b8c37dd75998",
         ),
+        family: Family::Paddle,
         rtl: false,
     },
     Script {
@@ -150,6 +203,7 @@ pub const SCRIPTS: [Script; 9] = [
             4667,
             "f6ba7fefc38ca1ff398ddafa75d67d16e0b3757c4e6c833adffee98a981766c9",
         ),
+        family: Family::Paddle,
         rtl: false,
     },
     Script {
@@ -168,6 +222,7 @@ pub const SCRIPTS: [Script; 9] = [
             4579,
             "88a28f5a1bb30cabe38a0985cb5e6619fa4f0c7c78e57a08274674228c5219a6",
         ),
+        family: Family::Paddle,
         rtl: false,
     },
     Script {
@@ -186,6 +241,7 @@ pub const SCRIPTS: [Script; 9] = [
             4795,
             "acebbe53f1831bf28ddfed75aedf58225d7aa5d09100c1d5a9140a2a53b137ce",
         ),
+        family: Family::Paddle,
         rtl: false,
     },
     Script {
@@ -204,6 +260,7 @@ pub const SCRIPTS: [Script; 9] = [
             148_345,
             "5dfeb2777f6d0db8177d8128a8acfcf6e6276dc4ac73ea3bf0dc06d6a5e85d8e",
         ),
+        family: Family::Paddle,
         rtl: false,
     },
 ];
@@ -212,6 +269,9 @@ pub const SCRIPTS: [Script; 9] = [
 pub const SURE: f32 = 0.75;
 /// The share of a reading's letters that must be its script's own.
 pub const OWN_LETTERS: f64 = 0.6;
+/// The same for a recogniser that reads Latin letters as well as its own (Indic Tiny OCR): a dictionary's line is
+/// mostly English with a Punjabi word or two, and ocrs would make nonsense of those.
+const OWN_LETTERS_OF_BOTH: f64 = 0.1;
 /// The height a line is scaled to for the recognisers.
 const LINE_HEIGHT: u32 = 48;
 /// The widest scaled line (longer lines are squeezed).
@@ -234,6 +294,7 @@ pub fn for_language(tag: &str) -> Option<&'static Script> {
     match sub.as_deref() {
         Some("latn") => return None,
         Some("arab") => return by_id("arabic"),
+        Some("guru") => return by_id("gurmukhi"),
         Some("deva") => return by_id("devanagari"),
         Some("cyrl") => return by_id("cyrillic"),
         Some("grek") => return by_id("greek"),
@@ -249,26 +310,35 @@ pub fn for_language(tag: &str) -> Option<&'static Script> {
         .find(|s| s.languages.iter().any(|l| l.eq_ignore_ascii_case(&lang)))
 }
 
-/// The scripts a node's `scripts` parameter names: `auto` (Arabic script, plus the script of the file's
-/// language), `latin` or `none` (ocrs only), or ids separated by commas.
-pub fn wanted(param: &str, language: Option<&str>) -> Vec<&'static Script> {
-    let mut out: Vec<&'static Script> = Vec::new();
-    let mut add = |s: Option<&'static Script>| {
-        if let Some(s) = s
-            && !out.iter().any(|x| x.id == s.id)
+/// A script to read a picture's lines in.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Wanted {
+    pub script: &'static Script,
+    /// Nothing says the picture has it: a few lines are tried first, and the rest only when one of them has it.
+    pub guess: bool,
+}
+
+/// The scripts a `scripts` parameter asks for: `auto` (or empty) is Arabic script, the script of the file's
+/// `language`, and a look for Gurmukhi; `latin` none; `all` every one; else ids separated by commas.
+pub fn wanted(param: &str, language: Option<&str>) -> Vec<Wanted> {
+    let mut out: Vec<Wanted> = Vec::new();
+    let mut add = |s: Option<&'static Script>, guess: bool| {
+        if let Some(script) = s
+            && !out.iter().any(|x| x.script.id == script.id)
         {
-            out.push(s);
+            out.push(Wanted { script, guess });
         }
     };
     let p = param.trim().to_ascii_lowercase();
     match p.as_str() {
         "" | "auto" => {
-            add(language.and_then(for_language));
-            add(by_id("arabic"));
+            add(language.and_then(for_language), false);
+            add(by_id("arabic"), false);
+            add(by_id("gurmukhi"), true);
         }
         "latin" | "none" => {}
-        "all" => SCRIPTS.iter().for_each(|s| add(Some(s))),
-        _ => p.split(',').for_each(|id| add(by_id(id))),
+        "all" => SCRIPTS.iter().for_each(|s| add(Some(s), false)),
+        _ => p.split(',').for_each(|id| add(by_id(id), false)),
     }
     out
 }
@@ -280,6 +350,7 @@ pub fn letter_of(script: &Script, c: char) -> bool {
         "arabic" => {
             matches!(u, 0x0600..=0x06FF | 0x0750..=0x077F | 0x08A0..=0x08FF | 0xFB50..=0xFDFF | 0xFE70..=0xFEFF)
         }
+        "gurmukhi" => matches!(u, 0x0A00..=0x0A7F),
         "devanagari" => matches!(u, 0x0900..=0x097F | 0xA8E0..=0xA8FF),
         "cyrillic" => {
             matches!(u, 0x0400..=0x052F | 0x1C80..=0x1C8F | 0x2DE0..=0x2DFF | 0xA640..=0xA69F)
@@ -339,6 +410,51 @@ pub fn parse_dict(yml: &str) -> Result<Vec<String>> {
         ));
     }
     Ok(out)
+}
+
+/// The characters of Indic Tiny OCR, from its `vocab.json`: `"<blank>"`, then a code point for each class.
+pub fn parse_vocab(json: &str) -> Result<Vec<String>> {
+    let bad = || VisionError("the text-reading model's character list can't be read".into());
+    let list: Vec<serde_json::Value> = serde_json::from_str(json).map_err(|_| bad())?;
+    let out = list
+        .iter()
+        .skip(1)
+        .map(|v| {
+            v.as_u64()
+                .and_then(|n| u32::try_from(n).ok())
+                .and_then(char::from_u32)
+                .map(String::from)
+        })
+        .collect::<Option<Vec<_>>>()
+        .ok_or_else(bad)?;
+    if out.is_empty() {
+        return Err(bad());
+    }
+    Ok(out)
+}
+
+/// Raw scores `[steps, classes]` as probabilities, with the classes `allowed` says no to left out: they keep their
+/// share of the total, so a line in another script comes out unsure rather than forced into this one's letters.
+fn probabilities(scores: &mut [f32], classes: usize, allowed: &[bool]) {
+    for step in scores.chunks_mut(classes) {
+        let top = step.iter().copied().fold(f32::MIN, f32::max);
+        let mut total = 0f32;
+        for v in step.iter_mut() {
+            *v = (*v - top).exp();
+            total += *v;
+        }
+        for (v, ok) in step.iter_mut().zip(allowed) {
+            *v = if *ok { *v / total } else { 0.0 };
+        }
+    }
+}
+
+/// Whether a reading of `script` by Indic Tiny OCR may hold a character: the script's own, what every script uses
+/// (Latin letters, digits, punctuation, the joiners), and the danda that ends a sentence.
+fn may_hold(script: &Script, c: char) -> bool {
+    letter_of(script, c)
+        || c.is_ascii()
+        || matches!(c, '\u{0964}' | '\u{0965}' | '\u{2000}'..='\u{20CF}')
 }
 
 fn unescape_double(s: &str) -> String {
@@ -445,23 +561,34 @@ pub struct Recognizer {
     pub script: &'static Script,
     model: rten::Model,
     dict: Vec<String>,
+    /// For each class the model answers, whether this script's reading may hold it (Indic Tiny OCR).
+    allowed: Vec<bool>,
 }
 
 impl Recognizer {
     /// The recogniser over its two files.
-    pub fn load(script: &'static Script, onnx: &Path, yml: &Path) -> Result<Recognizer> {
+    pub fn load(script: &'static Script, onnx: &Path, dict: &Path) -> Result<Recognizer> {
         let model = rten::Model::load_file(onnx).map_err(|e| {
             VisionError(format!(
                 "the {} text-reading model couldn't be loaded: {e}",
                 script.name
             ))
         })?;
-        let yml = std::fs::read_to_string(yml)
-            .map_err(|e| VisionError(format!("{}: {e}", yml.display())))?;
+        let list = std::fs::read_to_string(dict)
+            .map_err(|e| VisionError(format!("{}: {e}", dict.display())))?;
+        let dict = match script.family {
+            Family::Paddle => parse_dict(&list)?,
+            Family::IndicTiny => parse_vocab(&list)?,
+        };
+        // (the blank, class 0, always may)
+        let allowed = std::iter::once(true)
+            .chain(dict.iter().map(|s| s.chars().all(|c| may_hold(script, c))))
+            .collect();
         Ok(Recognizer {
             script,
             model,
-            dict: parse_dict(&yml)?,
+            dict,
+            allowed,
         })
     }
 
@@ -491,11 +618,15 @@ impl Recognizer {
             LINE_HEIGHT,
             image::imageops::FilterType::Triangle,
         );
-        // BGR planes, scaled to -1..1 (PaddleOCR's recogniser input)
+        // planes scaled to -1..1, blue first for PaddleOCR's own
         let mut data = vec![0f32; 3 * lh * lw];
         for (x, y, px) in line.enumerate_pixels() {
             let at = y as usize * lw + x as usize;
-            for (ch, v) in [px[2], px[1], px[0]].into_iter().enumerate() {
+            let planes = match self.script.family {
+                Family::Paddle => [px[2], px[1], px[0]],
+                Family::IndicTiny => [px[0], px[1], px[2]],
+            };
+            for (ch, v) in planes.into_iter().enumerate() {
                 data[ch * lh * lw + at] = (f32::from(v) / 255.0 - 0.5) / 0.5;
             }
         }
@@ -510,7 +641,10 @@ impl Recognizer {
             ))
         })?;
         let [_, _, classes] = out.shape();
-        let probs: Vec<f32> = out.iter().copied().collect();
+        let mut probs: Vec<f32> = out.iter().copied().collect();
+        if self.script.family == Family::IndicTiny {
+            probabilities(&mut probs, classes, &self.allowed);
+        }
         let (text, sure) = decode(&probs, classes, &self.dict);
         let text = if self.script.rtl {
             persian_urdu_letters(&reverse_rtl(&text))
@@ -544,7 +678,7 @@ pub fn present(dir: &Path, s: &Script) -> bool {
 
 /// A script's two files in `dir`, downloaded (and checked) first when missing and `download` is true.
 pub fn ensure(dir: &Path, s: &Script, download: bool) -> Result<(PathBuf, PathBuf)> {
-    for (pin, file) in [(s.onnx, "inference.onnx"), (s.dict, "inference.yml")] {
+    for (pin, file) in [s.onnx, s.dict].into_iter().zip(s.family.files()) {
         let dest = dir.join(pin.name);
         if dest.metadata().is_ok_and(|m| m.len() == pin.size) {
             continue;
@@ -560,6 +694,14 @@ pub fn ensure(dir: &Path, s: &Script, download: bool) -> Result<(PathBuf, PathBu
     Ok((dir.join(s.onnx.name), dir.join(s.dict.name)))
 }
 
+/// A script's recogniser as a picture is to be read with it.
+#[derive(Clone)]
+pub struct Reader {
+    pub recognizer: Arc<Recognizer>,
+    /// [`Wanted::guess`].
+    pub guess: bool,
+}
+
 static LOADED: Mutex<Vec<(PathBuf, Arc<Recognizer>)>> = Mutex::new(Vec::new());
 
 /// The recognisers nobody is reading with let go; true when there were any.
@@ -573,23 +715,29 @@ pub(crate) fn let_go() -> bool {
 
 /// The recognisers of `scripts`, loaded once a process and shared. A script that can't be had (no download, a
 /// failed one) is left out and said in the log; reading goes on with the others.
-pub fn shared(dir: &Path, scripts: &[&'static Script], download: bool) -> Vec<Arc<Recognizer>> {
+pub fn shared(dir: &Path, scripts: &[Wanted], download: bool) -> Vec<Reader> {
     crate::ocr::used();
     let mut out = Vec::new();
-    for s in scripts {
+    for Wanted { script: s, guess } in scripts {
         let key = dir.join(s.id);
         let Ok(mut held) = LOADED.lock() else {
             return out;
         };
         if let Some((_, r)) = held.iter().find(|(k, _)| *k == key) {
-            out.push(r.clone());
+            out.push(Reader {
+                recognizer: r.clone(),
+                guess: *guess,
+            });
             continue;
         }
         match ensure(dir, s, download).and_then(|(o, y)| Recognizer::load(s, &o, &y)) {
             Ok(r) => {
                 let r = Arc::new(r);
                 held.push((key, r.clone()));
-                out.push(r);
+                out.push(Reader {
+                    recognizer: r,
+                    guess: *guess,
+                });
             }
             Err(e) => log::warn!("text reading in {}: {e}", s.name),
         }
@@ -598,14 +746,14 @@ pub fn shared(dir: &Path, scripts: &[&'static Script], download: bool) -> Vec<Ar
 }
 
 /// The best reading of a line: a script recogniser's when it is sure ([`SURE`]) and mostly its own letters
-/// ([`OWN_LETTERS`]), the surest such; else `None` (keep ocrs's).
+/// ([`OWN_LETTERS`], fewer for one that reads Latin letters too), the surest such; else `None` (keep ocrs's).
 pub fn best(readings: &[(&Script, String, f32)]) -> Option<(String, &'static str)> {
     readings
         .iter()
         .filter(|(s, t, p)| {
             *p >= SURE
                 && t.chars().filter(|c| letter_of(s, *c)).count() >= 2
-                && own_share(s, t) >= OWN_LETTERS
+                && own_share(s, t) >= s.family.own_letters()
         })
         .max_by(|a, b| a.2.total_cmp(&b.2))
         .map(|(s, t, _)| (t.clone(), s.id))
@@ -624,16 +772,30 @@ mod tests {
         assert_eq!(for_language("ja").map(|s| s.id), Some("chinese"));
         assert_eq!(for_language("sr-Cyrl").map(|s| s.id), Some("cyrillic"));
         assert_eq!(for_language("en"), None);
-        // Gurmukhi Punjabi has no recogniser yet
-        assert_eq!(for_language("pa"), None);
+        // Punjabi is Gurmukhi unless its tag says Shahmukhi
+        assert_eq!(for_language("pa").map(|s| s.id), Some("gurmukhi"));
+        assert_eq!(for_language("pa-Guru").map(|s| s.id), Some("gurmukhi"));
     }
 
     #[test]
     fn auto_reads_arabic_script_and_the_files_language() {
-        let ids = |v: Vec<&Script>| v.iter().map(|s| s.id).collect::<Vec<_>>();
-        assert_eq!(ids(wanted("auto", None)), ["arabic"]);
-        assert_eq!(ids(wanted("auto", Some("hi"))), ["devanagari", "arabic"]);
-        assert_eq!(ids(wanted("", Some("ur"))), ["arabic"]);
+        let ids = |v: Vec<Wanted>| v.iter().map(|w| w.script.id).collect::<Vec<_>>();
+        assert_eq!(ids(wanted("auto", None)), ["arabic", "gurmukhi"]);
+        assert_eq!(
+            ids(wanted("auto", Some("hi"))),
+            ["devanagari", "arabic", "gurmukhi"]
+        );
+        assert_eq!(ids(wanted("", Some("ur"))), ["arabic", "gurmukhi"]);
+        // Gurmukhi is only looked for, unless the file is in Punjabi or it's asked for
+        let sure = |v: Vec<Wanted>| {
+            v.iter()
+                .filter(|w| !w.guess)
+                .map(|w| w.script.id)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(sure(wanted("auto", None)), ["arabic"]);
+        assert_eq!(sure(wanted("auto", Some("pa"))), ["gurmukhi", "arabic"]);
+        assert_eq!(sure(wanted("gurmukhi", None)), ["gurmukhi"]);
         assert!(wanted("latin", Some("ur")).is_empty());
         assert_eq!(ids(wanted("thai, korean, nope", None)), ["thai", "korean"]);
         assert_eq!(wanted("all", None).len(), SCRIPTS.len());
@@ -644,6 +806,45 @@ mod tests {
         let yml = "PostProcess:\n  name: CTCLabelDecode\n  character_dict:\n  - '!'\n  - ''''\n  - a\n  - ے\n  - \"\\u00e9\"\nOther: 1\n";
         assert_eq!(parse_dict(yml).unwrap(), ["!", "'", "a", "ے", "é"]);
         assert!(parse_dict("nothing: here\n").is_err());
+    }
+
+    #[test]
+    fn the_other_familys_characters_are_code_points() {
+        let v = parse_vocab(r#"["<blank>", 32, 2581]"#).unwrap();
+        assert_eq!(v, [" ", "ਕ"]);
+        assert!(parse_vocab("[]").is_err());
+        assert!(parse_vocab(r#"["<blank>", "x"]"#).is_err());
+    }
+
+    #[test]
+    fn another_scripts_line_comes_out_unsure_not_forced() {
+        let gu = by_id("gurmukhi").unwrap();
+        // classes: blank, a Gurmukhi letter, a Devanagari one
+        let dict = ["ਕ".to_string(), "क".to_string()];
+        let allowed: Vec<bool> = std::iter::once(true)
+            .chain(dict.iter().map(|d| d.chars().all(|c| may_hold(gu, c))))
+            .collect();
+        assert_eq!(allowed, [true, true, false]);
+        let mut hindi = vec![0.0, 1.0, 6.0];
+        probabilities(&mut hindi, 3, &allowed);
+        let (t, sure) = decode(&hindi, 3, &dict);
+        assert_eq!(t, "ਕ");
+        assert!(sure < 0.05, "{sure}");
+        let mut punjabi = vec![0.0, 6.0, 1.0];
+        probabilities(&mut punjabi, 3, &allowed);
+        assert!(decode(&punjabi, 3, &dict).1 > 0.9);
+        assert!(may_hold(gu, '।') && may_hold(gu, '₹') && may_hold(gu, 'A'));
+    }
+
+    #[test]
+    fn a_line_mostly_in_english_keeps_its_punjabi_word() {
+        let gu = by_id("gurmukhi").unwrap();
+        let line = "KUNDH ਕੁੰਢ An ignorant person".to_string();
+        assert_eq!(best(&[(gu, line, 0.9)]).map(|b| b.1), Some("gurmukhi"));
+        assert_eq!(
+            best(&[(gu, "Invoice 2026 for ਕਾ rent and heating".into(), 0.9)]),
+            None
+        );
     }
 
     #[test]

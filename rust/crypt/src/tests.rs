@@ -31,7 +31,7 @@ fn opened(raw: &[u8], key: &Key) -> io::Result<Vec<u8>> {
 
 #[test]
 fn what_goes_in_comes_out() {
-    let key = Key::new([3; 32]);
+    let key = Key::new(&[3; 32]);
     for n in SIZES {
         let data = some(n);
         let raw = sealed(&data, &key);
@@ -41,14 +41,14 @@ fn what_goes_in_comes_out() {
         assert_eq!(opened(&raw, &key).unwrap(), data, "{n} bytes");
         assert_ne!(raw, sealed(&data, &key), "never the same twice");
         if n > 0 {
-            assert!(opened(&raw, &Key::new([4; 32])).is_err(), "another key");
+            assert!(opened(&raw, &Key::new(&[4; 32])).is_err(), "another key");
         }
     }
 }
 
 #[test]
 fn read_from_anywhere() {
-    let key = Key::new([3; 32]);
+    let key = Key::new(&[3; 32]);
     let data = some(3 * BLOCK + 5);
     let mut f = Opened::new(Cursor::new(sealed(&data, &key)), &key).unwrap();
     for at in [
@@ -72,7 +72,7 @@ fn read_from_anywhere() {
 
 #[test]
 fn damage_is_noticed() {
-    let key = Key::new([3; 32]);
+    let key = Key::new(&[3; 32]);
     let raw = sealed(&some(2 * BLOCK + 100), &key);
     // (the first bytes say what it is; from there on, any changed bit)
     for at in [8, 31, 32, 48, SEALED, SEALED + 40, raw.len() - 1] {

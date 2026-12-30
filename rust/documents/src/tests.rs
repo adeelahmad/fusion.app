@@ -835,7 +835,8 @@ fn the_flows_read() {
             "doc.to_pdf",
             "archive.split",
             "doc.records",
-            "doc.embedded"
+            "doc.embedded",
+            "chat.people"
         ]
     );
 }
@@ -1033,4 +1034,47 @@ fn a_copy_has_the_highlights_as_the_pdfs_own_annotations() {
         );
     }
     assert!(crate::annotated::with_marks(b"not a PDF".to_vec(), &marks).is_err());
+}
+
+// ------------------------------------------------------------------------------------- a document to look at
+
+#[test]
+fn a_document_is_shown_as_its_pages_its_rows_or_its_words() {
+    let d = dir("show");
+    let look = |name: &str, chars: usize| crate::show::look(&d.0.join(name), chars);
+    pdf(&d.0.join("a.pdf"));
+    let v = look("a.pdf", 100).unwrap();
+    assert_eq!(v["as"], json!("pages"));
+    let pages = v["pages"].as_array().unwrap();
+    let drawn = crate::show::draw(&d.0.join("a.pdf"), 2, 300).unwrap();
+    let img = image::load_from_memory(&drawn).unwrap();
+    assert!((299..=301).contains(&img.width()), "{}", img.width());
+    let (w, h) = (pages[1][0].as_f64().unwrap(), pages[1][1].as_f64().unwrap());
+    assert!((f64::from(img.height()) - 300.0 * h / w).abs() < 2.0);
+    assert!(crate::show::draw(&d.0.join("a.pdf"), 0, 300).is_err());
+    assert!(crate::show::draw(&d.0.join("a.pdf"), 99, 300).is_err());
+
+    docx(&d.0.join("a.docx"));
+    let v = look("a.docx", 1000).unwrap();
+    assert_eq!((&v["as"], &v["more"]), (&json!("text"), &json!(false)));
+    assert!(
+        v["parts"]
+            .to_string()
+            .contains("algebraic patterns & more.")
+    );
+    let v = look("a.docx", 10).unwrap();
+    assert_eq!(v["more"], json!(true));
+    assert_eq!(v["parts"][0]["text"], json!("Before any"));
+    assert!(crate::show::draw(&d.0.join("a.docx"), 1, 300).is_err());
+
+    std::fs::write(d.0.join("a.csv"), "Name,Paid\nLina,\"1,200\"\nOmar,\n").unwrap();
+    let v = look("a.csv", 100).unwrap();
+    assert_eq!(v["as"], json!("sheets"));
+    let rows = v["sheets"][0]["rows"].as_array().unwrap();
+    assert_eq!(rows[0], json!(["Name", "Paid"]));
+    assert_eq!(rows[1][0], json!("Lina"));
+    assert_eq!(rows.len(), 3);
+
+    std::fs::write(d.0.join("a.bin"), [0u8, 1, 2, 3]).unwrap();
+    assert_eq!(look("a.bin", 100).unwrap_err().kind, "unsupported");
 }

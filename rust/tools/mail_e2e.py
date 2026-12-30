@@ -6,6 +6,9 @@ fixture's home, against an email account in memory (fake_mail.py) holding John's
 - read, star, archive, bin, move, snooze and their Undo, here and on the server; what another mail app does shows here;
 - a message's page never runs scripts and asks nobody for pictures until told to;
 - an attachment becomes a file of its own once, and a document under a person;
+- rules on new mail, mute, a code to copy, templates and kept searches, a reminder when nobody answers (ADR-204);
+- an answer drafted from the library, each fact with its source and what's missing to confirm (ADR-221);
+- rules that ask an AI: tried first, done to new mail and to the inbox, and one whose AI is gone (ADR-225);
 - a draft, a reply with a file, sent once: the copy in Sent, the threading headers, no Bcc in it; taken back in time;
   a refused address says so and the draft stays; the assistant and connected apps can't send.
 
@@ -21,8 +24,10 @@ import signal
 import socket
 import subprocess
 import sys
+import threading
 import time
 import urllib.parse
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 os.environ["DOCUMENTS_E2E_WORK"] = os.environ.get("MAIL_E2E_WORK") or str(
@@ -34,6 +39,43 @@ from documents_in_e2e import App, check, make_home, until  # noqa: E402
 from fake_mail import FakeMail  # noqa: E402
 
 WORK = base.WORK
+
+
+class Model(BaseHTTPRequestHandler):
+    """A stand-in for a model on this computer: what it was asked, and what it says."""
+    asked = []
+    says = ""
+
+    def log_message(self, *a):
+        pass
+
+    def do_GET(self):
+        self.send_response(200)
+        self.end_headers()
+        self.wfile.write(b'{"data": [{"id": "stand-in"}]}')
+
+    def do_POST(self):
+        Model.asked.append(json.loads(self.rfile.read(int(self.headers.get("content-length") or 0)) or b"{}"))
+        self.send_response(200)
+        self.send_header("content-type", "text/event-stream")
+        self.end_headers()
+        said = Model.says
+        if "YES or NO" in json.dumps(Model.asked[-1]):
+            email = Model.asked[-1]["messages"][-1]["content"].split("<email>")[-1].lower()
+            said = "YES" if "pay" in email or "due" in email else "NO"
+        for w in said.split(" "):
+            self.wfile.write(f"data: {json.dumps({'choices': [{'delta': {'content': w + ' '}}]})}\n\n".encode())
+            self.wfile.flush()
+            time.sleep(0.02)
+        self.wfile.write(b'data: {"choices":[{"delta":{},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n')
+
+
+def model(app):
+    """The app set to write with the stand-in."""
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), Model)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    st, r = app.api("POST", "/api/settings", {"ai_provider": "custom", "ai_base_url": f"http://127.0.0.1:{srv.server_port}/v1", "ai_model": "stand-in", "ai_retries": 0})
+    check(st == 200, f"a model on this computer is set ({st} {'' if st == 200 else r})")
 
 
 def begin(plenty=False):
@@ -131,7 +173,7 @@ def main():
             st, d = app.api("POST", "/api/mail/drafts", {"mode": "reply", "about": last["id"], "account": account})
             check(st == 200 and "bar@example.org" in d["to"] and d["subject"].startswith("Re: Lease"), f"a reply is addressed ({st} {str(d)[:200]})")
             did = d["id"]
-            st, d = app.api("PUT", f"/api/mail/drafts/{did}", {"html": "<p>Signed, <b>thank you</b>.</p>", "bcc": "foo@example.org"})
+            st, d = app.api("PUT", f"/api/mail/drafts/{did}", {"html": "<p>Signed, <b>thank you</b>.</p>", "bcc": "foo@example.org", "remind": 4})
             check(st == 200, f"the draft is kept ({st})")
             st, _ = app.send("POST", f"/api/mail/drafts/{did}/files?name=Signed.txt", b"signed", "text/plain")
             check(st == 200, f"with a file ({st})")
@@ -153,13 +195,93 @@ def main():
             check(any(b"thank you" in x for x in until("the copy in Sent", lambda: server.holds("Sent"), lambda v: any(b"thank you" in x for x in v), 30)), "a copy is in Sent")
             until("it here in the conversation", lambda: app.api("GET", f"/api/mail/inbox/{lease['id']}/thread")[1]["total"], lambda n: n == 4, 45)
             check(app.api("GET", f"/api/mail/inbox/{lease['id']}/thread")[1]["total"] == 4, "the conversation has it, once")
+            sent = app.api("GET", f"/api/mail/inbox/{lease['id']}/thread")[1]["messages"][-1]
+            check(3.9 * 86400 < (sent.get("nudge") or 0) - time.time() < 4.1 * 86400, f"it comes back in four days if nobody answers ({sent.get('nudge')})")
 
             st, d = app.api("POST", "/api/mail/drafts", {"mode": "new", "account": account, "to": "nobody@example.org", "subject": "Hello", "html": "<p>Hello</p>"})
             app.api("POST", f"/api/mail/drafts/{d['id']}/send", {})
             d = until("the refusal", lambda: app.api("GET", f"/api/mail/drafts/{d['id']}")[1], lambda v: v.get("state") == "failed", 45)
             check(d.get("state") == "failed" and "nobody" in (d.get("error") or "") or "no such person" in (d.get("error") or ""), f"a refused address says so: {d.get('error')}")
-            st, said = app.api("POST", "/api/actions/run", {"name": "mail_send", "args": {"id": d["id"]}})
-            check(st >= 400, "there's no action that sends mail to people")
+
+            # the person's own way (ADR-204)
+            st, v = app.api("POST", "/api/mail/rules", {"q": "from:foo@example.org subject:bulbs", "put": "move", "folder": "Garden", "read": True})
+            check(st == 200 and v["rule"]["id"], f"a rule is kept ({st} {v})")
+            server.put("INBOX", world.mail("rule-1", world.FOO, world.ME, "More bulbs", "Tulips this time.", 0))
+            server.put("INBOX", world.mail("code-1", "Example Bank <no-reply@bank.example>", world.ME, "Your sign-in code", "Your verification code is 482 913. It works for 10 minutes.", 0))
+            check("More bulbs" in until("the rule there", lambda: server.subjects("Garden"), lambda v: "More bulbs" in v, 60), "new mail goes where the rule says, on the server too")
+            check("\\Seen" in (until("read there", lambda: server.flags("Garden", "rule-1@mail"), lambda f: f and "\\Seen" in f, 20) or ()), "and is marked read")
+            check("More bulbs" not in subjects(app, view="inbox", tab="all"), "and isn't in the inbox")
+            coded = until("the code", lambda: row(app, "sign-in code", view="inbox", tab="all"), lambda v: v, 60)
+            check(coded and coded["code"] == "482913", f"the list has the code to copy ({coded and coded['code']})")
+            late = row(app, "One more thing", view="inbox", tab="all")
+            act("mute", [late["id"]])
+            server.put("INBOX", world.mail("late-2", world.FOO, world.ME, "Re: One more thing", "And a table.", 0, answers=("late",)))
+            check("One more thing" in until("the answer archived", lambda: server.subjects("Archive"), lambda v: "Re: One more thing" in v, 60) and "One more thing" not in subjects(app, view="inbox", tab="all"),
+                  "a muted conversation's answer skips the inbox")
+            st, v = app.api("PUT", "/api/mail/own", {"templates": [{"name": "Thanks", "subject": "Thank you", "html": "<p>Hello {name}</p><script>x()</script>"}], "searches": [{"q": "from:bar OR from:foo"}]})
+            check(st == 200 and v["templates"][0]["html"] == "<p>Hello {name}</p>" and len(v["rules"]) == 1, f"a template and a search are kept, and the rule stays ({st} {v})")
+            check(app.api("GET", "/api/mail/boxes")[1]["searches"][0]["q"] == "from:bar OR from:foo", "the search is beside the folders")
+            check(len(subjects(app, view="archive", q="from:bar OR from:foo")) > len(subjects(app, view="archive", q="from:bar")), "OR finds either")
+            check(app.api("DELETE", "/api/mail/rules/1")[0] == 200 and app.api("GET", "/api/mail/own")[1]["rules"] == [], "the rule is deleted")
+
+            # an answer drafted from the library (ADR-221)
+            model(app)
+            server.put("INBOX", world.mail("ask-1", world.FOO, world.ME, "The electricity", "Hi John,\n\nHow much is the December bill, and when is it due? Who reads the meter?\n\n-- \nFoo\nSecret signature", 0))
+            asks = until("the question", lambda: row(app, "The electricity", view="inbox", tab="all"), lambda v: v, 60)
+            st, d = app.api("POST", "/api/mail/drafts", {"mode": "reply", "about": asks["id"]})
+            check(st == 200, f"a reply is begun ({st} {str(d)[:300]})")
+            Model.says = "Subject: Re: bill\n\nHi Foo,\n\nIt is 84.20 [1], due on 14 January [1][9]. See https://made-up.example.com/pay. The meter is read by [to confirm: who reads the meter]."
+            st, v = app.api("POST", f"/api/mail/drafts/{d['id']}/answer", {"say": "tell them the amount"})
+            check(st == 200 and v["status"] == "done", f"an answer is drafted ({st} {str(v)[:300]})")
+            given = json.dumps(Model.asked[-1]) if Model.asked else ""
+            check("84.20" in given and "tell them the amount" in given, "the model gets the bill found in the library, and what the person said")
+            check("Secret signature" not in given and given.count("Who reads the meter") == 1, "the email's signature is left out, and the email isn't a source for its own answer")
+            check(any("bill" in x["title"].lower() for x in v["sources"]) and v["cited"] == [1], f"each fact has its source ({v.get('cited')})")
+            check("[9]" not in v["text"] and "made-up" not in v["text"] and not v["text"].startswith("Subject"), f"a source it wasn't given and an address it made up are taken out ({v.get('text')})")
+            check("[1]" not in v["plain"] and v["confirm"], "the numbers stay out of the letter")
+            app.api("PUT", f"/api/mail/drafts/{d['id']}", {"html": f"<div>{v['plain']}</div>"})
+            gone_before = len(server.sent)
+            st, r = app.api("POST", f"/api/mail/drafts/{d['id']}/send", {})
+            check(st == 400 and "confirm" in r["error"], f"it won't go with something left to confirm ({st} {r})")
+            asked = len(Model.asked)
+            d2 = app.api("POST", "/api/mail/drafts", {"mode": "reply", "about": coded["id"]})[1]
+            st, r = app.api("POST", f"/api/mail/drafts/{d2['id']}/answer", {})
+            check(st == 400 and "Nobody reads" in r["error"] and len(Model.asked) == asked, f"no answer to a no-reply address, and no model is asked ({st} {r})")
+            check(len(server.sent) == gone_before, "nothing was sent")
+
+            # rules that ask an AI (ADR-225)
+            def finished(job):
+                return until("the job", lambda: app.api("GET", f"/api/jobs/{job}")[1], lambda v: v.get("status") != "running", 60)
+            pays = {"ask": "It asks me to pay something", "by": "main", "put": "move", "folder": "Garden"}
+            st, v = app.api("POST", "/api/mail/rules/try", pays)
+            said = {e["subject"]: e["yes"] for e in v.get("emails", [])}
+            check(st == 200 and said.get("The electricity") is True and False in said.values(), f"a rule is tried on the newest email first ({st} {said or v})")
+            check("The electricity" in subjects(app, view="inbox", tab="all"), "and trying it moves nothing")
+            before = len(Model.asked)
+            st, v = app.api("POST", "/api/mail/rules", {**pays, "q": "from:shop.example"})
+            paid = v["rule"]["id"]
+            server.put("INBOX", world.mail("pay-1", "Shop <hello@shop.example>", world.ME, "Your order", "Please pay 12.00 by Friday.", 0))
+            server.put("INBOX", world.mail("pay-2", "Shop <hello@shop.example>", world.ME, "It is on its way", "Your parcel comes on Monday.", 0))
+            server.put("INBOX", world.mail("pay-3", world.FOO, world.ME, "Lunch", "Shall we pay each our own?", 0))
+            check("Your order" in until("the order moved", lambda: server.subjects("Garden"), lambda v: "Your order" in v, 60), "new email an AI says yes to goes where the rule says")
+            until("the others", lambda: subjects(app, view="inbox", tab="all"), lambda v: "Lunch" in v and "It is on its way" in v, 60)
+            until("the second one asked", lambda: len(Model.asked), lambda n: n >= before + 2, 30)
+            check({"Lunch", "It is on its way"} <= set(subjects(app, view="inbox", tab="all")), "one it says no to stays, and so does one the search leaves out")
+            check(len(Model.asked) == before + 2, f"the AI is only asked about what the search finds ({len(Model.asked) - before})")
+            app.api("DELETE", f"/api/mail/rules/{paid}")
+            st, v = app.api("POST", "/api/mail/rules", {**pays, "now": True})
+            done = finished(v.get("job"))
+            check(done.get("status") == "done" and done["result"]["done"] >= 2 and "The electricity" not in subjects(app, view="inbox", tab="all"), f"done to the inbox as a job, with Undo ({v} {done.get('result') or done})")
+            app.api("POST", "/api/mail/act", {"undo": done["result"]["undo"]})
+            check(until("back", lambda: subjects(app, view="inbox", tab="all"), lambda v: "The electricity" in v, 60) and "The electricity" in subjects(app, view="inbox", tab="all"), "Undo brings them back")
+            app.api("DELETE", f"/api/mail/rules/{v['rule']['id']}")
+            tools = {a["name"] for a in app.api("GET", "/api/assistant/tools")[1]["actions"]}
+            check({"mail_rule_add", "mail_rule_try", "mail_answer"} <= tools and "mail_send" not in tools, "the assistant can add and try such a rule and draft an answer, and can't send")
+            st, v = app.api("POST", "/api/mail/rules", {**pays, "by": "nobody-here", "q": "from:shop.example"})
+            server.put("INBOX", world.mail("pay-4", "Shop <hello@shop.example>", world.ME, "Second order", "Please pay 3.00.", 0))
+            why = until("the trouble", lambda: app.api("GET", "/api/mail/own")[1]["trouble"], lambda v: v, 60)
+            check(why and "Second order" in subjects(app, view="inbox", tab="all"), f"a model that isn't there: the email stays, and the rule says why ({why})")
+            app.api("DELETE", f"/api/mail/rules/{v['rule']['id']}")
 
             # another mail app
             with server.lock:
@@ -183,6 +305,10 @@ def main():
 def serve():
     server, app, _ = begin(plenty=True)
     with server:
+        server.put("INBOX", world.mail("ask-1", world.FOO, world.ME, "The electricity", "Hi John,\n\nHow much is the December bill, and when is it due? Who reads the meter?\n\nFoo", 0))
+        if not os.environ.get("OWN_MODEL"):
+            model(app)
+            Model.says = ("Hi Foo,\n\nIt's 84.20 [1], due on 14 January [1]. I'll bring it on Saturday.\n\nThe meter is read by [to confirm: who reads it].")
         with socket.socket() as x:
             x.bind(("127.0.0.1", 0))
             port = x.getsockname()[1]

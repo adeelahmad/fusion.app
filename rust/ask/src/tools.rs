@@ -337,6 +337,8 @@ pub struct ToolCtx<'a> {
     pub pages_left: u32,
     /// Building a collection: searches may list more recordings.
     pub wide: bool,
+    /// Something read gives orders to an AI, or this call has an address nobody gave: a change asks first.
+    pub wary: bool,
 }
 
 /// Run a tool; its text (an error becomes "error: ..." for the model to work around) and whether it
@@ -371,6 +373,7 @@ async fn call(
             chat: src.chat,
             note: cx.note,
             cancel: cx.cancel,
+            wary: cx.wary,
             small: cx
                 .model
                 .is_some_and(|(_, ep, _)| ep.provider == fusion_reads::llm::BUILTIN),

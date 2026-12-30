@@ -5,6 +5,8 @@ use chrono::NaiveDateTime;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use crate::guests;
+use crate::text::{esc, put};
 use crate::zone::{self, Tz};
 
 /// How often one happens again.
@@ -37,9 +39,22 @@ pub struct Own {
     /// Days it was taken off, one by one.
     pub skip: Vec<String>,
     pub changed: f64,
+    /// How it repeats when it's none of those: `FREQ=WEEKLY;INTERVAL=3;BYDAY=MO,WE` (then `repeats` is `custom`).
+    pub rule: String,
+    /// How many times it happens, when that's how it ends; 0: `until`, or for good.
+    pub count: u32,
+    /// Reminders, in minutes before it starts (before the day starts, when it's on all day; less than 0: after).
+    pub remind: Vec<i32>,
+    /// It doesn't take the time up.
+    pub free: bool,
+    /// Who's asked to come: `Ann Lee <ann@example.com>`.
+    pub guests: Vec<String>,
+    /// Who asks them, when that's the owner: said with a change, never kept here.
+    #[serde(skip)]
+    pub organizer: String,
 }
 
-fn at(s: &str) -> Option<NaiveDateTime> {
+pub(crate) fn at(s: &str) -> Option<NaiveDateTime> {
     ["%Y-%m-%dT%H:%M", "%Y-%m-%d %H:%M", "%Y-%m-%dT%H:%M:%S"]
         .iter()
         .find_map(|f| NaiveDateTime::parse_from_str(s, f).ok())
@@ -114,9 +129,13 @@ impl Own {
         }
         if let Some(r) = said("repeats") {
             let r = if r == "never" { "" } else { r };
-            if !REPEATS.contains(&r) {
+            if r == "custom" {
+                self.rule = rule(said("rule").unwrap_or(&self.rule))?;
+            } else if REPEATS.contains(&r) {
+                self.rule = String::new();
+            } else {
                 return Err(
-                    "repeats: never, daily, weekdays, weekly, fortnightly, monthly or yearly"
+                    "repeats: never, daily, weekdays, weekly, fortnightly, monthly, yearly, or custom with a rule"
                         .into(),
                 );
             }
@@ -127,35 +146,105 @@ impl Own {
                 return Err("until: the last day it happens, like 2027-06-30".into());
             }
             self.until = u.into();
+            if !u.is_empty() {
+                self.count = 0;
+            }
+        }
+        if let Some(n) = b["count"].as_u64() {
+            self.count = u32::try_from(n.min(999)).unwrap_or(0);
+            if self.count > 0 {
+                self.until = String::new();
+            }
+        }
+        if let Some(all) = b["remind"].as_array() {
+            self.remind = all
+                .iter()
+                .filter_map(serde_json::Value::as_i64)
+                .map(|m| m.clamp(-1440, 60 * 24 * 60) as i32)
+                .take(5)
+                .collect();
+            self.remind.sort_unstable();
+            self.remind.dedup();
+        }
+        if let Some(f) = b["free"].as_bool() {
+            self.free = f;
+        }
+        if let Some(o) = said("organizer") {
+            self.organizer = o.into();
+        }
+        if let Some(all) = b["guests"].as_array() {
+            let mut now: Vec<(String, String)> = Vec::new();
+            for g in all {
+                let typed = g.as_str().unwrap_or_default();
+                let g = guests::parse(typed).ok_or(format!(
+                    "guests: email addresses, like Ann Lee <ann@example.com>, not {typed:?}"
+                ))?;
+                if !now.iter().any(|n| n.1 == g.1) {
+                    now.push(g);
+                }
+            }
+            if now.len() > guests::MOST {
+                return Err(format!("An event asks {} people at most.", guests::MOST));
+            }
+            self.guests = now.iter().map(|(n, a)| guests::said(n, a)).collect();
         }
         Ok(self)
     }
 }
 
-/// Text as iCalendar writes it.
-fn esc(s: &str) -> String {
-    s.replace('\\', "\\\\")
-        .replace(';', "\\;")
-        .replace(',', "\\,")
-        .replace("\r\n", "\n")
-        .replace('\n', "\\n")
-        .chars()
-        .filter(|c| !c.is_control())
-        .collect()
+/// A rule for repeating, as iCalendar writes one, when it's one Fusion's pages can say and change.
+pub fn rule(s: &str) -> Result<String, String> {
+    let bad = || "rule: how it repeats, like FREQ=WEEKLY;INTERVAL=3;BYDAY=MO,WE".to_string();
+    let mut out = Vec::new();
+    let mut freq = false;
+    for p in s
+        .trim()
+        .trim_start_matches("RRULE:")
+        .split(';')
+        .filter(|p| !p.is_empty())
+    {
+        let (k, v) = p.split_once('=').ok_or_else(bad)?;
+        let (k, v) = (k.trim().to_uppercase(), v.trim().to_uppercase());
+        let list = |ok: &dyn Fn(&str) -> bool| !v.is_empty() && v.split(',').all(ok);
+        let number = |x: &str, most: i32| x.parse::<i32>().is_ok_and(|n| n != 0 && n.abs() <= most);
+        let ok = match k.as_str() {
+            "FREQ" => {
+                freq = true;
+                ["DAILY", "WEEKLY", "MONTHLY", "YEARLY"].contains(&v.as_str())
+            }
+            "INTERVAL" => v.parse::<u32>().is_ok_and(|n| (1..=99).contains(&n)),
+            "BYDAY" => list(&|d| {
+                d.is_ascii() && d.len() >= 2 && {
+                    let (n, day) = d.split_at(d.len() - 2);
+                    ["MO", "TU", "WE", "TH", "FR", "SA", "SU"].contains(&day)
+                        && (n.is_empty() || number(n, 53))
+                }
+            }),
+            "BYMONTHDAY" => list(&|n| number(n, 31)),
+            "BYMONTH" => list(&|n| number(n, 12)),
+            "BYSETPOS" => list(&|n| number(n, 366)),
+            "WKST" => ["MO", "SU", "SA"].contains(&v.as_str()),
+            _ => false,
+        };
+        if !ok {
+            return Err(bad());
+        }
+        out.push(format!("{k}={v}"));
+    }
+    if freq { Ok(out.join(";")) } else { Err(bad()) }
 }
 
-/// A line of iCalendar, broken at 75 bytes as the format asks.
-fn put(out: &mut String, l: &str) {
-    let mut n = 0;
-    for c in l.chars() {
-        if n + c.len_utf8() > 74 {
-            out.push_str("\r\n ");
-            n = 1;
-        }
-        out.push(c);
-        n += c.len_utf8();
+/// The rule each of [`REPEATS`] is.
+pub fn rule_of(repeats: &str) -> &'static str {
+    match repeats {
+        "daily" => "FREQ=DAILY",
+        "weekdays" => "FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR",
+        "weekly" => "FREQ=WEEKLY",
+        "fortnightly" => "FREQ=WEEKLY;INTERVAL=2",
+        "monthly" => "FREQ=MONTHLY",
+        "yearly" => "FREQ=YEARLY",
+        _ => "",
     }
-    out.push_str("\r\n");
 }
 
 /// Events as an `.ics` file.
@@ -202,15 +291,7 @@ pub fn ics(all: &[Own], z: Tz) -> String {
                 &format!("URL:{}", e.link.replace(char::is_whitespace, "")),
             );
         }
-        let rule = match e.repeats.as_str() {
-            "daily" => "FREQ=DAILY",
-            "weekdays" => "FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR",
-            "weekly" => "FREQ=WEEKLY",
-            "fortnightly" => "FREQ=WEEKLY;INTERVAL=2",
-            "monthly" => "FREQ=MONTHLY",
-            "yearly" => "FREQ=YEARLY",
-            _ => "",
-        };
+        let rule = rule_of(&e.repeats);
         if !rule.is_empty() {
             let until = match zone::day(&e.until) {
                 Some(d) if days => format!(";UNTIL={}", d.format("%Y%m%d")),

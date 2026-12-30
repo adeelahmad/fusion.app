@@ -130,13 +130,13 @@ export function Properties({target, facts, onChanged}: {target: string; facts: F
         <dt>{label}</dt>
         <dd><Value label={label} value={v} shown={k === 'dated' && best.dated != null ? date(Number(best.dated)) : v}
           type={k === 'dated' ? 'date' : k === 'description' ? 'long' : 'text'} onSave={save} /></dd>
-        <span className="fu-prop-end">
+        <dd className="fu-prop-end">
           {yours && was ? (
             <Btn small quiet title={`Fusion found: ${was}`} label={`Put ${label} back to what Fusion found`} onPress={() => change({remove: keys})}>Put back</Btn>
           ) : yours ? (
             <Btn small quiet label={`Take off ${label}`} onPress={() => change({remove: keys})}>Take off</Btn>
           ) : v && FROM[m!.sources[keys[0]]]}
-        </span>
+        </dd>
       </div>
     );
   };

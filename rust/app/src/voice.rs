@@ -500,6 +500,9 @@ fn own_voices() -> Vec<fusion_voice::Voice> {
 /// `words` as a WAV in one of Fusion's own voices, or what went wrong and its status.
 fn own(words: &str, voice: &str, rate: f32) -> Result<Vec<u8>, (String, u16)> {
     use fusion_ml::speech;
+    if let Some(why) = crate::storage_features::off_now("speak") {
+        return Err((why, 409));
+    }
     let voice = speech::Voice::of(voice)
         .ok_or_else(|| (format!("There's no voice called {voice}."), 400))?;
     if voice.id == speech::OWN && fusion_ml::zonos::own().is_none() {

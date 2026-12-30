@@ -56,7 +56,7 @@ fn plain_ones_stay_plain_with_a_key() {
     assert_eq!(kind(&p).unwrap(), Kind::New);
     fill(&open(&p).unwrap());
     assert_eq!(kind(&p).unwrap(), Kind::Plain);
-    use_key(KEY, true);
+    use_key(&KEY, true);
     let c = open(&p).unwrap();
     assert_eq!(rows(&c).unwrap(), 1);
     fill_more(&c);
@@ -74,10 +74,10 @@ fn fill_more(c: &Connection) {
 fn new_ones_are_locked_and_need_the_key() {
     let d = Dir::new("locked");
     let p = d.at("a.db");
-    use_key(KEY, false);
+    use_key(&KEY, false);
     fill(&open(d.at("plain.db")).unwrap());
     assert_eq!(kind(d.at("plain.db")).unwrap(), Kind::Plain);
-    use_key(KEY, true);
+    use_key(&KEY, true);
     let c = open(&p).unwrap();
     fill(&c);
     assert_eq!(kind(&p).unwrap(), Kind::Locked);
@@ -89,7 +89,7 @@ fn new_ones_are_locked_and_need_the_key() {
     let ro = open_with_flags(&p, OpenFlags::SQLITE_OPEN_READ_ONLY).unwrap();
     assert_eq!(rows(&ro).unwrap(), 1);
     drop((ro, c));
-    use_key([1; 32], true);
+    use_key(&[1; 32], true);
     assert!(rows(&open(&p).unwrap()).is_err(), "another key");
     forget_key();
     assert!(rows(&open(&p).unwrap()).is_err(), "no key");
@@ -97,14 +97,14 @@ fn new_ones_are_locked_and_need_the_key() {
     assert!(open(&p).unwrap_err().to_string().contains("Keychain"));
     assert!(open(d.at("another.db")).is_err(), "no second archive");
     assert_eq!(rows(&open(d.at("plain.db")).unwrap()).unwrap(), 1);
-    use_key(KEY, true);
+    use_key(&KEY, true);
     assert_eq!(rows(&open(&p).unwrap()).unwrap(), 1);
 }
 
 #[test]
 fn memory_and_exports_are_plain() {
     let d = Dir::new("memory");
-    use_key(KEY, true);
+    use_key(&KEY, true);
     fill(&open(":memory:").unwrap());
     let p = d.at("out.db");
     fill(&open_plain(&p).unwrap());
@@ -118,7 +118,7 @@ fn an_interrupted_write_is_undone() {
     for new_ones in [false, true] {
         for journal in ["DELETE", "WAL"] {
             let d = Dir::new("cut");
-            use_key(KEY, new_ones);
+            use_key(&KEY, new_ones);
             let p = d.at("a.db");
             let c = open(&p).unwrap();
             c.execute_batch(&format!(
@@ -160,7 +160,7 @@ fn an_interrupted_write_is_undone() {
 fn a_copy_is_whole_and_of_the_same_kind() {
     for new_ones in [false, true] {
         let d = Dir::new("copy");
-        use_key(KEY, new_ones);
+        use_key(&KEY, new_ones);
         let p = d.at("a.db");
         let c = open(&p).unwrap();
         fill(&c);
@@ -183,6 +183,29 @@ fn a_copy_is_whole_and_of_the_same_kind() {
     }
 }
 
+#[test]
+fn a_readable_copy_opens_without_the_key() {
+    for new_ones in [false, true] {
+        let d = Dir::new("readable");
+        use_key(&KEY, new_ones);
+        let p = d.at("a.db");
+        fill(&open(&p).unwrap());
+        let to = d.at("out.db");
+        copy_readable(&p, &to).unwrap();
+        assert_eq!(kind(&to).unwrap(), Kind::Plain);
+        assert!(has_words(&to));
+        let n = rows(&open_plain(&to).unwrap()).unwrap();
+        assert_eq!(n, rows(&open(&p).unwrap()).unwrap());
+        let left: Vec<_> = std::fs::read_dir(to.parent().unwrap())
+            .unwrap()
+            .flatten()
+            .map(|e| e.file_name().to_string_lossy().into_owned())
+            .filter(|n| n.contains(".copying"))
+            .collect();
+        assert!(left.is_empty(), "{left:?}");
+    }
+}
+
 fn c2(p: &Path) -> Connection {
     open(p).unwrap()
 }
@@ -191,7 +214,7 @@ fn c2(p: &Path) -> Connection {
 #[test]
 fn looking_keeps_the_locks() {
     let d = Dir::new("locks");
-    use_key(KEY, true);
+    use_key(&KEY, true);
     let p = d.at("a.db");
     let c = open(&p).unwrap();
     c.execute_batch("CREATE TABLE t(x TEXT); BEGIN EXCLUSIVE")
@@ -216,7 +239,7 @@ fn one_of_the_other_kind_can_be_attached() {
     let d = Dir::new("attach");
     let (plain, locked) = (d.at("plain.db"), d.at("locked.db"));
     fill(&open(&plain).unwrap());
-    use_key(KEY, true);
+    use_key(&KEY, true);
     fill(&open(&locked).unwrap());
     for main in [&plain, &locked] {
         for (n, other) in [&plain, &locked].into_iter().enumerate() {
@@ -267,7 +290,7 @@ fn a_database_is_locked_and_opened_again_whole() {
     let (db, kept) = (d.at("a.db"), d.at("a.db.readable"));
     rich(&db);
     let before = rowids(&db);
-    use_key(KEY, true);
+    use_key(&KEY, true);
     assert!(change(&db, &KEY, true, Some(&kept)).unwrap());
     assert_eq!(kind(&db).unwrap(), Kind::Locked);
     assert_eq!(kind(&kept).unwrap(), Kind::Plain);

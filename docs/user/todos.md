@@ -1,9 +1,9 @@
 # To-dos
 
 What there is to do, a line each: the to-dos you add, the checkboxes in your [notes](guide.md#pages-of-notes), and what
-you kept from calls and email. Open **Library › To-dos**. The first few are on **Home** too, under the search box.
+you kept from calls and email. Open **To-dos**. The first few are on **Home** too, under the search box.
 
-![Library › To-dos: what was said you'd do, with the home each belongs to](../screenshots/brochure/todos.jpg)
+![To-dos: what was said you'd do, with the home each belongs to](../screenshots/brochure/todos.jpg)
 
 ## Add one
 

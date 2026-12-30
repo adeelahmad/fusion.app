@@ -89,6 +89,7 @@ pub fn start(api: Arc<Api>) {
         .spawn(move || {
             thread_old_mail(&api);
             compose::start(&api);
+            crate::rules::ask(&api);
             crate::important::look_back(&api);
             loop {
                 reconcile(&api);
@@ -181,9 +182,11 @@ fn reconcile(api: &Arc<Api>) {
     let set = settings::load(&home);
     let mut sh = lock(&SHARED);
     let mut keep = Vec::new();
+    // (Email turned off under Storage, ADR-213: every account rests)
+    let off = fusion_reads::budget::features::is_off(&home, "email");
     for a in &set.accounts {
         let secret = settings::secret(&home, &a.id);
-        let why_not = if !a.enabled {
+        let why_not = if off || !a.enabled {
             Some("off")
         } else if !a.problems().is_empty() {
             Some("not set up")
@@ -426,7 +429,7 @@ impl MessageSink for Catalogue {
         if let Some(row) = here_already(&self.api, &self.account, m) {
             // (another folder may have brought it a moment before: it's new all the same)
             if came_just_now(&self.api, row) {
-                crate::important::arrived(&self.api, row, &m.mailbox, &self.account);
+                came(&self.api, row, &m.mailbox, &self.account);
             }
             let _ = std::fs::remove_file(&m.path);
             return Ok(Delivery {
@@ -436,7 +439,7 @@ impl MessageSink for Catalogue {
         }
         let (id, verdict) = take(&self.api, &self.account, m).map_err(|e| anyhow::anyhow!(e))?;
         if let Some(row) = row_at(&self.api, &m.path) {
-            crate::important::arrived(&self.api, row, &m.mailbox, &self.account);
+            came(&self.api, row, &m.mailbox, &self.account);
         }
         let note = match id {
             Some(id) => {
@@ -453,6 +456,17 @@ impl MessageSink for Catalogue {
             note: Some(note),
         })
     }
+}
+
+/// A new message: the person's rules first, then whether it's important. One the rules put away isn't told of.
+fn came(api: &Arc<Api>, row: i64, mailbox: &str, account: &Account) {
+    use crate::rules::Ruled;
+    let place = match crate::rules::arrived(api, row, mailbox, account) {
+        Ruled::Stays => mailbox,
+        Ruled::Away => "",
+        Ruled::Asking => return,
+    };
+    crate::important::arrived(api, row, place, account);
 }
 
 /// The Inbox's row of the message kept in this file.

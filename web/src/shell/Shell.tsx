@@ -1,7 +1,7 @@
-// The frame around every page: on a computer the rail down the left (the places, then the assistant, alerts, the space
-// and Settings), a slim row on top (search, and what Fusion is doing) and the place's sections beside the page; on a
-// phone the places as tabs at the bottom and the sections as a row of chips.
-import {useEffect, useRef, useState} from 'react';
+// The frame around every page: on a computer the rail down the left (the places in your order, All, then the assistant
+// and Settings), a slim row on top (the space, search, what Fusion is doing, alerts) and the place's sections beside the
+// page; on a phone the first places as tabs at the bottom and the sections as a row of chips.
+import {Fragment, useEffect, useRef, useState} from 'react';
 import {ActionMenu} from '@react-spectrum/s2/ActionMenu';
 import {MenuItem} from '@react-spectrum/s2/Menu';
 import {Text} from '@react-spectrum/s2/Text';
@@ -9,7 +9,7 @@ import Contrast from '@react-spectrum/s2/icons/Contrast';
 import LockIcon from '@react-spectrum/s2/icons/Lock';
 import {post} from '../api';
 import {ASSISTANT_KEY, toggleAssistant, useDock} from '../assistant/dock';
-import {CollectionsButton, CollectionsSidebar} from '../components/CollectionsSidebar';
+import {CollectionsSidebar, useCollectionKeys} from '../components/CollectionsSidebar';
 import {CostsButton} from '../components/CostsSettings';
 import {JobsButton} from '../components/BackgroundJobs';
 import {MonitorMeter} from '../components/MonitorMeter';
@@ -24,7 +24,9 @@ import {FusionMark} from '../ui/FusionMark';
 import {Line, LineIcon} from './icons';
 import {useCounts} from './counts';
 import {RailButton} from './RailButton';
-import {PLACES, Place, PlaceSection} from './places';
+import {BarItem, changeBar, useBar, useShowsMarks} from './bar';
+import {elsewhere, Marked, Marks, marksOf, MarkWords, useParts} from './marks';
+import {Place, PlaceSection, placeOf, sectionsOf, topOf} from './places';
 import './shell.css';
 
 /** Whether a media query matches now (and follows it). */
@@ -54,53 +56,77 @@ export function go(e: React.MouseEvent, href: string) {
   }
 }
 
-function RailLink({place, current}: {place: Place; current: boolean}) {
+function RailLink({to, current, marks}: {to: Pick<BarItem, 'href' | 'icon' | 'label'>; current: boolean; marks?: Marks}) {
   return (
-    <a href={place.href} className="fu-railitem" aria-current={current ? 'page' : undefined} onClick={e => go(e, place.href)}>
-      <Line name={place.icon} /><span>{place.label}</span>
+    <a href={to.href} className="fu-railitem" aria-current={current ? 'page' : undefined} onClick={e => go(e, to.href)}>
+      {marks ? <Marked icon={<Line name={to.icon} />} marks={marks} /> : <span className="fu-railicon"><Line name={to.icon} /></span>}
+      <span>{to.label}</span>{marks && <MarkWords marks={marks} />}
     </a>
   );
 }
 
+const NO_PARTS = {};
+/** Each part's marks for a page; none when this browser keeps the bar without them. */
+function useMarks(place: Place | null, section: PlaceSection | null) {
+  let all = useParts(`${place?.id} ${section?.href}`);
+  return useShowsMarks() ? all : NO_PARTS;
+}
+
+/** The button that's lit: the page's own when it's on the bar, else its place's. */
+const lit = (bar: BarItem[], place: Place | null, section: PlaceSection | null) => bar.find(i => !i.place && i.href === section?.href)?.key || topOf(place)?.id;
+
 const assistantLabel = (pending: number) => `Assistant${pending ? `: ${pending} question${pending === 1 ? '' : 's'} waiting` : ''} (${ASSISTANT_KEY})`;
 
 /** A computer's rail. */
-export function Rail({place, all}: {place: Place | null; all?: boolean}) {
+export function Rail({place, section, all}: {place: Place | null; section: PlaceSection | null; all?: boolean}) {
   let {pending} = useDock();
-  let settings = PLACES[PLACES.length - 1];
+  let bar = useBar();
+  useCollectionKeys();
+  let parts = useMarks(place, section);
+  let on = lit(bar, place, section);
+  let rest = elsewhere(parts, ['home', ...bar.map(i => i.key)]);
   return (
-    <div className="fu-rail">
+    <div className="fu-rail" onContextMenu={e => {
+      e.preventDefault();
+      changeBar();
+    }}>
       <nav aria-label="Main" className="fu-railgroup">
-        {PLACES.slice(0, -1).map(p => <RailLink key={p.id} place={p} current={place?.id === p.id} />)}
-        <a href="/more" className="fu-railitem" aria-label="All features" aria-current={all ? 'page' : undefined} onClick={e => go(e, '/more')}>
-          <Line name="more" /><span>All</span>
+        <RailLink to={placeOf('home')} current={on === 'home'} marks={marksOf(parts, {key: 'home', href: '/'})} />
+        {bar.map((i, n) => (
+          <Fragment key={i.key}>
+            {i.place?.tool && !!n && !bar[n - 1].place?.tool && <hr className="fu-railline" />}
+            <RailLink to={i} current={on === i.key} marks={marksOf(parts, i)} />
+          </Fragment>
+        ))}
+        <a href="/more" className="fu-railitem" aria-current={all ? 'page' : undefined} onClick={e => go(e, '/more')}>
+          <Marked icon={<Line name="more" />} marks={rest} /><span>All<span className="fu-sr-only"> features</span></span><MarkWords marks={rest} />
         </a>
       </nav>
       <div className="fu-railgroup">
         <RailButton icon={<Line name="assistant" />} label={assistantLabel(pending)} count={pending} onPress={toggleAssistant}>Assistant</RailButton>
-        <CollectionsButton />
-        <NotificationBell rail />
-        <NamespaceSwitcher rail />
-        <RailLink place={settings} current={place?.id === 'settings'} />
+        <RailLink to={placeOf('settings')} current={on === 'settings'} />
       </div>
     </div>
   );
 }
 
-/** What a phone's tabs show; the other places are under More. */
-const TABS = ['home', 'library', 'capture', 'people'];
+/** How many of the bar's buttons a phone has as tabs, after Home; the others are under More. */
+export const TABS = 3;
 
-export function Tabs({place, pathname}: {place: Place | null; pathname: string}) {
-  let more = pathname === '/more' || (!!place && !TABS.includes(place.id));
-  let tab = (href: string, label: string, icon: LineIcon, current: boolean) => (
+export function Tabs({place, section, pathname}: {place: Place | null; section: PlaceSection | null; pathname: string}) {
+  let tabs: Pick<BarItem, 'key' | 'href' | 'icon' | 'label'>[] = [{...placeOf('home'), key: 'home'}, ...useBar().slice(0, TABS)];
+  let on = lit(tabs as BarItem[], place, section);
+  let more = pathname === '/more' || (!!on && !tabs.some(t => t.key === on));
+  let parts = useMarks(place, section);
+  let tab = (href: string, label: string, icon: LineIcon, current: boolean, marks: Marks) => (
     <a key={href} href={href} className="fu-railitem" aria-current={current ? 'page' : undefined} onClick={e => go(e, href)}>
-      <Line name={icon} /><span>{label}</span>
+      <Marked icon={<Line name={icon} />} marks={marks} /><span>{label}</span><MarkWords marks={marks} />
     </a>
   );
   return (
     <nav aria-label="Main" className="fu-tabbar">
-      {TABS.map(id => PLACES.find(p => p.id === id)!).map(p => tab(p.href, p.label, p.icon, place?.id === p.id))}
-      {tab('/more', 'More', 'more', more)}
+      {tabs.map(t => tab(t.href, t.label, t.icon, on === t.key, marksOf(parts, t)))}
+      {tab('/more', 'More', 'more', more, elsewhere(parts, tabs.map(t => t.key)))}
     </nav>
   );
 }
@@ -162,15 +188,24 @@ export function TopRow({phone, search, current, onAppearance, version, sections,
       {search && sections === undefined && <a href="/" className="fu-brand" aria-label="Fusion: home" onClick={e => go(e, '/')}><FusionMark size={34} /><b>Fusion</b></a>}
       {search && <SearchBox />}
       <div className="fu-topend">
+        <NamespaceSwitcher />
         <PauseControl />
         <MonitorMeter current={current} />
         <JobsButton />
         <CostsButton />
+        <NotificationBell />
         <AccountMenu onAppearance={onAppearance} version={version} />
       </div>
     </header>
   );
 }
+
+/** A place with a few sections has them as a row over the page, not a column beside it: the page keeps its width. A
+ * place that lists its own things there (Collections, Notes) always has the column. */
+const FEW = 3;
+const LISTS: Place['id'][] = ['collections', 'notes'];
+export const hasColumn = (p: Place) => LISTS.includes(p.id) || sectionsOf(p).length > FEW;
+export const hasSections = (p: Place) => LISTS.includes(p.id) || sectionsOf(p).length > 1;
 
 /** A place's sections: a column beside the page, or a row of chips over it (a phone, a narrow window, or the column hidden). */
 export function Sections({place, section, column}: {place: Place; section: PlaceSection | null; column: boolean}) {
@@ -184,6 +219,10 @@ export function Sections({place, section, column}: {place: Place; section: Place
       nav.scrollLeft = on.offsetLeft - (nav.clientWidth - on.offsetWidth) / 2;
     }
   }, [section, column]);
+  let from = place.within && placeOf(place.within);
+  let back = from && (
+    <a href={from.href} className="fu-seclink fu-secback" aria-label={`Back to ${from.label}`} onClick={e => go(e, from.href)}><Line name="left" size={18} /><span>{from.label}</span></a>
+  );
   let link = (s: PlaceSection) => (
     <a key={s.href} href={s.href} className="fu-seclink" aria-current={s === section ? 'page' : undefined} title={s.about} onClick={e => go(e, s.href)}>
       <span>{s.label}</span>
@@ -191,8 +230,12 @@ export function Sections({place, section, column}: {place: Place; section: Place
     </a>
   );
   if (!column) {
+    if (!from && place.groups.flatMap(g => g.sections).length < 2) {
+      return null;  // (Collections: its page is the list)
+    }
     return (
       <nav aria-label={`${place.label} sections`} className="fu-secchips" ref={row}>
+        {back}
         {place.groups.flatMap(g => g.sections).map(link)}
       </nav>
     );
@@ -200,6 +243,7 @@ export function Sections({place, section, column}: {place: Place; section: Place
   return (
     <div className="fu-secnav">
       <nav aria-label={`${place.label} sections`} ref={row}>
+        {back}
         <p className="fu-secplace">{place.label}</p>
         {place.groups.map((g, i) => (
           <div key={i} className="fu-secgroup" role={g.label ? 'group' : undefined} aria-label={g.label}>
@@ -208,7 +252,7 @@ export function Sections({place, section, column}: {place: Place; section: Place
           </div>
         ))}
       </nav>
-      {place.id === 'library' && <CollectionsSidebar embedded />}
+      {place.id === 'collections' && <CollectionsSidebar embedded />}
       {place.id === 'notes' && <NoteTree />}
     </div>
   );

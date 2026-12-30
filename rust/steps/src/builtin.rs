@@ -125,6 +125,12 @@ pub const VIDEO_DATASET: &str = "video-dataset";
 
 /// What people said they would do for each other, in every new conversation (ADR-144); by itself.
 pub const CATCH_UP: &str = "catch-up";
+/// What people are doing, the kind of place, and how faces look, in every new picture and video (ADR-222); by itself.
+pub const HAPPENING: &str = "happening";
+/// How the voices of every new conversation sound, and the dates it says (ADR-222); by itself.
+pub const HEARD: &str = "heard";
+/// Where every new recording and video was made, when its file says (ADR-222); by itself.
+pub const RECORDING_PLACE: &str = "recording-place";
 /// Every new recording's and video's sound heard by itself (ADR-088): CLAP vectors and sound tags every 10 seconds.
 pub const SOUNDS: &str = "sounds";
 /// Body pose, where faces look and cut-outs on pictures and keyframes (ADR-088); by hand.
@@ -249,7 +255,7 @@ pub const DOC_EVAL_DATASET: &str = "doc-eval";
 pub const DISTILL_DATASET: &str = "distilled";
 pub const IMAGE_QA_DATASET: &str = "image-qa";
 /// Ids no user flow can have: the built-in flows', and the routes' own words under `/api/flows/`.
-pub const RESERVED: [&str; 65] = [
+pub const RESERVED: [&str; 68] = [
     // (`make::FLOWS`)
     "make-text",
     "make-episode",
@@ -270,6 +276,9 @@ pub const RESERVED: [&str; 65] = [
     VIDEO_CONVERT,
     VIDEO_QUIET_PARTS,
     CATCH_UP,
+    HAPPENING,
+    HEARD,
+    RECORDING_PLACE,
     TRANSCRIPTION,
     DATASET_WORK_TECH,
     VIDEO_FRAMES,
@@ -451,13 +460,13 @@ pub fn picture_facts_json() -> Value {
 /// colours, codes, hash), then the local models on the viewable frame, so a RAW or HEIC file is read like a JPEG:
 /// CLIP (search by words and lookalikes), objects (YOLOX), a caption (BLIP), sensitive content, and the text on it,
 /// indexed by meaning (v2, so Ask and search_meaning find a photo's text whatever words it uses; the app's meaning
-/// backfill covers pictures read before v2), and whose document it is when it is a photo of one (v3, ADR-148). Where the words of a search are in a picture is the Search page's
+/// backfill covers pictures read before v2), whose document it is when it is a photo of one (v3, ADR-148), and the dates on it (v4, ADR-222). Where the words of a search are in a picture is the Search page's
 /// *Show where* (`/api/pictures/search?boxes=1`), so `image.find` needs no flow. Each model downloads once, on first use. A watched folder's `flows: {"pictures": false}` keeps it off.
 pub fn pictures_json() -> Value {
     json!({
         "format": 1,
         "id": PICTURES,
-        "version": 3,
+        "version": 4,
         "title": "Pictures: search, objects, captions and text",
         "enabled": true,
         "triggers": ["resource.added", "manual"],
@@ -476,12 +485,14 @@ pub fn pictures_json() -> Value {
             {"id": "moderate", "step": "image.moderate", "title": "Sensitive content"},
             {"id": "ocr", "step": "image.ocr", "title": "Read text (OCR)"},
             {"id": "meaning", "step": "text.embed", "title": "Index text by meaning"},
-            {"id": "papers", "step": "people.papers", "title": "Suggest whose document it is"}
+            {"id": "papers", "step": "people.papers", "title": "Suggest whose document it is"},
+            {"id": "dates", "step": "text.dates", "title": "Dates and times said"}
         ],
         "edges": [
             {"from": "meta.facts", "to": "place.facts"},
             {"from": "ocr.text", "to": "meaning.after"},
             {"from": "ocr.text", "to": "papers.after"},
+            {"from": "ocr.text", "to": "dates.after"},
             {"from": "decode.image", "to": "colors.image"},
             {"from": "decode.image", "to": "codes.image"},
             {"from": "decode.image", "to": "phash.image"},
@@ -504,7 +515,8 @@ pub fn pictures_json() -> Value {
             "moderate": {"x": 840, "y": 240},
             "ocr": {"x": 0, "y": 440},
             "meaning": {"x": 280, "y": 480},
-            "papers": {"x": 560, "y": 480}
+            "papers": {"x": 560, "y": 480},
+            "dates": {"x": 560, "y": 360}
         }}
     })
 }
@@ -520,7 +532,7 @@ pub fn video_frames_json() -> Value {
     json!({
         "format": 1,
         "id": VIDEO_FRAMES,
-        "version": 5,
+        "version": 6,
         "title": "Videos: keyframes, scenes, text, objects, captions and faces",
         "enabled": true,
         "triggers": ["media.added", "resource.added", "manual"],
@@ -537,11 +549,13 @@ pub fn video_frames_json() -> Value {
             {"id": "faces", "step": "image.faces", "title": "Faces"},
             {"id": "restore", "step": "image.restore_faces", "title": "Restore faces"},
             {"id": "upscale", "step": "image.upscale", "title": "Upscale small frames",
-             "params": {"scale": 2, "only_below": VIDEO_UPSCALE_BELOW}}
+             "params": {"scale": 2, "only_below": VIDEO_UPSCALE_BELOW}},
+            {"id": "dates", "step": "text.dates", "title": "Dates and times said"}
         ],
         "edges": [
             {"from": "keyframes.frames", "to": "ocr.frames"},
             {"from": "ocr.text", "to": "meaning.after"},
+            {"from": "ocr.text", "to": "dates.after"},
             {"from": "keyframes.frames", "to": "embed.frames"},
             {"from": "keyframes.frames", "to": "phash.frames"},
             {"from": "keyframes.frames", "to": "scenes.frames"},
@@ -553,6 +567,7 @@ pub fn video_frames_json() -> Value {
             {"from": "keyframes.frames", "to": "upscale.frames"}
         ],
         "layout": {"nodes": {"keyframes": {"x": 0, "y": 240}, "ocr": {"x": 280, "y": 0}, "meaning": {"x": 560, "y": 0},
+                             "dates": {"x": 560, "y": 120},
                              "embed": {"x": 280, "y": 120}, "phash": {"x": 280, "y": 240},
                              "scenes": {"x": 280, "y": 360}, "objects": {"x": 280, "y": 480},
                              "caption": {"x": 280, "y": 600}, "faces": {"x": 560, "y": 240},
@@ -1085,19 +1100,21 @@ pub fn sounds_json() -> Value {
     json!({
         "format": 1,
         "id": SOUNDS,
-        "version": 1,
+        "version": 2,
         "title": "Sounds: what each recording sounds like (search)",
         "enabled": true,
         "triggers": ["media.added", "resource.added", "manual"],
         "takes": {"op": "kind", "any": ["audio", "video"]},
         "nodes": [
             {"id": "decode", "step": "audio.decode", "title": "Decode"},
-            {"id": "embed", "step": "sound.embed", "title": "What it sounds like (search)"}
+            {"id": "embed", "step": "sound.embed", "title": "What it sounds like (search)"},
+            {"id": "classes", "step": "sound.classify", "title": "Sounds, second by second"}
         ],
         "edges": [
-            {"from": "decode.audio", "to": "embed.audio"}
+            {"from": "decode.audio", "to": "embed.audio"},
+            {"from": "decode.audio", "to": "classes.audio"}
         ],
-        "layout": {"nodes": {"decode": {"x": 0, "y": 0}, "embed": {"x": 280, "y": 0}}}
+        "layout": {"nodes": {"decode": {"x": 0, "y": 0}, "embed": {"x": 280, "y": 0}, "classes": {"x": 280, "y": 140}}}
     })
 }
 
@@ -1682,6 +1699,73 @@ pub fn catch_up_json() -> Value {
     })
 }
 
+/// `happening` (ADR-222): each new picture and video looked at for what people are doing, what kind of place it is, and
+/// how the faces look (a man's or a woman's, happy, sad...). Guesses, asked about on Review. Its keyframes are the ones
+/// `video-frames` takes, so they're taken once.
+pub fn happening_json() -> Value {
+    json!({
+        "format": 1,
+        "id": HAPPENING,
+        "version": 1,
+        "title": "What's happening, where, and how people look",
+        "enabled": true,
+        "triggers": ["media.added", "resource.added", "manual"],
+        "takes": {"op": "kind", "any": ["image", "video"]},
+        "nodes": [
+            {"id": "decode", "step": "image.decode", "title": "Frames"},
+            {"id": "keyframes", "step": "video.keyframes", "title": "Keyframes"},
+            {"id": "happening", "step": "see.happening", "title": "What's happening"},
+            {"id": "look", "step": "people.look", "title": "How people look"}
+        ],
+        "edges": [
+            {"from": "decode.image", "to": "happening.image"},
+            {"from": "decode.image", "to": "look.image"},
+            {"from": "keyframes.frames", "to": "happening.frames"},
+            {"from": "keyframes.frames", "to": "look.frames"}
+        ],
+        "layout": {"nodes": {"decode": {"x": 0, "y": 0}, "keyframes": {"x": 0, "y": 140},
+                             "happening": {"x": 280, "y": 0}, "look": {"x": 280, "y": 140}}}
+    })
+}
+
+/// `heard` (ADR-222): each conversation, once it's transcribed: how each voice sounds, and the dates and times said.
+pub fn heard_json() -> Value {
+    json!({
+        "format": 1,
+        "id": HEARD,
+        "version": 1,
+        "title": "How people sound, and the dates they say",
+        "enabled": true,
+        "triggers": ["media.transcribed", "manual"],
+        "takes": {"op": "kind", "any": ["audio", "video"]},
+        "nodes": [
+            {"id": "sound", "step": "people.sound", "title": "How people sound"},
+            {"id": "dates", "step": "text.dates", "title": "Dates and times said"}
+        ],
+        "edges": [],
+        "layout": {"nodes": {"sound": {"x": 0, "y": 0}, "dates": {"x": 0, "y": 140}}}
+    })
+}
+
+/// `recording-place` (ADR-222): where a video or a recording was made, from what the camera or phone wrote in it.
+pub fn recording_place_json() -> Value {
+    json!({
+        "format": 1,
+        "id": RECORDING_PLACE,
+        "version": 1,
+        "title": "Where recordings and videos were made",
+        "enabled": true,
+        "triggers": ["media.added", "resource.added", "manual"],
+        "takes": {"op": "kind", "any": ["audio", "video"]},
+        "nodes": [
+            {"id": "probe", "step": "meta.probe", "title": "File facts"},
+            {"id": "place", "step": "meta.place", "title": "Place"}
+        ],
+        "edges": [{"from": "probe.facts", "to": "place.facts"}],
+        "layout": {"nodes": {"probe": {"x": 0, "y": 0}, "place": {"x": 280, "y": 0}}}
+    })
+}
+
 /// A flow run by hand over recordings of these kinds.
 fn by_hand(id: &str, title: &str, kinds: &[&str], nodes: Value, edges: Value) -> Value {
     let layout: serde_json::Map<String, Value> = nodes
@@ -1892,6 +1976,9 @@ pub fn flows() -> Result<Vec<Flow>, Vec<Problem>> {
         Flow::from_json(&sound_classes_json().to_string())?,
         Flow::from_json(&meaning_json().to_string())?,
         Flow::from_json(&catch_up_json().to_string())?,
+        Flow::from_json(&happening_json().to_string())?,
+        Flow::from_json(&heard_json().to_string())?,
+        Flow::from_json(&recording_place_json().to_string())?,
         Flow::from_json(&video_subtitles_json().to_string())?,
         Flow::from_json(&video_blur_json().to_string())?,
         Flow::from_json(&split_recording_json().to_string())?,
@@ -1951,6 +2038,9 @@ pub fn is_builtin(id: &str) -> bool {
         || id == DATASET_IMAGE_QA
         || id == ASK_AGENT
         || id == CATCH_UP
+        || id == HAPPENING
+        || id == HEARD
+        || id == RECORDING_PLACE
         || id == VIDEO_SUBTITLES
         || id == VIDEO_BLUR
         || id == VIDEO_SPOTLIGHT

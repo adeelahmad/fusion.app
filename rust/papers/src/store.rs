@@ -21,23 +21,23 @@ pub fn lookup_error(m: impl Into<String>) -> PyError {
     PyError::new("LookupError", m)
 }
 
-pub(crate) fn i(v: i64) -> Py {
+pub fn i(v: i64) -> Py {
     Py::Int(v.into())
 }
 
-pub(crate) fn t(s: &str) -> Py {
+pub fn t(s: &str) -> Py {
     Py::Str(s.to_string())
 }
 
-pub(crate) fn opt_t(s: Option<&str>) -> Py {
+pub fn opt_t(s: Option<&str>) -> Py {
     s.map_or(Py::None, t)
 }
 
-pub(crate) fn now() -> f64 {
+pub fn now() -> f64 {
     fusion_catalogue::clock::time()
 }
 
-pub(crate) fn objs(db: &Db, sql: &str, args: &[Py]) -> Result<Vec<Obj>> {
+pub fn objs(db: &Db, sql: &str, args: &[Py]) -> Result<Vec<Obj>> {
     Ok(db
         .all(sql, args)?
         .into_iter()
@@ -51,12 +51,12 @@ pub(crate) fn objs(db: &Db, sql: &str, args: &[Py]) -> Result<Vec<Obj>> {
         .collect())
 }
 
-pub(crate) fn all(st: &Store, sql: &str, args: &[Py]) -> Result<Vec<Obj>> {
+pub fn all(st: &Store, sql: &str, args: &[Py]) -> Result<Vec<Obj>> {
     st.with(|db| objs(db, sql, args))
 }
 
 /// `f` in one transaction: committed when it returns Ok, rolled back otherwise.
-pub(crate) fn in_txn<T>(st: &Store, f: impl FnOnce(&mut Db) -> Result<T>) -> Result<T> {
+pub fn in_txn<T>(st: &Store, f: impl FnOnce(&mut Db) -> Result<T>) -> Result<T> {
     st.with(|db| match f(db) {
         Ok(out) => {
             db.commit()?;
@@ -69,11 +69,11 @@ pub(crate) fn in_txn<T>(st: &Store, f: impl FnOnce(&mut Db) -> Result<T>) -> Res
     })
 }
 
-pub(crate) fn text<'a>(o: &'a Obj, k: &str) -> &'a str {
+pub fn text<'a>(o: &'a Obj, k: &str) -> &'a str {
     o.get(k).and_then(Value::as_str).unwrap_or("")
 }
 
-pub(crate) fn num(o: &Obj, k: &str) -> Option<i64> {
+pub fn num(o: &Obj, k: &str) -> Option<i64> {
     o.get(k).and_then(Value::as_i64)
 }
 

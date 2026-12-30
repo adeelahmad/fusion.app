@@ -24,7 +24,7 @@
     "resource.added",
     "manual"
    ],
-   "nodes": 11
+   "nodes": 12
   },
   {
    "id": "picture-facts",
@@ -105,7 +105,7 @@
     "resource.added",
     "manual"
    ],
-   "nodes": 14
+   "nodes": 15
   },
   {
    "id": "video-faces",
@@ -182,7 +182,7 @@
     "resource.added",
     "manual"
    ],
-   "nodes": 2
+   "nodes": 3
   },
   {
    "id": "bodies-and-gaze",
@@ -322,6 +322,35 @@
     "manual"
    ],
    "nodes": 1
+  },
+  {
+   "id": "happening",
+   "title": "What's happening, where, and how people look",
+   "triggers": [
+    "media.added",
+    "resource.added",
+    "manual"
+   ],
+   "nodes": 4
+  },
+  {
+   "id": "heard",
+   "title": "How people sound, and the dates they say",
+   "triggers": [
+    "media.transcribed",
+    "manual"
+   ],
+   "nodes": 2
+  },
+  {
+   "id": "recording-place",
+   "title": "Where recordings and videos were made",
+   "triggers": [
+    "media.added",
+    "resource.added",
+    "manual"
+   ],
+   "nodes": 2
   },
   {
    "id": "video-subtitles",

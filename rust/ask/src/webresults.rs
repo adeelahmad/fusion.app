@@ -100,7 +100,7 @@ async fn ask(
         401 => {
             return Err(Problem(
                 "sign_in",
-                "This server needs a sign-in. Check the user name and password in Settings › Ask."
+                "This server needs a sign-in. Check the user name and password in Settings › Search and chats."
                     .into(),
             ));
         }
@@ -146,13 +146,13 @@ impl Ask {
         if !s.search.web {
             return say(
                 "off",
-                "Web results are off. Turn them on in Settings › Ask.".into(),
+                "Web results are off. Turn them on in Settings › Search and chats.".into(),
             );
         }
         if b.url.is_empty() {
             return say(
                 "no_address",
-                "Give the address of a SearXNG server in Settings › Ask to see web results here."
+                "Give the address of a SearXNG server in Settings › Search and chats to see web results here."
                     .into(),
             );
         }

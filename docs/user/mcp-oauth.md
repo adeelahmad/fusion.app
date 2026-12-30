@@ -29,8 +29,10 @@ it again, connect it again. Making a new MCP token doesn't disconnect OAuth apps
 - Fusion's tools that read (the scope `fusion.read`).
 - If it asked for the scope `fusion.datasets`, and you allowed it, the tools that make datasets too. The Allow page
   and Settings › MCP say so, and each app in the list says "can make datasets" or "reads only". Every example it
-  adds or changes waits for your review on the Datasets page. A refresh never widens what you allowed: an app that
-  wants more connects again and asks.
+  adds or changes waits for your review on the Datasets page. A refresh never widens what you allowed.
+- If it asked for the scope `fusion.actions` and you allowed it, or you turned on **Can do things in Fusion** beside
+  it, the tools that do things. Risky steps still wait for your yes: see
+  [Letting an assistant do things](mcp.md#letting-an-assistant-do-things). Turning it off holds from the app's next call.
 - An access token for one hour, renewed with a refresh token. A refresh token works once and lasts 30 days from its
   last use; an app that stays away longer connects again. If an old refresh token is ever used again (a sign that it
   was copied), Fusion disconnects that app.
@@ -58,12 +60,14 @@ The issuer is the address the request came to: `https://<tunnel hostname>` throu
 on this computer. A request to `/mcp` without a token gets `401` with
 `WWW-Authenticate: Bearer realm="Fusion", resource_metadata="<issuer>/.well-known/oauth-protected-resource/mcp",
 scope="fusion.read"`. Every tool lists `_meta.securitySchemes` `[{"type": "oauth2", "scopes": ["fusion.read"]}]`;
-the six that make datasets list `["fusion.read", "fusion.datasets"]`. `scopes_supported` is both. An authorization
-request without `scope` gets `fusion.read`; one asking for `fusion.datasets` gets both once allowed; any other
-scope (but OpenID's `openid`, `profile`, `email`, `offline_access`, left out) is `invalid_scope`. `tools/list`
-leaves out the dataset-making tools for a connection without `fusion.datasets`, and calling one answers an error.
+the six that make datasets list `["fusion.read", "fusion.datasets"]`, and the five that do things
+`["fusion.read", "fusion.actions"]`. `scopes_supported` is all three. An authorization
+request without `scope` gets `fusion.read`; one asking for `fusion.datasets` or `fusion.actions` gets it too once
+allowed; any other scope (but OpenID's `openid`, `profile`, `email`, `offline_access`, left out) is `invalid_scope`. `tools/list`
+leaves out the dataset-making tools for a connection without `fusion.datasets` and the tools that do things for one
+without `fusion.actions`, and calling one answers an error.
 Agents on this computer answer requests and disconnect apps through the app's API: `GET /api/mcp` (`oauth.requests`,
-`oauth.apps`), `POST /api/mcp/oauth/answer {"request": id, "allow": true}`, `POST /api/mcp/oauth/disconnect {"id": id}`.
+`oauth.apps`), `POST /api/mcp/oauth/answer {"request": id, "allow": true}`, `POST /api/mcp/oauth/act {"id": id, "on": true}`, `POST /api/mcp/oauth/disconnect {"id": id}`.
 
 Not done yet: ChatGPT's mTLS client certificate isn't checked (any OAuth client the owner allows may connect), and
 `private_key_jwt` client authentication isn't offered (ChatGPT then uses `none` with PKCE). See ADR-077.

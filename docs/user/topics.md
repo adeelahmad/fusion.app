@@ -36,7 +36,7 @@ dataset of their own, `topic-sources-<n>`.
 
 ## 2. Generate
 
-- **Models**: tick one or more: Settings › AI's model (on your computer by default) and every model in Settings › Ask
+- **Models**: tick one or more: Settings › AI's model (on your computer by default) and every model in Settings › Search and chats
   › Models. **Add a model** adds one there without leaving the page (provider, model, server address, key).
 - **Samples about each topic, from each model**: the page shows the total (topics × models × samples).
 - **Grounded in**: **My data** (the passages above, which the answers must stick to and cite as [1], [2]) or **The

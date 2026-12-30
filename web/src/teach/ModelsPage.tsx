@@ -307,7 +307,7 @@ function TryIt({m}: {m: Whole}) {
           <button type="submit" className="fu-btn" disabled={busy || !q.trim()}>{busy ? 'Answering' : 'Ask both'}</button></div>
       </form>
       <div role="status">{said && <><h3>{said.question}</h3><Answers {...said} /></>}</div>
-      <p>It answers from memory here, so it can still be wrong. In Ask it looks in what it learned from first.</p>
+      <p>It answers from memory here, so it can still be wrong. In Chats it looks in what it learned from first.</p>
     </section>
   );
 }
@@ -368,7 +368,7 @@ export function ModelPage({id}: {id: string}) {
   return (
     <PlacePage title={m.title} lead={m.taught ? `Taught ${date(m.taught.at / 1000)} in ${duration(m.taught.seconds)}, from ${plural(m.taught.facts, 'fact')}.`
       : m.state === 'check' ? 'Read what it will learn. Leave out what’s wrong, fix what’s nearly right, then teach it.' : undefined}
-      actions={ready ? <><Act main icon="assistant" href={`/ask?with=${enc(m.endpoint)}`}>Use it in Ask</Act><Act icon="share" onPress={() => download(at(id, '/file'), `${id}.zip`)}>Download</Act></> : m.state === 'check' && !working ? teach : undefined}>
+      actions={ready ? <><Act main icon="assistant" href={`/chats?with=${enc(m.endpoint)}`}>Use it in Chats</Act><Act icon="share" onPress={() => download(at(id, '/file'), `${id}.zip`)}>Download</Act></> : m.state === 'check' && !working ? teach : undefined}>
       {!working && !ready && enough && m.about && (
         <p className="fu-modelnote">{`Teaching takes about ${roughly(m.about)} on this computer. It happens here and costs nothing. You can carry on with other things, though Fusion may be slower until it’s done.`}</p>
       )}

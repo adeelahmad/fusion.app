@@ -78,6 +78,9 @@ function ApprovalCard({a, focus, onAnswered}: {a: Approval; focus: boolean; onAn
     return a.who?.length && !a.who.some(w => w.toLowerCase() === last.toLowerCase()) ? '' : last;
   });
   let [busy, setBusy] = useState<'' | 'yes' | 'no'>('');
+  // a question from the assistant, or from an AI app connected over MCP (ADR-223)
+  let app = a.flow === 'assistant' ? (a.context as {app?: string} | null)?.app : undefined;
+  let who = a.flow === 'assistant' ? app || 'the assistant' : '';
   let answer = async (approve: boolean) => {
     if (several && !by.trim()) {
       ToastQueue.negative('Say who’s answering first', {timeout: 4000});
@@ -89,9 +92,8 @@ function ApprovalCard({a, focus, onAnswered}: {a: Approval; focus: boolean; onAn
       if (several) {
         localStorage.setItem('fusion.approver', by.trim());
       }
-      let mine = a.flow === 'assistant';
-      ToastQueue.positive(r.approval.state === 'pending' ? 'Recorded: more people have to answer before the flow goes on' : approve ? (mine ? 'Allowed: the assistant goes on' : 'Approved: the flow goes on')
-        : (mine ? 'Not allowed: the assistant won’t do it' : 'Rejected: the flow takes its rejected branch'),
+      ToastQueue.positive(r.approval.state === 'pending' ? 'Recorded: more people have to answer before the flow goes on' : approve ? (who ? `Allowed: ${who} goes on` : 'Approved: the flow goes on')
+        : (who ? `Not allowed: ${who} won’t do it` : 'Rejected: the flow takes its rejected branch'),
         {timeout: 4000});
       onAnswered();
     } catch (e: any) {
@@ -101,7 +103,9 @@ function ApprovalCard({a, focus, onAnswered}: {a: Approval; focus: boolean; onAn
       setBusy('');
     }
   };
-  let ctx = contextText(a.context);
+  // (a question's own words say what it is: what's left to show is what the step was given)
+  let given = who ? (a.context as {args?: object} | null)?.args : a.context;
+  let ctx = who && !Object.keys(given || {}).length ? null : contextText(given);
   return (
     <div id={`approval-${a.id}`} className={card} style={focus ? {borderColor: 'var(--fu-accent, #2680eb)'} : undefined}>
       <div className={row}>
@@ -110,8 +114,8 @@ function ApprovalCard({a, focus, onAnswered}: {a: Approval; focus: boolean; onAn
       </div>
       {a.message && <Text>{a.message}</Text>}
       <div className={row}>
-        {a.flow === 'assistant'
-          ? <span>From the assistant (✦ Assistant, bottom right): approve allows it once</span>
+        {who
+          ? <span>{app ? `From ${app}, an app connected to Fusion: approve allows it once` : 'From the assistant (✦ Assistant, bottom right): approve allows it once'}</span>
           : <span>Flow <a href={`/flows/${encodeURIComponent(a.flow)}`} onClick={e => { e.preventDefault(); navigate(`/flows/${encodeURIComponent(a.flow)}`); }}>{a.flow}</a></span>}
         {a.resource > 0 && (
           <span>· File <a href={`/resource/x${a.resource}`} onClick={e => { e.preventDefault(); navigate(`/resource/x${a.resource}`); }}>{a.resource_name || `x${a.resource}`}</a></span>

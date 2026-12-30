@@ -12,7 +12,6 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
-use serde_json::{Map, Value};
 use sha2::{Digest, Sha256};
 
 use crate::imap::{Credential, ImapConfig, SenderPolicy, TlsMode, WatchOptions};
@@ -20,7 +19,7 @@ use crate::imap::{Credential, ImapConfig, SenderPolicy, TlsMode, WatchOptions};
 /// The accounts' file in the home.
 pub const FILE: &str = "mail.json";
 /// Their secrets (a secrets file: the OS store or the disk).
-pub const SECRETS: &str = "mail-secrets.json";
+pub use fusion_signin::SECRETS;
 /// Where each account keeps its state and its messages: `<home>/mail/<id>/`.
 pub const DIR: &str = "mail";
 /// The kinds a resource can be (fusion-resources' `Kind`).
@@ -136,6 +135,68 @@ impl Default for Account {
 #[serde(default)]
 pub struct MailSettings {
     pub accounts: Vec<Account>,
+    /// What's done with mail as it comes (ADR-204), in order.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub rules: Vec<Rule>,
+    /// Letters written once and used again.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub templates: Vec<Template>,
+    /// Searches kept beside the folders.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub searches: Vec<Search>,
+}
+
+/// What to do with mail a search finds, or a model says is meant (ADR-225), as it comes to the inbox. There's no rule that sends, answers or passes on.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Rule {
+    pub id: u64,
+    /// What it's called; empty: it's shown by what it does.
+    pub name: String,
+    /// The mail it's about, as it's typed in the search box (`from:shop.example has:attachment`). With a model, only
+    /// what this finds is shown to it; empty: every message.
+    pub q: String,
+    /// What a model has to find true of the email, in the person's words ("It's an invoice"). Empty: a search is enough.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub ask: String,
+    /// The model that says so: empty for the small one on this computer, `examples` for one taught by the person's own
+    /// email (`yes`, `no`), `main` for Settings › AI's, `fusion:<model>` for one of Fusion's or one the person taught,
+    /// or the id of an endpoint of Settings › Ask › Models.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub by: String,
+    /// The messages it learns from: those it's about, and those it isn't.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub yes: Vec<i64>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub no: Vec<i64>,
+    /// What it learnt from them (`fusion_steps::decide::Lesson`, as JSON), so it stays when those messages are gone.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub lesson: String,
+    pub read: bool,
+    pub star: bool,
+    /// Where it goes: empty (stays in the inbox), `archive`, `trash`, `spam` or `move` (to `folder`).
+    pub put: String,
+    pub folder: String,
+    pub on: bool,
+}
+
+/// A letter to begin from. `{name}` in it is who it's to.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Template {
+    pub id: u64,
+    pub name: String,
+    pub subject: String,
+    pub html: String,
+}
+
+/// A search kept.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Search {
+    pub id: u64,
+    pub name: String,
+    pub q: String,
 }
 
 impl Account {
@@ -275,7 +336,7 @@ impl Account {
     pub fn config(&self, secret: &str) -> Result<ImapConfig, String> {
         let tls = self.tls_mode()?;
         let credential = match self.auth.as_str() {
-            "oauth2" => match crate::signin::of_handle(secret) {
+            "oauth2" => match fusion_signin::of_handle(secret) {
                 Some((home, id)) => Credential::SignIn { home, id },
                 None => Credential::OAuth2Token(secret.to_string()),
             },
@@ -379,52 +440,7 @@ pub fn account_of(home: &Path, watch_path: &str) -> Option<Account> {
 
 // ------------------------------------------------------------------------------------------------ secrets
 
-fn secrets(home: &Path) -> Map<String, Value> {
-    fusion_config::vault::read(home, SECRETS)
-        .ok()
-        .flatten()
-        .and_then(|b| serde_json::from_slice(&b).ok())
-        .unwrap_or_default()
-}
-
-/// The account's password or token, when one is kept. A sign-in with Google or Microsoft is named, not given
-/// ([`crate::signin::handle`]): [`Account::config`] takes either.
-pub fn secret(home: &Path, id: &str) -> Option<String> {
-    let s = raw_secret(home, id)?;
-    Some(if crate::signin::is_signin(&s) {
-        crate::signin::handle(home, id)
-    } else {
-        s
-    })
-}
-
-/// What's kept for the account, as it is.
-pub(crate) fn raw_secret(home: &Path, id: &str) -> Option<String> {
-    secrets(home)
-        .get(id)
-        .and_then(Value::as_str)
-        .filter(|s| !s.is_empty())
-        .map(str::to_string)
-}
-
-pub fn has_secret(home: &Path, id: &str) -> bool {
-    secret(home, id).is_some()
-}
-
-/// Keep the account's secret (None: forget it).
-pub fn set_secret(home: &Path, id: &str, secret: Option<&str>) -> std::io::Result<()> {
-    let mut all = secrets(home);
-    match secret.filter(|s| !s.is_empty()) {
-        Some(s) => {
-            all.insert(id.to_string(), Value::String(s.to_string()));
-        }
-        None => {
-            all.remove(id);
-        }
-    }
-    let bytes = serde_json::to_vec_pretty(&Value::Object(all)).map_err(std::io::Error::other)?;
-    fusion_config::vault::write_or_disk(home, SECRETS, &bytes)
-}
+pub use fusion_signin::{has_secret, secret, set_secret};
 
 #[cfg(test)]
 mod tests {
@@ -491,6 +507,7 @@ mod tests {
                 flows: BTreeMap::from([("transcription".to_string(), false)]),
                 ..Account::default()
             }],
+            ..MailSettings::default()
         };
         save(home.path(), &s).unwrap();
         assert_eq!(load(home.path()), s);

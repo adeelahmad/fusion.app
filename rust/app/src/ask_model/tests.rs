@@ -159,7 +159,35 @@ fn one_is_used_only_where_it_fits() {
     assert_eq!(with(&h, chat::MODEL).as_deref(), Some("ask/a1"));
     assert_eq!(with(&h, chat::MODEL_4B), None);
     Asks.switch(&st, &h, None).unwrap();
-    assert_eq!(with(&h, ""), None);
+    assert_eq!(with(&h, "").as_deref(), Some("ask/fusion"));
+}
+
+/// The one that comes with Fusion fits the model and the wording Ask uses, reads whole, and can be turned off.
+#[test]
+fn one_comes_with_fusion() {
+    let h = home("inside");
+    assert_eq!(
+        INSIDE_WORDING,
+        calls::WORDING,
+        "Ask's wording changed: teach the model again and put it in assets/ask"
+    );
+    assert_eq!(with(&h, chat::MODEL).as_deref(), Some("ask/fusion"));
+    assert_eq!(with(&h, "").as_deref(), Some("ask/fusion"));
+    assert_eq!(with(&h, chat::MODEL_4B), None);
+    assert_eq!(with(&h, fusion_ml::gemma4::MODEL), None);
+    assert_eq!(
+        taught_on("ask/fusion").map(|o| o.name),
+        Some(Own::named(chat::MODEL).name)
+    );
+    let (config, weights) = INSIDE_FILES;
+    let lora =
+        fusion_candle::qwen::Lora::read(config, weights, &fusion_candle::Device::Cpu).unwrap();
+    assert_eq!(lora.base, Own::named(chat::MODEL).base);
+    assert_eq!(lora.pairs.len(), 8 * 7);
+
+    assert!(!turned_off(&h));
+    std::fs::write(h.join("ask.json"), r#"{"models": {"untaught": true}}"#).unwrap();
+    assert!(turned_off(&h));
 }
 
 #[test]

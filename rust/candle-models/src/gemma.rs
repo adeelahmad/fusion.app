@@ -318,6 +318,11 @@ impl Gemma {
         self.kept.fill(KvCache::new(2, GROW));
     }
 
+    /// Forgets all but the first `tokens` read.
+    fn back_to(&mut self, tokens: usize) -> Result<()> {
+        crate::qwen::back_to(&mut self.kept, tokens)
+    }
+
     /// The numbers in a row it reads.
     pub fn width(&self) -> usize {
         self.sizes.hidden
@@ -873,6 +878,7 @@ pub struct GemmaChat {
     model: Gemma,
     tokenizer: Tokenizer,
     stops: Vec<u32>,
+    held: crate::chat::Held,
 }
 
 impl GemmaChat {
@@ -892,6 +898,7 @@ impl GemmaChat {
             model: Gemma::load(weights, CONTEXT, device)?,
             tokenizer,
             stops,
+            held: crate::chat::Held::default(),
         })
     }
 
@@ -987,10 +994,18 @@ impl GemmaChat {
                 temperature: sample.temperature,
             }
         };
-        self.model.clear();
+        // (pictures and sounds look alike as tokens, so a prompt with one is read whole)
+        let same = if rows.is_empty() {
+            self.held.same(&ids)
+        } else {
+            0
+        };
+        self.model.back_to(same)?;
         let (model, tokenizer) = (&mut self.model, &self.tokenizer);
-        let mut read =
-            |ids: &[u32], pos: usize| model.forward(ids, if pos == 0 { &rows } else { &[] }, pos);
+        let mut read = |ids: &[u32], pos: usize| {
+            let from = if pos == 0 { same } else { 0 };
+            model.forward(&ids[from..], if pos == 0 { &rows } else { &[] }, pos + from)
+        };
         let decode = |out: &[u32]| {
             tokenizer
                 .decode(out, false)
@@ -1000,7 +1015,7 @@ impl GemmaChat {
         let reply = crate::chat::write(
             &mut read,
             &decode,
-            ids,
+            ids.clone(),
             CONTEXT,
             &self.stops,
             sampling,
@@ -1008,7 +1023,12 @@ impl GemmaChat {
             sample,
             piece,
         );
-        self.model.clear();
+        if sample.hold && rows.is_empty() && reply.is_ok() {
+            self.held.ids = ids;
+        } else {
+            self.held.ids.clear();
+            self.model.clear();
+        }
         reply
     }
 }

@@ -299,6 +299,21 @@ fn papers(st: &Store) -> Result<Vec<Paper>> {
 }
 
 fn news(st: &Store, home: &std::path::Path, since: f64) -> Result<Vec<New>> {
+    // (the Feeds page lists them, those only read there too; what was read already isn't new)
+    if has(st, "feed_posts")? {
+        return Ok(db::all(
+            st,
+            "SELECT id, title, site FROM feed_posts WHERE came >= ? AND read IS NULL ORDER BY dated DESC LIMIT 200",
+            &[Py::Float(since)],
+        )?
+        .iter()
+        .map(|r| New {
+            title: at(r, "title").to_str(),
+            site: at(r, "site").to_str(),
+            href: format!("/feeds?post={}", i(at(r, "id")).unwrap_or(0)),
+        })
+        .collect());
+    }
     if !has(st, "resources")? {
         return Ok(Vec::new());
     }
@@ -403,7 +418,7 @@ pub fn facts(
         f.calendars = !f.events.is_empty()
             || part("the calendar", calendars::list(home))
                 .iter()
-                .any(|c| c.on && !matches!(c.id.as_str(), calendars::MINE | calendars::EMAIL));
+                .any(|c| c.on && c.brought());
     }
     if c.has("todos") || c.has("email") {
         let who = fusion_catchup::brief::who(&st, &names)?;

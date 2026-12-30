@@ -16,7 +16,7 @@ opens the file. A conversation narrowed to a collection or one recording searche
 
 By themselves, when the embedding model costs nothing (the built-in one, Ollama, LM Studio): a minute after Fusion
 starts and every ten minutes after that, recordings transcribed since are added to the index in use. With an AI
-provider's embeddings, press **Bring it up to date** in **Settings › Ask › Search by meaning**.
+provider's embeddings, press **Bring it up to date** in **Settings › Search and chats › Search by meaning**.
 
 ## How files get indexed
 
@@ -24,22 +24,22 @@ The node **Index text by meaning** (`text.embed`, under Search on the canvas) ru
 **Email** and **Video frames** flows, so every new document, email and video is indexed as it comes in. Files you
 already had are caught up in the background a minute after Fusion starts. Nothing to set up.
 
-It uses the embedding model chosen in **Settings › Ask** (the same one as for recordings):
+It uses the embedding model chosen in **Settings › Search and chats** (the same one as for recordings):
 
 - **The built-in local model**, Google's **EmbeddingGemma 2** (the default since 15 Dec 2026; 100+ languages, on
   this computer), and models served by **Ollama** or **LM Studio** cost nothing: files are indexed at once. The
   built-in model downloads once on first use (350 MB, checked against its SHA-256). The model Fusion used before,
   the multilingual MiniLM, is still built in.
 - **An AI provider's embeddings** (OpenAI, OpenRouter, a custom server) may cost money, so files are not sent to it
-  by themselves. Build the index in **Settings › Ask › Search by meaning**, or turn on **Paid embeddings too** on the
+  by themselves. Build the index in **Settings › Search and chats › Search by meaning**, or turn on **Paid embeddings too** on the
   node in your own copy of a flow.
 
-Settings › Ask › Search by meaning shows how many recordings and files are indexed, and **Bring it up to date** /
+Settings › Search and chats › Search by meaning shows how many recordings and files are indexed, and **Bring it up to date** /
 **Build it all again** cover both. A file is embedded again only when its text changes.
 
 ## Everything at once: pictures, videos and sounds too
 
-**Library › Recordings › Everything** takes a sentence and answers from all you keep: what was said in recordings, what files
+**Docs › Recordings › Everything** takes a sentence and answers from all you keep: what was said in recordings, what files
 say, pictures, moments of videos, and stretches of sound. "Children playing by the sea" finds the photo, the minute of
 the holiday video and the recording where someone talks about it. You can also search **with a picture** or **with a sound**, and
 add words that are read together with it: a photo of the garden, and "but in winter". Or press **More like this** on
@@ -56,7 +56,7 @@ any result.
 ## Indexes, one per model
 
 Vectors made by two models can't be compared, so each embedding model keeps its own **index**, side by side. Changing
-the model never throws the old index away. **Settings › Ask › Search by meaning › Indexes** lists them, with how many
+the model never throws the old index away. **Settings › Search and chats › Search by meaning › Indexes** lists them, with how many
 recordings, files and passages each holds:
 
 - **In use** marks the index search uses: EmbeddingGemma 2 unless you pick another.
@@ -71,7 +71,7 @@ brought up to date with new and changed files. The index in use also gets every 
 switch to EmbeddingGemma 2 your recordings come back in search without building anything. To stop keeping an old index up to
 date, remove it.
 
-MCP clients and Ask can search any kept index: `search_meaning` takes an optional `index`, the model's id, such as
+MCP clients and Chats can search any kept index: `search_meaning` takes an optional `index`, the model's id, such as
 `fastembed:google/embeddinggemma-2` or `fastembed:sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2`.
 Left out, it searches the index in use.
 

@@ -16,6 +16,8 @@ pub struct Turn<'a> {
     pub cancel: &'a CancellationToken,
     /// The model is Fusion's own small one: answers are kept short enough for it to read.
     pub small: bool,
+    /// What the model read may be steering it (ADR-214): whatever isn't only a look asks first, though it was allowed.
+    pub wary: bool,
 }
 
 /// One of the app's actions, as a choice for a small model.

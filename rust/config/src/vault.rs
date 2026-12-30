@@ -32,7 +32,7 @@ use serde_json::{Value, json};
 /// The service the items are kept under.
 pub const SERVICE: &str = "Fusion";
 /// The files (under the home) that hold secrets and move to the store.
-pub const FILES: [&str; 20] = [
+pub const FILES: [&str; 21] = [
     "secrets.yml",
     "ask-secrets.json",
     "tune/hub.json",
@@ -63,6 +63,8 @@ pub const FILES: [&str; 20] = [
     "phones.key",
     // the key notices to your phones and browsers are signed with (ADR-199)
     "push-key.json",
+    // the key of the cheap model's provider (fusion-reads' cheap, ADR-123)
+    "cheap-model-secrets.json",
 ];
 /// Which files are in the store (no secrets in it).
 pub const MARKER: &str = "secret-store.json";
@@ -73,7 +75,7 @@ const PIECE: usize = 2048;
 static OVERRIDE: RwLock<Option<Arc<CredentialStore>>> = RwLock::new(None);
 static OS: LazyLock<std::result::Result<Arc<CredentialStore>, String>> = LazyLock::new(os_store);
 /// What was read from the store: the bytes and the generation they were read at, by account.
-type Cache = HashMap<String, (u64, Vec<u8>)>;
+type Cache = HashMap<String, (u64, fusion_secret::Secret)>;
 static CACHE: LazyLock<Mutex<Cache>> = LazyLock::new(|| Mutex::new(HashMap::new()));
 
 #[cfg(target_os = "macos")]
@@ -309,13 +311,13 @@ pub fn read(home: &Path, rel: &str) -> Result<Option<Vec<u8>>> {
     if let Some((g, b)) = CACHE.lock().unwrap_or_else(|e| e.into_inner()).get(&key)
         && *g == generation
     {
-        return Ok(Some(b.clone()));
+        return Ok(Some(b.bytes().to_vec()));
     }
     let b = take(&store()?, home, rel, pieces)?;
     CACHE
         .lock()
         .unwrap_or_else(|e| e.into_inner())
-        .insert(key, (generation, b.clone()));
+        .insert(key, (generation, fusion_secret::Secret::new(&b)));
     Ok(Some(b))
 }
 
@@ -426,10 +428,10 @@ fn keep(
     }
     drop_items(s, home, rel, pieces, old_pieces);
     m.files.insert(rel.to_string(), (pieces, generation + 1));
-    CACHE
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .insert(account(home, rel, 0), (generation + 1, data.to_vec()));
+    CACHE.lock().unwrap_or_else(|e| e.into_inner()).insert(
+        account(home, rel, 0),
+        (generation + 1, fusion_secret::Secret::new(data)),
+    );
     Ok(())
 }
 

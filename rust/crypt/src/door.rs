@@ -5,9 +5,11 @@
 use std::fs::File;
 use std::io::{self, Read, Seek, Write};
 use std::path::{Path, PathBuf};
-use std::sync::{PoisonError, RwLock};
+use std::sync::{Mutex, PoisonError, RwLock};
+use std::time::{Duration, Instant, SystemTime};
 
-use crate::{Key, MAGIC, Opened, Writer, bad};
+use crate::{Key, MAGIC, Opened, VAULT_MAGIC, Writer, bad};
+use fusion_secret::Secret;
 
 struct Held {
     key: Key,
@@ -23,11 +25,11 @@ static TESTED: std::sync::Once = std::sync::Once::new();
 /// In tests of a locked archive, a key from the start.
 fn tested() {
     #[cfg(feature = "test-locked")]
-    TESTED.call_once(|| use_key([5; 32], true));
+    TESTED.call_once(|| use_key(&[5; 32], true));
 }
 
 /// The key this process opens Fusion's files with; `lock`: and locks new ones with.
-pub fn use_key(raw: [u8; 32], lock: bool) {
+pub fn use_key(raw: &[u8; 32], lock: bool) {
     *KEY.write().unwrap_or_else(PoisonError::into_inner) = Some(Held {
         key: Key::new(raw),
         lock,
@@ -57,7 +59,99 @@ pub fn has_key() -> bool {
     KEY.read().unwrap_or_else(PoisonError::into_inner).is_some()
 }
 
+/// The vault's own key, while it's open (ADR-226), and when it was last used.
+struct Open {
+    key: Key,
+    raw: Secret,
+    used: Instant,
+    /// The clock when [`vault_idle`] last looked. The computer slept if it's far behind.
+    seen: SystemTime,
+}
+
+static VAULT: Mutex<Option<Open>> = Mutex::new(None);
+/// The clock may go on this much further than was looked for before the computer is taken to have slept.
+const NAP: Duration = Duration::from_secs(30);
+
+fn vault_held() -> std::sync::MutexGuard<'static, Option<Open>> {
+    let mut held = VAULT.lock().unwrap_or_else(PoisonError::into_inner);
+    // (after a sleep, nothing is read with it again, even before whoever watches has closed the vault)
+    if held
+        .as_ref()
+        .is_some_and(|o| o.seen.elapsed().is_ok_and(|gone| gone > NAP))
+    {
+        *held = None;
+    }
+    held
+}
+
+/// Opens the vault with its own key. Whoever does looks at [`vault_idle`] every few seconds: without that, it's taken
+/// for a computer that slept, and the key is gone.
+pub fn open_vault(raw: &[u8; 32]) {
+    *VAULT.lock().unwrap_or_else(PoisonError::into_inner) = Some(Open {
+        key: Key::new(raw),
+        raw: Secret::new(raw),
+        used: Instant::now(),
+        seen: SystemTime::now(),
+    });
+}
+
+pub fn close_vault() {
+    *VAULT.lock().unwrap_or_else(PoisonError::into_inner) = None;
+}
+
+pub fn vault_is_open() -> bool {
+    vault_held().is_some()
+}
+
+/// The vault's key itself, to lock it with another passphrase.
+pub fn vault_key() -> Option<Secret> {
+    vault_held().as_ref().map(|o| o.raw.clone())
+}
+
+/// How long nothing in the vault was opened; None: it's closed.
+pub fn vault_idle() -> Option<Duration> {
+    vault_held().as_mut().map(|o| {
+        o.seen = SystemTime::now();
+        o.used.elapsed()
+    })
+}
+
+/// The vault is being worked on.
+pub fn use_vault() {
+    if let Some(o) = vault_held().as_mut() {
+        o.used = Instant::now();
+    }
+}
+
+/// What a file that needs the vault's key says while the vault is closed.
+pub const CLOSED: &str =
+    "it's in the vault, and the vault is locked. Open it in Settings › Backups";
+
+fn vault_lock() -> io::Result<Key> {
+    let mut held = vault_held();
+    let Some(o) = held.as_mut() else {
+        return Err(io::Error::new(io::ErrorKind::PermissionDenied, CLOSED));
+    };
+    o.used = Instant::now();
+    Ok(o.key.clone())
+}
+
+/// Whether a file is locked with the vault's own key, open or not.
+pub fn in_vault(p: &Path) -> bool {
+    File::open(p).is_ok_and(|mut f| matches!(locked_by(&mut f), Ok(By::Vault)))
+}
+
+enum By {
+    Nobody,
+    Fusion,
+    Vault,
+}
+
 fn looks_sealed(f: &mut File) -> io::Result<bool> {
+    Ok(matches!(locked_by(f)?, By::Fusion))
+}
+
+fn locked_by(f: &mut File) -> io::Result<By> {
     let mut start = [0u8; MAGIC.len()];
     let mut n = 0;
     while n < start.len() {
@@ -67,7 +161,11 @@ fn looks_sealed(f: &mut File) -> io::Result<bool> {
         }
     }
     f.rewind()?;
-    Ok(&start[..n] == MAGIC)
+    Ok(match &start[..n] {
+        s if s == MAGIC => By::Fusion,
+        s if s == VAULT_MAGIC => By::Vault,
+        _ => By::Nobody,
+    })
 }
 
 /// Whether a file starts as a locked one does, whoever's it is.
@@ -120,17 +218,67 @@ impl Seek for Contents {
 /// it is, since an archive that was never locked may hold somebody's rclone file (an attachment).
 pub fn open(p: &Path) -> io::Result<Contents> {
     let mut f = File::open(p)?;
-    match key() {
-        Some(k) if looks_sealed(&mut f)? => {
-            Opened::new(f, &k).map(|o| Contents::Locked(Box::new(o)))
-        }
-        _ => Ok(Contents::Plain(f)),
-    }
+    let Some(k) = key() else {
+        return Ok(Contents::Plain(f));
+    };
+    let k = match locked_by(&mut f)? {
+        By::Nobody => return Ok(Contents::Plain(f)),
+        By::Fusion => k,
+        By::Vault => vault_lock()?,
+    };
+    Opened::new(f, &k).map(|o| Contents::Locked(Box::new(o)))
 }
 
-/// Whether this file is locked with this process's key.
+/// Whether this file is locked with this process's key, or with the vault's.
 pub fn is_ours(p: &Path) -> bool {
-    has_key() && open(p).is_ok_and(|c| c.is_locked())
+    has_key() && (in_vault(p) || open(p).is_ok_and(|c| c.is_locked()))
+}
+
+/// Writes a file with the vault's own key. The vault must be open.
+pub fn write_in_vault(to: &Path, mut from: impl Read) -> io::Result<u64> {
+    let k = vault_lock()?;
+    let mut w = Writer::vault(io::BufWriter::new(private(to)?), &k)?;
+    let n = io::copy(&mut from, &mut w)?;
+    w.finish()?
+        .into_inner()
+        .map_err(|e| e.into_error())?
+        .sync_all()?;
+    Ok(n)
+}
+
+/// Locks a file with the vault's own key (`into`), or with the key of the files Fusion makes again, in its place: read
+/// back and compared before it takes the old one's name. The vault must be open. False: it was so already.
+pub fn change_vault(p: &Path, into: bool) -> io::Result<bool> {
+    if in_vault(p) == into {
+        return Ok(false);
+    }
+    vault_lock()?;
+    let part = beside(p);
+    let done = (|| {
+        if into {
+            write_in_vault(&part, open(p)?)?;
+        } else {
+            fill(open(p)?, &part, true)?;
+        }
+        if !same(open(p)?, open(&part)?)? {
+            return Err(bad(format!("{} changed while it was read", p.display())));
+        }
+        in_place_of(p, &part)
+    })();
+    if done.is_err() {
+        let _ = std::fs::remove_file(&part);
+    }
+    done.map(|()| true)
+}
+
+/// `part` takes the place of `p`, with its time.
+fn in_place_of(p: &Path, part: &Path) -> io::Result<()> {
+    let f = File::options().write(true).open(part)?;
+    if let Ok(at) = std::fs::metadata(p)?.modified() {
+        f.set_modified(at)?;
+    }
+    f.sync_all()?;
+    std::fs::rename(part, p)
 }
 
 /// Everything in one of Fusion's files.
@@ -197,7 +345,7 @@ pub fn create(to: &Path) -> io::Result<Making> {
 }
 
 /// [`create`], locked with a key that isn't this computer's yet (an archive put back on an empty one).
-pub fn create_with(to: &Path, key: [u8; 32]) -> io::Result<Making> {
+pub fn create_with(to: &Path, key: &[u8; 32]) -> io::Result<Making> {
     Writer::new(
         io::BufWriter::with_capacity(1 << 20, private(to)?),
         &Key::new(key),
@@ -395,6 +543,10 @@ pub fn change(p: &Path, lock: bool) -> io::Result<bool> {
     if !has_key() {
         return Err(bad("the key for Fusion's files isn't here"));
     }
+    // (what has the vault's own key stays as it is)
+    if in_vault(p) {
+        return Ok(false);
+    }
     // (one that looks locked but doesn't open with this key is somebody's own, and gets locked like any other)
     let ours = is_ours(p);
     if ours == lock {
@@ -418,13 +570,7 @@ pub fn change(p: &Path, lock: bool) -> io::Result<bool> {
         if !same(from()?, back)? {
             return Err(bad(format!("{} changed while it was read", p.display())));
         }
-        let was = std::fs::metadata(p)?;
-        let f = File::options().write(true).open(&part)?;
-        if let Ok(at) = was.modified() {
-            f.set_modified(at)?;
-        }
-        f.sync_all()?;
-        std::fs::rename(&part, p)
+        in_place_of(p, &part)
     })();
     if done.is_err() {
         let _ = std::fs::remove_file(&part);
@@ -434,7 +580,7 @@ pub fn change(p: &Path, lock: bool) -> io::Result<bool> {
 
 /// A file locked with `from`, locked with `to` instead, in its place (it came out of another computer's backup). False:
 /// `from` doesn't open it, and it's left as it is.
-pub fn change_key(p: &Path, from: [u8; 32], to: [u8; 32]) -> io::Result<bool> {
+pub fn change_key(p: &Path, from: &[u8; 32], to: &[u8; 32]) -> io::Result<bool> {
     let (from, to) = (Key::new(from), Key::new(to));
     let mut f = File::open(p)?;
     if !looks_sealed(&mut f)? {
@@ -452,12 +598,7 @@ pub fn change_key(p: &Path, from: [u8; 32], to: [u8; 32]) -> io::Result<bool> {
         if !same(&mut was, Opened::new(File::open(&part)?, &to)?)? {
             return Err(bad("the locked copy isn't the same"));
         }
-        let f = File::options().write(true).open(&part)?;
-        if let Ok(at) = std::fs::metadata(p)?.modified() {
-            f.set_modified(at)?;
-        }
-        f.sync_all()?;
-        std::fs::rename(&part, p)
+        in_place_of(p, &part)
     })();
     if done.is_err() {
         let _ = std::fs::remove_file(&part);
@@ -498,12 +639,12 @@ mod tests {
         write(&a, &words[..])?;
         assert!(has(&a)?);
         assert!(!open(&a)?.is_locked());
-        crate::seal(&words[..], File::create(&theirs)?, &Key::new([9; 32]))?;
+        crate::seal(&words[..], File::create(&theirs)?, &Key::new(&[9; 32]))?;
         let sealed_by_them = std::fs::read(&theirs)?;
         assert_eq!(read(&theirs)?, sealed_by_them);
 
         // with the key, new ones are locked, and both kinds are read
-        use_key([7; 32], true);
+        use_key(&[7; 32], true);
         write(&b, &words[..])?;
         assert!(!has(&b)?);
         assert_eq!(read(&a)?, words);
@@ -557,7 +698,7 @@ mod tests {
         assert_eq!(std::fs::metadata(&a)?.modified()?, at);
         assert!(change(&theirs, true)?);
         assert_eq!(read(&theirs)?, sealed_by_them);
-        use_key([7; 32], false);
+        use_key(&[7; 32], false);
         for p in [&a, &b, &theirs] {
             assert!(change(p, false)?);
         }
@@ -568,7 +709,7 @@ mod tests {
         assert!(has(&b)?);
 
         // a folder another program works in is readable until it's done, then locked with what was written there
-        use_key([7; 32], true);
+        use_key(&[7; 32], true);
         let work = dir.join("work");
         std::fs::create_dir_all(work.join("data"))?;
         put(work.join("data").join("a"), &words)?;
@@ -595,10 +736,41 @@ mod tests {
         );
         assert_eq!(read(work.join("d"))?, words);
 
-        // another key: said, never handed over as if it were the contents
-        use_key([7; 32], true);
+        // the vault's own key: only while it's open, and nothing else changes such a file
         write(&b, &words[..])?;
-        use_key([8; 32], true);
+        assert!(change_vault(&b, true).is_err() && read(&b)? == words);
+        open_vault(&[3; 32]);
+        assert!(change_vault(&b, true)? && !change_vault(&b, true)?);
+        assert!(in_vault(&b) && !has(&b)?);
+        assert_eq!(read(&b)?, words);
+        assert!(!change(&b, false)?);
+        close_vault();
+        assert!(is_ours(&b) && in_vault(&b));
+        assert_eq!(
+            read(&b).map_err(|e| e.kind()),
+            Err(io::ErrorKind::PermissionDenied)
+        );
+        assert!(write_in_vault(&a, &words[..]).is_err());
+        open_vault(&[4; 32]);
+        assert!(read(&b).is_err());
+        open_vault(&[3; 32]);
+        assert!(vault_idle().is_some_and(|d| d < NAP));
+        assert!(change_vault(&b, false)?);
+        assert!(!in_vault(&b) && read(&b)? == words);
+        // (a clock that ran on: the computer slept)
+        if let Some(o) = VAULT
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .as_mut()
+        {
+            o.seen -= NAP * 2;
+        }
+        assert!(!vault_is_open() && vault_key().is_none());
+
+        // another key: said, never handed over as if it were the contents
+        use_key(&[7; 32], true);
+        write(&b, &words[..])?;
+        use_key(&[8; 32], true);
         assert!(read(&b).is_err());
         forget_key();
         std::fs::remove_dir_all(&dir)

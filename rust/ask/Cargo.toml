@@ -10,12 +10,15 @@ description = "Ask, rebuilt (ADR-014, ADR-016): questions over the recordings, t
 pycompat = { path = "../pycompat" }
 fusion-config = { path = "../config" }
 fusion-catalogue = { path = "../catalogue", features = ["bundled"] }
+# chats out of ChatGPT's, Claude's and Gemini's exports (ADR-220)
+fusion-chats = { path = "../chats" }
 # collections made from a question (collect.create)
 fusion-reads = { path = "../reads" }
 # the AI spend ledger and budgets (ADR-065): the chat's calls are guarded and written down
 fusion-spend = { path = "../spend" }
 # the catalogue's own rusqlite (one libsqlite3 in the program)
 rusqlite = { version = "=0.43.0", default-features = false, features = ["bundled"] }
+fusion-crypt = { path = "../crypt" }
 fusion-db = { path = "../db" }
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-native-roots", "json", "stream", "gzip", "brotli"] }
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "sync", "time", "net", "process"] }

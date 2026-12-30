@@ -16,7 +16,7 @@ sequenceDiagram
   participant T as Cloudflare tunnel
   participant M as MCP server
   participant O as OAuth
-  participant A as Fusion API and Ask
+  participant A as Fusion API and Chats
   C->>T: POST /mcp (no token)
   T->>M: forwarded
   M-->>C: 401 with resource metadata
@@ -29,7 +29,7 @@ sequenceDiagram
   M-->>C: tool result
 ```
 
-*A web client signs in with OAuth through the tunnel, then calls read-only tools that ask Fusion's own API and Ask.*
+*A web client signs in with OAuth through the tunnel, then calls read-only tools that ask Fusion's own API and Chats.*
 
 ## The HTTP API
 
@@ -62,7 +62,7 @@ There are several hundred routes. They group by their first segment:
 | Library and files | `/api/files`, `/api/resources`, `/api/library`, `/api/collections`, `/api/day`, `/api/homes`, `/api/kinds`, `/api/tags`, `/api/notes`, `/media/{id}` | Recordings, every other file and its derived files, facts, metadata, collections, homes and kinds |
 | Taking in | `/api/watch`, `/api/capture`, `/api/mail`, `/api/storage`, `/api/backups`, `/api/exports` | Watched folders, screen capture, mailboxes, uploads, storage, backups |
 | People | `/api/people`, `/api/voices`, `/api/speakers`, `/api/faces`, `/api/merges`, `/api/same` | Voiceprints, faces and names that point to one person |
-| Search and Ask | `/api/search` ([one list, answers and web results](../user/search.md#for-programs-and-the-assistant)), `/api/find`, `/api/ask` (and `/api/ask/export`, `/api/ask/read`, `/api/ask/collection` for exports and collections of what the AI read), `/api/ai`, `/api/chats`, `/api/pictures`, `/api/scenes`, `/api/sounds` | Search by words and meaning, Ask, AI on one recording |
+| Search and chats | `/api/search` ([one list, answers and web results](../user/search.md#for-programs-and-the-assistant)), `/api/find`, `/api/ask` (and `/api/ask/export`, `/api/ask/read`, `/api/ask/collection` for exports and collections of what the AI read), `/api/ai`, `/api/chats`, `/api/pictures`, `/api/scenes`, `/api/sounds` | Search by words and meaning, Ask, AI on one recording |
 | Graph | `/api/graph`, `/api/ontology` | The knowledge graph, its review and history |
 | Flows and automation | `/api/flows`, `/api/hooks`, `/api/approvals`, `/api/events`, `/api/jobs`, `/api/failed`, `/api/notifications` | Flows and runs, webhooks, approvals, the event stream (`GET /api/events` is Server-Sent Events) |
 | Extensions | `/api/plugins`, `/api/python`, `/api/sandboxes`, `/api/mcp`, `/api/telegram` | Plugins, the Python node, sandbox VMs, the MCP server's settings, the Telegram bot |
@@ -99,33 +99,40 @@ There are several hundred routes. They group by their first segment:
 | Off by default | Turn it on in **Settings › MCP and remote access** |
 | Sign-in | `Authorization: Bearer <MCP token>` (shown on that page, or `GET /api/mcp/token`; `POST /api/mcp/token` makes a new one), or an OAuth access token |
 | Host | This computer, or a tunnel's hostname; anything else is 404 |
-| Writes | None. Every tool is `readOnlyHint: true`; the OAuth scope is `fusion.read` |
+| Scopes | `fusion.read` for every app; `fusion.datasets` to make datasets; `fusion.actions` to do things in Fusion. The last two only when you allow them for that app. Tools that only read say so (`readOnlyHint: true`) |
+| Fusion's own token | Has all three, and the few tools no signed-in app gets (below) |
 | Remote access | A Cloudflare quick tunnel (`https://<random>.trycloudflare.com`) or your own named tunnel. The MCP server and webhook calls go through it; the app and its API only behind the owner's sign-in (`/signin`, ADR-140), which takes a browser's session cookie, not the API's token. |
 
 For an MCP client on this computer, copy the setup shown under **Connecting a client** on the settings page. It is the endpoint above plus the `Authorization` header.
 
 ### The tools
 
-28 tools ask Fusion's API (`API_TOOLS` in `rust/mcp/src/tools.rs`). Beside them are Ask's tools for the recordings (`rust/ask/src/tools.rs`), which appear once there are recordings and are the same tools Ask's own model uses.
+Most tools ask Fusion's API (`API_TOOLS` in `rust/mcp/src/tools.rs`), and five do Fusion's named actions. Beside them are the tools for the recordings (`rust/ask/src/tools.rs`, *Chats* below), which appear once there are recordings and are the same tools the model in Chats uses. [The MCP guide](../user/mcp.md#the-tools) lists every one.
 
 | Capability | Tools | From |
 |---|---|---|
-| Recordings: words and meaning | `search_words`, `search_meaning` | Ask |
-| Recordings: read and list | `list_recordings`, `read_recording`, `recording_info`, `list_speakers` | Ask |
-| Knowledge graph | `graph_find`, `graph_walk` (Ask), `graph_ask` (API) | Both |
+| Recordings: words and meaning | `search_words`, `search_meaning` | Chats |
+| Recordings: read and list | `list_recordings`, `read_recording`, `recording_info`, `list_speakers` | Chats |
+| Knowledge graph | `graph_find`, `graph_walk` (Chats), `graph_ask` (API) | Both |
 | Files and what nodes found | `search_results`, `resource_info`, `find_duplicates` | API |
-| Documents and languages | `read_document` (Ask and API), `list_files`, `list_languages` (API) | Both |
+| Documents and languages | `read_document` (Chats and API), `list_files`, `list_languages` (API) | Both |
 | Pictures and video | `search_faces`, `search_pictures`, `similar_pictures`, `nearby_pictures`, `search_scenes`, `video_frames` | API |
 | Sound | `search_sounds` | API |
 | People and days | `get_person`, `get_dossier`, `get_day`, `catch_up`, `list_documents`, `list_family` | API |
 | Organising | `list_collections`, `list_namespaces`, `list_kinds`, `get_kind`, `list_homes`, `get_home` | API |
-| Ask conversations | `list_chats`, `export_chat` (OpenAI chat messages, JSON Lines or Markdown) | API |
+| Chats | `list_chats`, `export_chat` (Markdown, OpenAI chat messages, JSON Lines, ChatGPT's or ShareGPT's shape) | API |
+| Storage | `storage_features` | API |
 | Machines and learning | `mesh_status`, `job_status`, `learning_status` | API |
+| Datasets, to read | `list_datasets`, `get_dataset`, `read_examples` | API |
+| Datasets, to make (`fusion.datasets`) | `create_dataset`, `add_examples`, `edit_example`, `new_dataset_version`, `freeze_dataset_version`, `export_dataset_version` | API |
+| Do things (`fusion.actions`) | `find_actions`, `look_with_action`, `do_action`, `action_result`, `undo_action` | Actions |
+| Fusion's own token only: chats | `ask_chat`, `change_chat`, `delete_chats`, `import_chats`, `undo_chat_import` | API |
+| Fusion's own token only: the rest | `use_apps`, `apps_status`, `apps_stop`, `find_login`, `lock_logins`, `transcribe_rest`, `tag_files`, `confirm_person_suggestions`, `reject_person_suggestions`, `turn_feature`, `ask_to_remove_from_storage` | API |
 
 With several namespaces (Work, Home), the recordings' tools take a `namespace` argument: an id or `all`. Answers cite recordings as `[#id @ hh:mm:ss]` and files as `[x12 p.3]`.
 
 !!! note "Adding a tool"
-    The tool list is part of the binary. A new tool is a code change in `rust/mcp/src/tools.rs` (or a new Ask tool in `rust/ask`), not a plugin. Write tools are 💡 planned only.
+    The tool list is part of the binary. A new tool is a code change in `rust/mcp/src/tools.rs` (or a new Ask tool in `rust/ask`), not a plugin. To let AI apps do something new, add a named action in `rust/actions` instead: `do_action` finds it, and Fusion's own assistant can do it too.
 
 ### OAuth for ChatGPT and other web apps
 

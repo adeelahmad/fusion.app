@@ -45,7 +45,7 @@ CREATE TABLE IF NOT EXISTS changes (
 CREATE INDEX IF NOT EXISTS changes_chat ON changes(chat_id);
 ";
 
-fn e(err: rusqlite::Error) -> String {
+pub(crate) fn e(err: rusqlite::Error) -> String {
     format!("ask.db: {err}")
 }
 
@@ -97,12 +97,13 @@ impl Db {
         conn.busy_timeout(std::time::Duration::from_secs(10))
             .map_err(e)?;
         conn.execute_batch(SCHEMA).map_err(e)?;
+        conn.execute_batch(crate::versions::SCHEMA).map_err(e)?;
         Ok(Db {
             conn: Mutex::new(conn),
         })
     }
 
-    fn c(&self) -> std::sync::MutexGuard<'_, Connection> {
+    pub(crate) fn c(&self) -> std::sync::MutexGuard<'_, Connection> {
         self.conn
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -248,6 +249,35 @@ impl Db {
             })
             .map_err(e)?;
         rows.collect::<rusqlite::Result<Vec<_>>>().map_err(e)
+    }
+
+    /// Everything kept about a chat that's gone.
+    pub fn forget_chat(&self, chat_id: i64) -> Result<(), String> {
+        let mut c = self.c();
+        let t = c.transaction().map_err(e)?;
+        for sql in [
+            "DELETE FROM events WHERE run_id IN (SELECT id FROM runs WHERE chat_id = ?1)",
+            "DELETE FROM checkpoints WHERE run_id IN (SELECT id FROM runs WHERE chat_id = ?1)",
+            "DELETE FROM runs WHERE chat_id = ?1",
+            "DELETE FROM chat_settings WHERE chat_id = ?1",
+            "DELETE FROM changes WHERE chat_id = ?1",
+            "DELETE FROM versions WHERE chat_id = ?1",
+            "DELETE FROM ratings WHERE chat_id = ?1",
+        ] {
+            t.execute(sql, params![chat_id]).map_err(e)?;
+        }
+        t.commit().map_err(e)
+    }
+
+    /// Whether a chat has a question being answered.
+    pub fn answering(&self, chat_id: i64) -> Result<bool, String> {
+        self.c()
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM runs WHERE chat_id = ?1 AND status = 'running')",
+                params![chat_id],
+                |r| r.get(0),
+            )
+            .map_err(e)
     }
 
     pub fn change_undone(&self, id: i64, at: f64) -> Result<(), String> {

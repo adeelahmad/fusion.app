@@ -1,4 +1,4 @@
-//! The pairing link: `fusion-phone://pair?c=<code>&k=<its key>&a=<address>…`, from Settings › iPhone and iPad's QR code.
+//! The pairing link: `fusion-phone://pair?c=<code>&k=<its key>&q=<its second key's hash>&a=<address>…`, from Settings › iPhone and iPad's QR code.
 
 use std::net::Ipv4Addr;
 
@@ -13,6 +13,8 @@ pub struct Pair {
     pub addresses: Vec<String>,
     /// Fusion's public key, which calls are locked for (ADR-170). "": a Fusion from before there was one.
     pub key: String,
+    /// The hash of its ML-KEM key, which the second lock is for (ADR-227). "": a Fusion from before that.
+    pub lock: String,
 }
 
 /// An address a phone may send its token to: https anywhere, or plain http only to a private address (the mesh,
@@ -59,7 +61,7 @@ pub fn parse(link: &str) -> Result<Pair, String> {
     }
     let mut code = String::new();
     let mut addresses = Vec::new();
-    let mut key = String::new();
+    let (mut key, mut lock) = (String::new(), String::new());
     for (k, v) in query.split('&').filter_map(|p| p.split_once('=')) {
         match k {
             "c" => code = decode(v),
@@ -67,6 +69,12 @@ pub fn parse(link: &str) -> Result<Pair, String> {
             "k" => {
                 key = decode(v);
                 if key_of(&key).is_none() {
+                    return Err(bad());
+                }
+            }
+            "q" => {
+                lock = decode(v);
+                if key_of(&lock).is_none() {
                     return Err(bad());
                 }
             }
@@ -86,6 +94,7 @@ pub fn parse(link: &str) -> Result<Pair, String> {
         code,
         addresses,
         key,
+        lock,
     })
 }
 
@@ -108,6 +117,13 @@ mod tests {
             "fusion-phone://pair?c=x&k={k}&a=https%3A%2F%2Ff.example.com"
         ));
         assert_eq!(p.unwrap().key, k);
+        let both = |q: &str| {
+            parse(&format!(
+                "fusion-phone://pair?c=x&k={k}&q={q}&a=https%3A%2F%2Ff.example.com"
+            ))
+        };
+        assert_eq!(both(&k).unwrap().lock, k);
+        assert!(both("AA").is_err());
         assert!(
             parse("fusion-phone://pair?c=x&k=AA&a=https%3A%2F%2Ff.example.com").is_err(),
             "a key that can't be one"

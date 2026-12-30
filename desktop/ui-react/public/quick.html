@@ -14,10 +14,24 @@
           role="combobox" aria-expanded="true" aria-autocomplete="list" aria-label="Find anything" aria-controls="results" />
       </div>
       <div id="results" role="listbox" aria-label="Found"></div>
+      <section id="shortcut" aria-labelledby="shortcut-title" hidden>
+        <h1 id="shortcut-title">Open search from any app with</h1>
+        <div id="choices" role="radiogroup" aria-labelledby="shortcut-title"></div>
+        <div id="steps" hidden>
+          <p id="steps-why"></p>
+          <ol>
+            <li><button id="system" type="button">Open Keyboard Settings</button></li>
+            <li>Choose <b>Keyboard Shortcuts…</b>, then <b id="steps-where">Spotlight</b>.</li>
+            <li id="steps-what">Turn off <b>Show Spotlight search</b>, and choose <b>Done</b>.</li>
+          </ol>
+          <p id="steps-until"></p>
+        </div>
+      </section>
       <p id="note" class="note" role="status"></p>
       <footer>
         <span id="help">↑ ↓ to choose · Esc to close</span>
-        <span>Shortcut <kbd id="keys">…</kbd> <button id="change" type="button">Change</button></span>
+        <span id="now">Opens with <kbd id="keys">…</kbd> <button id="change" type="button">Change</button></span>
+        <button id="done" type="button" hidden>Done</button>
       </footer>
     </main>
     <script src="quick.js"></script>

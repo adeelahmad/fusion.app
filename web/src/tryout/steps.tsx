@@ -87,11 +87,11 @@ export const PARTS: TryPart[] = [
       href: '/find?q=party', open: 'Search for party'
     },
     {
-      id: 'ask', title: 'Ask, on this computer', minutes: 4,
+      id: 'ask', title: 'Chat, on this computer', minutes: 4,
       why: 'Fusion’s own AI answers from the files. No account, no key, no cost.',
       todo: ['Press Ask it, then send the question: What is Leo allergic to?', 'Then ask something of your own.', 'Open a source under the answer.'],
       see: 'Two foods, though Grace said them on two different days (the second in the voice message), and the sources it used. It’s a small model: slower than the big ones, and sometimes wrong. The sources are how you tell. The first question downloads it (1.1 GB).',
-      href: '/ask?q=' + encodeURIComponent('What is Leo allergic to?'), open: 'Ask it'
+      href: '/chats?q=' + encodeURIComponent('What is Leo allergic to?'), open: 'Ask it'
     },
     {
       id: 'notes', title: 'Write a note of your own', minutes: 3,
@@ -122,10 +122,10 @@ export const PARTS: TryPart[] = [
       href: '/models', open: 'Open Your models'
     },
     {
-      id: 'teach-ask', title: 'Teach Ask to do two things at once', minutes: 5,
+      id: 'teach-ask', title: 'Teach the AI in Chats to do two things at once', minutes: 5,
       why: 'The small model on this computer learns to do what you say, from requests like yours.',
-      todo: ['In Ask, with Fusion’s own model, type “show my to-dos”, then “list my collections”.', 'Open Models in use, find Ask and press Pick requests. Tick both and press Teach with 2 requests.', 'Press Run now. It can take an hour or more: go on, and come back when it says it’s better.', 'Press Use it, and ask for two things in one sentence.'],
-      see: 'Its score on requests it never saw, beside Ask as it was. After Use it, Ask does both things, in order.',
+      todo: ['In Chats, with Fusion’s own model, type “show my to-dos”, then “list my collections”.', 'Open Models in use, find Chats and press Pick requests. Tick both and press Teach with 2 requests.', 'Press Run now. It can take an hour or more: go on, and come back when it says it’s better.', 'Press Use it, and ask for two things in one sentence.'],
+      see: 'Its score on requests it never saw, beside the model as it was. After Use it, it does both things, in order.',
       href: '/learning', open: 'Open Models in use'
     },
     {
@@ -168,6 +168,13 @@ export const PARTS: TryPart[] = [
       href: '/family', open: 'Open Family'
     },
     {
+      id: 'contacts', title: 'Bring your contacts', minutes: 1,
+      why: 'A number or an address belongs to the person you already know here.',
+      todo: ['Open Contacts and press New contact: Ruth, a phone number and an email address.', 'Press Cmd+K and type Ruth.', 'If your phone gave you a .vcf file, drop it on the page. Undo takes it all out again.'],
+      see: 'Ruth is one person: her number is on her page, in the search box, and offered when you write an email.',
+      href: '/contacts', open: 'Open Contacts'
+    },
+    {
       id: 'birthday', title: 'Never miss a birthday', minutes: 1,
       why: 'Theo’s passport says when it is, so you only say yes.',
       todo: ['Open Birthdays and press Yes on Theo’s, if it asks.', 'Press Add a birthday: Ruth, a day this week, and a note with what she’d like. Type @ in the note to link a recording.', 'Open Home.'],
@@ -177,9 +184,23 @@ export const PARTS: TryPart[] = [
     {
       id: 'briefing', title: 'Hear your morning', minutes: 2,
       why: 'What’s on, what’s to do and who wrote, in one go, before you’ve opened anything else.',
-      todo: ['Open Calendar and press New event: Lunch with Ruth, today at 13:00. Press Create.', 'Open Briefing and press Listen. Pick Evening, and look at what’s next.', 'Under Every day, by itself, turn on the morning one if you want it.'],
+      todo: ['Open Calendar, press New event and type: Lunch with Ruth today 1pm. Press Save.', 'Open Briefing and press Listen. Pick Evening, and look at what’s next.', 'Under Every day, by itself, turn on the morning one if you want it.'],
       see: 'The lunch is said with its time, then what’s to do. The recording and the page say the same.',
       href: '/briefing', open: 'Open Briefing'
+    },
+    {
+      id: 'agents', title: 'Give a job away', minutes: 3,
+      why: 'A small helper reads what came in and tells you what’s worth doing, so you don’t have to look.',
+      todo: ['Type: Look at my to-dos and new documents, and tell me what can’t wait. Press Make the agent.', 'See when it works and what it may do, then press Save and try it.', 'Wait until it says what it would do. Turn it on if you want it.'],
+      see: 'It names things from this family’s papers and to-dos, and nothing was added or sent.',
+      href: '/agents', open: 'Open Agents'
+    },
+    {
+      id: 'feeds', title: 'Follow a site you like', minutes: 2, needs: 'the internet',
+      why: 'What you’d open ten sites for, in one list, with nothing around it.',
+      todo: ['Press Follow and paste the address of a blog, news site or podcast you like. Press Follow.', 'Open a post, and star it.', 'Press Mark all as read, then Undo.'],
+      see: 'New posts in one list, newest first. The one you starred is in your library, so it stays when the site takes it down.',
+      href: '/feeds', open: 'Open Feeds'
     },
     {
       id: 'sections', title: 'Make the sections yours', minutes: 2,
@@ -326,7 +347,7 @@ export const PARTS: TryPart[] = [
         'Quit Fusion, take the drive out, and open Fusion again. Then connect it.'
       ],
       see: 'Everything is there, from the drive. Without the drive Fusion says which one it needs, and goes on by itself once it’s back. The old folder stays until you delete it.',
-      href: '/storage', open: 'Open Storage'
+      href: '/storage/home', open: 'Open Place and size limit'
     }
   ]}
 ];

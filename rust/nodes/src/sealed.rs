@@ -20,7 +20,7 @@ fn read_key(b: &[u8]) -> Result<Key> {
     crate::peer::from_hex(hex)
         .ok()
         .and_then(|b| <[u8; 32]>::try_from(b).ok())
-        .map(Key::new)
+        .map(|raw| Key::new(&raw))
         .ok_or_else(|| Error::other(format!("{KEY_FILE} holds no key")))
 }
 
@@ -145,7 +145,7 @@ mod tests {
         let raw = std::fs::read(p.join("000000")).unwrap();
         assert!(!raw.windows(64).any(|w| w == &data[100..164]));
         // another key, a missing end, a piece out of place
-        assert!(open(&Key::new([1; 32]), &p, data.len() as u64, &mut Vec::new()).is_err());
+        assert!(open(&Key::new(&[1; 32]), &p, data.len() as u64, &mut Vec::new()).is_err());
         assert!(open(&k, &p, data.len() as u64 + 1, &mut Vec::new()).is_err());
         assert!(put(&k, &p, 5, b"z").is_err());
         std::fs::remove_dir_all(&d).unwrap();

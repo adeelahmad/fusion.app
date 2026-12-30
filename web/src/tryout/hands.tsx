@@ -34,6 +34,13 @@ export const HANDS: TryPart = {id: 'hands', title: 'With your own hands', about:
     href: '/capture', open: 'Open Capture'
   },
   {
+    id: 'chats-in', title: 'Your chats from ChatGPT, Claude or Gemini', minutes: 3, needs: 'the zip one of them sends you. Ask for it first: it can take from minutes to a week',
+    why: 'Years of questions and answers, on your own computer, with a search that finds them.',
+    todo: ['On Chats, press Import, pick the app and choose the zip.', 'In Search your chats, type a word you remember.', 'Open a chat and ask one more question.', 'Import the same zip again.'],
+    see: 'Your chats, with their own dates and From ChatGPT on each. The second time nothing comes twice. Undo in the import window takes them all back out.',
+    href: '/chats?do=import-chats', open: 'Open Import'
+  },
+  {
     id: 'oldmail', title: 'Old mail from a file', minutes: 3, needs: 'an .mbox file, from Google Takeout, Thunderbird or Apple Mail',
     why: 'Mail from an account you closed long ago.',
     todo: ['Drop the .mbox file on Capture.', 'Open Email, and open an email that was answered.'],
@@ -78,9 +85,9 @@ export const HANDS: TryPart = {id: 'hands', title: 'With your own hands', about:
   {
     id: 'talk', title: 'Talk with Fusion', minutes: 2, needs: 'a microphone and a speaker',
     why: 'A question by voice, answered aloud.',
-    todo: ['In Ask, hold Talk (or Space) and ask: What did Colin say the roof would cost?', 'Then press Hands-free and Listen, ask something else, and talk over the answer.', 'Look for the line that says Microphone on, and turn it off there.'],
+    todo: ['In Chats, hold Talk (or Space) and ask: What did Colin say the roof would cost?', 'Then press Hands-free and Listen, ask something else, and talk over the answer.', 'Look for the line that says Microphone on, and turn it off there.'],
     see: 'Your words as you say them, the answer read aloud while it’s still being written, and silence as soon as you talk over it.',
-    href: '/ask', open: 'Open Ask'
+    href: '/chats', open: 'Open Chats'
   },
   {
     id: 'media-keys', title: 'Play it, and go somewhere else', minutes: 2, needs: 'a keyboard with a play key, or headphones with a button',
@@ -143,6 +150,13 @@ export const HANDS: TryPart = {id: 'hands', title: 'With your own hands', about:
     href: '/dictionary', open: 'Open Dictionary'
   },
   {
+    id: 'apps', title: 'Say it, and your Mac does it', minutes: 4, needs: `${MAC}. Allow Accessibility when asked. The first time, a 2.5 GB download`,
+    why: 'A small model on your own Mac can press the buttons for you.',
+    todo: ['In Automate › Use my apps, switch it on.', 'Say Turn on dark mode, press Return, and take your hands off the mouse.', 'Say Make a new note that says Buy stamps. Press Esc halfway.'],
+    see: 'The Mac goes dark, and each step is on the page. Esc stops it at once. It asks you before it sends, buys or deletes anything.',
+    href: '/apps', open: 'Open Use my apps'
+  },
+  {
     id: 'keyboard', title: 'Fusion’s keyboard', minutes: 3, needs: MAC,
     why: 'Your words offered as you type, in every app.',
     todo: ['In Fusion’s menu bar menu, choose Set Up Keyboard…, then pick Fusion Keyboard in the input menu.', 'In Notes, type the start of a word from your dictionary and press Tab.', 'Type ;; and walnuts.'],
@@ -196,9 +210,9 @@ export const HANDS: TryPart = {id: 'hands', title: 'With your own hands', about:
   {
     id: 'undo', title: 'Take back what a chat did', minutes: 3, needs: 'a larger AI model, chosen in Settings › AI. The free small one seldom makes changes',
     why: 'You let it change something, and it was wrong.',
-    todo: ['In Ask, ask it to correct a word in one of the Hartleys’ recordings, and allow it.', 'Press Changes, above the conversation.', 'Press Undo on the change.'],
+    todo: ['In Chats, ask it to correct a word in one of the Hartleys’ recordings, and allow it.', 'Press Changes, above the chat.', 'Press Undo on the change.'],
     see: 'Every change the chat made is listed. After Undo the recording says what it said before.',
-    href: '/ask', open: 'Open Ask'
+    href: '/chats', open: 'Open Chats'
   },
   {
     id: 'plugin', title: 'A plugin with a page of its own', minutes: 3, needs: 'Fusion’s source folder and a terminal',
@@ -308,7 +322,7 @@ export const AWAY: TryPart = {id: 'away', title: 'If you have a phone or an acco
   {
     id: 'data', title: 'A spreadsheet of yours, as a table', minutes: 3, needs: 'a spreadsheet, a CSV file or a SQLite file',
     why: 'Answers from your own data, without a formula.',
-    todo: ['In Library › Data, press Open a file and pick it.', 'Press a column’s name to sort, then Count by and press a value.', 'Press Save as a file, choose A page anyone can open, and open it.'],
+    todo: ['In Docs › Data, press Open a file and pick it.', 'Press a column’s name to sort, then Count by and press a value.', 'Press Save as a file, choose A page anyone can open, and open it.'],
     see: 'Your rows, sorted and counted, and a page that searches by itself. The file you opened hasn’t changed.',
     href: '/data', open: 'Open Data'
   },

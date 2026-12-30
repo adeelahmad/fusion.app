@@ -332,7 +332,7 @@ mod tests {
         );
         assert!((rms(&cut[0]) - 0.5 / 2f64.sqrt()).abs() < 0.01);
         // the same recording in the vault
-        door::use_key([7; 32], false);
+        door::use_key(&[7; 32], false);
         door::change(&wav, true).map_err(cant)?;
         assert!(door::is_ours(&wav));
         assert_eq!(parts(&wav, 24_000, &[(0.5, 1.0)])?, cut[..1]);

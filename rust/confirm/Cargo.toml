@@ -1,0 +1,31 @@
+[package]
+name = "fusion-confirm"
+version = "0.1.0"
+license = "MIT"
+edition = "2024"
+rust-version = "1.97"
+publish = false
+description = "What Fusion found, confirmed by the person (ADR-222): everything its models find in pictures, video, sound and text is an estimate until someone says yes; the most common first, and one answer about one clip settles every match in every file; each answer can be undone; /api/questions"
+
+[dependencies]
+pycompat = { path = "../pycompat" }
+fusion-config = { path = "../config" }
+fusion-catalogue = { path = "../catalogue", features = ["bundled"] }
+fusion-reads = { path = "../reads" }
+fusion-resources = { path = "../resources" }
+# a fact said to be wrong is taken out as its own page does it, and put back by Undo
+fusion-facts = { path = "../facts" }
+serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
+serde = { version = "1", features = ["derive"] }
+
+[dev-dependencies]
+tempfile = "3"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+
+[workspace]
+
+[patch.crates-io]
+# SQLite that can open locked databases (rust/sqlite/README.md)
+libsqlite3-sys = { path = "../sqlite" }

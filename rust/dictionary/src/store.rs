@@ -72,8 +72,23 @@ pub struct Pushed {
 
 /// The dictionary, in its file.
 #[derive(Debug)]
+/// How the dictionary's file is read and written: a program that locks its files brings its own way.
+#[derive(Clone, Copy)]
+pub struct Disk {
+    pub read: fn(&Path) -> std::io::Result<Vec<u8>>,
+    pub write: fn(&Path, &[u8]) -> std::io::Result<()>,
+}
+
+impl Disk {
+    const PLAIN: Disk = Disk {
+        read: |p| std::fs::read(p),
+        write: |p, b| std::fs::write(p, b),
+    };
+}
+
 pub struct Store {
     path: PathBuf,
+    disk: Disk,
     doc: Doc,
 }
 
@@ -81,7 +96,12 @@ impl Store {
     /// The dictionary at `path`; an empty one when there's no file (made at the first change). A file that can't
     /// be read is an error and stays as it is.
     pub fn open(path: &Path) -> Result<Store, Problem> {
-        let doc = match std::fs::read(path) {
+        Store::open_with(path, Disk::PLAIN)
+    }
+
+    /// [`Store::open`], reading and writing the file this way.
+    pub fn open_with(path: &Path, disk: Disk) -> Result<Store, Problem> {
+        let doc = match (disk.read)(path) {
             Ok(b) => {
                 let d: Doc = serde_json::from_slice(&b).map_err(|e| {
                     Problem::File(format!(
@@ -111,6 +131,7 @@ impl Store {
         };
         Ok(Store {
             path: path.into(),
+            disk,
             doc,
         })
     }
@@ -325,7 +346,7 @@ impl Store {
             |e: &dyn std::fmt::Display| Problem::File(format!("Your dictionary wasn't saved: {e}"));
         let text = serde_json::to_vec_pretty(&self.doc).map_err(|e| fail(&e))?;
         let tmp = self.path.with_extension("json.part");
-        std::fs::write(&tmp, text).map_err(|e| fail(&e))?;
+        (self.disk.write)(&tmp, &text).map_err(|e| fail(&e))?;
         std::fs::rename(&tmp, &self.path).map_err(|e| fail(&e))
     }
 }

@@ -9,6 +9,7 @@ import More from '@react-spectrum/s2/icons/More';
 import {clock} from '../format';
 import {usePlayer, type Track} from '../player';
 import {navigate} from '../router';
+import {DocThumb} from '../preview/DocView';
 import {go} from '../shell/Shell';
 import {Line} from '../shell/icons';
 import {Card, findHref, hrefAt, mediaId, metaOf, Snippet, TYPE} from './model';
@@ -31,9 +32,15 @@ function Passage({c, s}: {c: Card; s: Snippet}) {
   );
 }
 
-/** A picture (or a video's frame); its kind's icon when the file is gone. */
+/** A document is told from another by its first page. */
+const paged = (c: Card) => c.type === 'document' && /^x\d/.test(c.ref);
+
+/** A picture (or a video's frame), a document's first page; its kind's icon when the file is gone. */
 export function Thumb({c, quiet}: {c: Card; quiet?: boolean}) {
   let [gone, setGone] = useState(false);
+  if (paged(c)) {
+    return <DocThumb d={{ref: c.ref, kind: c.type, name: c.name}} />;
+  }
   return c.image && !gone ? <img src={c.image} alt={quiet ? '' : c.description || c.title} loading="lazy" onError={() => setGone(true)} />
     : <span className="fu-nothumb" aria-hidden><Line name={TYPE[c.type]?.icon || 'doc'} size={24} /></span>;
 }
@@ -49,6 +56,9 @@ export const tracksOf = (l: Card[]) => l.flatMap(c => {
 function Picture({c}: {c: Card}) {
   let player = usePlayer();
   let id = mediaId(c);
+  if (paged(c)) {
+    return <a className="fu-rowpic fu-rowpage" href={hrefAt(c)} tabIndex={-1} aria-hidden onClick={e => go(e, hrefAt(c))}><Thumb c={c} quiet /></a>;
+  }
   if (c.image) {
     return <a className="fu-rowpic" href={hrefAt(c)} tabIndex={-1} aria-hidden onClick={e => go(e, hrefAt(c))}><Thumb c={c} quiet /></a>;
   }

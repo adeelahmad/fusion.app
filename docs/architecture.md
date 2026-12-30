@@ -64,8 +64,10 @@ flowchart LR
 | Transcription | `rust/pipeline`, `rust/audio`, `rust/ml` | whisper.cpp through whisper-rs, audio preparation, VAD and voiceprints | ✅ built |
 | Pictures, video, documents, email | `rust/images`, `rust/vision`, `rust/documents`, `rust/mail` | Faces, OCR, captions, PDF and Office text, IMAP | ⚙️ built; documents and email not yet used for real |
 | Models | `rust/ml`, `rust/candle-models`, `rust/ask` | Local ONNX and candle models; remote model endpoints from Settings › AI | ✅ built |
+| Using the Mac's apps | `rust/pilot` | Reads a window through macOS's Accessibility, a small model picks each step, fixed rules say what's asked first (ADR-218). Icons are known from drawings of three open sets: Lucide (ISC), Material Symbols (Apache-2.0), Phosphor (MIT) | ⚙️ not yet tried on a real Mac |
 | MCP server | `rust/mcp` | Read-only tools for AI apps; optional Cloudflare tunnel for it, and for the app behind a sign-in | ✅ built |
 | Telegram bot | `rust/telegram` | Alerts, approvals and questions from your own bot | ✅ built |
+| Mattermost | `rust/mattermost` | Chosen channels read into the library, and a bot that answers its owner | ✅ built |
 | Sandbox VMs | `rust/sandbox` | microVMs for tools, here or on a node | ⚙️ only in builds with `--features sandbox` |
 | Nodes | `rust/nodes` | Your other machines running Fusion, synced over Noise | ✅ built |
 | Mesh | `rust/mesh` | Nebula-compatible certificate authority and tunnel in the binary | ⚙️ not yet tried on two physical machines |
@@ -109,6 +111,8 @@ flowchart LR
 | Reach | `fusion-ask` (`rust/ask`) | Ask: questions over recordings, the web and folders; the LLM client |
 | Reach | `fusion-mcp` (`rust/mcp`) | The MCP server, the tunnel, and the sign-in to the app through it |
 | Reach | `fusion-telegram` (`rust/telegram`) | The Telegram bot |
+| Reach | `fusion-mattermost` (`rust/mattermost`) | Mattermost: channels read in, and a bot |
+| Reach | `fusion-chatapp` (`rust/chatapp`) | What chat apps share: pairing, asking, formatting |
 | Machines | `fusion-nodes` (`rust/nodes`) | Nodes over Noise_XX, sync, sends, sandboxes on nodes |
 | Machines | `fusion-mesh` (`rust/mesh`) | The Nebula-compatible mesh |
 | Machines | `fusion-sandbox` (`rust/sandbox`) | microVM plans and where they run |

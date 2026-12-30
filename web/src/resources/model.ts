@@ -78,13 +78,13 @@ export const ROLE_COLOUR: Record<string, string> = {
   query: 'var(--fu-fam-text)',
 };
 
-/** One colour per kind of result, so boxes of the same kind match. */
-export function kindColour(kind: string): string {
+/** One colour per kind of result, so boxes of the same kind match (`light` 25 or less carries white words). */
+export function kindColour(kind: string, light = 45): string {
   let h = 0;
   for (let c of kind) {
     h = (h * 31 + c.charCodeAt(0)) >>> 0;
   }
-  return `hsl(${h % 360} 75% 45%)`;
+  return `hsl(${h % 360} 75% ${light}%)`;
 }
 
 export function pct(c: number | null | undefined): string {

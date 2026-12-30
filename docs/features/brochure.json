@@ -91,6 +91,12 @@
     "r"
    ],
    [
+    "📶",
+    "Videos that start at once",
+    "Any video starts within seconds, however long, and suits a weak connection when you watch from somewhere else.",
+    "u"
+   ],
+   [
     "⏯️",
     "Floating player and media keys",
     "What's playing goes with you to any page, in a small player you can put anywhere, and your keyboard's media keys work it.",
@@ -119,6 +125,24 @@
     "Loudness, channels and alignment",
     "Two-channel calls written down with who said what, and loudness as broadcasters measure it.",
     "r"
+   ],
+   [
+    "▶️",
+    "Clips",
+    "Keep a moment of a recording under a name, and play your clips back to back.",
+    "u"
+   ],
+   [
+    "💬",
+    "Subtitles you already have",
+    "A .srt or .vtt file becomes the transcript, with its times and names.",
+    "u"
+   ],
+   [
+    "🖍️",
+    "Words worth checking",
+    "The words Fusion wasn't sure of are underlined, so checking a transcript takes minutes.",
+    "u"
    ]
   ]
  },
@@ -203,8 +227,8 @@
    ],
    [
     "⌨️",
-    "Input recorder",
-    "Real clicks and keystrokes recorded between frames, only when you choose to.",
+    "Record a task",
+    "In progress: press Record, do a task, and your clicks and keys become steps you can read. Password fields are left out.",
     "s"
    ],
    [
@@ -218,6 +242,12 @@
     "Split, convert and enlarge",
     "Long meetings in named parts, videos small enough to send, and old ones made larger with a before and after view.",
     "r"
+   ],
+   [
+    "🎞️",
+    "Long videos on your iPhone",
+    "They start in seconds in the Fusion app and suit a weak connection, locked on their way.",
+    "u"
    ]
   ]
  },
@@ -305,6 +335,18 @@
     "More text engines",
     "Apple's own text recognition as a second reader, on a Mac.",
     "r"
+   ],
+   [
+    "📦",
+    "Objects tab",
+    "What was found in a picture or a video, where, and what else has it.",
+    "u"
+   ],
+   [
+    "🔤",
+    "Punjabi in pictures",
+    "Printed Gurmukhi text read from photos and scans, and found by search.",
+    "u"
    ]
   ]
  },
@@ -419,8 +461,8 @@
    ],
    [
     "🌐",
-    "Websites and podcasts you follow",
-    "New articles and episodes come in by themselves, and podcasts are written down.",
+    "Feeds",
+    "What's new on the blogs, news sites, podcasts and channels you follow, in one list with nothing around it.",
     "u"
    ],
    [
@@ -434,6 +476,12 @@
     "WhatsApp and Telegram chats",
     "Drop in an exported chat and search it, day by day, with who wrote what.",
     "r"
+   ],
+   [
+    "🗨️",
+    "Mattermost channels",
+    "Pick channels and they come in by themselves. Ask Fusion questions there too.",
+    "u"
    ],
    [
     "🧮",
@@ -451,6 +499,36 @@
     "🐙",
     "GitHub repositories come in",
     "Name a repository or a person: README, issues, pull requests and releases, searched like any note.",
+    "u"
+   ],
+   [
+    "🗂️",
+    "Documents you can see",
+    "Every document shows by its first page, and opens whole beside its details.",
+    "u"
+   ],
+   [
+    "✉️",
+    "Email that helps",
+    "Rules, block and mute, templates, reminders when nobody answers, and sign-in codes to copy from the list.",
+    "u"
+   ],
+   [
+    "🧷",
+    "Save from your browser",
+    "A page, a selection or a part you pick, from Chrome, Edge, Brave or Firefox.",
+    "u"
+   ],
+   [
+    "🗃️",
+    "Email sorted by meaning",
+    "A rule can be for \"a bill or an invoice\". A small model on your computer decides, or one you teach with a few emails.",
+    "u"
+   ],
+   [
+    "✍️",
+    "Answers drafted for you",
+    "Replies written from your own files, each fact with its source. You check them, and only you send them.",
     "u"
    ]
   ]
@@ -587,6 +665,18 @@
     "Suggestions for agents",
     "AI apps can ask who else may be a person, by voice and face, and pass on your yes or no.",
     "u"
+   ],
+   [
+    "📇",
+    "Contacts",
+    "Numbers, email and addresses on the people you know, brought in from your phone or Google, and out again.",
+    "u"
+   ],
+   [
+    "🔄",
+    "Contacts in step with your phone",
+    "iCloud, Google, Fastmail or your own server: a change on either side shows on the other.",
+    "u"
    ]
   ]
  },
@@ -638,6 +728,12 @@
     "One list of what waits for you",
     "Voices to name, things to file, emails, possible doubles and approvals, answered in one place.",
     "r"
+   ],
+   [
+    "🔎",
+    "What's in everything, confirmed by you",
+    "Fusion sees, hears and reads what's in your pictures, videos and recordings: things, actions, sounds, places, dates. You confirm the most common first, and one answer settles the same thing everywhere.",
+    "u"
    ],
    [
     "🕸️",
@@ -726,7 +822,7 @@
    [
     "🗒️",
     "Notes of your own",
-    "Pages inside pages, today's note, templates and older versions. Each one is a Markdown file you own.",
+    "Pages inside pages, a note for each day, two side by side, AI on the words you pick, and changes made just by asking. Each one is a Markdown file you own.",
     "u"
    ],
    [
@@ -788,6 +884,12 @@
     "Tag many files at once",
     "Tag everything a search finds in one go, by hand or from an AI app.",
     "r"
+   ],
+   [
+    "🔎",
+    "Search from any app",
+    "One shortcut opens search over whatever app you're in, in place of Spotlight if you like.",
+    "u"
    ]
   ]
  },
@@ -820,9 +922,9 @@
     "📎",
     "Files inside notes",
     "Put a recording, video, picture, document, email or whole collection in a page. It plays or opens right where you wrote about it.",
-     "u"
-    ],
-    [
+    "u"
+   ],
+   [
     "🖍️",
     "Highlight and comment on PDFs",
     "Mark words in five colours or a part of a page, write comments, and link each one from your notes. Export or print with them or without. The PDF itself never changes.",
@@ -857,6 +959,12 @@
     "A keyboard for your archive",
     "Type your snippets, what you copied and lines of your archive into any app, with Quick Search or Fusion's own Mac keyboard.",
     "u"
+   ],
+   [
+    "🗓️",
+    "A date becomes an event in one press",
+    "Someone says or writes a day? Press Add to calendar. The event links back to the moment it was said.",
+    "u"
    ]
   ]
  },
@@ -868,16 +976,34 @@
   "tag": "Your own AI engineers: tell them what you want and they do it, asking before anything risky.",
   "rows": [
    [
+    "🤝",
+    "Small helpers for daily jobs",
+    "Say what to look after in a sentence: answers people wait for, bills, school letters. It reads what's new, tells you and can add it to your day. Never sends anything.",
+    "u"
+   ],
+   [
     "✦",
     "An assistant on every page",
     "Ask it to find, organise, clean, train or set something up. It uses Fusion the way you would, step by step, with Undo on each change.",
     "u"
    ],
    [
+    "📥",
+    "Bring your chats from ChatGPT, Claude and Gemini",
+    "Give Fusion the zip they send you. Years of chats land beside your own, on your computer: search them all, and go on with any of them using any model.",
+    "u"
+   ],
+   [
     "🪄",
     "Do anything by asking",
-    "Say it in the Ask chat: \"back up now\", \"put this in the Launch collection\". Fusion's own small model does it, free, on your computer.",
+    "Say it in Chats: \"back up now\", \"put this in the Launch collection\". Fusion's own small model does it, free, on your computer.",
     "u"
+   ],
+   [
+    "🖱️",
+    "Use your Mac's apps",
+    "Say what to do and a small model on your Mac does it in the app: opens it, presses, types. Off until you turn it on; it asks before it sends, buys or deletes, and Esc stops it.",
+    "x"
    ],
    [
     "↩️",
@@ -912,13 +1038,13 @@
    [
     "🧠",
     "Several models",
-    "Your main model plus Ollama on this computer or a second provider, with a fallback. Ask can also read folders you allow and search the web.",
+    "Your main model plus Ollama on this computer or a second provider, with a fallback. Chats can also read folders you allow and search the web.",
     "r"
    ],
    [
     "💎",
     "Gemma 4 on your computer",
-    "A larger free model for Ask and every AI step. It looks at pictures and listens to sounds too, with nothing sent anywhere.",
+    "A larger free model for Chats and every AI step. It looks at pictures and listens to sounds too, with nothing sent anywhere.",
     "u"
    ],
    [
@@ -950,6 +1076,36 @@
     "Telegram bot",
     "Ask questions, get notifications and approve requests from Telegram.",
     "v"
+   ],
+   [
+    "🧠",
+    "Ask that does several things at once",
+    "Fusion's own small model comes taught to do what you ask, on your computer.",
+    "u"
+   ],
+   [
+    "✏️",
+    "Ask again, keep both answers",
+    "Change a question or ask it once more, and go between the answers. Mark the good ones.",
+    "u"
+   ],
+   [
+    "📲",
+    "Your library in other apps",
+    "Chat apps and scripts that take an AI address can ask Fusion, and get answers with sources.",
+    "u"
+   ],
+   [
+    "🧱",
+    "It listens to you, not to your email",
+    "What Chats reads is only something to read. If a text gives an AI orders, Chats tells you, and asks before it changes anything.",
+    "u"
+   ],
+   [
+    "🗂️",
+    "All your chats in one place",
+    "Search every word, star the good ones, and take them out again in formats other apps read.",
+    "u"
    ]
   ]
  },
@@ -1439,8 +1595,8 @@
    ],
    [
     "📅",
-    "All your calendars together",
-    "Google, Apple and Outlook calendars, invitations from your email and events of your own on one page.",
+    "Your calendar, the same as on your phone",
+    "iCloud, Google and other calendars on one page, kept in step both ways. Invite people, and see who's coming. Birthdays and to-dos are there too.",
     "u"
    ],
    [
@@ -1519,6 +1675,12 @@
     "v"
    ],
    [
+    "🧹",
+    "Storage, feature by feature",
+    "See what each feature takes and when you last used it. Remove its downloads, or turn it off and on. Your own things are never deleted there.",
+    "u"
+   ],
+   [
     "🗄️",
     "Storage limit",
     "Set a limit. Rarely used files move to your storage and come back when opened.",
@@ -1549,10 +1711,22 @@
     "u"
    ],
    [
+    "🔑",
+    "Your own password manager",
+    "Connect KeePass, Bitwarden or 1Password. Fusion keeps no password of its own, and asks you before one is used. Signing in for you comes with recorded routines.",
+    "u"
+   ],
+   [
     "🔐",
     "Encrypted backups",
     "Pick a drive or cloud drive once. Fusion backs up by itself, checks the backups and puts everything back on a new computer. Very large archives are still being proven, so keep another copy for now.",
     "r"
+   ],
+   [
+    "🚪",
+    "Take everything with you",
+    "One button copies your whole library to a drive in formats other apps open: contacts, calendars, notes, email, files and chats.",
+    "u"
    ],
    [
     "☁️",
@@ -1780,6 +1954,30 @@
     "🎙️",
     "Voice chat",
     "Talk to Fusion and hear the answer: hold to talk or go hands-free, interrupt any time. Your words show as you speak and never leave your computer.",
+    "u"
+   ],
+   [
+    "🧭",
+    "A side bar by app",
+    "Mail, Docs, Calendar, To-dos and Photos one press away, in your order, with any page you add.",
+    "u"
+   ],
+   [
+    "🔴",
+    "What needs you, at a glance",
+    "A red number for you, a violet one for your agents, and a green dot where an agent is working.",
+    "u"
+   ],
+   [
+    "🔌",
+    "AI apps can do things in Fusion",
+    "ChatGPT, Claude or Cursor can add a to-do, draft an email or run a workflow. You switch each app on, and anything that deletes, sends or costs money waits for your yes.",
+    "u"
+   ],
+   [
+    "🗝️",
+    "A vault with its own passphrase",
+    "Give your most private files a passphrase of their own. Locked, Fusion itself doesn't know what's in there, and it locks by itself.",
     "u"
    ]
   ]

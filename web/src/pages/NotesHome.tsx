@@ -7,15 +7,16 @@ import {ToastQueue} from '@react-spectrum/s2/Toast';
 import {del, useApi} from '../api';
 import {ErrorNote, Loading} from '../components/Page';
 import {ago, plural} from '../format';
-import {change, failed, newNote, type Note, putBack, type Templates, today} from '../notes/model';
+import {change, failed, newCanvas, newNote, type Note, putBack, type Templates, today} from '../notes/model';
 import {Face, NoteTree, useNotes} from '../notes/Tree';
+import {NotesList} from './NotesList';
 import {Act, List, PlacePage, Row} from '../place/parts';
 import {navigate} from '../router';
 import {go} from '../shell/Shell';
 import {useIntent} from '../spotlight/intent';
 
-export default function NotesHome({what}: {what: 'notes' | 'templates' | 'trash'}) {
-  return what === 'templates' ? <TemplatesPage /> : what === 'trash' ? <TrashPage /> : <Front />;
+export default function NotesHome({what}: {what: 'notes' | 'all' | 'templates' | 'trash'}) {
+  return what === 'all' ? <NotesList /> : what === 'templates' ? <TemplatesPage /> : what === 'trash' ? <TrashPage /> : <Front />;
 }
 
 function Front() {
@@ -36,6 +37,7 @@ function Front() {
   return (
     <PlacePage title="Notes" lead="Write anything. Type @ to link a person, a file, an email or another note." actions={<>
       <Act icon="calendar" onPress={() => void today()}>Today</Act>
+      <Act icon="pen" onPress={() => void newCanvas()}>New canvas</Act>
       <Act icon="add" main onPress={() => void newNote()}>New note</Act>
     </>}>
       <ErrorNote error={res.error} onRetry={res.reload} />
@@ -53,7 +55,7 @@ function Front() {
       ) : d && (
         <>
           {!!d.recent.length && (
-            <section className="fu-placelist"><div className="fu-placelisthead"><h2>Changed last</h2></div>
+            <section className="fu-placelist"><div className="fu-placelisthead"><h2>Changed last</h2><a className="fu-link" href="/notes/all" onClick={e => go(e, '/notes/all')}>{`All ${plural(d.count, 'note')}`}</a></div>
               <ul className="fu-notecards">{d.recent.slice(0, 8).map(n => <li key={n.ref}><a href={n.href} onClick={e => go(e, n.href)}><Face n={n} size={28} /><b>{n.title}</b><span>{ago(n.changed)}</span></a></li>)}</ul>
             </section>
           )}

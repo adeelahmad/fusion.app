@@ -12,6 +12,7 @@
 //!   back (ADR-156).
 //! - [`quick`]: what Siri, Shortcuts and the Watch ask in one go; [`links`]: what other apps' links may (ADR-149).
 //! - [`outside`]: widgets, notices and the device's own search; [`apart`]: searching without the computer (ADR-187).
+//! - [`stream`]: a long video in pieces, for the system's own player (ADR-212).
 //! - [`roll`]: the camera roll that sends itself (ADR-195).
 //! - [`talk`]: a conversation, out loud or typed (ADR-155).
 //! - [`when`]: days, times and lengths in words.
@@ -48,6 +49,7 @@ pub mod screens;
 pub mod sent;
 pub mod smart;
 pub mod store;
+pub mod stream;
 pub mod sync;
 #[cfg(feature = "talk")]
 pub mod talk;

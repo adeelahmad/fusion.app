@@ -196,6 +196,7 @@ DIALOGS = [
     ("/", "button", "Appearance and account"),
     ("/", "button", "Notifications"),
     ("/settings", "button", "Appearance and account"),
+    ("/more", "button", "Change the bar"),
 ]
 
 
@@ -209,8 +210,11 @@ def dialog_checks(page, base):
             continue
         opener.focus()
         page.keyboard.press("Enter")
-        page.wait_for_timeout(400)
-        inside = page.evaluate("() => !!document.activeElement.closest('[role=dialog],[role=alertdialog],[role=menu],[role=listbox]')")
+        for _ in range(8):  # (a dialog takes the focus once it has faded in: half a second here, longer on a busy computer)
+            page.wait_for_timeout(200)
+            inside = page.evaluate("() => !!document.activeElement.closest('[role=dialog],[role=alertdialog],[role=menu],[role=listbox]')")
+            if inside:
+                break
         if not inside:
             out.append(f"{path}: opening {name!r} doesn't move focus into it")
         page.keyboard.press("Escape")

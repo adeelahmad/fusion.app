@@ -169,7 +169,9 @@ fn the_built_in_steps_and_the_pipeline_flow() -> Result<()> {
             "out.archive_store",
             "out.notify",
             "people.catch_up",
+            "people.look",
             "people.papers",
+            "people.sound",
             "pipeline.transcribe",
             "search.content",
             "search.everything",
@@ -179,6 +181,7 @@ fn the_built_in_steps_and_the_pipeline_flow() -> Result<()> {
             "search.scenes",
             "search.sounds",
             "search.tags",
+            "see.happening",
             "shots.classify",
             "shots.clips",
             "shots.describe",
@@ -194,6 +197,7 @@ fn the_built_in_steps_and_the_pipeline_flow() -> Result<()> {
             "text.chunk",
             "text.clean",
             "text.clean.llm",
+            "text.dates",
             "text.embed",
             "text.entities",
             "text.facts",
@@ -230,7 +234,18 @@ fn the_built_in_steps_and_the_pipeline_flow() -> Result<()> {
         ]
     );
     let flows = builtin::flows().map_err(|p| fail(format!("{p:?}")))?;
-    assert_eq!(flows.len(), 57);
+    assert_eq!(flows.len(), 60);
+    // what's happening, what's heard and where (ADR-222): by themselves on new files
+    for id in [builtin::HAPPENING, builtin::HEARD, builtin::RECORDING_PLACE] {
+        let f = flows.iter().find(|f| f.id == id);
+        let f = f.ok_or_else(|| fail(format!("no {id} flow")))?;
+        assert!(builtin::is_builtin(id) && builtin::RESERVED.contains(&id));
+        assert!(
+            f.triggers.iter().any(|t| t.is_live()),
+            "{id} runs by itself"
+        );
+        f.compile(&cat).map_err(|p| fail(format!("{p:?}")))?;
+    }
     // sounds (ADR-088): by itself on each new recording and video, decode then CLAP
     let snd = &flows[21];
     assert_eq!(snd.id.as_str(), builtin::SOUNDS);
@@ -257,27 +272,27 @@ fn the_built_in_steps_and_the_pipeline_flow() -> Result<()> {
             6,
         ),
         // what a recording's page makes from it (ADR-166)
-        (39, builtin::VIDEO_SUBTITLES, vec!["subtitles"], 1),
-        (40, builtin::VIDEO_BLUR, vec!["blur"], 1),
-        (41, builtin::SPLIT_RECORDING, vec!["where"], 2),
-        (42, builtin::VIDEO_CONVERT, vec!["convert"], 1),
-        (43, builtin::VIDEO_QUIET_PARTS, vec!["came_with", "cues"], 2),
-        (44, builtin::VIDEO_LARGER, vec!["larger"], 1),
-        (45, builtin::VIDEO_SCRIPT, vec!["match"], 2),
-        (46, builtin::CALL_SIDES, vec!["sides"], 1),
-        (47, builtin::LOUDNESS, vec!["loud"], 1),
+        (42, builtin::VIDEO_SUBTITLES, vec!["subtitles"], 1),
+        (43, builtin::VIDEO_BLUR, vec!["blur"], 1),
+        (44, builtin::SPLIT_RECORDING, vec!["where"], 2),
+        (45, builtin::VIDEO_CONVERT, vec!["convert"], 1),
+        (46, builtin::VIDEO_QUIET_PARTS, vec!["came_with", "cues"], 2),
+        (47, builtin::VIDEO_LARGER, vec!["larger"], 1),
+        (48, builtin::VIDEO_SCRIPT, vec!["match"], 2),
+        (49, builtin::CALL_SIDES, vec!["sides"], 1),
+        (50, builtin::LOUDNESS, vec!["loud"], 1),
         // the Make page's (ADR-167)
-        (48, "make-text", vec!["asked"], 2),
-        (49, "make-episode", vec!["asked"], 3),
-        (50, "make-speech", vec!["asked"], 2),
-        (51, "make-translation", vec!["asked"], 2),
-        (52, "make-picture", vec!["asked"], 2),
-        (53, "make-clip", vec!["asked"], 2),
-        (54, "make-music", vec!["asked"], 2),
+        (51, "make-text", vec!["asked"], 2),
+        (52, "make-episode", vec!["asked"], 3),
+        (53, "make-speech", vec!["asked"], 2),
+        (54, "make-translation", vec!["asked"], 2),
+        (55, "make-picture", vec!["asked"], 2),
+        (56, "make-clip", vec!["asked"], 2),
+        (57, "make-music", vec!["asked"], 2),
         // the thing pressed on (ADR-179)
-        (55, builtin::VIDEO_SPOTLIGHT, vec!["spotlight"], 1),
+        (58, builtin::VIDEO_SPOTLIGHT, vec!["spotlight"], 1),
         // a recording cut by its words (ADR-192)
-        (56, builtin::CUT_BY_WORDS, vec!["cut"], 1),
+        (59, builtin::CUT_BY_WORDS, vec!["cut"], 1),
     ] {
         let f = &flows[i];
         assert_eq!(f.id, id);
@@ -326,9 +341,10 @@ fn the_built_in_steps_and_the_pipeline_flow() -> Result<()> {
     let pics = &flows[12];
     assert_eq!(
         (pics.id.as_str(), pics.version, pics.enabled),
-        (builtin::PICTURES, 3, true)
+        (builtin::PICTURES, 4, true)
     );
-    // v2: the text read off a picture is indexed by meaning once OCR is done; v3: and looked at as a document
+    // v2: the text read off a picture is indexed by meaning once OCR is done; v3: and looked at as a document;
+    // v4: the dates in it (ADR-222)
     assert!(
         pics.nodes
             .iter()
@@ -543,7 +559,7 @@ fn the_built_in_steps_and_the_pipeline_flow() -> Result<()> {
     let vf = &flows[2];
     assert_eq!(
         (vf.id.as_str(), vf.version, vf.enabled),
-        (builtin::VIDEO_FRAMES, 5, true)
+        (builtin::VIDEO_FRAMES, 6, true)
     );
     assert!(
         vf.edges

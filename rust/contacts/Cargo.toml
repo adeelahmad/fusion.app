@@ -1,0 +1,35 @@
+[package]
+name = "fusion-contacts"
+version = "0.1.0"
+license = "MIT"
+edition = "2024"
+rust-version = "1.97"
+publish = false
+description = "Contacts (ADR-203): vCards kept whole under the people they're about, read from files, Google's and Outlook's CSV and CardDAV address books, changed without losing what other apps put in them, and kept in step both ways; /api/contacts"
+
+[dependencies]
+pycompat = { path = "../pycompat" }
+fusion-config = { path = "../config" }
+fusion-catalogue = { path = "../catalogue", features = ["bundled"] }
+fusion-reads = { path = "../reads" }
+fusion-resources = { path = "../resources" }
+# birthdays: one place for them, whoever wrote them down (`person_dates`)
+fusion-papers = { path = "../papers" }
+# address books on a server (ADR-202)
+fusion-dav = { path = "../dav" }
+# vCard 2.1, as old phones wrote it: read and written again as 3.0 (Apache-2.0 OR MIT, pure Rust)
+calcard = { version = "0.3.14", default-features = false }
+csv = "1"
+base64 = "0.22"
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
+sha2 = "0.10"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+
+[workspace]
+
+[patch.crates-io]
+# SQLite that can open locked databases (rust/sqlite/README.md)
+libsqlite3-sys = { path = "../sqlite" }

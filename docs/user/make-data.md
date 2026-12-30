@@ -67,4 +67,4 @@ you picked as best, a loss for the worst's, with an Elo score (from 1000). See [
 - Latency per model on the AI spend page.
 
 A recording's page lists the datasets that use it (through its transcript, keyframes, parts and the files
-made from it) on its Datasets tab: see [A recording's Faces and Datasets tabs](recording-faces-datasets.md).
+made from it) on its Datasets tab: see [A recording's Faces, Objects and Datasets tabs](recording-faces-datasets.md).

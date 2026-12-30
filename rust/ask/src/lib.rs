@@ -10,6 +10,7 @@
 pub mod agent;
 pub mod answer;
 pub mod assist;
+pub mod bring;
 pub mod calls;
 pub mod chats;
 pub mod conversations;
@@ -19,8 +20,10 @@ pub mod finding;
 pub mod fixing;
 pub mod folders;
 pub mod gate;
+pub mod kept;
 pub mod llm;
 pub mod meaning;
+pub mod outside;
 pub mod recordings;
 pub mod research;
 pub mod retry;
@@ -31,6 +34,7 @@ pub mod settings;
 pub mod shell;
 pub mod store;
 pub mod tools;
+pub mod versions;
 pub mod web;
 pub mod webresults;
 

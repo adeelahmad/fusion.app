@@ -61,6 +61,17 @@ fn file(home: &Path) -> PathBuf {
     home.join(fusion_dictionary::FILE)
 }
 
+/// The dictionary, locked when the library is: a snippet may be an address or an account's number.
+fn open(home: &Path) -> Result<Store, Problem> {
+    Store::open_with(
+        &file(home),
+        fusion_dictionary::Disk {
+            read: |p| fusion_crypt::door::read(p),
+            write: |p, b| fusion_crypt::door::put(p, b),
+        },
+    )
+}
+
 fn failed(p: &Problem) -> Reply {
     let code = match p {
         Problem::Missing => 404,
@@ -95,7 +106,7 @@ pub fn route(api: &Arc<Api>, route: &str, req: &Request) -> Option<fusion_config
 /// Every entry, deleted ones too, for the owner's other devices (ADR-143).
 pub fn to_send(home: &Path) -> Result<Vec<u8>, String> {
     let _one = ONE.lock().unwrap_or_else(PoisonError::into_inner);
-    let store = Store::open(&file(home)).map_err(|p| p.to_string())?;
+    let store = open(home).map_err(|p| p.to_string())?;
     // (its count of changes is this file's own)
     let entries: Vec<Entry> = store
         .all()
@@ -113,7 +124,7 @@ pub fn take_in(home: &Path, sent: &[u8]) -> Result<(), String> {
     let entries: Vec<Entry> = serde_json::from_slice(sent)
         .map_err(|e| format!("Another device's dictionary couldn't be read: {e}"))?;
     let _one = ONE.lock().unwrap_or_else(PoisonError::into_inner);
-    let mut store = Store::open(&file(home)).map_err(|p| p.to_string())?;
+    let mut store = open(home).map_err(|p| p.to_string())?;
     store
         .push(entries, now())
         .map(|_| ())
@@ -126,7 +137,7 @@ pub fn found(home: &Path, q: &str, most: usize) -> Vec<Entry> {
         return Vec::new();
     }
     let _one = ONE.lock().unwrap_or_else(PoisonError::into_inner);
-    let Ok(store) = Store::open(&file(home)) else {
+    let Ok(store) = open(home) else {
         return Vec::new();
     };
     if q.is_empty() {
@@ -142,7 +153,7 @@ pub fn found(home: &Path, q: &str, most: usize) -> Vec<Entry> {
 /// The routes over the file alone.
 fn kept(home: &Path, route: &str, req: &Request, q: &str) -> Result<Reply, Problem> {
     let _one = ONE.lock().unwrap_or_else(PoisonError::into_inner);
-    let mut store = Store::open(&file(home))?;
+    let mut store = open(home)?;
     let body = || -> Result<Map<String, Value>, Problem> {
         match serde_json::from_slice(&req.body) {
             Ok(Value::Object(o)) => Ok(o),
@@ -389,10 +400,7 @@ fn boilerplate(line: &str) -> bool {
 /// people whose voices you named, words you corrected transcripts to, lines you reuse in documents and email.
 /// `{kind, text, why}`, the most used first.
 fn ideas(st: &Catalogue, home: &Path, most: usize) -> Result<Vec<Value>, Problem> {
-    let have: HashSet<String> = Store::open(&file(home))?
-        .entries()
-        .map(|e| plain(&e.text))
-        .collect();
+    let have: HashSet<String> = open(home)?.entries().map(|e| plain(&e.text)).collect();
     let skipped = skipped(home);
     let mut seen = HashSet::new();
     let mut found: Vec<(i64, Value)> = Vec::new();

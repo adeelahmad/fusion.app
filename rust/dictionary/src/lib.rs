@@ -26,4 +26,4 @@ pub mod writing;
 
 pub use entry::{Entry, From, Kind, MAX_NOTE, MAX_SHORTCUT, MAX_TEXT, clean_id};
 pub use index::Index;
-pub use store::{Changes, FILE, Problem, Pushed, Store};
+pub use store::{Changes, Disk, FILE, Problem, Pushed, Store};

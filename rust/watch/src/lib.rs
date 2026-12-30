@@ -380,7 +380,7 @@ impl Watcher {
             k => k,
         };
         let store = self.open()?;
-        let went = (|| -> Result<Option<(i64, &'static str)>> {
+        let went = (|| -> Result<Option<(i64, &'static str, bool)>> {
             let before = if fusion_resources::schema::here(&store)?.present() {
                 db::one(
                     &store,
@@ -411,16 +411,18 @@ impl Watcher {
             r.mtime_ns = Some(sig.1);
             r.watch_path = Some(folder.to_string());
             let (id, _) = model::add(&store, &r)?;
-            Ok((before != Some(sig)).then_some((id, r.kind.as_str())))
+            Ok((before != Some(sig)).then_some((id, r.kind.as_str(), before.is_some())))
         })();
         let _ = store.close();
-        if let Some((id, kind)) = went? {
+        if let Some((id, kind, changed)) = went? {
             fusion_reads::logs::debug(&format!("watch: catalogued {key} as {kind} (x{id})"));
             (self.on_event)(d(vec![
                 ("type", s("resource.added")),
                 ("resource_id", int(id)),
                 ("path", s(key)),
                 ("kind", s(kind)),
+                // (known already, with other contents now: the flows take it again)
+                ("changed", Py::Bool(changed)),
             ]));
         }
         self.st().handled.insert(key.to_string(), sig);
@@ -3251,6 +3253,9 @@ impl Watcher {
                     st.draining = false;
                 }
             }
+            // (Recordings turned off under Storage, ADR-213: they wait in the queue; `--once` was asked for by hand)
+            let off =
+                !once && fusion_reads::budget::features::is_off(&self.ctx.home(), "recordings");
             let start = {
                 let st = self.st();
                 let any = if st.eased {
@@ -3258,7 +3263,7 @@ impl Watcher {
                 } else {
                     !st.queue.is_empty()
                 };
-                any && !st.stopping && !going && !st.paused
+                any && !st.stopping && !going && !st.paused && !off
             };
             if start {
                 let n = py_int(self.ctx.cfg.get("watch_batch_files"));

@@ -192,7 +192,7 @@ function Floating() {
                 e.preventDefault();
                 navigate(href);
               }}>{title}</a>
-              <span className="fu-pstate">{`${clock(p.time)} of ${clock(p.duration)}${p.playing ? '' : ' · paused'}`}</span>
+              <span className="fu-pstate">{`${track.clip ? `${clock(Math.max(0, p.time - track.clip.t0))} of ${clock(track.clip.t1 - track.clip.t0)}` : `${clock(p.time)} of ${clock(p.duration)}`}${p.playing ? '' : ' · paused'}`}</span>
             </span>
             {track.video && p.canPop && (!small || p.popped) && button(p.popped ? 'Bring the picture back' : 'Keep the picture over other apps', 'pop', p.pop)}
             {button(small ? 'Show all of the player' : 'Make the player small', small ? 'plus' : 'minus', () => {

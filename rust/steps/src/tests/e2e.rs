@@ -270,12 +270,15 @@ fn the_flows_api_end_to_end() -> Result<()> {
     assert!(
         started.iter().all(|r| ((r.flow == builtin::VIDEO_FRAMES
             || r.flow == builtin::SOUNDS
+            || r.flow == builtin::HAPPENING
+            || r.flow == builtin::RECORDING_PLACE
             || builtin::FACE_FLOWS.contains(&r.flow.as_str()))
             && (r.trigger == "media.added" || r.trigger == "resource.added"))
             || ((r.flow == builtin::PICTURES || r.flow == builtin::VIDEO_SCENES)
                 && r.trigger == "resource.added")
             || (r.flow == builtin::VIDEO_SCENES && r.trigger == "media.added")
-            || (r.flow == builtin::CATCH_UP && r.trigger == "media.transcribed")),
+            || ((r.flow == builtin::CATCH_UP || r.flow == builtin::HEARD)
+                && r.trigger == "media.transcribed")),
         "the engine ran the pipeline by itself: {:?}",
         started
             .iter()
@@ -305,7 +308,7 @@ fn the_flows_api_end_to_end() -> Result<()> {
     assert_eq!(one["flow"]["nodes"].as_array().map(Vec::len), Some(7));
     assert_eq!(one["live"]["watching"], json!(true));
     let steps = get(&api, "GET /api/flows/steps", &[], &[])?;
-    assert_eq!(steps["steps"].as_array().map(Vec::len), Some(210));
+    assert_eq!(steps["steps"].as_array().map(Vec::len), Some(214));
     let types = get(&api, "GET /api/flows/types", &[], &[])?;
     assert_eq!(types["types"].as_array().map(Vec::len), Some(35));
     for route in [

@@ -181,7 +181,7 @@ pub(crate) fn choose(
             if ep.id == "main" {
                 "Settings › AI"
             } else {
-                "Settings › Ask"
+                "Settings › Search and chats"
             }
         ));
     }
@@ -191,7 +191,7 @@ pub(crate) fn choose(
 pub struct Ask {
     env: Env,
     pub(crate) files: Files,
-    db: Arc<Db>,
+    pub(crate) db: Arc<Db>,
     live: Mutex<HashMap<String, Arc<Live>>>,
     breakers: Arc<Breakers>,
     client: Mutex<Option<(ClientKey, Arc<Client>)>>,
@@ -474,10 +474,12 @@ impl Ask {
             .flatten()
             .flatten()
             .filter(|e| e.file_type().is_ok_and(|t| t.is_file()))
+            // (Fusion's own note that a shell works on them)
+            .filter(|e| !e.file_name().to_string_lossy().starts_with('.'))
             .map(|e| {
                 (
                     e.file_name().to_string_lossy().to_string(),
-                    e.metadata().map(|m| m.len()).unwrap_or(0),
+                    crate::folders::length(&e.path()),
                 )
             })
             .collect();
@@ -536,7 +538,7 @@ impl Ask {
                 file = format!("{stem}-{k}{ext}");
                 k += 1;
             }
-            std::fs::write(dir.join(&file), &bytes)
+            fusion_crypt::door::put(dir.join(&file), &bytes)
                 .map_err(|e| format!("can't keep {name}: {e}"))?;
             let text =
                 !bytes.iter().take(8192).any(|b| *b == 0) && std::str::from_utf8(&bytes).is_ok();
@@ -573,12 +575,26 @@ impl Ask {
         if chat_id <= 0 {
             return Vec::new();
         }
+        // (the last one that's in the conversation as it's shown: a later one may have been set aside, ADR-210)
+        let shown = self
+            .catalogue(ai)
+            .ok()
+            .and_then(|c| c.said(chat_id).ok())
+            .unwrap_or_default();
+        let asked = shown.iter().rev().find(|m| m.role == "user");
         let prev = self
             .db
-            .list(Some(chat_id), 5)
+            .list(Some(chat_id), 200)
             .unwrap_or_default()
             .into_iter()
-            .find(|r| Some(r.id.as_str()) != except);
+            .find(|r| {
+                Some(r.id.as_str()) != except
+                    && match r.message_id {
+                        Some(id) => shown.iter().any(|m| m.is_from(&r.id, id)),
+                        // (stopped before it wrote anything)
+                        None => asked.is_some_and(|m| m.content == r.question),
+                    }
+            });
         if let Some(row) = prev
             && let Some(st) = self
                 .db
@@ -795,10 +811,73 @@ impl Ask {
                "dirs": [], "sandbox_write": false, "sandbox_on": "", "fixes": false})
     }
 
-    /// The conversations asked for: "all" (every one that has a message), or ids as 1,2,3 or [1, 2, 3].
+    /// The catalogue as it's set now.
+    pub(crate) fn recordings(&self) -> Result<Arc<Recordings>, Refused> {
+        Ok(self.catalogue(&self.ai()?)?)
+    }
+
+    pub(crate) fn is_answering(&self, chat: i64) -> bool {
+        self.db.answering(chat).unwrap_or(false)
+    }
+
+    /// The chats page's list: `{chats, total, sources}`, the last added to first. `q`: words in the title or a message.
+    pub fn history(
+        &self,
+        which: &crate::kept::Which,
+        limit: usize,
+        offset: usize,
+    ) -> Result<Value, Refused> {
+        let cat = self.recordings()?;
+        let all = cat.chat_heads(which)?;
+        let mut chats = Vec::new();
+        for h in all.iter().skip(offset).take(limit.clamp(1, 500)) {
+            let mut v = h.json();
+            if !which.q.trim().is_empty() {
+                v["snippet"] = json!(cat.chat_snippet(h.id, &which.q)?);
+            }
+            chats.push(v);
+        }
+        Ok(json!({"chats": chats, "total": all.len(), "sources": cat.chat_sources()?}))
+    }
+
+    /// Renames or stars a chat: `{title?, starred?}`.
+    pub fn change_chat(&self, chat: i64, body: &Value) -> Result<Value, Refused> {
+        let cat = self.recordings()?;
+        if cat.chat_scope(chat)?.is_none() {
+            return Err(format!("there's no chat {chat}").into());
+        }
+        if let Some(t) = body["title"].as_str() {
+            if t.trim().is_empty() {
+                return Err("a chat needs a name".into());
+            }
+            cat.rename_chat(chat, t)?;
+        }
+        if let Some(on) = body["starred"].as_bool()
+            && !cat.star_chat(chat, on)?
+        {
+            return Err("ask something in it first".into());
+        }
+        Ok(json!({"ok": true}))
+    }
+
+    /// The conversations asked for: "all" (every one that has a message), "starred", an app's ("from:chatgpt"), or ids
+    /// as 1,2,3 or [1, 2, 3].
     fn chats_given(&self, cat: &Recordings, given: &Value) -> Result<Vec<i64>, Refused> {
         let ids: Vec<i64> = match given {
             Value::String(s) if s.trim().eq_ignore_ascii_case("all") => cat.chat_ids()?,
+            Value::String(s)
+                if s.trim().eq_ignore_ascii_case("starred") || s.trim().starts_with("from:") =>
+            {
+                let source = s.trim().strip_prefix("from:").unwrap_or_default();
+                cat.chat_heads(&crate::kept::Which {
+                    source: source.trim().to_lowercase(),
+                    starred: source.is_empty(),
+                    ..Default::default()
+                })?
+                .iter()
+                .map(|h| h.id)
+                .collect()
+            }
             Value::String(s) => s
                 .split([',', ' '])
                 .filter(|p| !p.trim().is_empty())
@@ -828,8 +907,8 @@ impl Ask {
         if ids.is_empty() {
             return Err("there are no conversations to use yet".into());
         }
-        if ids.len() > 5000 {
-            return Err("at most 5,000 conversations at a time".into());
+        if ids.len() > 50_000 {
+            return Err("at most 50,000 conversations at a time".into());
         }
         Ok(ids)
     }
@@ -860,9 +939,12 @@ impl Ask {
         let ai = self.ai()?;
         Ok(Value::Array(
             self.catalogue(&ai)?
-                .chat_summaries()?
-                .into_iter()
-                .map(|(id, title, updated, n)| json!({"id": id, "title": title, "updated": updated, "questions": n}))
+                .chat_heads(&crate::kept::Which::default())?
+                .iter()
+                .map(|h| {
+                    json!({"id": h.id, "title": h.title, "updated": h.updated, "questions": h.questions,
+                           "source": h.app(), "starred": h.starred})
+                })
                 .collect(),
         ))
     }
@@ -879,7 +961,8 @@ impl Ask {
             if out.len() >= most {
                 break;
             }
-            if r.status != "done" {
+            // (one marked as not good isn't an example of anything)
+            if r.status != "done" || self.db.rating(&r.id)? == Some(false) {
                 continue;
             }
             let calls: Vec<(String, Value)> = self
@@ -979,16 +1062,16 @@ impl Ask {
         let name = match body["name"].as_str().map(str::trim) {
             Some(n) if !n.is_empty() => n.to_string(),
             _ if chats.len() == 1 && !titles.is_empty() => format!("Read in: {}", titles[0]),
-            _ => format!("Read in {} conversations", chats.len()),
+            _ => format!("Read in {} chats", chats.len()),
         };
         let description = match body["description"].as_str().map(str::trim) {
             Some(d) if !d.is_empty() => d.to_string(),
             _ => format!(
                 "What the AI read in {}: {}",
                 if chats.len() == 1 {
-                    "the Ask conversation".to_string()
+                    "the chat".to_string()
                 } else {
-                    format!("{} Ask conversations", chats.len())
+                    format!("{} chats", chats.len())
                 },
                 titles.join("; ")
             ),
@@ -1363,13 +1446,15 @@ impl Ask {
         let eps = self.endpoints(&ai, &s, &secrets);
         let catalogue = self.catalogue(&ai);
         let mut chat_id = given.chat_id.filter(|c| *c > 0).unwrap_or(0);
+        // another go at a question of this conversation: it and what follows are set aside once all else is in order
+        let instead = body["instead_of"].as_u64().filter(|_| chat_id > 0);
         // "continue" after a run that stopped or failed: that run goes on from its last step
-        let continuing = chat_id > 0 && research::is_continue(&question);
+        let continuing = chat_id > 0 && instead.is_none() && research::is_continue(&question);
         if continuing
             && body
                 .get("attachments")
                 .is_none_or(|a| a.as_array().is_none_or(Vec::is_empty))
-            && let Some(prev) = self.db.list(Some(chat_id), 1)?.into_iter().next()
+            && let Some(prev) = self.last_shown(chat_id)?
             && prev.status != "running"
             && prev.status != "done"
             && !allows_more(&prev.options, body)
@@ -1447,6 +1532,8 @@ impl Ask {
             return Err(e.clone().into());
         }
         let mut history = Vec::new();
+        let mut was = None;
+        let mut about = None;
         let mut shown_files = Vec::new();
         if let Ok(cat) = &catalogue {
             if chat_id == 0 {
@@ -1457,7 +1544,16 @@ impl Ask {
                         scope.as_ref().and_then(|x| x.collection_id),
                     )
                     .unwrap_or(0);
+                self.db.forget_versions(chat_id)?;
+                // (another app's conversation, whose first questions weren't asked here: what it says was said)
+                if let Some(e) = body["earlier"].as_array() {
+                    history = research::carry(e, "");
+                }
             } else {
+                if let Some(n) = instead {
+                    about = Some(cat.about_chat(chat_id)?);
+                    was = Some(self.step_back(cat, chat_id, n as usize)?);
+                }
                 history = self.history_for(&ai, chat_id, None);
             }
             if chat_id > 0 {
@@ -1465,11 +1561,20 @@ impl Ask {
                     .save_attachments(chat_id, body.get("attachments").unwrap_or(&Value::Null))?;
                 o.attached = attached;
                 shown_files = shown;
+                // (asked again, it still has the files it was asked with)
+                if shown_files.is_empty()
+                    && let Some(q) = was.as_ref()
+                {
+                    (o.attached, shown_files) = self.files_of(chat_id, q);
+                }
                 let meta = json!({"deep": o.deep(), "collect": o.collect(), "model": o.model, "endpoint": o.endpoint,
                                   "attachments": shown_files,
                                   "sources": {"recordings": o.recordings, "web": o.web, "folders": o.folders, "dirs": o.dirs,
                                               "conversations": o.conversations, "search": o.search}});
                 let _ = cat.put_message(chat_id, None, "user", &o.question, &meta);
+                if let Some(about) = about {
+                    cat.about_kept(chat_id, about)?;
+                }
             }
         }
         if chat_id == 0
@@ -1504,6 +1609,29 @@ impl Ask {
         self.db.insert(&row)?;
         self.spawn(id.clone(), o, State::default(), history);
         Ok(json!({"run": id, "job": id, "chat_id": chat_id, "attachments": shown_files}))
+    }
+
+    /// The files a question set aside was asked with: what its AI was told of them, and what the page shows.
+    fn files_of(&self, chat: i64, q: &crate::recordings::Said) -> (String, Vec<Value>) {
+        let meta: Value = serde_json::from_str(&q.meta).unwrap_or_default();
+        let shown = meta["attachments"].as_array().cloned().unwrap_or_default();
+        if shown.is_empty() {
+            return (String::new(), shown);
+        }
+        let told = self
+            .db
+            .list(Some(chat), 200)
+            .unwrap_or_default()
+            .into_iter()
+            .find(|r| {
+                r.question == q.content
+                    && r.options["attached"]
+                        .as_str()
+                        .is_some_and(|a| !a.is_empty())
+            })
+            .and_then(|r| r.options["attached"].as_str().map(str::to_string))
+            .unwrap_or_default();
+        (told, shown)
     }
 
     fn spawn(self: &Arc<Self>, id: String, o: Options, st: State, history: Vec<Value>) {
@@ -2011,6 +2139,9 @@ impl Ask {
             return Err("that question is still running".into());
         }
         let mut row = self.db.get(id)?.ok_or("no such question")?;
+        if self.db.put_away(row.chat_id, id)? {
+            return Err("that question is in another version: show it first, then go on".into());
+        }
         let mut o: Options =
             serde_json::from_value(row.options.clone()).map_err(|e| e.to_string())?;
         let mut st: State = self

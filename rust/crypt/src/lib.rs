@@ -10,13 +10,15 @@ use std::io::{self, Read, Seek, SeekFrom, Write};
 
 use crypto_secretbox::aead::{AeadInPlace as _, KeyInit as _};
 use crypto_secretbox::{Nonce, Tag, XSalsa20Poly1305};
-use zeroize::{Zeroize, Zeroizing};
+use fusion_secret::{Secret, Zeroize, Zeroizing};
 
 pub mod door;
 pub mod serve;
 
 /// What a locked file starts with.
 pub const MAGIC: &[u8; 8] = b"RCLONE\0\0";
+/// What a file starts with that's locked with the vault's own key instead (ADR-226). The rest is the same format.
+pub const VAULT_MAGIC: &[u8; 8] = b"FVAULT1\0";
 const NONCE: usize = 24;
 const HEADER: usize = MAGIC.len() + NONCE;
 const TAG: usize = 16;
@@ -26,11 +28,11 @@ const SEALED: usize = BLOCK + TAG;
 
 /// What locks a file's contents.
 #[derive(Clone)]
-pub struct Key(Zeroizing<[u8; 32]>);
+pub struct Key(Secret);
 
 impl Key {
-    pub fn new(raw: [u8; 32]) -> Key {
-        Key(Zeroizing::new(raw))
+    pub fn new(raw: &[u8; 32]) -> Key {
+        Key(Secret::new(raw))
     }
 
     /// The key rclone makes from a crypt remote's `password` and `password2`, neither of them empty.
@@ -48,13 +50,11 @@ impl Key {
             out.as_mut_slice(),
         )
         .map_err(|e| bad(e.to_string()))?;
-        let mut raw = [0u8; 32];
-        raw.copy_from_slice(&out[..32]);
-        Ok(Key::new(raw))
+        Ok(Key(Secret::new(&out[..32])))
     }
 
     fn cipher(&self) -> XSalsa20Poly1305 {
-        XSalsa20Poly1305::new(self.0.as_slice().into())
+        XSalsa20Poly1305::new(self.0.bytes().into())
     }
 }
 
@@ -65,6 +65,11 @@ fn bad(m: impl Into<String>) -> io::Error {
 /// Whether a file that starts with these bytes is a locked one.
 pub fn is_sealed(start: &[u8]) -> bool {
     start.starts_with(MAGIC)
+}
+
+/// Whether a file that starts with these bytes is locked with the vault's own key.
+pub fn is_in_vault(start: &[u8]) -> bool {
+    start.starts_with(VAULT_MAGIC)
 }
 
 /// How long a locked file is, for so many bytes of contents.
@@ -105,10 +110,19 @@ pub struct Writer<W: Write> {
 }
 
 impl<W: Write> Writer<W> {
-    pub fn new(mut to: W, key: &Key) -> io::Result<Writer<W>> {
+    pub fn new(to: W, key: &Key) -> io::Result<Writer<W>> {
+        Writer::starting(MAGIC, to, key)
+    }
+
+    /// A file of the vault, locked with its own key.
+    pub fn vault(to: W, key: &Key) -> io::Result<Writer<W>> {
+        Writer::starting(VAULT_MAGIC, to, key)
+    }
+
+    fn starting(magic: &[u8; 8], mut to: W, key: &Key) -> io::Result<Writer<W>> {
         let mut first = [0u8; NONCE];
         getrandom::fill(&mut first).map_err(|e| io::Error::other(e.to_string()))?;
-        to.write_all(MAGIC)?;
+        to.write_all(magic)?;
         to.write_all(&first)?;
         Ok(Writer {
             to,
@@ -189,7 +203,7 @@ impl<R: Read + Seek> Opened<R> {
         let len = contents_len(size).ok_or_else(|| bad("the locked file isn't whole"))?;
         let mut header = [0u8; HEADER];
         from.read_exact(&mut header)?;
-        if !is_sealed(&header) {
+        if !is_sealed(&header) && !is_in_vault(&header) {
             return Err(bad("not a locked file"));
         }
         let mut first = [0u8; NONCE];

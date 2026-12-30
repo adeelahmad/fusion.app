@@ -70,14 +70,14 @@ export default function FoldersPage() {
   return (
     <Page>
       <PageHeader title="Search a folder" />
-      <p className="fu-findnote">Notes, code and other text files in the folders you let Ask read, searched where they are. Nothing is copied into your library.</p>
+      <p className="fu-findnote">Notes, code and other text files in the folders you let Chats read, searched where they are. Nothing is copied into your library.</p>
       <ErrorNote error={listError} onRetry={reload} />
       {!all && !listError && <Loading />}
       {all && !any && (
         <p className="fu-findnone">No folder is picked yet. <a className="fu-link" href="/settings/ask" onClick={e => {
           e.preventDefault();
           navigate('/settings/ask');
-        }}>Add one in Settings › Ask</a>, under Folders on this computer.</p>
+        }}>Add one in Settings › Search and chats</a>, under Folders on this computer.</p>
       )}
       {any && (
         <form className="fu-folderform" onSubmit={e => {

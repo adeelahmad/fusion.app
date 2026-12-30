@@ -51,7 +51,7 @@ export default function NodePage({nid}: {nid: string}) {
         e.preventDefault();
         navigate('/graph');
       }}>The graph</a><span aria-hidden="true">›</span></>}
-        actions={d => <Btn onPress={() => navigate(`/ask?q=${encodeURIComponent(`Tell me about ${d?.name || 'it'}: who or what it is, what is said about it, and how it connects to others.`)}`)}>Ask about it</Btn>} />
+        actions={d => <Btn onPress={() => navigate(`/chats?q=${encodeURIComponent(`Tell me about ${d?.name || 'it'}: who or what it is, what is said about it, and how it connects to others.`)}`)}>Ask about it</Btn>} />
     );
   }
   return <OtherNode nid={nid} />;
@@ -82,7 +82,7 @@ function OtherNode({nid}: {nid: string}) {
         actions={info ? (
           <>
             {info.kind === 'voice' && <Btn onPress={() => navigate(`/people/${encodeURIComponent(info.voice.name)}`)}>{`${info.voice.name}’s page`}</Btn>}
-            <Btn onPress={() => navigate(`/ask?q=${encodeURIComponent(`Tell me about ${name}: who or what it is, what is said about it, and how it connects to others.`)}`)}>Ask about it</Btn>
+            <Btn onPress={() => navigate(`/chats?q=${encodeURIComponent(`Tell me about ${name}: who or what it is, what is said about it, and how it connects to others.`)}`)}>Ask about it</Btn>
           </>
         ) : undefined} />
       {res.error && <p className={style({font: 'body', color: 'negative'})}>{res.error.message}</p>}

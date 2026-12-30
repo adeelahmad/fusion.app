@@ -1,12 +1,13 @@
 //! `/api/my-notes…` and the pages' saves and versions (ADR-198), behind the API's guard as every route is.
 //!
 //! - `GET /api/my-notes` (`under=x12`): the tree a level at a time, with the starred, the recent and how many there are.
-//! - `POST /api/my-notes` `{title?, text?, parent?, template?, icon?}`; `POST /api/my-notes/today`.
+//! - `POST /api/my-notes` `{title?, text?, parent?, template?, icon?, canvas?}`; `POST /api/my-notes/today`.
 //! - `GET /api/my-notes/find?q=`, `GET /api/my-notes/templates`, `GET /api/my-notes/trash`.
 //! - `GET|PATCH|DELETE /api/my-notes/{ref}`: `{title, parent, before, icon, starred, template}`; to the trash, or for
 //!   good with `for_good=1`.
 //! - `POST /api/my-notes/{ref}/copy`, `…/restore` (out of the trash), `…/add` (`{text}`), `…/leave` (a new note
 //!   left empty goes).
+//! - `POST /api/my-notes/{ref}/words` `{find, with, every?}` changes some of its words, `{text}` all of them.
 //! - `GET /api/my-notes/{ref}/markdown`, `GET /api/my-notes/{ref}/download` (`under=1`: with what's under it).
 //! - `GET|PUT /api/pages/{target}`: a page opened and saved; `GET /api/pages/{target}/versions`, one of them, and
 //!   `POST …/versions/{id}/restore`.
@@ -27,12 +28,15 @@ use crate::files::{self, New};
 use crate::save::{self, Sent};
 use crate::templates;
 use crate::tree::{self, Note};
+use crate::words::{self, Swap};
 
-pub const ROUTES: [&str; 20] = [
+pub const ROUTES: [&str; 23] = [
     "GET /api/my-notes",
     "POST /api/my-notes",
     "POST /api/my-notes/today",
     "GET /api/my-notes/find",
+    "GET /api/my-notes/all",
+    "GET /api/my-notes/days",
     "GET /api/my-notes/templates",
     "GET /api/my-notes/trash",
     "DELETE /api/my-notes/trash",
@@ -42,6 +46,7 @@ pub const ROUTES: [&str; 20] = [
     "POST /api/my-notes/{ref}/copy",
     "POST /api/my-notes/{ref}/restore",
     "POST /api/my-notes/{ref}/add",
+    "POST /api/my-notes/{ref}/words",
     "POST /api/my-notes/{ref}/leave",
     "GET /api/my-notes/{ref}/markdown",
     "GET /api/my-notes/{ref}/download",
@@ -213,7 +218,18 @@ fn answer(api: &Arc<Api>, route: &str, req: &Request) -> Result<Reply> {
             }),
         },
         "POST /api/my-notes" => make(api, &st, &body(req)?)?,
-        "POST /api/my-notes/today" => today(api, &st)?,
+        "POST /api/my-notes/today" => today(api, &st, word(&body(req)?, "day"))?,
+        "GET /api/my-notes/all" => every(&st, req)?,
+        "GET /api/my-notes/days" => {
+            let (from, to) = (
+                req.q("from").unwrap_or_default(),
+                req.q("to").unwrap_or_default(),
+            );
+            if !is_day(from) || !is_day(to) {
+                return Err(db::value_error("from and to: days, such as 2026-12-29"));
+            }
+            json!({"notes": all(&tree::days(&st, from, to)?)})
+        }
         "GET /api/my-notes/find" => {
             let mut items = Vec::new();
             for n in tree::named(&st, req.q("q").unwrap_or_default(), 20)? {
@@ -269,6 +285,9 @@ fn answer(api: &Arc<Api>, route: &str, req: &Request) -> Result<Reply> {
             route.rsplit('/').next().unwrap_or_default(),
             &body(req)?,
         )?,
+        "POST /api/my-notes/{ref}/words" => {
+            reworded(api, &st, &tree::get(&st, which)?, &body(req)?)?
+        }
         "GET /api/my-notes/{ref}/markdown" => {
             let n = tree::get(&st, which)?;
             json!({"ref": n.name(), "title": n.title, "markdown": files::markdown(&st, &home(api), &n)?})
@@ -311,6 +330,10 @@ fn answer(api: &Arc<Api>, route: &str, req: &Request) -> Result<Reply> {
             let target = req.param("target");
             save::restore(&st, target, req.int_param("id")?)?;
             if let Some(n) = tree::find(&st, target)? {
+                // (words written anew are only in the file till someone opens them: the page has them again)
+                if n.sha.is_empty() && n.resource.is_some() {
+                    files::hold(&st, &n)?;
+                }
                 called(&st, &n)?;
                 changed(api);
             }
@@ -482,6 +505,19 @@ fn make(api: &Arc<Api>, st: &Arc<Store>, b: &Map<String, Value>) -> Result<Value
             day: None,
         },
     )?;
+    if b.get("canvas").and_then(Value::as_bool) == Some(true) {
+        fusion_reads::pages::put(
+            st,
+            &n.name(),
+            &fusion_reads::pages::Changes {
+                state: None,
+                text: None,
+                title: None,
+                mode: Some(s("edgeless")),
+                links: None,
+            },
+        )?;
+    }
     Ok(n.json())
 }
 
@@ -527,10 +563,73 @@ fn copy(
     tree::get(st, &n.name())
 }
 
-/// Today's note, made the first time it's asked for.
-fn today(api: &Arc<Api>, st: &Arc<Store>) -> Result<Value> {
+/// All the notes in one list, narrowed and in the order asked for: a page of them, each with where it is and its tags.
+fn every(st: &Arc<Store>, req: &Request) -> Result<Value> {
+    let said = |k: &str| req.q(k).unwrap_or_default().trim().to_string();
+    let sort = said("sort");
+    if !["", "changed", "created", "title"].contains(&sort.as_str()) {
+        return Err(db::value_error("sort: changed, created or title"));
+    }
+    let collection = said("collection");
+    let w = tree::Wanted {
+        q: said("q"),
+        tag: said("tag"),
+        collection: if collection.is_empty() {
+            None
+        } else {
+            Some(
+                collection
+                    .parse()
+                    .map_err(|_| db::value_error("collection: its number"))?,
+            )
+        },
+        app: said("app"),
+        starred: said("starred") == "1",
+        sort,
+        back: said("back") == "1",
+        from: req.int_query("offset", 0)?,
+        most: req.int_query("limit", 100)?,
+    };
+    let (notes, total) = tree::listed(st, &w)?;
+    let mut items = Vec::new();
+    for n in &notes {
+        let mut v = n.json();
+        let place: Vec<String> = tree::above(st, n)?.into_iter().map(|x| x.title).collect();
+        v["where"] = json!(place.join(" › "));
+        v["created"] = json!(n.created);
+        v["tags"] = json!(tree::tags(st, n)?);
+        items.push(v);
+    }
+    let mut out = json!({"notes": items, "total": total});
+    if w.from == 0 {
+        out["kinds"] = tree::kinds(st)?;
+    }
+    Ok(out)
+}
+
+/// `2026-12-29`, a day there is.
+fn is_day(t: &str) -> bool {
+    let p: Vec<u32> = t.split('-').filter_map(|x| x.parse().ok()).collect();
+    let [y, m, d] = p.as_slice() else {
+        return false;
+    };
+    let long = match m {
+        2 if y % 4 == 0 && (y % 100 != 0 || y % 400 == 0) => 29,
+        2 => 28,
+        4 | 6 | 9 | 11 => 30,
+        _ => 31,
+    };
+    t.len() == 10 && (1..=12).contains(m) && (1..=long).contains(d)
+}
+
+/// A day's note (today's, when no day is said), made the first time it's asked for.
+fn today(api: &Arc<Api>, st: &Arc<Store>, day: &str) -> Result<Value> {
     tree::ensure(st)?;
-    let day = fusion_reads::ai::local_date(fusion_catalogue::clock::time(), false)?;
+    let day = match day {
+        "" => fusion_reads::ai::local_date(fusion_catalogue::clock::time(), false)?,
+        d if is_day(d) => d.to_string(),
+        _ => return Err(db::value_error("day: such as 2026-12-29")),
+    };
     if let Some(r) = db::one(
         st,
         "SELECT id FROM note_tree WHERE day = ?",
@@ -700,6 +799,54 @@ fn rename(api: &Arc<Api>, st: &Arc<Store>, n: &Note, title: &str) -> Result<()> 
     called(st, &tree::get(st, &target)?)?;
     tell(api, json!({"type": "page", "target": target}));
     Ok(())
+}
+
+/// Some of a note's words changed for others, or all of them written anew.
+fn reworded(api: &Arc<Api>, st: &Arc<Store>, n: &Note, b: &Map<String, Value>) -> Result<Value> {
+    if n.resource.is_none() || n.trashed.is_some() {
+        return Err(db::value_error(
+            "Words can be changed in a note that isn't in the trash.",
+        ));
+    }
+    let roots = fusion_files::roots::roots(api, st)?;
+    let _one = files_held();
+    let (times, kept, anew) = match b.get("text").and_then(Value::as_str) {
+        Some(_) if b.contains_key("find") => {
+            return Err(db::value_error(
+                "Give find and with to change some words, or text to write the whole note anew. Not both.",
+            ));
+        }
+        Some(text) => {
+            fusion_reads::budget::check_api(api, text.len() as u64)?;
+            (1, words::anew(st, &home(api), &roots, n, text)?, true)
+        }
+        None => {
+            let Some(with) = b.get("with").and_then(Value::as_str) else {
+                return Err(db::value_error(
+                    "with: the words to put there (empty takes them out)",
+                ));
+            };
+            let w = Swap {
+                find: word(b, "find"),
+                with,
+                every: b.get("every").and_then(Value::as_bool) == Some(true),
+            };
+            let (times, kept) = words::swap(st, &home(api), &roots, n, &w)?;
+            (times, kept, false)
+        }
+    };
+    // (an editor that has the page open takes some words in; written anew, it opens again)
+    let reopen = anew || kept.name() == "file";
+    tell(
+        api,
+        json!({"type": "page", "target": n.name(), "reopen": reopen}),
+    );
+    changed(api);
+    let mut v = tree::get(st, &n.name())?.json();
+    v["changed"] = json!(times);
+    // where what it said is kept: the page's versions, or the file's
+    v["earlier"] = json!(kept.name());
+    Ok(v)
 }
 
 fn act(

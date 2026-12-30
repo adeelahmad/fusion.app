@@ -27,8 +27,8 @@ verified emotional state.
 - They come as lines are transcribed, or afterwards: **Listen for emotions and sounds** on the Mood and sounds tab,
   or from a recording's **Reprocess** (tick *Listen for emotions and sounds*). SenseVoice
   downloads once (240 MB).
-- These are the existing SenseVoice line tags, kept as they are. Fusion adds no new node that guesses emotion, age,
-  gender or other traits from faces or voices.
+- Lines that sound happy, sad, angry, afraid, disgusted or surprised also come up on
+  [To review](to-review.md#gender-and-feelings), where you say whether that's right.
 
 In the demo, the voices are synthetic, so SenseVoice hears background music but no emotion; on real recordings it
 tags most lines.

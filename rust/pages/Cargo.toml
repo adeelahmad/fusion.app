@@ -29,6 +29,7 @@ flate2 = "1"
 
 [dev-dependencies]
 tempfile = "3"
+fusion-flow = { path = "../flow" }
 
 [lints.clippy]
 all = { level = "warn", priority = -1 }

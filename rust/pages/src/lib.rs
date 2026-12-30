@@ -29,6 +29,7 @@ pub mod files;
 pub mod save;
 pub mod templates;
 pub mod tree;
+pub mod words;
 pub mod ydoc;
 
 #[cfg(test)]

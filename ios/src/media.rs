@@ -6,7 +6,9 @@ use std::sync::{Mutex, OnceLock, mpsc};
 
 use dispatch2::{DispatchQueue, MainThreadBound};
 use fusion_phone::client::Problem;
+use fusion_phone::screens::{For, Plays};
 use fusion_phone::store::Secrets;
+use fusion_phone::stream::Stream;
 use fusion_phone::{offline as files, screens};
 use objc2::rc::{Retained, Weak, autoreleasepool};
 use objc2::runtime::{AnyObject, ProtocolObject};
@@ -113,24 +115,33 @@ pub enum Source {
     Open(String, String),
     /// This app asks for it with this call, locked as every other (ADR-170).
     Locked(String),
+    /// A long video in pieces: this app asks for each with this call (ADR-212).
+    Pieces(String),
 }
 
-/// Where a recording or video is (`clean`: without its noise), and whether it has a picture.
-pub fn source(id: &str, clean: bool) -> Result<(Source, bool), Problem> {
+/// What answers a player for as long as it plays.
+pub enum Behind {
+    Nothing,
+    Fetches(#[expect(dead_code, reason = "the player only points at it")] Retained<Fetches>),
+    Pieces(Stream),
+}
+
+/// Where a recording or video is (`clean`: its sound without its noise), and what it is.
+pub fn source(id: &str, clean: bool, to: For) -> Result<(Source, Plays), Problem> {
     let token = Keychain.token().ok_or(Problem::Unpaired)?;
     with_fusion(|c, _| {
-        let call = screens::plays(c, id)?;
-        let film = call.contains("video=1");
-        let call = if clean {
-            format!("{call}&clean=1")
-        } else {
-            call
-        };
-        if c.locks() {
-            return Ok((Source::Locked(call), film));
+        let mut plays = screens::plays(c, id, if clean { For::Hearing } else { to })?;
+        if plays.pieces {
+            return Ok((Source::Pieces(plays.call.clone()), plays));
         }
-        c.address(&call)
-            .map(|a| (Source::Open(reached(&a), token), film))
+        if clean {
+            plays.call.push_str("&clean=1");
+        }
+        if c.locks() {
+            return Ok((Source::Locked(plays.call.clone()), plays));
+        }
+        c.address(&plays.call)
+            .map(|a| (Source::Open(reached(&a), token), plays))
             .ok_or(Problem::Unreachable)
     })
 }
@@ -151,12 +162,26 @@ fn cookie(url: &NSURL, token: &str) -> Option<Retained<NSHTTPCookie>> {
 }
 
 /// What a player plays from there, and what must be kept for as long as it does.
-pub fn item(
-    from: &Source,
-    mtm: MainThreadMarker,
-) -> Option<(Retained<AVPlayerItem>, Option<Retained<Fetches>>)> {
+pub fn item(from: &Source, mtm: MainThreadMarker) -> Option<(Retained<AVPlayerItem>, Behind)> {
     match from {
-        Source::Open(address, token) => Some((open_item(address, token, mtm)?, None)),
+        Source::Open(address, token) => Some((open_item(address, token, mtm)?, Behind::Nothing)),
+        Source::Pieces(call) => {
+            // SAFETY: from now on, writing to a player that went away is an error like any other instead of the app's
+            // end; nothing here waits for that signal
+            unsafe { libc::signal(libc::SIGPIPE, libc::SIG_IGN) };
+            let call = call.clone();
+            let stream = Stream::open(move |part| {
+                with_fusion(|c, _| c.fresh(&format!("{call}&part={part}")))
+            })
+            .ok()?;
+            let url = NSURL::URLWithString(&ns(&stream.address()))?;
+            // SAFETY: made on the main thread, with no options
+            let item = unsafe {
+                let asset = AVURLAsset::URLAssetWithURL_options(&url, None);
+                AVPlayerItem::playerItemWithAsset(&asset, mtm)
+            };
+            Some((item, Behind::Pieces(stream)))
+        }
         Source::Locked(call) => {
             // (an address of a kind iOS doesn't know, so that it asks this app)
             let url = NSURL::URLWithString(&ns("fusion-sealed://fusion/media"))?;
@@ -171,7 +196,7 @@ pub fn item(
                     .setDelegate_queue(Some(ProtocolObject::from_ref(&*fetches)), Some(&queue));
                 Some((
                     AVPlayerItem::playerItemWithAsset(&asset, mtm),
-                    Some(fetches),
+                    Behind::Fetches(fetches),
                 ))
             }
         }

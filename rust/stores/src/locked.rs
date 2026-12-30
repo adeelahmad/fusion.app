@@ -83,7 +83,7 @@ fn gone(p: &Path) -> Result<()> {
 }
 
 /// `keys.json`'s contents as serde has them, and back.
-fn plain(doc: &Py) -> Value {
+pub(crate) fn plain(doc: &Py) -> Value {
     pycompat::json_dumps(doc, true)
         .ok()
         .and_then(|t| serde_json::from_str(&t).ok())
@@ -96,7 +96,7 @@ fn doc_of(marker: &Value) -> Option<Py> {
 
 /// The databases there are: the home's own, the clipboard's, the passages', the catalogue wherever it is, and its
 /// fingerprints'.
-fn databases(h: &Here) -> Vec<PathBuf> {
+pub fn databases(h: &Here) -> Vec<PathBuf> {
     let mut all: Vec<PathBuf> = std::fs::read_dir(&h.home)
         .into_iter()
         .flatten()
@@ -105,7 +105,12 @@ fn databases(h: &Here) -> Vec<PathBuf> {
         .filter(|p| p.extension().is_some_and(|x| x == "db"))
         .collect();
     all.push(h.home.join("clips").join("clips.db"));
-    all.push(fusion_reads::rag::vectors_path(&h.home));
+    let vectors = fusion_reads::rag::vectors_path(&h.home);
+    // (the words of the folders searched where they are)
+    all.push(vectors.with_file_name("folders.db"));
+    all.push(vectors);
+    // (what your other devices sent)
+    all.push(h.home.join("sync").join("theirs.db"));
     let catalogue = offsite::catalogue(h).unwrap_or_else(|| h.home.join("pytts.db"));
     all.push(offsite::prints_folder(&catalogue).join("index.db"));
     all.push(catalogue);
@@ -180,10 +185,6 @@ fn here(env: &Env, config: Option<String>, db: Option<String>) -> Option<Here> {
     Some(Here::new((*api.cfg().ok()?).clone(), env.clone(), home))
 }
 
-fn key_of(keys: &Keys) -> [u8; 32] {
-    keys.secret()
-}
-
 /// The key of the files Fusion makes; `lock`: new ones are locked.
 fn use_files_key(h: &Here, lock: bool) {
     if let Some(k) = backup::local_keys_of(h, FILES) {
@@ -203,7 +204,7 @@ pub fn take_key(env: &Env, config: Option<String>, db: Option<String>) {
     match &marker {
         Some(m) => match mine() {
             Some(k) if m["keys"]["key_id"] == k.key_id.as_str() => {
-                fusion_db::use_key(key_of(&k), m["off"] != true);
+                fusion_db::use_key(k.secret(), m["off"] != true);
                 use_files_key(&h, m["off"] != true);
             }
             _ => fusion_db::no_key(
@@ -217,7 +218,7 @@ pub fn take_key(env: &Env, config: Option<String>, db: Option<String>) {
                 .filter(|p| p.is_file())
                 .is_some_and(|p| matches!(fusion_db::kind(p), Ok(fusion_db::Kind::Locked)));
             if locked && let Some(k) = mine() {
-                fusion_db::use_key(key_of(&k), true);
+                fusion_db::use_key(k.secret(), true);
                 use_files_key(&h, true);
                 let _ = mark(&h, false); // (tried again at the next start)
             } else if read(&h, ASKED).is_some_and(|a| a["files"].is_string())
@@ -345,6 +346,9 @@ pub fn status(h: &Here) -> Result<Value> {
             "waiting": asked["want"],
             "error": asked["error"],
             "missing": missing(h),
+            // (the key in a file of the home, beside what it opens: whoever has the disk has both)
+            "key_beside": !fusion_config::vault::active(&h.home),
+            "old_passphrase": backup::old_passphrase(h),
         },
         "files": {
             "state": asked["files"],
@@ -437,7 +441,7 @@ fn change_over(
 ) -> Result<()> {
     let keys = backup::local_keys_of(h, PURPOSE)
         .ok_or_else(|| err("the archive's key isn't on this computer"))?;
-    let key = key_of(&keys);
+    let key = keys.secret();
     let want = if lock {
         fusion_db::Kind::Locked
     } else {
@@ -480,7 +484,7 @@ fn change_over(
             todo.len()
         ));
         let keep = lock.then(|| fusion_db::beside(p, READABLE));
-        fusion_db::change(p, &key, lock, keep.as_deref()).map_err(sql(p))?;
+        fusion_db::change(p, key, lock, keep.as_deref()).map_err(sql(p))?;
     }
     if !lock {
         gone(&h.home.join(MARKER))?;
@@ -531,7 +535,37 @@ pub fn forget_readable(h: &Here) -> Result<usize> {
 
 /// Where the files Fusion makes are, below the home (what people had it make, and what it read, have settings of their
 /// own for where they go).
-const OURS: [&str; 6] = ["mail", "shared", "datasets", "evals", "tune", "calendars"];
+const OURS: [&str; 12] = [
+    "mail",
+    "shared",
+    "datasets",
+    "evals",
+    "tune",
+    "calendars",
+    "agents",
+    "labels",
+    "hooks/payloads",
+    // (channels read in, and tables sent to be looked through)
+    CHANNELS,
+    TABLES,
+    // (of a conversation's folder, what the person attached: the rest is its shell's own)
+    CHATS,
+];
+const CHATS: &str = "ask-chats";
+const CHANNELS: &str = "mattermost";
+const TABLES: &str = "data";
+/// The largest locked SQLite file opened: it's held in memory, so a larger one sent to be looked through isn't locked.
+pub const IN_MEMORY: u64 = 1 << 30;
+/// Grows when [`OURS`] does: an archive that was locked before is looked through again, whatever its files' times.
+const ALL: u32 = 2;
+/// Files at the top of the home that hold the person's own words, or say what they read, look for and care about.
+const OURS_AT_TOP: [&str; 5] = [
+    "dictionary.json",
+    "feeds.json",
+    "feeds-seen.json",
+    "data.json",
+    "mail-important.json",
+];
 /// Below those: other people's programs and models, and their data. They're worked on by programs that know nothing of
 /// Fusion's lock, and hold nothing of the person's, but Label Studio's own.
 const NOT_OURS: [&str; 6] = [
@@ -543,8 +577,37 @@ const NOT_OURS: [&str; 6] = [
     "tune/label-studio",
 ];
 
+/// Whether a file's name says it's a recording: transcribing works on the file itself, so one somebody sent in a channel
+/// stays an ordinary file, as every recording does.
+pub fn a_recording(name: &str) -> bool {
+    use fusion_reads::sources::{AUDIO_EXTS, VIDEO_EXTS};
+    Path::new(name).extension().is_some_and(|x| {
+        AUDIO_EXTS
+            .iter()
+            .chain(&VIDEO_EXTS)
+            .any(|e| x.eq_ignore_ascii_case(e))
+    })
+}
+
+/// A database sent to be looked through that's too large to be opened from memory.
+fn too_large(h: &Here, rel: &Path) -> bool {
+    let p = h.home.join(rel);
+    rel.extension().is_some_and(|e| {
+        ["db", "sqlite", "sqlite3", "db3"]
+            .iter()
+            .any(|x| e.eq_ignore_ascii_case(x))
+    }) && std::fs::metadata(&p).is_ok_and(|m| m.len() > IN_MEMORY)
+        && !door::looks_locked(&p)
+}
+
 /// Whether a file below [`OURS`] stays as it is: someone else's, or keys, which the vault keeps and reads itself.
-fn left(rel: &Path) -> bool {
+fn left(h: &Here, rel: &Path) -> bool {
+    if rel.starts_with(CHANNELS) {
+        return a_recording(&rel.to_string_lossy());
+    }
+    if rel.starts_with(TABLES) {
+        return too_large(h, rel);
+    }
     NOT_OURS.iter().any(|d| rel.starts_with(d))
         || fusion_config::vault::FILES
             .iter()
@@ -560,10 +623,23 @@ fn stores(h: &Here) -> [fusion_resources::DerivedStore; 2] {
 pub(crate) fn follows(h: &Here, p: &Path) -> bool {
     stores(h).iter().any(|s| p.starts_with(&s.root))
         || p.strip_prefix(&h.home).is_ok_and(|rel| {
-            OURS.iter().any(|d| rel.starts_with(d)) && !left(rel)
+            OURS_AT_TOP.iter().any(|f| rel == Path::new(f))
+                || OURS.iter().any(|d| rel.starts_with(d)) && !left(h, rel)
+            && (!rel.starts_with(CHATS) || rel.components().nth(2).is_some_and(|c| c.as_os_str() == "files"))
             // (of an account's folder, the messages: where its watcher is, it reads and writes itself)
             && (!rel.starts_with("mail") || p.extension().is_some_and(|e| e == "eml"))
         })
+}
+
+/// Where each conversation keeps what was attached to it.
+fn attached(h: &Here) -> Vec<PathBuf> {
+    std::fs::read_dir(h.home.join(CHATS))
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|e| e.path().join("files"))
+        .filter(|p| p.is_dir())
+        .collect()
 }
 
 /// The files Fusion made, but for what it read (its own store): few enough to look through at each start.
@@ -575,15 +651,22 @@ fn made(h: &Here) -> Vec<PathBuf> {
             .into_iter()
             .map(|m| m.1),
     );
-    let kept = OURS.iter().filter(|d| **d != "mail");
+    out.extend(
+        OURS_AT_TOP
+            .iter()
+            .map(|f| h.home.join(f))
+            .filter(|p| p.is_file()),
+    );
+    let kept = OURS.iter().filter(|d| **d != "mail" && **d != CHATS);
     let mut dirs: Vec<PathBuf> = kept.map(|d| h.home.join(d)).collect();
+    dirs.extend(attached(h));
     // (posters, copies of videos made for the browser, tracks taken out of recordings, and small copies of photos)
     dirs.extend(["web", "tracks", "gallery"].map(|d| h.cache.join(d)));
     for d in dirs {
         out.extend(
             door::below(&d)
                 .into_iter()
-                .filter(|p| p.strip_prefix(&h.home).map_or(true, |rel| !left(rel))),
+                .filter(|p| p.strip_prefix(&h.home).map_or(true, |rel| !left(h, rel))),
         );
     }
     out
@@ -624,7 +707,7 @@ static OF: AtomicUsize = AtomicUsize::new(0);
 /// on later. How many were changed.
 pub fn settle_files(h: &Here) -> Result<usize> {
     let asked = read(h, ASKED).unwrap_or(Value::Null);
-    let whole = asked["all"] == true;
+    let whole = asked["all"] == ALL;
     let (lock, all) = match asked["files"].as_str() {
         Some("lock") => (true, true),
         Some("open") => (false, true),
@@ -690,7 +773,7 @@ pub fn settle_files(h: &Here) -> Result<usize> {
     {
         asked["files"] = json!(if lock { "locked" } else { "opened" });
         asked["clips"] = json!(lock);
-        asked["all"] = json!(lock);
+        asked["all"] = if lock { json!(ALL) } else { Value::Null };
         asked["swept"] = json!(began);
     }
     write(h, ASKED, &asked)?;
@@ -739,9 +822,23 @@ pub fn started(
         .filter(|p| p.is_file())
         .map(|p| fusion_catalogue::Store::new(&p.to_string_lossy()).and_then(|s| s.open()))
         .transpose()
-        .and_then(|st| st.map_or(Ok(0), |st| crate::vault::finish(&h, &st)));
+        .and_then(|st| {
+            // (and a vault with a lock of its own that was open)
+            crate::vault_lock::started(&h, || {
+                st.map_or(Ok(0), |st| crate::vault::finish(&h, &st))
+                    .map(|_| ())
+            })
+        });
     if let Err(e) = went {
         log(&format!("the vault: {}", e.message));
+    }
+    // (attachments a shell worked on when Fusion was stopped)
+    if door::locking() {
+        for d in attached(&h) {
+            if let Err(e) = door::lock_up(&d) {
+                log(&format!("{}: {e}", d.display()));
+            }
+        }
     }
     lock_logs(&h, false);
     settle_files_in_background(h, log);
@@ -763,6 +860,14 @@ pub fn closing(env: &Env, config: Option<String>, db: Option<String>) {
         && let Some(h) = here(env, config, db)
     {
         lock_logs(&h, true);
+        if door::vault_is_open()
+            && let Err(e) = crate::vault_lock::close(&h)
+        {
+            eprintln!(
+                "fusion: the vault couldn't be locked: {}. It is as Fusion starts next",
+                e.message
+            );
+        }
     }
 }
 
@@ -789,7 +894,7 @@ pub fn settle(h: &Here, p: &Path, from: &Keys) -> Result<()> {
     };
     if let Some(mine) = backup::local_keys_of(h, PURPOSE) {
         if mine.key_id != theirs.key_id {
-            fusion_db::rekey(p, &key_of(&theirs), &key_of(&mine)).map_err(sql(p))?;
+            fusion_db::rekey(p, theirs.secret(), mine.secret()).map_err(sql(p))?;
         }
         return Ok(());
     }
@@ -1033,6 +1138,24 @@ pub(crate) mod tests {
         let base = h.home.join("tune/speech/base/m.bin");
         std::fs::create_dir_all(base.parent().unwrap_or(&root)).map_err(|e| os(&e, &base))?;
         std::fs::write(&base, WORDS).map_err(|e| os(&e, &base))?;
+        // (what the person attached to a conversation is theirs; the shell's own things beside it aren't)
+        for (f, ours) in [
+            ("ask-chats/7/files/letter.txt", true),
+            ("ask-chats/7/sandbox/bin/fusion", false),
+            ("hooks/payloads/4.json", true),
+            ("dictionary.json", true),
+            ("ask.json", false),
+            ("mattermost/a.example/Garden/2026-05-04 Garden.json", true),
+            (
+                "mattermost/a.example/Garden/2026-05-04 hum (a1b2c3).M4A",
+                false,
+            ),
+            ("mattermost.json", false),
+            ("data/tides.csv", true),
+            ("data/tides.db", true),
+        ] {
+            assert_eq!(follows(&h, &h.home.join(f)), ours, "{f}");
+        }
         // (nor keys, where the computer has no store for them)
         let keys = h.home.join("tune/hub.json");
         std::fs::write(&keys, "{}").map_err(|e| os(&e, &keys))?;

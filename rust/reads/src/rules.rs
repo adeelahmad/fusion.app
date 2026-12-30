@@ -1000,6 +1000,16 @@ pub fn fts_term(text: &str, phrase: bool, column: Option<&str>) -> String {
     }
 }
 
+/// A whole full-text query for one word or phrase, in either spelling of its dotted letters
+/// ([`pycompat::other_spelling`]).
+pub fn fts_either(text: &str, phrase: bool) -> String {
+    let q = fts_term(text, phrase, None);
+    match pycompat::other_spelling(text) {
+        Some(o) => format!("{q} OR {}", fts_term(&o, phrase, None)),
+        None => q,
+    }
+}
+
 /// Words within `within` words of each other, as the full-text index asks it.
 pub fn near_fts(value: &Py, within: i64) -> R<String> {
     let parts: Vec<String> = terms(value)?

@@ -3,7 +3,8 @@
 Fusion keeps its own things in one folder: its databases, settings, models, email and the files it makes. It's
 `~/.config/fusion` unless you choose another. Your recordings, photos and documents stay in your own folders.
 
-You can move Fusion's folder to another drive, and set the most room it may take. Both are in **Settings › Storage**.
+You can move Fusion's folder to another drive, and set the most room it may take. Both are in **Settings › Storage › Place and size limit**.
+To see what takes the room and free some, read [Free up space](storage.md).
 
 ## Move it
 
@@ -15,7 +16,7 @@ You can move Fusion's folder to another drive, and set the most room it may take
    switches.
 
 Fusion compares every file it copied with the old one before it switches. If the computer stops or the drive comes loose
-halfway, the old folder is still the one in use: open Storage and press **Go on**, or **Stop the move**.
+halfway, the old folder is still the one in use: open **Place and size limit** and press **Go on**, or **Stop the move**.
 
 The old folder stays, renamed, until you press **Delete the old folder**. On the same drive nothing is copied: the folder is
 only renamed.
@@ -50,7 +51,7 @@ keeps](encryption.md) (its files' names and sizes still show), or encrypt the dr
 
 ## Limit how much it takes
 
-Under **What Fusion uses** you see what takes the room. Type the most it may take, in GB, and press **Save limit**.
+Under **Size limit**, type the most Fusion may take, in GB, and press **Save limit**.
 Everything counts: databases, models, email, copies.
 
 At the limit, Fusion:
@@ -62,7 +63,7 @@ At the limit, Fusion:
 It never deletes anything of yours to make room. New email waits in your mailbox, a phone keeps what it recorded, and a
 recording that has started is never cut short, so Fusion can go a little over the limit. Copies made before an update aren't stopped either.
 
-**Local storage**, further down the page, is a second limit on only the files Fusion fetches and makes.
+**Local storage**, under **Storage › Drives and cloud stores**, is a second limit on only the files Fusion fetches and makes.
 
 The old folder of a move isn't counted.
 

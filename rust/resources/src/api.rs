@@ -17,13 +17,15 @@ use crate::highlights;
 use crate::model::{Kind, Origin, Ref};
 use crate::read::{self, Cursor, DEFAULT_LIMIT, Filter};
 
-pub const ROUTES: [&str; 32] = [
+pub const ROUTES: [&str; 35] = [
     "GET /api/resources",
     "GET /api/resources/frames",
     "GET /api/resources/{id}/frames",
     "GET /api/resources/results",
     "POST /api/resources/find",
     "GET /api/resources/{id}/analysis",
+    "GET /api/resources/{id}/objects",
+    "GET /api/resources/objects",
     "GET /api/resources/kinds",
     "GET /api/resources/search",
     "GET /api/resources/{id}",
@@ -31,6 +33,7 @@ pub const ROUTES: [&str; 32] = [
     "GET /api/resources/{id}/derivatives/{did}/file",
     "DELETE /api/resources/{id}/derivatives/{did}",
     "GET /api/resources/{id}/file",
+    "GET /api/resources/{id}/stream/{part}",
     "GET /api/resources/{id}/parts",
     "POST /api/resources/collect",
     "GET /api/resources/collections/{id}",
@@ -228,6 +231,16 @@ fn answer(api: &Arc<Api>, route: &str, req: &Request) -> Result<Reply> {
             Ref::parse(req.param("id"))?,
             threshold(req)?,
         )?)),
+        "GET /api/resources/{id}/objects" => Ok(Reply::ok(crate::objects::of(
+            &st,
+            Ref::parse(req.param("id"))?,
+        )?)),
+        "GET /api/resources/objects" => Ok(Reply::ok(crate::objects::elsewhere(
+            &st,
+            req.q("label").unwrap_or_default(),
+            req.q_given("not").map(Ref::parse).transpose()?,
+            req.int_query("limit", crate::objects::ELSEWHERE)?,
+        )?)),
         "POST /api/resources/find" => {
             let d = req.json()?;
             let path = match d.get_str("path") {
@@ -344,6 +357,7 @@ fn answer(api: &Arc<Api>, route: &str, req: &Request) -> Result<Reply> {
             Ok(Reply::ok(read::frames(&st, r, offset(req)?, limit(req)?)?))
         }
         "GET /api/resources/{id}/file" => resource_file(api, &st, req),
+        "GET /api/resources/{id}/stream/{part}" => resource_stream(api, &st, req),
         "GET /api/resources/{id}/parts" => {
             let r = Ref::parse(req.param("id"))?;
             Ok(Reply::ok(read::parts(&st, r, offset(req)?, limit(req)?)?))
@@ -444,6 +458,43 @@ fn answer(api: &Arc<Api>, route: &str, req: &Request) -> Result<Reply> {
             )?))
         }
         _ => Err(PyError::new("LookupError", format!("no route {route}"))),
+    }
+}
+
+/// `GET /api/resources/{id}/stream/{part}`: a video in pieces (HLS, `fusion_reads::pieces`), for a slow way here or a
+/// format the browser doesn't play.
+fn resource_stream(
+    api: &Arc<Api>,
+    st: &Arc<fusion_catalogue::Store>,
+    req: &Request,
+) -> Result<Reply> {
+    let r = Ref::parse(req.param("id"))?;
+    let here = crate::schema::here(st)?;
+    let found = read::resolve(st, &here, r)?;
+    let part = req.param("part");
+    if let Some(mid) = found.media_id {
+        return Ok(Reply::Raw {
+            status: 307,
+            headers: vec![(
+                "Location".into(),
+                format!("/media/{mid}/stream/{}", fusion_reads::storage::quote(part)),
+            )],
+            body: Vec::new(),
+        });
+    }
+    let path = match found.resource_id {
+        Some(rid) => db::scalar(
+            st,
+            "SELECT path FROM resources WHERE id = ? AND (kind = 'video' OR mime LIKE 'video/%')",
+            &[fusion_reads::py::int(rid)],
+        )?,
+        None => Py::None,
+    };
+    match path {
+        Py::Str(p) if !p.is_empty() => {
+            fusion_reads::files_api::stream_file(api, &p, part, &str::to_string)
+        }
+        _ => Err(db::key_error("no such video")),
     }
 }
 

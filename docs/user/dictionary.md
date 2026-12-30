@@ -33,7 +33,28 @@ the archive, files, people, pages, things to do, sums and dates.
 | Return | Inserts the text into the app you were in. What isn't a text (a file, a person, a page) opens in Fusion, and a thing to do is done there. |
 | ⌘Return | Opens where it's from in Fusion. |
 | ⌘S | Keeps something you copied, or a line, as a snippet. |
-| Esc | Closes it. |
+| Esc, or the shortcut again | Closes it, and you're back in the app you were in. |
+
+### Choose its shortcut, or replace Spotlight
+
+Press **Change** at the bottom of Quick Search, or choose **Search Shortcut…** in the Fusion menu. Pick one:
+
+- **Option+Space** (**Alt+Space** on Windows and Linux): what it starts with.
+- **Cmd+Space**, in place of Spotlight, on a Mac.
+- **Other keys**: press the ones you want. Keys that another app has are refused, and the ones you had stay.
+- **No keys**: it opens only from the menu.
+
+macOS uses Cmd+Space for Spotlight until you turn that off, and no app can do it for you. Once you pick Cmd+Space:
+
+1. Press **Open Keyboard Settings**.
+2. Choose **Keyboard Shortcuts…**, then **Spotlight**.
+3. Turn off **Show Spotlight search**, and choose **Done**.
+
+Fusion sees it within two seconds and says so. Until then your usual keys open Quick Search. Spotlight itself stays on, in the
+menu bar. To go back, pick other keys here and turn **Show Spotlight search** on again.
+
+On Linux with Wayland (Ubuntu and Fedora as they come), apps can't take keys for themselves. In the computer's own
+keyboard settings, add a shortcut that runs `fusion-desktop --search`.
 
 The first time you insert something, macOS asks to let Fusion control your computer. Turn on **Fusion** in System
 Settings › Privacy & Security › Accessibility: that's what lets it type into another app. Until then Fusion puts the

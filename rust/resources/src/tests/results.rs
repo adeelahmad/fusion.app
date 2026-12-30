@@ -122,6 +122,24 @@ fn every_nodes_results_are_found_and_drawn() -> Result<()> {
     assert_eq!(labels(&q("confidence:>0.7")?), ["car", "Ali"]);
     assert_eq!(labels(&q("confidence:<0.5 node:plugin")?), ["bicycle"]);
     assert_eq!(labels(&q("kind:faces Ali")?), ["Ali"]);
+    // what the person said about a find (fusion-confirm keeps it; a catalogue from before has none of it)
+    assert!(labels(&q("confirmed:yes")?).is_empty());
+    st.with(|db| {
+        db.executescript(
+            "CREATE TABLE confirm_finds (derivative_id INTEGER, item INTEGER, state TEXT);
+             INSERT INTO confirm_finds SELECT id, 0, 'yes' FROM derivatives WHERE data LIKE '%\"car\"%';
+             INSERT INTO confirm_finds SELECT id, 1, 'no' FROM derivatives WHERE data LIKE '%\"bicycle\"%';",
+        )
+    })?;
+    assert_eq!(labels(&q("confirmed:yes")?), ["car"]);
+    assert_eq!(labels(&q("confirmed:no")?), ["bicycle"]);
+    assert_eq!(labels(&q("node:plugin.cams.detect")?), ["car"]);
+    assert_eq!(
+        get(&list(&q("label:car")?, "hits")[0], "confirmed"),
+        &s("yes")
+    );
+    assert!(parse("confirmed:maybe").is_err());
+    st.with(|db| db.executescript("DROP TABLE confirm_finds"))?;
     let facts = q("kind:facts parked")?;
     assert_eq!(list(&facts, "hits").len(), 1);
     assert_eq!(

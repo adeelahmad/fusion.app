@@ -1,0 +1,1 @@
+- **A date in a recording, an email or a document goes on your calendar in one press.** Under an email, beside a document, and in What's in it on a recording's page, each day still to come has Add to calendar. The event has its name, time and place from the sentence it was said in, and links back to that moment. Docs: `docs/user/calendar.md`.

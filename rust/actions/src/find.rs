@@ -29,7 +29,7 @@ const QUIET: [&str; 62] = [
 fn same_as(w: &str) -> &str {
     match w {
         "photo" | "photograph" | "image" | "pic" => "picture",
-        "movie" | "film" | "clip" => "video",
+        "movie" | "film" => "video",
         "pdf" | "doc" | "paper" => "document",
         "show" | "list" | "display" | "see" | "view" => "show",
         "delete" | "drop" | "erase" | "trash" | "bin" | "discard" | "rid" | "throw" => "delete",

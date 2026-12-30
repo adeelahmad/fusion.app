@@ -244,7 +244,7 @@ pub fn origin(name: &str, labels: &Map<String, Value>) -> (String, String) {
     }
     let (by, what) = if let Some(rest) = name.strip_prefix("fusion-chat-") {
         let chat = rest.split('-').next().unwrap_or(rest);
-        ("chat", format!("Ask chat {chat}'s shell"))
+        ("chat", format!("Chat {chat}'s shell"))
     } else if name.starts_with("fusion-agent-") {
         ("flow", "agent.run's shell".to_string())
     } else if name.starts_with("fusion-cli-") {

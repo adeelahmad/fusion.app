@@ -6271,7 +6271,7 @@ nothing. People without a paid model have only that one.
    nearest the person is offered up to four. The model fills in the parts as JSON, and code drops what the person
    didn't say. Then the action runs under the mode, and the model says what came of it. An error is told as an error.
 5. **Out of reach in every mode,** as in ADR-129: the mode, answers to its own questions, budgets, keys, sign-in.
-6. **AI apps over MCP get nothing new.** The owner asked for this in Ask.
+6. **AI apps over MCP get nothing new.** The owner asked for this in Ask. *(Replaced by ADR-223 on 2026-12-30.)*
 
 **Measured** by `rust/tools/actions_try.py` with Fusion's own model, on requests nothing was tuned on
 (`asks_held_out.txt`, the fourth
@@ -6782,8 +6782,8 @@ MusicGen and YuE 2 (non-commercial weights).
 
 ## ADR-183: Ask's own model learns to turn a request into actions
 
-**Date:** 2026-12-29. **Status:** accepted for the engine, the measure and the teaching. Which model Ask starts with is the
-owner's choice and hasn't changed.
+**Date:** 2026-12-29. **Status:** accepted. The owner chose what Ask starts with on the same day: the taught 1.5B model, for
+everyone.
 
 **Context.** The owner asked for a small model (about 4 billion parameters, 4-bit) fine-tuned with Fusion itself and used for
 Ask, because Ask "really is like tool calls". Until now Ask's own model answered in two rounds: which one action, then its
@@ -6801,7 +6801,11 @@ details. It could never do two things asked at once.
 4. **It's one of the learning loops** (ADR-184): `ask_model.rs` is its `Teacher`. There's no second scheduler.
 5. **The larger model** is Qwen3 4B (Apache-2.0), run by Fusion's own engine, offered on computers with 12 GB of memory or more. It isn't
    anyone's default.
-6. **Without a taught model Ask works as it did**, two rounds and all.
+6. **The taught 1.5B model comes inside the program** (`rust/app/assets/ask`, 10.6 MB at half precision, read from memory and never
+   written to the home). It answers as `ask/fusion`. One the person taught comes before it, and has to beat it first.
+   A new `calls::WORDING` needs a new one: a test says so.
+7. **Without a taught model that fits, Ask works as it did**, two rounds and all: with the larger model until it's taught, and with
+   `models.untaught` in `ask.json` (Settings › Ask).
 
 **Measured** (149 requests, a 4-core server with no graphics card):
 
@@ -6811,10 +6815,23 @@ details. It could never do two things asked at once.
 | 1.5B, one round, not taught | 31 | 13 | 2 | 15 | 1 | 10 | 11.4 s, with other work running |
 | **1.5B, one round, taught** | **100** | 68 | 6 | 21 | 5 | 20 | 6.5 s |
 | Qwen3 4B, one round, not taught | 76 | 56 | 5 | 11 | 4 | 18 | 16.8 s, with other work running |
+| **Qwen3 4B, one round, taught** | **113** | 80 | 8 | 21 | 4 | 11 | 15.4 s |
 
 The 1.5B model was taught on 531 practice requests (two rounds, 3.6 hours on that server). It gets 34 requests right that Ask as it is gets wrong,
-and 11 the other way round: more than luck would give. It's slower, because it reads ten actions before it answers. The taught 4B
-model is still being measured; its row comes next.
+and 11 the other way round: more than luck would give. It's slower, because it reads ten actions before it answers.
+
+The 4B model was taught on the same 531 requests, once through (3.9 hours). It gets 43 right that Ask as it is gets wrong, and 7 the other
+way round. Against the taught 1.5B it's 22 and 9: better, though by less than those numbers make sure of (p = 0.03), and it
+takes more than twice as long to answer.
+
+**As it ships** (30 December, half precision, and the actions other work had added by then): 97 of 149 right, against 70 for Ask the way it was, on
+the same day's actions. At full precision it's 96. Both fell as new actions came (a new one can be nearer, or read like the one that was
+meant), so it's worth teaching again when many have. It proposes a change nobody asked for 25 times, the old way 18: a step that deletes or
+sends still asks first, and most others can be undone.
+
+**Memory.** Teaching the 4B model took 13.3 GB at its busiest the lighter way, and more than the server's 15 GB otherwise, where Fusion set aside 6.8.
+The 1.5B model takes about 7.5 GB the lighter way. `teach::room` now works it out from the model's file, and the lighter way is used
+unless the faster one fits in 60% of the computer's memory. So teaching the 4B model wants a computer with more than 16 GB; using it needs 12.
 
 **One-way doors:** the dataset's name `ask-requests` and its rows (`tool_call` with `run` or `way_of`, and `days`), and the folder
 `tune/ask/<name>/` in Fusion's home.
@@ -7346,3 +7363,726 @@ also give a calendar's address in iCalendar format (RFC 5545), and invitations i
 (Apple only, and asks for a permission); each can come later behind the same `Book`.
 
 **One-way doors:** the files in `<home>/calendars/`, the page `/calendar`, `/api/calendar`.
+
+## ADR-204: Email rules are searches, and only the person's own words decide what happens to their mail
+
+**Date:** 2026-12-30. **Status:** accepted (the owner linked Flectar Mail, Hyperbox, Mailcraft and Noura: take what makes sense; the choice and the
+names picked by the thread).
+
+**Context.** Email is a whole mail app since ADR-196. What people miss first after Gmail is tidying by itself (filters, mute, block), and the small
+things of a good one: templates, a nudge when nobody answers, a sign-in code to copy, an account set up from its address.
+
+**Decision.**
+1. **A rule is a search and what to do with what it finds,** in the language of the search box, so there's one thing to learn. It marks as read,
+   stars, or puts mail in one place. There's no rule that sends, answers or forwards: only the person sends (ADR-196), and forwarding by rule is how a
+   stolen mailbox leaks.
+2. **Rules run here, once for each new message,** through the same acts a person has, so the server and every other mail app see it and Undo works.
+   They don't run while Fusion is off. A message moved back stays (`ruled`), and mail older than a week when it comes is left alone.
+3. **Block is a rule to spam.** Mute is a mark on the conversation (`muted`); its answers go to the archive.
+4. **A reminder is on the sent message** (`nudge`): the conversation shows in the inbox when the time has come and nobody but a machine has written
+   since. Nothing is moved on the server.
+5. **Codes are found by rules** (`codes.rs`), never by a model, and shown for an hour.
+6. **An account's servers are found from the domain:** providers Fusion knows, the domain's own autoconfig file, Thunderbird's public list, then who takes its
+   mail (MX). Only the domain is sent, over HTTPS, when an address is typed whose provider isn't known. A server without TLS is never offered.
+7. **Rules, templates and searches are in `mail.json`,** three short lists: no new store.
+
+**Where it came from.** Ideas only from Flectar Mail (AGPL-3.0) and Hyperbox (GPL-3.0-or-later): Fusion is MIT, so none of their code is here.
+Mailcraft (MIT or Apache-2.0) gave the idea of search with OR and groups; the code is Fusion's own. Noura has no mail in it. New to `rust/mail` and already in the binary:
+`quick-xml` and `hickory-resolver` (MIT; MIT or Apache-2.0).
+
+**Looked at and not taken:** Sieve (few big providers let an app set it, and Gmail none), JMAP (Fastmail alone among the big ones), PGP and S/MIME
+(few people have a key; a page of its own), a model that sorts mail (rules say why).
+
+**One-way doors:** `rules`, `templates` and `searches` in `mail.json`; the columns `muted`, `ruled`, `nudge`, `code` of `mail_inbox` and `remind` of `mail_drafts`
+(mail schema 9 and 10); `/api/mail/own`, `/api/mail/rules`, `/api/mail/servers`.
+
+## ADR-207: Mattermost channels are read into files, and one shared part answers from any chat app
+
+**Date:** 2026-12-30. **Status:** accepted (the owner asked to connect any existing Mattermost channel for reading in, and to let people talk to
+Fusion there; the shape and the names picked by the thread).
+
+**Context.** The Telegram bot had its own way of asking Fusion and of writing answers. Chats exported from WhatsApp and Telegram already become
+conversations, a part a day. Mattermost has a documented API that needs no app to register, on servers people run themselves.
+
+**Decision.**
+1. **A channel's day is a file** (`<home>/mattermost/<server>/<channel>/<day> <channel>.json`, `fusion_chat: 1`), in a watched folder, so everything
+   after that is what any document gets. The day is written again when it changes. No table of messages, no queue.
+2. **The form is any chat app's,** not Mattermost's. `document.read` knows it beside WhatsApp's and Telegram's; another app only has to write it.
+3. **Read as the owner, answer as a bot.** The owner's own session sees the channels they're in; a bot only those it was added to. Either half works
+   alone. Fusion calls the server (REST and its WebSocket); no webhook, no port.
+4. **Who wrote is linked, never made** (step `chat.people`): by an email address linked to somebody, else a name that's exactly one person's.
+   `resource_people` rows with `by = 'step:chat.people'`, replaced each time the day is read.
+5. **The bot answers the owner only.** The owner is the account signed in with, or whoever sends the pairing code. Others are added one by one with a
+   plain warning, since an answer can come from anything in the library. In channels it's silent until that's turned on.
+6. **`rust/chatapp` is what chat apps share:** pairing, secrets, asking through `/api/talk`, sources, formatting, commands, and making a stranger's
+   text harmless. Telegram uses it too; the next app brings its client and its settings page.
+
+**Looked at and not taken:** a Mattermost plugin or slash command (an administrator has to install it, and the server would have to reach Fusion);
+outgoing webhooks (the same); a table of messages; alerts and approvals through Mattermost (Telegram and the phones have them; can come later);
+showing the people added only a part of the library (needs permissions Fusion doesn't have).
+
+**One-way doors:** the file form `fusion_chat` 1 and its folder; the step `chat.people` and `document` flow version 8; `mattermost.json`,
+`mattermost-state.json`; secrets `mattermost_<id>_token` and `mattermost_<id>_bot_token`; `/api/mattermost`.
+
+
+## ADR-202: Calendars and contacts are kept in step with other services over CalDAV and CardDAV
+
+**Date:** 2026-12-29. **Status:** accepted (the owner asked for calendars and events to be first class, with CalDAV, and for contacts with
+syncing; the shape and the names picked by the threads). It takes the place of what ADR-201 says of CalDAV and of never writing.
+
+**Context.** ADR-201 only reads other calendars. A calendar that's lived in has to be changed where one is, and be the same on the phone.
+iCloud, Google, Fastmail, Nextcloud and most others speak CalDAV and CardDAV, which are nearly the same protocol; Microsoft speaks neither.
+
+**Decision.**
+1. **One client for both** (`rust/dav`, fusion-dav): finding what's there, what changed since last time, reading and writing by version (`If-Match`,
+   so nothing newer is ever written over). It knows nothing of events or people: `rust/calendar` and the contacts bring those.
+2. **One list of accounts** (`<home>/dav-accounts.json`, no passwords): signed in once, an account serves calendars and contacts.
+3. **Passwords where email's are** (`rust/signin`, taken out of fusion-mail): the vault file `mail-secrets.json`, under `dav-<id>`. An email
+   account's app password can be used again without typing it.
+4. **Google by its own sign-in,** the only way it allows for these, with the person's own app as for email (ADR-167). The browser comes back
+   to the same page as email's, so an app registered for email needs no new address.
+5. **A password goes to its own server only:** over https (or on the person's own network), and never on to another site a redirect names.
+6. **The calendar is a calendar, not a list** (`rust/calendar`, from 2026-12-30): an event is kept as the iCalendar text its server gave, and
+   a change is made to that text, so what Fusion doesn't know of stays in it. What's changed here is done here first and waits its turn
+   (`items.rs`' queue): without a connection everything works, and when the server has something newer, the change is made again on that.
+   Deleting wins over changing. A change a server refuses stays on the event with the reason. Undo puts the text back.
+7. **An event is a resource like any other:** `event:<id>`, sixteen hexadecimal digits, opens at `/calendar?event=<id>`. `calendar_events` in the
+   catalogue has a row for each, for search and links; it's made again from the files and holds nothing of its own. `@` in an event's notes
+   stays a link in Fusion and is only the name in what's sent, so no address of Fusion's leaves it.
+8. **Reminders are Fusion's for its own calendars.** For an account's, the phone reminds already, so there they start off. The notice's kind
+   is `event`.
+9. **Fusion writes to no guest.** (Since ADR-228 it does, once the person says so.) Guests are shown and never added, since a server emails them; an answer to an invitation is given by the
+   calendar's own service. Changing one with guests needs `guests: "told"`, which makes an AI's step one that asks first.
+
+**Looked at and not taken:** RustiCal (a server, and AGPL: ideas only), Google's and Microsoft's own APIs (one more each to keep up with),
+CalDAV's Digest passwords (old, and no large service asks for them), a server of Fusion's own for other apps to sync from (later, maybe).
+
+**One-way doors:** `<home>/dav-accounts.json`, the secrets' names `dav-<id>`, `<home>/calendars/<id>.items.json`, the calendars' kinds `local` and
+`caldav`, the reference `event:<id>` and its address, the catalogue's table `calendar_events`, the notice kind `event`.
+
+## ADR-208: Save to Fusion, a browser extension with a key of its own
+
+**Date:** 2026-12-30. **Status:** accepted (the owner: "Analyze lense and being in any features we need"; the shape and the names picked by the
+thread). Builds on ADR-152.
+
+**Context.** Lense has a web clipper. Fusion could read an address, which misses pages behind a sign-in, what was selected, and what a page's
+own scripts draw. The bookmark of ADR-152 only opens a window with the address.
+
+**Decision.**
+1. **One extension for Chrome's family and Firefox** (Manifest V3, plain files in the binary, no build). Fusion writes its folder; the person adds
+   it by hand, since the shops need an account.
+2. **It saves the page as it's seen**, read in the browser with Mozilla's Readability (Apache-2.0), as a web page file through the same outbox as
+   everything sent to Fusion. A selection, a part pointed at, a link, a picture and a PDF go the same way.
+3. **It has a key of its own, made in the browser.** The person sees the same eight letters in both windows and allows it once. Fusion keeps the
+   key's SHA-256 only (`<home>/browsers.json`). The key opens three calls under `/browser/v1/`: who am I, the names to choose from, and send. It
+   opens nothing in the library, and it's taken away under Capture › Browser.
+4. **What's saved while Fusion is closed waits in the browser** and goes when it's open again.
+
+**One-way doors:** `/browser/v1/`, the extension's Firefox id `save@fusion.app.adeelahmad.net`, `browsers.json`.
+
+**Consequences:** another program on this computer that knows the key could add things. It couldn't read any.
+
+## ADR-209: A clip is a place in a recording, not a file
+
+**Date:** 2026-12-30. **Status:** accepted (the shape and the names picked by the thread; from Lense's clips).
+
+**Decision.**
+1. **A clip is a recording, a start, an end and a name** (catalogue extension `fusion_moments` v1, table `moments`, made at the first clip). It
+   plays from the recording in the app's one player, several of them back to back. `media.cut` (ADR-192) makes a file when one has to leave Fusion.
+2. **`k<id>` names a clip** beside `m`, `x`, `v` and the rest, so a collection holds clips in the person's own order (ADR-175): no second kind of
+   playlist.
+3. **Not `/api/clips`:** those are the clipboard's (ADR-138). A clip's routes are `/api/moments`.
+
+**One-way doors:** the table `moments`, the reference `k<id>`, `/api/moments`, the page `/clips`.
+
+**Consequences:** a recording forgotten takes its clips along. An older Fusion ignores the table and shows collections without their clips.
+
+## ADR-210: A question asked again keeps the first answer
+
+**Date:** 2026-12-30. **Status:** accepted (the shape and the names picked by the thread; from Lense's chat).
+
+**Decision.**
+1. **The conversation in the catalogue is always the version shown.** Asking a question again, changed or not, moves it and all that follows to
+   `versions` in ask.db, whole. Showing a version swaps the two. Every reader of conversations (search, exports, what the next question knows, an
+   older Fusion) needs no change.
+2. **Any question, not only the last.** A later question's versions go with the conversation they were in and come back with it.
+3. **Marks (`ratings`) are on an answer's run,** so they stay with it. An answer marked not good is never offered for teaching Ask's model.
+
+**One-way doors:** none that matter outside ask.db: both tables only add.
+
+**Consequences:** search finds the version shown, not the others. What an answer changed in Fusion stays changed when it's asked again.
+
+## ADR-214: What the AI reads gives it no orders
+
+**Date:** 2026-12-30. **Status:** accepted (from Lense's own defence, MIT, the same author; the shape picked by the thread).
+
+**Context.** Ask, the assistant and agents read email, web pages and documents, and can change things (ADR-154, ADR-205). Text can be written to
+steer them.
+
+**Decision.**
+1. **Marked, not filtered.** A tool's result goes to the model between two markers with a code made from the text and a secret of the running
+   program. Control words of chat templates in it are broken up by a space. The markers are put on as the messages leave, never kept.
+2. **Orders are told, and change what's allowed.** A short list of patterns (English) finds text that speaks to an AI. The person sees a note, and
+   from then on whatever isn't only a look asks, in Autopilot too and whatever was allowed before. *Allow everything* stays what it says.
+3. **No made-up addresses.** Once anything was read, an address that isn't in the person's words or in what was found isn't opened, and an action
+   that carries one asks first: an address is how what was read would get out.
+4. **Fusion's own small model** gets the control words broken up and no markers, which would confuse it more than help; it has no tool that changes
+   anything.
+
+**One-way doors:** none.
+
+**Consequences:** a web address the model remembers by itself has to be searched for first. A page about prompt injection makes a conversation
+careful; a new conversation isn't.
+
+## ADR-211: Other apps ask the library at an OpenAI-compatible address
+
+**Date:** 2026-12-30. **Status:** accepted (the shape and the names picked by the thread; from Lense's own such address).
+
+**Context.** MCP lets an AI app read the library, with that app's own model. Many chat apps, note apps and scripts only know how to talk to a
+model at an OpenAI-compatible address.
+
+**Decision.**
+1. **The library is a model:** `/library/v1/models` lists `fusion` and `fusion-deep`; `/library/v1/chat/completions` asks Ask. The answer ends
+   with what its citations stand for, since the other app can't open Fusion's pages.
+2. **It only asks.** As for `/api/talk`: no change, no action, no folder, whatever the request says. An app's own tools are ignored.
+3. **A key for each app** (`fak_…`, shown once, its SHA-256 in `<home>/app-keys.json`), made under Settings › Apps that ask. The key opens those
+   two calls and nothing else; Fusion's own token doesn't open them.
+4. **This computer and the mesh only,** as the rest of the API. Not through the tunnel.
+5. **What's asked is kept in Ask,** so the owner sees it. An app that sends back an answer it got goes on in the same conversation.
+6. **Streamed answers come at the end,** with a sign of life every ten seconds: Ask can start an answer again, and words sent can't be taken back.
+
+7. **An AI may list the apps and take a key away, never make one:** the answer is the key.
+
+**One-way doors:** `/library/v1/`, the model names `fusion` and `fusion-deep`, `app-keys.json`.
+
+## ADR-226: The vault can have a passphrase of its own, and Fusion forgets what's in it while it's locked
+
+**Date:** 2026-12-30. **Status:** accepted (the owner asked for encryption "like a vault usually is", and picked "Add both" on the card that
+offered this and a second lock on phone calls).
+
+**Context.** The vault of ADR-150 is locked with the key of everything else, which the computer keeps and Fusion takes by itself. So whoever sits at
+the unlocked computer sees what's in it, as does any AI that may read the archive. A password manager's vault doesn't work like that.
+
+**Decision.**
+1. **A random key of its own that this computer doesn't keep.** `<home>/vault/lock.json` has it twice, by AES-256-GCM: under
+   Argon2id (256 MB, 3 passes) of the vault's passphrase, and under HKDF-SHA256 of the recovery key, which can so still save what's in it. Off until
+   the person sets a passphrase; nothing in an archive changes before that.
+2. **A file with that key starts with `FVAULT1` and a zero,** and is rclone's crypt format after it. So what it is shows while the key isn't there,
+   backups take it as it is, and nothing takes it for a file of the home's key.
+3. **Locked, the words aren't there.** Hiding rows in every query of every page, tool and step would fail at the first one forgotten. So what was
+   found in a file (every row that goes with it when it's forgotten, names in the graph known from it alone, what steps remember, vectors, the
+   runs' record) leaves the databases for `found.json` in the file's folder, with the vault's key, and comes back when it's opened. A row other
+   things point to by number stays, with nothing in it but "In the vault".
+4. **Written and read back before anything is deleted,** in one transaction of the catalogue. Stopped at any point, the next lock or the next start
+   finishes it. While it's open, `open.key` has the key under the home's, for that; it goes when the vault locks.
+5. **It locks itself** after 10 minutes without use, when the clock shows the computer slept, and when Fusion closes. After five wrong tries each
+   next one waits, up to five minutes.
+
+**What it doesn't do.** The key is in memory while the vault is open, also while the computer sleeps, until it wakes. What the person made from a file
+before (datasets, chats, notes elsewhere, exports, shares) and backups from before stay as they are. Deleted words can stay in the search
+index's own pages until they're written over, under the home's key. Sizes, dates and a file's ending show. No fingerprint yet: the system's prompt
+would need the key kept on the computer, which is a choice of its own.
+
+**One-way doors:** `vault/lock.json`, `vault/open.key`, `vault/<folder>/found.json` (all `format` 1), the first eight bytes `FVAULT1\0`, the column
+`sealed` of `vault` (its schema 2), `/api/encryption/vault/{passphrase,open,used,close,change,plain}`.
+
+## ADR-212: Long videos stream in pieces made as they're watched (HLS), with FFmpeg and hls.js
+
+**Date:** 2026-12-30. **Status:** accepted (the owner asked for something like PeerTube's WebTorrent, then for smooth streaming built on what
+exists; the pieces picked by the thread).
+
+**Context.** A video the browser can't play waited for a whole 720p copy to be made and kept on the disk. A heavy one over the tunnel or a
+shared link stopped again and again, since only the original could be sent. PeerTube itself stopped playing by WebTorrent in version 6 and
+plays HLS; sharing pieces between viewers helps when many watch at once, which one person's archive never has.
+
+**Decision.**
+1. **HLS** (RFC 8216), the format every phone and Safari play by themselves, Chrome and Edge since 2025, and VLC and mpv too.
+2. **FFmpeg makes the pieces.** It's already how Fusion reads video (ADR-032), run as a separate program. No new crate: the playlist is worked out from
+   the video's length before anything is made, about twenty lines of text.
+3. **Made on request, a few seconds ahead, kept only in memory** (64 MB). FFmpeg writes to a pipe and waits when nobody reads it. Nothing goes to
+   the disk: a computer may have little room and a worn drive, and a second copy of each video at each quality would be several times the archive.
+4. **hls.js** (Apache-2.0, its light build, loaded only when a video needs it) plays them in browsers that don't. A shared link's page has no
+   script, so it offers the pieces first and the file second, and the browser takes what it plays.
+5. **As it is where that's better.** On the computer itself a video the browser plays isn't touched. Pieces are for a video it can't play, or for
+   another device when the video takes more than 1.5 Mbit/s. If pieces fail, the page goes back to the old copy, then to the sound.
+6. **Bounded:** three FFmpegs at most, each ended after a minute nobody asks; qualities up to 1080p and never bigger than the video.
+
+**Looked at and not taken:** WebTorrent (above, and a tracker or a public network would learn what's watched); m3u8-rs, hls_m3u8 and
+quick-m3u8 (they read and write playlists, not video); ez-ffmpeg and ffmpeg-next (link FFmpeg into the binary: licence and size); go-transcode,
+hls-vod-too and MediaMTX (another server to run); the graphics card's encoder (faster on a Mac, but each is different and none could be tried
+here: a later step); every quality made when a video comes in (disk).
+
+**Amended 2026-12-30 (the iPhone and iPad app).** iOS plays HLS by itself, but takes the pieces from a web address only: an app's resource loader may
+answer with a playlist, never with a piece. So the app is that address (`rust/phone/src/stream.rs`): it listens on the phone's own 127.0.0.1 while a
+video plays, under a random name, and gets each part with a locked call (ADR-170), `stream?id=&part=` for a recording and `pieces?id=&part=` for another
+file. The calls stay locked end to end and the computer opens nothing new. Watching uses pieces by the same rule as a browser on another computer
+(heavier than 1.5 Mbit/s, or a format the player doesn't know); hearing never does. The player sees every piece come in a blink, so the app measures the
+locked calls and tells it the most it may ask for (`preferredPeakBitRate`). If the pieces don't play, or Fusion is older, it goes on the old way. AirPlay
+shows the phone's screen, as a television can't reach the phone's own address. **Not done:** a run on a real phone.
+
+**One-way doors:** the addresses `/media/{id}/stream/{part}`, `/api/resources/{id}/stream/{part}` and `/s/{link}/stream/{part}`. Nothing is stored.
+
+## ADR-227: A second lock on phone calls, for the day a quantum computer opens the first
+
+**Date:** 2026-12-30. **Status:** accepted (the owner asked for "the highest standards, like maybe Signal", and picked "Add both" on the card
+that offered this and the vault's own lock). Builds on ADR-170.
+
+**Context.** A phone's calls go through a tunnel whose operator could keep them. Their keys come from Curve25519, which a large quantum computer
+would break, so a call kept today could be read then. Signal answered the same with ML-KEM beside the curve, never instead of it.
+
+**Decision.**
+1. **`FSE2` beside `FSE1`:** the same Noise message, with ML-KEM-768 (FIPS 203) added both ways. The call has a secret locked for Fusion's ML-KEM key and
+   a fresh ML-KEM key for the answer; the answer has a secret locked for that one. Both are in Noise's prologue, and what's said is locked with
+   HKDF-SHA256 of every secret and a hash of all that went before. Whoever wants to read it has to break both.
+2. **The code is `libcrux-ml-kem`,** formally verified, the same crate and version as Signal's own library. No cryptography of our own but the way the two
+   are joined, which follows the usual rule (both secrets and the whole transcript into one HKDF).
+3. **Fusion's ML-KEM key** is in `phones.key` as the 64 bytes it's made from; a file from before gets one the first time it's read. It's too long for
+   a QR code, so the link (`q=`) and `hello` (`lock`) have its SHA-256, and `GET /phone/v1/lock` gives it. A phone takes only the one with that hash, before it
+   tells the code or gets its token, and never another after that.
+4. **A phone paired before** gets it with its next `hello` once its app is new. An app from before is answered as before.
+5. **No way back:** a phone that has the key never sends a call with one lock, and takes no such answer.
+
+**What it doesn't do.** Someone with a quantum computer *today*, in the middle of the call that fetches the key for a phone paired before, could give it
+theirs; a phone that pairs with a new code has the hash from the screen. It costs about 2.3 KB more for a call and 1.1 KB for its answer. Nodes and
+the mesh keep Noise and Nebula as they are: they're on the person's own network, and Nebula has no such lock yet.
+
+**One-way doors:** the format `FSE2`, `q=` in the link, `lock` in `hello`, `/phone/v1/lock`, `kem_seed` and `kem_public` in `phones.key`.
+
+**Consequences:** going back to a Fusion from before this, a phone that has the key can't reach it until Fusion is updated again, or the phone is
+paired again.
+
+## ADR-203: A contact is a vCard kept whole on the person it's about
+
+**Date:** 2026-12-30. **Status:** accepted (the owner asked for contacts, vCard, importing and syncing; the shape and the names picked by the thread).
+
+**Context.** Fusion has one record for a person (`voices`), with their voice, faces, email addresses, documents and birthday. It had nowhere for a
+phone number. Address books are vCards (RFC 2426, RFC 6350), kept in step by CardDAV, and each app puts lines of its own in them.
+
+**Decision.**
+1. **No second address book.** A card belongs to a person (`contact_cards.voice_id`), found by an email address they have, else by name; when neither
+   fits, the person is made. A company's card belongs to nobody. A person can have several cards (iCloud's, work's); the page shows them as one.
+2. **The card is kept as it came,** every line, also those Fusion doesn't know. A change rewrites only the lines it's about. So nothing another app
+   wrote is lost by passing through Fusion.
+3. **A name and a birthday have one home:** the person, and `person_dates`. The card follows the person or the person the card, by which of them changed since
+   they last agreed (`settle.rs`). The first look never changes a card, so connecting an address book doesn't rewrite it.
+4. **In step both ways, losing nothing** (`sync.rs`): changes go out only over the version they were made from; when both sides changed, the two are put
+   together from the version they share, line by line. Offline, they wait. A card changed on one side and deleted on the other stays.
+5. **The first address book connected is where new contacts go,** so they're on the person's phone. What was only in Fusion stays there until the owner
+   says to put it in too. Turning a book off takes its contacts out of Fusion, but for what the server never got; disconnecting keeps them.
+6. **Joining two people is People's own merge,** with its Undo. Two cards that look alike are only ever asked about.
+7. **Accounts are shared with calendars** (`rust/dav`, ADR-202).
+
+**Looked at and not taken:** the address book as a person's only name list (an import of 2,000 would drown the voices: people with only a card are left out
+of what's about hearing and seeing); storing fields and writing vCards from them (loses what isn't a field); Apple's Contacts framework and Google's People API
+(one company each; CardDAV does both); rustical and other servers' code (AGPL). `calcard` (Apache-2.0 or MIT) reads vCard 2.1.
+
+**One-way doors:** the catalogue extension `fusion_contacts` (`contact_books`, `contact_cards`, `contact_values`, `contact_answers`, `contact_filled`); the
+references `contact:<id>`; the pages `/contacts…`; `/api/contacts…`; `by = 'contact'` on a birthday.
+
+## ADR-205: An agent is an ordinary workflow with a model in it, and rules around the model
+
+**Date:** 2026-12-30. **Status:** accepted (the owner asked for "automate and agents ... smaller agents, which really is the same automate, but
+actually using a model node within that"; the shape and the names picked by the thread, for the owner to confirm).
+
+**Context.** The canvas can do nearly anything, but asks a person to think in nodes. Most day-to-day jobs have one shape: look at what came in,
+decide what matters, do something small about it. Ask does things when it's asked; nothing did a job by itself from a sentence.
+
+**Decision.**
+1. **No second engine.** An agent is a flow file `agent-<name>`: `agent.look`, `llm.prompt`, `agent.plan`, `flow.approve` when it asks first,
+   `agent.do`. Runs, tries, costs and the canvas are the ones there are. Its page reads the choices back out of the flow; when the canvas made
+   it into something the page can't show, the page says so and leaves it to the canvas.
+2. **One call to a model, not a loop.** Rules gather what's new since the last time, the model answers in a fixed form, rules check that. It works
+   with a small free model, its cost is known, and it can't wander.
+3. **What it reads can't give it orders.** Only the actions ticked, only about things it was shown by their mark, days that make sense, a few at a
+   time. It never sends or deletes: an email is a draft. All of it can be undone, and it can ask first.
+   Texts that plainly give an AI orders are left out by rules (its own, and Ask's of ADR-214) and named on the page (the 1.5B model obeyed one); that
+   catches the plain tricks only, so the ticked actions stay the real limit.
+4. **Made off, and tried first.** A try does nothing and remembers nothing; it says what it would do.
+5. **A time of day for every workflow:** `schedule:at HH:MM [on mon,…] [none]`, by the clock on the wall, made up for up to twelve hours after sleep,
+   once a day. One that passed while the flow was off stays passed.
+6. **Waiting for something new costs nothing.** `Host::worth_starting` is asked before a scheduled run: no run, no line in the history and no
+   call to a model until there's something. After a try that failed it rests, longer each time.
+7. **History in a file per agent,** `<home>/agents/<id>.json`, locked with the library.
+
+**Looked at and not taken:** an agent that picks its own tools in a loop (small models get lost in it, and what strangers wrote could steer it; the step
+`agent.run` is there on the canvas for whoever wants one); a model that turns the sentence into settings (slow, and wrong in ways nobody sees; rules
+fill in the form and the person looks it over).
+
+**One-way doors:** the trigger `schedule:at`, the steps `agent.look`, `agent.plan` and `agent.do`, flow ids `agent-…`, `<home>/agents`, the notification kind
+`agent`, `/api/agents`, the page `/agents`.
+
+## ADR-215: Punjabi in Gurmukhi is read by Indic Tiny OCR, and only looked for
+
+* 2026-12-30
+* accepted (the owner's ask for Punjabi in pictures, open since ADR-132; the model and the details picked by the thread).
+
+**Context.** ADR-132 reads other scripts with PaddleOCR's PP-OCRv5 recognisers, and there's none for Gurmukhi.
+
+**Decision.**
+1. **An existing model, not one of our own.** `sulabhkatiyar/indic-tiny-ocr` (Apache-2.0, December 2026): PP-OCRv5's mobile recogniser taught
+   eleven Indian languages, one ONNX file of 22 MB that rten runs as it is. Pinned to revision `d092c9c`, size and SHA-256, like the others.
+   It calls itself a beta: a later one is a new pin.
+2. **Its other letters are left out after the scores are turned into probabilities**, not before. A Hindi or Gujarati line then comes out
+   unsure and isn't taken; it can't be forced into Gurmukhi letters.
+3. **It reads Latin letters too**, so a line needs only a tenth of its letters in Gurmukhi (the others need 60%): a dictionary's line is English
+   with one Punjabi word.
+4. **`auto` looks for Gurmukhi** in a file nobody said is Punjabi: the eight widest lines are tried, and the rest only when one has it. Arabic
+   script stays always read, as before.
+5. **Whole lines.** ocrs finds words by Latin shapes; it took vowel signs for lines, found a line twice, or gave a line after the one under it.
+   On a picture with a line in another script, `ocr::whole_lines` puts that right. A picture with Latin text only is untouched.
+6. **Step versions stay** (`image.ocr@1`, `doc.ocr@1`), as in ADR-132: nobody's library is read again unasked.
+
+**Measured:** in Fusion with `auto`, on the 300 Punjabi pieces of Sarvam's Indic OCR Bench (Apache-2.0; a quarter of them were looked at
+while writing `whole_lines`, and the other 225 score the same):
+letters right 86.4% on average (error of the middle piece 3.3%), words right 73.4%, 34 pieces more than half wrong (faint dictionaries mostly).
+Before `whole_lines`, the first 200 gave 71.3%, 18.8% and 57.2%. On 20 Hindi and Marathi pieces with PP-OCRv5's Devanagari, `whole_lines` took
+letters right from 66.2% to 77.8%. Of 218 lines in Hindi, Marathi, Gujarati and Bengali pictures, one two-letter scrap was
+taken for Gurmukhi. Fusion's own scoring (letters and words after joining lines), so not to be set beside the bench's table.
+
+**Looked at and not taken:** Surya (a licence with a revenue limit), Bodhan's indic-ocr (its own licence, with banned uses, and 0.8B
+parameters), indic-ocr-0.9b (Apache-2.0, but 1.9 GB), Tesseract's `pan` (a second engine in C++), teaching our own (not needed).
+
+**Later:** the same file reads Bengali, Gujarati, Kannada, Malayalam and Odia; each needs its row in `SCRIPTS` and a measurement.
+
+**One-way doors:** `gurmukhi` as a value of the `scripts` setting.
+
+## ADR-218: Fusion uses the Mac's apps when told to, through Accessibility and a small model, by fixed rules
+
+* 2026-12-30
+* accepted (the owner's ask: their old idea MacPilot, "we dont need large model for ... macuse"; Gemma or Microsoft's small
+  computer-use model with what MacPilot has; "capturing using apples own [accessibility] with a small vision model"; "everything is mcp
+  and ai native"). The details were picked by the thread.
+
+**Context.** Computer-use models look at a picture and say where to click. On a Mac every app also says what's in its windows, by name, for
+VoiceOver. A list of names is small enough for a small model, and pressing a named thing can't miss.
+
+**Decision.**
+1. **The screen is a list of named things** (`rust/pilot/src/screen.rs`), read through Accessibility. The model writes two lines: what's left
+   to do, and the next step by name (`press "New Note"`, `type "x" in "Title"`, `menu File > Save`, `done …`, `stuck …`). One step at a time;
+   the screen is read again after each. No picture goes to that model.
+2. **What has no name gets one, on this Mac:** the words beside it, then macOS's text recognition on it, then its icon, compared by a small
+   vision model (CLIP) with 546 drawings of 78 meanings from three open icon sets. Only a clear match counts. This needs Screen Recording,
+   and is optional.
+3. **Rules decide, not the model** (`guard.rs`). Asked first: sending, buying, deleting, giving permissions, closing without saving, commands,
+   and a button nobody can name. Never: typing in password and code fields, macOS's own permission windows, Fusion itself. No answer is a no.
+   What's on the screen is given as text and can't give orders; the rules hold even if the model takes one.
+4. **Off until turned on, at the Mac.** Not from a phone, the tunnel or an AI. One task at a time in the whole app; Stop and Esc end it.
+5. **Everything the page does, an AI can ask for:** `apps_do` counts as destructive in the assistant and Ask, so it's asked for in each mode as
+   such steps are. Over MCP it needs a second switch, Fusion's own token, and a yes to each task before anything is touched. An app with `fusion.actions` (ADR-223) has neither `apps_do` nor
+   `apps_status`: that scope was agreed to for Fusion's own pages. Apps
+   signed in by OAuth never have it.
+6. **Nothing of the screen is kept.** The last 20 tasks are in memory; `<home>/pilot.json` has the three choices only.
+
+**Measured** on an invented Mac (`desk/fake.rs`: ten apps, 4 processor cores, no graphics chip). 42 everyday tasks kept apart and run once:
+
+| Model | Right | Said "done" and wasn't | A task (middle) | Memory |
+|---|---|---|---|---|
+| Qwen3 4B | 17 of 42 | 10 | 38 s | 5.9 GB |
+| Gemma 4 E2B | 7 of 42 | 9 | 24 s | 1.9 GB |
+
+On the 16 tasks the words were written with: 12, 5, and 1 for Qwen2.5 1.5B. So Qwen3 4B is the default, the page says to look afterwards, and
+teaching (ADR-216) comes next. No model followed the order hidden in the invented prize email. Icons: 310 of 546 drawings named, 305 of them right,
+each set of drawings compared with the other two; about 15% of icons that mean something else got a wrong name.
+
+**Microsoft's Fara1.5-4B** (MIT) looks at pictures and was made for browsers. On drawn Mac windows it was asked for one step: it pointed at the right thing in 5 of 5 windows,
+one of them a pencil icon with no words. It took minutes a step
+on the same processor, against about 6 s for the list, so it isn't in Fusion. It's the one to try for what no list describes.
+
+**Looked at and not taken:** MacPilot's Python (the idea was taken: Accessibility, text recognition and words together); a model that sees the
+screen as the default (slower, and larger); MLX or another runtime beside the one Fusion has.
+
+**One-way doors:** `<home>/pilot.json` (`on`, `picks`, `mcp`), the routes under `/api/pilot`, the actions `apps_do`, `apps_status` and
+`apps_stop`, and the MCP tools `use_apps`, `apps_status` and `apps_stop`.
+
+## ADR-221: An answer to an email is drafted from the person's own files, each fact with its source, and never sent by itself
+
+**Date:** 2026-12-30. **Status:** accepted (from the owner's Lense, whose features Fusion takes over; the details picked by the thread).
+
+**Context.** Answering an email mostly means looking something up: when, how much, what was agreed. Fusion holds those answers. A model left to
+write alone makes them up, and a wrong amount sent to somebody is worse than no draft.
+
+**Decision.**
+
+1. **What the model gets:** the email without what it quotes and without its signature, what the person said to say, and up to six passages found by
+   words and by meaning. The email itself is never one of them. It's the search's answering model (ADR-141), on this computer unless picked otherwise.
+2. **Each fact carries its passage's number,** shown beside the draft with a link and left out of the letter. A number it wasn't given is removed.
+3. **What nothing says is `[to confirm: …]`,** and the send route refuses a letter while one is left, whoever wrote it.
+4. **An address in neither the email, the passages nor the person's words** becomes something to confirm: no made-up or smuggled link goes out.
+5. **No draft, and no model asked,** for mailing lists, addresses nobody reads, and one's own mail.
+6. **The draft is shown, not kept:** the person puts it in the email, and only their own Send sends.
+
+**Looked at and not taken:** drafting ahead for every email that comes (it would keep an ordinary computer busy all day, for answers mostly not wanted),
+and keeping the numbers in the letter until it's sent (one missed would reach somebody).
+
+**One-way doors:** `POST /api/mail/drafts/{id}/answer`, and the words `[to confirm` in a letter.
+
+## ADR-225: A rule for email can ask a model, on this computer unless the person picks another
+
+**Date:** 2026-12-30. **Status:** accepted (the owner: "Rules should allow classify with ai and classify with custom model as well"; the shape and the
+names picked by the thread). It takes the place of what ADR-204 says of a model that sorts mail.
+
+**Context.** A search can't tell an invoice from an email that mentions one. Fusion already has models that can: a small one that says yes or no to a
+sentence and writes nothing (ADR-136), a classifier fitted on a few examples (ADR-136), chat models of its own and ones the person taught (ADR-146),
+and any endpoint of Settings › Ask.
+
+**Decision.**
+
+1. **A rule stays one thing:** which email, and what's done with it. Which email is a search, or a search and what a model says. The search comes first and
+   costs nothing; it can be left out when a model is asked.
+2. **`by` names who says so:** nothing for the small model here, `examples` for one taught with the person's own email, `main`, `fusion:<model>` or an
+   endpoint's id for a chat model, asked for one word. Everything goes through the queue, budgets and keys the rest of Fusion uses.
+3. **What's learnt from examples is kept in the rule** (`lesson` in `mail.json`: one line of numbers, no text of an email), so the rule still works when those
+   emails are deleted.
+4. **Mail never waits to be shown.** A message a model has to look at is in the inbox at once and marked as waiting (`ruled` below zero), also across a
+   restart. One thread asks about them one at a time; then the rules are done in their order, and then a phone is told if it's important.
+5. **A model that can't be asked changes nothing:** the email stays, the other rules are done, and the rule says why.
+6. **Trying comes before saving:** what it would say of the newest email, with nothing moved. A wrong answer can be corrected into an example.
+7. **The most a model can do is say yes or no.** No rule sends, answers or forwards, so an email that talks to the model gains nothing but its own place.
+
+**Looked at and not taken:** one question that sorts into many folders at once (one rule for each is easier to read and to stop), and teaching a rule by watching what
+the person moves (nobody would know why an email went).
+
+**One-way doors:** `ask`, `by`, `yes`, `no` and `lesson` of a rule in `mail.json`, and what `by` may say; a negative `ruled`; `POST /api/mail/rules/try`.
+A Fusion from before this reads such a rule as a search, and one without a search as finding everything: rules came in the same week, so no release has that.
+
+## ADR-213: Storage is a list of features, and a feature can be turned off
+
+**Date:** 2026-12-30. **Status:** accepted (the owner asked for Storage to be like an iPhone's, "including removing or turning features off and
+on as well"; the shape and the names picked by the thread).
+
+**Context.** Storage was one long page of remotes, caches and limits. It said what kinds of file took room, not which feature, and nothing
+could be turned off: a model came back the next time a flow ran.
+
+**Decision.**
+1. **One table says what a feature is** (`rust/reads/src/budget/features.rs`): its name, the files that are its, whether it has a switch, what
+   stops when it's off, its steps and its routes. Every file Fusion takes belongs to exactly one feature, so the list adds up to the total.
+2. **Three kinds of room:** *downloads* (fetched again), *made* (made again) and *kept* (the owner's). Storage deletes the first two when asked.
+   It never deletes the third: it opens the page where the owner chooses.
+3. **Off is one file,** `<home>/features-off.json`. Faces and the clipboard keep the switches they had. A step of a feature that's off is
+   skipped with the reason, whichever flow it's in, so nobody's workflow is changed. A request that makes something with it answers 409 with the reason,
+   and no model of it is downloaded. Nothing already made is touched.
+4. **Removing downloads isn't turning off:** they come back with the next use, as an offloaded app does.
+5. **What's recommended comes from what's counted on this computer** (ADR-165), and only once uses have been counted for 30 days.
+6. **AI can do what the page does, and removing asks a person.** The assistant has an action for each, and removing counts as destructive, so it
+   asks in every mode but the one where nothing asks. Over MCP an app reads the list; the owner's token turns features on and off. Removing over MCP is only a
+   request (`/api/storage/asks`, in memory): the person answers it on the page, and no agent can answer it (`fusion_actions::never`).
+
+**Looked at and not taken:** switching off by editing the default flows (the owner's own flows would differ, and an update would turn it on
+again); deleting recordings or email from Storage in one press.
+
+**One-way doors:** `<home>/features-off.json` and the features' ids in it, `/api/storage/features`, the pages `/storage/<id>`, the MCP
+tools `storage_features`, `turn_feature` and `ask_to_remove_from_storage`.
+
+## ADR-206: Feeds: what the sites followed wrote is a list of posts beside the library
+
+**Date:** 2026-12-30. **Status:** accepted (the owner asked for RSS feeds and taking their content in; the shape and the names picked by the
+thread).
+
+**Context.** ADR-160 follows sites and podcasts and puts each entry in the library as a page or a recording. There was no place to read what's
+new: nothing said what was read, an entry was a file among thousands, a busy news site filled the library, and each new podcast episode was
+downloaded (an hour of sound, and of writing it down) unless that was turned off.
+
+**Decision.**
+1. **A list of posts** (`rust/app/src/feeds/posts.rs`, catalogue extension `fusion_feeds`, table `feed_posts`): one row for each entry, with its
+   first words, whether it's read and starred, and the file that holds it. The words are in that file. They're in the table only while no
+   file has them.
+2. **The file stays the resource.** Search, @, projects, datasets and Ask see the page kept, as before. A post isn't a new kind of thing.
+3. **Each site says what's kept:** every post (as before, the default), or none until it's asked for or starred (`leave`). A starred post is
+   always kept, and outlives its site.
+4. **Episodes are asked for.** Off for a site followed from now on. Sites followed before keep what they had.
+5. **A post is shown as an email is:** cleaned by `fusion_mail::html`, in a frame where nothing runs. The article is taken out of the site
+   around it by the page's own `article` or `main`, else what holds most of its
+   paragraphs, else the feed's own words are shown (`feeds/words.rs`), with no model and no service. Dots that count readers are left out. Pictures load from the
+   site, as the reader opened its post on purpose.
+6. **A post read, unstarred, in no file and gone from its feed is taken off the list after 60 days,** so a site that posts all day doesn't grow
+   the catalogue without end.
+
+**Looked at and not taken:** a separate database (ADR rule: one catalogue); signing in to Feedly, Miniflux or FreshRSS (their lists come in as
+OPML); full-text services such as Mercury (they learn what is read).
+
+**One-way doors:** the table `feed_posts`, the page `/feeds` and its `?post=`, `/api/feeds/posts`, and `leave` and `group` in `feeds.json`.
+
+## ADR-228: Guests are asked by the calendar's service when it does that, and by Fusion's own email when it doesn't
+
+**Date:** 2026-12-30. **Status:** accepted (a calendar that matches Apple's and Google's was the owner's ask; the shape picked by the thread). It
+takes the place of ADR-202's point 9.
+
+**Context.** iCloud, Google and Fastmail email an event's guests themselves as soon as the event is in the calendar (RFC 6638), and read their
+answers. Radicale and many others don't, and neither does a calendar that's only in Fusion. Two emails for one invitation would be as bad as none.
+
+**Decision.**
+1. **One sender for each calendar.** The service, for iCloud, Google, Fastmail and any server that says `calendar-auto-schedule`; asked once and
+   kept with the account (`tells` in `dav-accounts.json`). For every other calendar, the person's own email account (`fusion_mail::compose::event`).
+2. **Letters come from the difference between two texts** (`rust/calendar/src/guests.rs`): the event before and after. So a change, one time of a
+   series, a deletion, a move between calendars and an Undo are all the same code, and nobody hears of what isn't different for them.
+3. **They're standard invitations** (RFC 5546 and 6047): `text/calendar; method=REQUEST|CANCEL|REPLY`, beside the words so that mail apps show
+   buttons, and as a file. The person's reminders and other apps' private lines aren't in them. A new time asks everyone again.
+4. **An answer counts only from the guest it's about**: the letter's sender has to be the attendee, and someone who wasn't asked isn't added.
+5. **Nothing goes without being said yes to.** The page asks before it sends. In the API, whatever guests would hear of needs `tell: true`, and
+   without it nothing changes; `fusion_actions::call_risk` makes any call with it, or with `guests`, one that asks first. This is the one
+   exception to "only a person's own press sends to other people" (ADR-196), and it reaches only an event's guests.
+6. **A letter waits ten seconds**, like all of Fusion's email. Undo before that throws it away, and nobody hears of anything.
+7. **An invitation from email is answered by email,** to whoever asked.
+
+**Looked at and not taken:** a letter to each guest alone (the event in it lists them all anyway); a choice not to tell guests (a service can't be
+asked not to, so it would mean something else in each calendar); reading COUNTER, a guest's wish for another time (few apps send it).
+
+**One-way doors:** `tells` on an account, `guests` and `tell` in `/api/calendar/events`.
+
+## ADR-223: AI apps over MCP do what Fusion's pages do, and ask before what's risky
+
+**Date:** 2026-12-30. **Status:** accepted (the owner: "everything is mcp and ai native", and yes to the scope on a card).
+Builds on ADR-077, ADR-127, ADR-129 and ADR-154, and replaces ADR-154's point 6.
+
+**Context.** The assistant could do nearly everything a page can. A connected app (ChatGPT, Claude, Cursor) could read, and make datasets.
+Writing an MCP tool for each feature would mean hundreds of tools, always behind the pages.
+
+**Decision.**
+1. **Five tools over the action registry:** `find_actions`, `look_with_action`, `do_action`, `action_result`, `undo_action`. A feature
+   reaches apps by having its action in `rust/actions`, which its tests already require. `look_with_action` is apart so that a client can
+   let reading go ahead without asking.
+2. **Named actions only.** The assistant's `fusion_api` (any route) isn't given. `never()` holds, on the address as it's filled in too.
+3. **A scope, `fusion.actions`.** The MCP token has it. An app that signed in has it if it asked and was allowed, or once the owner turns it
+   on beside the app: ChatGPT keeps the scopes it first asked for, so asking alone would leave every connected app out. Off holds from the next call.
+4. **An app asks more than the assistant does** (`actions::apps::decide_app`). Reading runs. What can be undone runs, unless the mode is
+   Ask for everything. The rest asks each time in every mode, and so do settings, plugins, the marketplace, functions, webhooks, agents,
+   bringing in chats by a file's path, and saving a workflow. Allow everything is for when the owner is watching.
+5. **The question is an approval** ("ChatGPT asks: ..."), on the Approvals page and in Telegram. The call is held for 40 seconds, then
+   answers with an id for `action_result`: tunnels drop a call held longer. No answer in 30 minutes is a no. At most 10 steps of an app at once.
+6. **A dataset's examples keep their own way in** (ADR-127): `dataset_rows_add`, `dataset_row_edit`, `dataset_decide` and
+   `dataset_freeze` aren't given to apps, so an app's rows can't skip the review. Nor is `login_find`: which
+   logins the owner has is for Fusion's own MCP token (ADR-217). Nor `vault`: the names of locked files say a lot.
+7. **Steps are logged with the app's name,** and an app takes back only its own. Hidden document numbers are taken out of answers before
+   they're cut to length. When any tool gave an app something that reads like orders to an AI (ADR-214), its changes ask for an hour. A call says who made it: `X-Fusion-Agent: app` (the assistant's: `assistant`).
+
+**Looked at and not taken:** a tool for each action (hundreds of tools: clients cap them and models choose worse); MCP elicitation for the
+question (few clients have it, and the app would be carrying the answer to its own question).
+
+**One-way doors:** the scope `fusion.actions`, the five tool names, `POST /api/mcp/oauth/act`, `app` in `assistant-steps.jsonl`.
+
+## ADR-219: Everything out in open formats, in one folder
+
+**Date:** 2026-12-30. **Status:** accepted (the owner said yes to "one button that exports everything in open formats"; the formats and names picked by the thread).
+
+**Context.** Fusion takes in what Google, Notion and Apple hold. People are only free if leaving Fusion is as easy. There were exports of one thing at a time (a chat, the graph,
+a dataset, transcripts, a page of notes), and backups, which only restic and Fusion open.
+
+**Decision.**
+1. **One folder of plain files** (`rust/export`, fusion-export), not an archive in a format of ours: vCard, iCalendar, Markdown, mbox, the files as they are with XMP beside
+   them, WebVTT, GraphML, JSON Lines, OPML, CSV. `Start here.html` explains it, `checksums.sha256` proves it.
+2. **A list of parts** (`PARTS`), each a row and a function. What has an export of its own uses that one. A new kind of thing in Fusion adds a row.
+3. **What no format fits is in the databases,** copied readable (SQLite), without shared links, sign-ins or the addresses that open a private calendar.
+4. **It's never locked,** even from a locked library: another app couldn't open it. The person is told first, in the page, the command and the API (`readable: true` or it's
+   refused). An AI may ask for one, and the person says yes every time, in every mode (`fusion_actions::every_time`).
+5. **It goes on.** Files are written beside their name and moved into place; an export that stopped goes on in the same folder, a finished one is never written to again.
+6. **One thing that fails doesn't stop the rest.** It's on the list of what's missing, in the export.
+
+**Looked at and not taken:** a zip (nobody opens one of a terabyte, and it can't go on), a locked export (that's what backups are), reading an export back in as a whole
+(moving Fusion itself is a backup put back), Google Takeout's layout (theirs, undocumented).
+
+**One-way doors:** the parts' ids and folders, `fusion-export.json` and its `fusion-export/1`, `<home>/export-everything.json`, `/api/everything`, `fusion export-everything`.
+
+## ADR-222: What models find is a guess until the person confirms it, the most common first
+
+**Date:** 2026-12-30. **Status:** accepted (the owner asked for everything to be captured from sound and pictures, gender and emotion
+among it, and for each find to be confirmed by a person; the names and the shape picked by the thread).
+
+**Context.** Nodes found objects, tags, sounds, captions, facts and questions, and each showed them as if they were so. The owner: "nothing
+is written by AI, everything extracted and then asked user to confirm in order of occurrence so the most common things get confirmation
+first, clearing out one clip based confirmation across items across modalities across resources".
+
+**Decision.**
+1. **`rust/confirm`** (extension `fusion_confirm_schema`, tables `confirm_*`) gathers what nodes kept, changing none of it. Finds that say one
+   thing are one group whatever node or medium they came from: a dog seen, tagged and barking. A list of names does that (`concepts.rs`), no model.
+2. **One clip asks for a group:** the least sure of those waiting. A yes settles every find at least as sure, now and later; a no settles
+   those at most as sure, and the middle of the rest asks next. A person's gender is one question for all their files.
+3. **Only a person's answer confirms.** The assistant and AI apps may pass one on; `via` keeps who did. Every answer keeps what it changed, for Undo.
+4. **A question kind is a file** implementing `Kind`, added with `kinds::add`. "Is this a dog?" is the first. **People and the graph** are asked
+   about the same way: "Is this Anna?" (`person`: the voices and faces taken for somebody, or like them, one question for each person), "Whose
+   voice is this?" and "Who is this?" (`voice`, `face`: those nobody named), "Is Rivermead a place?" (`name`: what was picked out of text) and
+   "Is this right: Anna works at the bakery?" (`link`). Their answers are written where the people and graph pages write them already, so there is
+   one truth. Nothing found before is hidden or taken away: until it's confirmed it says so.
+5. **`speakers.grouped` is 2** for a speaker a person put under a name (1: Fusion did). Named ones from before can't be told apart: they are asked
+   about once for each person.
+6. **New steps:** `see.happening` (CLIP, zero-shot), `people.look`, `people.sound`, `text.dates` (rules). New flows, by themselves on new files:
+   `happening`, `heard`, `recording-place`; `sounds` gains sound classes, and `pictures`, `video-frames`, `document`, `web-page` and `email`
+   gain dates.
+7. **Gender and feelings are guessed**, on by default, with a switch each (`confirm.json`). The owner's words of 30 December over rule 6 of
+   `CLAUDE.md`, whose text is left for the owner to change. Nothing else about a person is guessed.
+
+**Measured** (the heads are linear, over vectors Fusion already makes; numbers and data in `docs/models.md`): gender from a face 96.9% right
+where kept, from a voice 98.2% (fitted on sound cleaned as the app cleans it, read speech and
+acted lines: read speech alone called most actresses' lines a man's), a face's feeling 87% on actors, actions 78%.
+
+**Looked at and not taken:** FER+ for feelings (26 to 29% on the same clips), CLIP zero-shot for feelings (10%), gender from SFace's face
+prints (76.5%), a video model for actions (a large download for what CLIP's keyframes mostly give), asking about every find one by one.
+
+**One-way doors:** the four step names and three flow ids; the derivative kinds `actions-seen`, `places-seen`, `looks`, `voices-told`,
+`dates-said`; `/api/questions...`; the tables; `confirmed:` in results search; `confirm.json`; the question ids' first words (`is-`, `person-`, `voice-`, `face-`, `name-`, `link-`); `speakers.grouped = 2`.
+
+## ADR-217: A login stays in the person's own password manager, and a routine has a pointer to it
+
+**Date:** 2026-12-30. **Status:** accepted (the owner asked for a password manager's integration, for recorded routines that sign in, with the
+encryption "high, top-notch, like a vault usually is"; the shape picked by the threads, and checked by the encryption thread).
+
+**Context.** A recorded routine often starts by signing in. Recording what was typed would put passwords into a file that an AI reads. People
+already have a vault that was built and audited for this.
+
+**Decision.**
+1. **Fusion isn't a vault.** It has no format and no cipher of its own for logins, and saves none. The encryption is the manager's.
+2. **Three ways in, all official:** a KeePass `.kdbx` file, only read, with the `keepass` crate (MIT); Bitwarden through its own `bw`; 1Password
+   through its own `op`. Files of other managers aren't taken apart. No CSV import: an export is every password in the clear.
+3. **A step holds a pointer:** `login:<manager>/<login>#username`, `#password` or `#code`.
+4. **One way out:** `Logins::fill`, in the program, hands the text to the closure that types it and wipes it. No route, action, MCP tool or
+   answer returns a secret, and there's no copying to the clipboard. `/api/logins` answers this computer's own app only, never a tunnel, phone or plugin.
+   An AI can use a login without seeing it ("everything is mcp and ai native", the owner): `login_find` and MCP's `find_login` give the pointer, with
+   the name and site and no user name, for a step to hold; the person is asked when it's used. It can lock, and never unlock, allow or read.
+5. **Only where it belongs:** a web login at its own https site by the public suffix list, an app only once the person tied it. The place is read
+   again right before typing.
+6. **Only after a yes,** for this run (kept in memory, ten minutes) or for this routine, this login and this place from now on.
+7. **It locks** after 15 minutes unused (1 to 240), on sleep, pause and close. Wrong master passwords wait longer each time after three.
+8. **A manager's own error text goes nowhere:** it may quote what it was given.
+
+**Looked at and not taken:** a vault of Fusion's own (one more thing to get wrong, and to lose); Signal's design (it protects messages between
+two people; a vault's is a slow key from a master password, which these three have); Apple Passwords and browsers' stores (no way to ask them);
+KeePassXC's browser socket and Proton Pass's program (later, maybe).
+
+**Not there yet:** locking with the screen; routines, which bring the first use of `fill`; 1Password tried with a real account.
+
+**One-way doors:** the pointer `login:`, `<home>/logins.db` (managers, who may, what was used; no secrets), the page `/settings/passwords`, `/api/logins`.
+
+## ADR-220: Ask is called Chats, and chats from other apps are ordinary chats that remember where they came from
+
+**Date:** 2026-12-30. **Status:** accepted (the owner asked: "Chats needs to be first class feature renaming ask which means allowing importing
+exporting using standard formats including importing data from chatgpt claude and gemini exports"; the shape and the names picked by the thread).
+
+**Context.** Ask was a page under Home whose conversations could be exported (ADR-116) but not renamed, starred, deleted together, or brought
+in from anywhere. ChatGPT and Claude send a zip with their chats as JSON; Google sends Gemini's as a page of activity, one entry for each
+question.
+
+**Decision.**
+1. **People read "Chats"; programs still read "ask".** The page is `/chats` and `/chats/<id>`. `/ask` and `/ask?chat=<id>` go on opening it.
+   `/api/ask/…`, `ask.json`, `ask.db`, `ask-secrets.json`, the `ask` scope, the `ask-agent` flow, step kinds, dataset names and the crate keep
+   their names, since saved flows, settings and connected apps hold them. "Ask" stays as a verb (Ask about it, Ask for approval).
+2. **One reader crate** (`rust/chats`, fusion-chats): files in, chats out. It knows ChatGPT, Claude, Gemini, OpenAI messages, ShareGPT, Open
+   WebUI and Fusion's own export, reads zips where they are and one chat at a time, and knows nothing of the catalogue.
+3. **An imported chat is an ordinary chat.** It goes in `chats` and `chat_messages`, whose shape belongs to the first app and doesn't change.
+   Where it came from and its star are in the first message's `meta.chat` (`star`, `from: {app, key, title, url, count, theirs, batch}`). An
+   older Fusion shows it as any other chat and leaves that alone.
+4. **The same export again adds nothing twice.** A chat is known by app and key. Gone on with here: left alone. Not newer there: left alone.
+   Else brought up to date, keeping a name or star given here. Fusion's own exports carry `from`, so a round trip keeps the first app.
+5. **Gemini's questions are put together by time**, half an hour apart, since Google often leaves out the chat they were in. A guess,
+   and the import says so.
+6. **Files are copied** to `<home>/ask-chats/<id>/files`; what the export leaves out is named and marked. They go with the chat.
+7. **An import can be undone** as a whole (its `batch`), but for chats gone on with since.
+8. **Out in standard formats too:** ChatGPT's `conversations.json` and ShareGPT, beside ADR-116's.
+9. **Everything by AI too** (the owner: "everything is mcp and ai native"): actions `chat_history`, `chat_change`, `chats_delete`, `chats_import`,
+   `chats_import_state`, `chats_import_undo`; over MCP `list_chats`, `export_chat` and, with the owner's own token, `ask_chat` (reads only), `change_chat`,
+   `import_chats`, `undo_chat_import`, `delete_chats`. Deleting over MCP works only in Allow everything, as nobody can be asked there.
+
+**Looked at and not taken:** signing in to the apps to fetch chats (no such API for a person's chats, and against their terms), a table of its own
+for imported chats (search, export, continuing and the AI's tools would each need to know it), a file of its own in the library for each chat (they'd be
+in every count and dataset; a chat can be exported or linked instead), renaming the API and files (breaks what holds them, for nothing seen).
+
+**One-way doors:** `meta.chat` in the first message, `/chats/<id>`, the `chat:<id>` reference, export formats `chatgpt` and `sharegpt`,
+`/api/ask/history`, `/api/ask/import`, `fusion chats import`.

@@ -88,6 +88,102 @@ pub fn parse_every(spec: &str) -> Result<f64, String> {
     Ok(n * mult)
 }
 
+/// When a schedule starts its runs.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum When {
+    /// Every so many seconds after the last one.
+    Every(f64),
+    /// At a time of day where the computer is, on some days of the week (ADR-205). A run whose time passed while the
+    /// computer slept starts late, up to [`When::LATE`].
+    At {
+        /// A bit for each day, Monday the lowest.
+        days: u8,
+        /// Minutes since midnight.
+        minute: u16,
+    },
+}
+
+const DAYS: [&str; 7] = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
+
+/// A schedule: `every 6h`, `at 08:00`, `at 17:30 on mon,wed,fri`, each with ` none` after it for a run with no
+/// resource.
+pub fn parse_schedule(spec: &str) -> Result<When, String> {
+    let Some(rest) = spec.trim().strip_prefix("at ") else {
+        return parse_every(spec).map(When::Every);
+    };
+    let bad = || {
+        format!(
+            "`{spec}` isn't a schedule: write `at <hh:mm>`, or `at <hh:mm> on mon,tue` for some days (at 08:00 on mon,fri), and ` none` after it for a run with no resource"
+        )
+    };
+    let rest = rest.trim();
+    let rest = rest.strip_suffix(" none").map_or(rest, str::trim_end);
+    let (time, on) = match rest.split_once(" on ") {
+        Some((t, d)) => (t.trim(), Some(d)),
+        None => (rest, None),
+    };
+    let (h, m) = time.split_once(':').ok_or_else(bad)?;
+    let two = |s: &str| {
+        (s.len() == 2 && s.bytes().all(|b| b.is_ascii_digit()))
+            .then(|| s.parse::<u16>().ok())
+            .flatten()
+    };
+    let (h, m) = (two(h).ok_or_else(bad)?, two(m).ok_or_else(bad)?);
+    if h > 23 || m > 59 {
+        return Err(bad());
+    }
+    let days = match on {
+        None => 0x7f,
+        Some(list) => {
+            let mut days = 0;
+            for d in list.split(',') {
+                let at = DAYS.iter().position(|x| *x == d.trim()).ok_or_else(bad)?;
+                days |= 1 << at;
+            }
+            days
+        }
+    };
+    Ok(When::At {
+        days,
+        minute: h * 60 + m,
+    })
+}
+
+impl When {
+    /// How late a run at a time of day may still start, in seconds.
+    pub const LATE: f64 = 12.0 * 3600.0;
+
+    /// Whether a run is due, `last` being when the schedule last started one (or was first seen). `offset` is how far
+    /// ahead of UTC the clock on the wall is at a moment, in seconds.
+    pub fn due(&self, last: f64, now: f64, offset: &dyn Fn(f64) -> i64) -> bool {
+        match self {
+            When::Every(secs) => now >= last + secs,
+            When::At { .. } => self
+                .before(now, offset)
+                .is_some_and(|t| t > last && now - t <= Self::LATE),
+        }
+    }
+
+    /// The latest time of day it names that isn't after `now`.
+    pub fn before(&self, now: f64, offset: &dyn Fn(f64) -> i64) -> Option<f64> {
+        let When::At { days, minute } = *self else {
+            return None;
+        };
+        let today = ((now + offset(now) as f64) / 86400.0).floor() as i64;
+        (0..=7).find_map(|back| {
+            let day = today - back;
+            // 1970-01-01 was a Thursday
+            if days & (1 << (day + 3).rem_euclid(7)) == 0 {
+                return None;
+            }
+            let wall = (day * 86400 + i64::from(minute) * 60) as f64;
+            // the clocks may have changed since: the offset at about that moment
+            let t = wall - offset(wall - offset(now) as f64) as f64;
+            (t <= now).then_some(t)
+        })
+    }
+}
+
 /// Whether a schedule runs once with no resource (`every 5m none`, ADR-113) rather than over everything the flow
 /// takes.
 pub fn schedule_without_resource(spec: &str) -> bool {
@@ -1027,7 +1123,7 @@ impl Flow {
         for t in &self.triggers {
             match t {
                 Trigger::Schedule(spec) => {
-                    if let Err(m) = parse_every(spec) {
+                    if let Err(m) = parse_schedule(spec) {
                         out.push(Problem::new("triggers", "trigger", m));
                     }
                 }
@@ -1195,6 +1291,65 @@ mod tests {
     use super::*;
 
     #[test]
+    fn times_of_day() {
+        assert_eq!(
+            parse_schedule("at 08:05"),
+            Ok(When::At {
+                days: 0x7f,
+                minute: 485
+            })
+        );
+        let mondays = parse_schedule("at 17:30 on mon none").unwrap();
+        assert_eq!(
+            mondays,
+            When::At {
+                days: 1,
+                minute: 1050
+            }
+        );
+        assert_eq!(parse_schedule("every 6h"), Ok(When::Every(21600.0)));
+        for bad in [
+            "at 8:00",
+            "at 24:00",
+            "at 08:60",
+            "at 08:00 on",
+            "at 08:00 on monday",
+            "at 08:00 on mon,",
+            "at +8:00",
+            "at noon",
+            "at",
+        ] {
+            assert!(parse_schedule(bad).is_err(), "{bad}");
+        }
+        // Monday 5 January 1970, 17:30 in a place an hour ahead is 16:30 UTC
+        let monday = 4.0 * 86400.0 + 16.5 * 3600.0;
+        let ahead = |_: f64| 3600;
+        assert_eq!(mondays.before(monday, &ahead), Some(monday));
+        assert_eq!(
+            mondays.before(monday - 1.0, &ahead),
+            Some(monday - 7.0 * 86400.0)
+        );
+        let day = 86400.0;
+        assert_eq!(mondays.before(monday + 2.0 * day, &ahead), Some(monday));
+        assert!(mondays.due(monday - 60.0, monday + 1.0, &ahead));
+        assert!(!mondays.due(monday + 1.0, monday + 2.0, &ahead)); // once
+        assert!(mondays.due(monday - 60.0, monday + When::LATE, &ahead)); // it slept
+        assert!(!mondays.due(monday - 60.0, monday + When::LATE + 1.0, &ahead));
+        // the clocks went forward an hour at noon UTC on the Sunday: 08:00 stays 08:00 on the wall
+        let change = 3.5 * day;
+        let wall = move |t: f64| if t >= change { 7200 } else { 3600 };
+        let eight = parse_schedule("at 08:00").unwrap();
+        assert_eq!(
+            eight.before(4.0 * day, &wall),
+            Some(3.0 * day + 7.0 * 3600.0)
+        );
+        assert_eq!(
+            eight.before(4.5 * day, &wall),
+            Some(4.0 * day + 6.0 * 3600.0)
+        );
+    }
+
+    #[test]
     fn triggers() {
         for s in [
             "resource.added",
@@ -1203,6 +1358,7 @@ mod tests {
             "manual",
             "step.done:image.meta",
             "schedule:every 6h",
+            "schedule:at 08:00 on mon,fri none",
             "tag.added",
             "tag.added:invoice",
             "hook:h1",

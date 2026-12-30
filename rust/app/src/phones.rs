@@ -30,6 +30,8 @@
 //! - `POST /phone/v1/sealed`: any of these, and its answer, locked so that nobody on the way reads it, the tunnel's
 //!   operator included (ADR-170, `fusion-envelope`). Fusion's public key is in the pairing link; a phone paired before
 //!   there was one learns it from `hello`. The key is `<home>/phones.key`, in the OS's secret store where it has one.
+//! - `GET /phone/v1/lock`: Fusion's ML-KEM key, for the second lock on those calls (ADR-227). It's too long for a QR
+//!   code, so the pairing link and `hello` have its hash, and a phone takes no other.
 //!
 //! Each namespace pairs its own phones: while another one is open, a phone is told so (409), not that it's unpaired.
 //!
@@ -132,6 +134,14 @@ pub const PASSED: &[(&str, &str, &str, Needs)] = &[
     ("GET", "sound", "/media/{id}", Needs::Library),
     // (whether its video can be shown now)
     ("GET", "film", "/api/files/{id}/video", Needs::Library),
+    // (a long video in pieces, ADR-212: a recording's, and that of a file that isn't one)
+    ("GET", "stream", "/media/{id}/stream/{part}", Needs::Library),
+    (
+        "GET",
+        "pieces",
+        "/api/resources/{id}/stream/{part}",
+        Needs::Library,
+    ),
     ("GET", "clean", "/api/files/{id}/clean", Needs::Library),
     // (its chapters, whose voices its unnamed ones are like, and itself as a file of another kind)
     (
@@ -435,6 +445,8 @@ const WITH: &str = "with";
 const SEALED: &str = "sealed";
 /// Fusion's own pair of keys for that, one for every space.
 const KEY: &str = "phones.key";
+/// Fusion's ML-KEM key, for whoever asks: it's a public one.
+const LOCK: &str = "lock";
 /// Where what phones add is kept, in Fusion's home: a folder for each day.
 pub const ADDED: &str = "from-devices";
 /// The longest piece of a file in one call.
@@ -481,7 +493,7 @@ fn goes_with(home: &Path, with: fusion_send::With, path: &Path) -> Result<(), St
 /// A call from a phone: its own token is the check, not the sign-in.
 pub fn is_phone_call(path: &str) -> bool {
     path.strip_prefix(PREFIX).is_some_and(|p| {
-        ["pair", "hello", "me", ADD, KNOWN, WITH, SEALED].contains(&p)
+        ["pair", "hello", "me", LOCK, ADD, KNOWN, WITH, SEALED].contains(&p)
             || PASSED.iter().any(|(_, at, ..)| *at == p)
     })
 }
@@ -632,7 +644,7 @@ pub(crate) fn digest(text: &str) -> String {
 }
 
 /// Equal, in time that doesn't depend on where they differ.
-fn same(a: &str, b: &str) -> bool {
+pub(crate) fn same(a: &str, b: &str) -> bool {
     a.len() == b.len()
         && a.bytes()
             .zip(b.bytes())
@@ -640,12 +652,12 @@ fn same(a: &str, b: &str) -> bool {
             == 0
 }
 
-fn random(bytes: usize) -> Result<String, String> {
+pub(crate) fn random(bytes: usize) -> Result<String, String> {
     random_b64(bytes, base64::engine::general_purpose::URL_SAFE_NO_PAD)
 }
 
 /// A name as it's kept: one line, at most 60 characters.
-fn tidy(name: &str) -> String {
+pub(crate) fn tidy(name: &str) -> String {
     let words: Vec<&str> = name.split_whitespace().collect();
     words.join(" ").chars().take(60).collect()
 }
@@ -833,11 +845,12 @@ pub(crate) fn free_place(dir: &Path, name: &str) -> PathBuf {
         .unwrap_or_else(|| dir.join(name))
 }
 
-/// The link a phone opens: `fusion-phone://pair?c=<code>&k=<Fusion's public key>&a=<address>…`.
-fn pair_link(code: &str, key: &str, addresses: &[String]) -> String {
+/// The link a phone opens: `fusion-phone://pair?c=<code>&k=<Fusion's public key>&q=<its ML-KEM key's hash>&a=<address>…`.
+fn pair_link(code: &str, keys: &Public, addresses: &[String]) -> String {
     let mut q = form_urlencoded::Serializer::new(String::new());
     q.append_pair("c", code);
-    q.append_pair("k", key);
+    q.append_pair("k", &keys.key);
+    q.append_pair("q", &keys.lock);
     for a in addresses {
         q.append_pair("a", a);
     }
@@ -1019,7 +1032,7 @@ impl Phones {
     }
 
     /// The page's view: no code or link once it's used or expired, and never a token's digest.
-    pub fn view(&self, addresses: &[Address], key: &str, now: i64) -> Result<Value, String> {
+    fn view(&self, addresses: &[Address], keys: &Public, now: i64) -> Result<Value, String> {
         let phones = self.load()?;
         let urls: Vec<String> = addresses.iter().map(|a| a.url.clone()).collect();
         let pairing = match lock(&self.pairing).as_ref() {
@@ -1028,7 +1041,7 @@ impl Phones {
                 Some(id) => json!({"state": "paired", "phone": id}),
                 None if now >= p.expires => json!({"state": "expired"}),
                 None => {
-                    let url = pair_link(&p.code, key, &urls);
+                    let url = pair_link(&p.code, keys, &urls);
                     let qr = fusion_mesh::enroll::qr_svg(&url).map_err(|e| e.message)?;
                     json!({"state": "waiting", "url": url, "qr": qr, "expires": p.expires,
                            "seconds_left": p.expires - now})
@@ -1101,11 +1114,23 @@ pub struct PhonesState {
     seen: Arc<Mutex<fusion_envelope::Seen>>,
 }
 
-/// Fusion's own pair of keys as they're kept.
+/// Fusion's own keys as they're kept. The ML-KEM one came later (ADR-227).
 #[derive(Clone, Serialize, Deserialize)]
 struct Keys {
     private: String,
     public: String,
+    #[serde(default)]
+    kem_seed: String,
+    #[serde(default)]
+    kem_public: String,
+}
+
+/// What a phone is told of them before it has them.
+#[derive(Clone, Debug, Default)]
+struct Public {
+    key: String,
+    /// The hash of the ML-KEM one.
+    lock: String,
 }
 
 const B64: base64::engine::GeneralPurpose = base64::engine::general_purpose::URL_SAFE_NO_PAD;
@@ -1116,13 +1141,20 @@ impl Keys {
         use base64::Engine as _;
         use fusion_config::vault;
         let lost = |e: std::io::Error| format!("The key your phones use can't be read: {e}");
+        let kem = || {
+            let k = fusion_envelope::kem_keys().ok_or("no key could be made")?;
+            Ok::<_, String>((B64.encode(&*k.seed), B64.encode(&k.public)))
+        };
         let kept = match vault::read(home, KEY).map_err(lost)? {
             Some(k) => k,
             None => {
                 let k = fusion_envelope::keys().ok_or("no key could be made")?;
+                let (kem_seed, kem_public) = kem()?;
                 let k = Keys {
                     private: B64.encode(&*k.private),
                     public: B64.encode(&k.public),
+                    kem_seed,
+                    kem_public,
                 };
                 let text = serde_json::to_vec(&k).map_err(|e| e.to_string())?;
                 // (another one that was made meanwhile is the one)
@@ -1135,9 +1167,26 @@ impl Keys {
                 }
             }
         };
-        serde_json::from_slice(&kept).map_err(|_| {
+        let mut k: Keys = serde_json::from_slice(&kept).map_err(|_| {
             format!("The key your phones use can't be read ({KEY} in Fusion's folder). Delete it, then pair your phones again.")
-        })
+        })?;
+        if k.kem_seed.is_empty() {
+            (k.kem_seed, k.kem_public) = kem()?;
+            let text = serde_json::to_vec(&k).map_err(|e| e.to_string())?;
+            if !vault::write(home, KEY, &text).map_err(lost)? {
+                vault::write_disk(&home.join(KEY), &text, true).map_err(lost)?;
+            }
+        }
+        Ok(k)
+    }
+
+    fn told(&self) -> Public {
+        use base64::Engine as _;
+        let kem = B64.decode(&self.kem_public).unwrap_or_default();
+        Public {
+            key: self.public.clone(),
+            lock: B64.encode(fusion_envelope::hash_of(&kem)),
+        }
     }
 }
 
@@ -1145,7 +1194,7 @@ fn now() -> i64 {
     fusion_mesh::api::now()
 }
 
-fn ok(v: &Value) -> Response {
+pub(crate) fn ok(v: &Value) -> Response {
     let mut r = crate::mcp::ok(v.clone());
     r.headers_mut().insert(
         header::CACHE_CONTROL,
@@ -1154,7 +1203,7 @@ fn ok(v: &Value) -> Response {
     r
 }
 
-fn object(b: &Bytes) -> Result<Value, String> {
+pub(crate) fn object(b: &Bytes) -> Result<Value, String> {
     if b.iter().all(u8::is_ascii_whitespace) {
         return Ok(json!({}));
     }
@@ -1186,7 +1235,7 @@ impl PhonesState {
 
     async fn page(&self) -> Response {
         let key = match self.keys().await {
-            Ok(k) => k.public,
+            Ok(k) => k.told(),
             // (never a code without the key: that phone's calls could be read on the way)
             Err(e) => return fail(StatusCode::INTERNAL_SERVER_ERROR, &e),
         };
@@ -1215,11 +1264,18 @@ impl PhonesState {
         let Ok(b) = axum::body::to_bytes(body, MAX_PIECE + MAX_BODY).await else {
             return fail(StatusCode::PAYLOAD_TOO_LARGE, "too big");
         };
-        let private = match self.keys().await {
-            Ok(k) => zeroize::Zeroizing::new(B64.decode(k.private).unwrap_or_default()),
+        let (private, seed) = match self.keys().await {
+            Ok(k) => (
+                zeroize::Zeroizing::new(B64.decode(k.private).unwrap_or_default()),
+                zeroize::Zeroizing::new(B64.decode(k.kem_seed).unwrap_or_default()),
+            ),
             Err(e) => return fail(StatusCode::INTERNAL_SERVER_ERROR, &e),
         };
-        let Some(asked) = fusion_envelope::open(&private, &b) else {
+        let own = fusion_envelope::Own {
+            private: &private,
+            seed: &seed,
+        };
+        let Some(asked) = fusion_envelope::open(own, &b) else {
             return fail(
                 StatusCode::MISDIRECTED_REQUEST,
                 "This call isn't locked for this Fusion.",
@@ -1253,6 +1309,12 @@ impl PhonesState {
             .to_string();
         if method == Method::POST && at == "pair" {
             return self.pair(req).await;
+        }
+        if method == Method::GET && at == LOCK {
+            return match self.keys().await {
+                Ok(k) => ok(&json!({"lock": k.kem_public})),
+                Err(e) => fail(StatusCode::INTERNAL_SERVER_ERROR, &e),
+            };
         }
         if method == Method::GET && PLAYED.contains(&at.as_str()) {
             player_token(req.headers_mut());
@@ -1324,6 +1386,7 @@ impl PhonesState {
     }
 
     async fn hello(&self, phone: &Phone) -> Response {
+        let keys = self.keys().await.map(|k| k.told()).unwrap_or_default();
         // the whole web app's address, when the owner opened it to a sign-in (ADR-140)
         let web = match &self.mcp {
             Some(m) => m.app_view().await["address"].clone(),
@@ -1351,7 +1414,8 @@ impl PhonesState {
             },
             "addresses": self.addresses().await,
             // (for a phone paired before calls were locked: it locks the next ones)
-            "key": self.keys().await.map(|k| k.public).unwrap_or_default(),
+            "key": keys.key,
+            "lock": keys.lock,
         }))
     }
 
@@ -2073,7 +2137,7 @@ mod tests {
         assert!(p.who(&HeaderMap::new(), 200).is_none());
         let text = std::fs::read_to_string(d.join(FILE)).unwrap();
         assert!(!text.contains(&token), "only the digest is kept");
-        let v = p.view(&[], "k-y", 200).unwrap();
+        let v = p.view(&[], &Public::default(), 200).unwrap();
         assert_eq!(v["pairing"]["state"], "paired");
         assert!(!v.to_string().contains(&digest(&token)));
         assert!(
@@ -2166,7 +2230,7 @@ mod tests {
         let code = code_of(&p);
         assert!(p.pair(&code, "x", "", 100 + LIFE).is_err());
         assert_eq!(
-            p.view(&[], "k-y", 100 + LIFE).unwrap()["pairing"]["state"],
+            p.view(&[], &Public::default(), 100 + LIFE).unwrap()["pairing"]["state"],
             "expired"
         );
         p.start("Kitchen iPad", 100).unwrap();
@@ -2207,8 +2271,15 @@ mod tests {
         );
         assert!(addresses_in(&Value::Null, &json!({"state": "off"}), 1).is_empty());
         assert_eq!(
-            pair_link("co-de", "k-y", &["https://f.example.com".into()]),
-            "fusion-phone://pair?c=co-de&k=k-y&a=https%3A%2F%2Ff.example.com"
+            pair_link(
+                "co-de",
+                &Public {
+                    key: "k-y".into(),
+                    lock: "h".into()
+                },
+                &["https://f.example.com".into()]
+            ),
+            "fusion-phone://pair?c=co-de&k=k-y&q=h&a=https%3A%2F%2Ff.example.com"
         );
     }
 
@@ -2233,12 +2304,12 @@ mod tests {
     /// A locked call as a phone sends it, answered: what's in it, or the status outside of the lock.
     async fn locked_call(
         s: &PhonesState,
-        key: &[u8],
+        to: fusion_envelope::To<'_>,
         ask: &fusion_envelope::Ask,
         body: &[u8],
         times: usize,
     ) -> Result<(u16, Value), u16> {
-        let (waiting, sent) = fusion_envelope::ask(key, ask, body).unwrap();
+        let (waiting, sent) = fusion_envelope::ask(to, ask, body).unwrap();
         let mut last = None;
         for _ in 0..times {
             let mut r = Request::new(Body::from(sent.clone()));
@@ -2264,9 +2335,19 @@ mod tests {
         env.set("PYTTS_HOME", &d.to_string_lossy());
         let s = state(&env, "127.0.0.1", 0, None);
         s.phones.start("", now()).unwrap();
-        let key = {
-            use base64::Engine as _;
-            B64.decode(s.keys().await.unwrap().public).unwrap()
+        use base64::Engine as _;
+        let keys = s.keys().await.unwrap();
+        let (key, kem) = (
+            B64.decode(&keys.public).unwrap(),
+            B64.decode(&keys.kem_public).unwrap(),
+        );
+        let one = fusion_envelope::To {
+            key: &key,
+            kem: None,
+        };
+        let both = fusion_envelope::To {
+            kem: Some(&kem),
+            ..one
         };
         let again = Keys::of(&d).unwrap();
         assert_eq!(again.public, s.keys().await.unwrap().public, "one for good");
@@ -2279,7 +2360,7 @@ mod tests {
             ..fusion_envelope::Ask::default()
         };
         let code = json!({"code": code_of(&s.phones), "name": "N"}).to_string();
-        let (status, v) = locked_call(&s, &key, &ask, code.as_bytes(), 1)
+        let (status, v) = locked_call(&s, both, &ask, code.as_bytes(), 1)
             .await
             .unwrap();
         assert_eq!(status, 200, "{v}");
@@ -2290,21 +2371,65 @@ mod tests {
             token: v["token"].as_str().map(str::to_string),
             ..fusion_envelope::Ask::default()
         };
-        let (status, v) = locked_call(&s, &key, &ask, b"", 1).await.unwrap();
-        assert_eq!((status, v["name"].as_str()), (200, Some("N")));
-        assert_eq!(v["key"], again.public.as_str());
+        // (an app from before the second lock is answered with one)
+        for to in [one, both] {
+            let (status, v) = locked_call(&s, to, &ask, b"", 1).await.unwrap();
+            assert_eq!((status, v["name"].as_str()), (200, Some("N")));
+            assert_eq!(v["key"], again.public.as_str());
+            assert_eq!(v["lock"], again.told().lock.as_str());
+        }
+        let free = fusion_envelope::Ask {
+            path: "lock".into(),
+            token: None,
+            ..ask.clone()
+        };
+        let (status, v) = locked_call(&s, one, &free, b"", 1).await.unwrap();
+        assert_eq!(
+            (status, v["lock"].as_str()),
+            (200, Some(keys.kem_public.as_str()))
+        );
         // the same call a second time, one for another key, and a clock that's far off
-        assert_eq!(locked_call(&s, &key, &ask, b"", 2).await, Err(409));
+        assert_eq!(locked_call(&s, both, &ask, b"", 2).await, Err(409));
         let other = fusion_envelope::keys().unwrap();
-        assert_eq!(locked_call(&s, &other.public, &ask, b"", 1).await, Err(421));
+        assert_eq!(
+            locked_call(
+                &s,
+                fusion_envelope::To {
+                    key: &other.public,
+                    ..both
+                },
+                &ask,
+                b"",
+                1
+            )
+            .await,
+            Err(421)
+        );
         ask.at -= 3600;
-        let (status, v) = locked_call(&s, &key, &ask, b"", 1).await.unwrap();
+        let (status, v) = locked_call(&s, both, &ask, b"", 1).await.unwrap();
         assert!(status == 400 && v["error"].as_str().unwrap().contains("clock"));
         // a phone that isn't paired is told so, inside of the lock; nothing locked twice over
         (ask.at, ask.token) = (now(), Some("fph_nope".into()));
-        assert_eq!(locked_call(&s, &key, &ask, b"", 1).await.unwrap().0, 401);
+        assert_eq!(locked_call(&s, both, &ask, b"", 1).await.unwrap().0, 401);
         ask.path = "sealed".into();
-        assert_eq!(locked_call(&s, &key, &ask, b"", 1).await.unwrap().0, 401);
+        assert_eq!(locked_call(&s, both, &ask, b"", 1).await.unwrap().0, 401);
+        std::fs::remove_dir_all(d).unwrap();
+    }
+
+    /// Keys from before the second lock keep what phones know of them, and get the new one once.
+    #[test]
+    fn keys_from_before_get_the_second_lock() {
+        let d = home("older-key");
+        let k = fusion_envelope::keys().unwrap();
+        use base64::Engine as _;
+        let old = json!({"private": B64.encode(&*k.private), "public": B64.encode(&k.public)});
+        std::fs::write(d.join(KEY), old.to_string()).unwrap();
+        let now = Keys::of(&d).unwrap();
+        assert_eq!(now.public, B64.encode(&k.public));
+        assert!(fusion_envelope::kem_key_ok(
+            &B64.decode(&now.kem_public).unwrap()
+        ));
+        assert_eq!(Keys::of(&d).unwrap().kem_seed, now.kem_seed);
         std::fs::remove_dir_all(d).unwrap();
     }
 }

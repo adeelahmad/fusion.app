@@ -37,8 +37,9 @@ export const TOPICS: Topic[] = [
 
   {id: 'models', label: 'Models', about: 'What answers, reads and listens', icon: 'teach', group: 'AI', groups: ['AI', 'Collection indexes'], cards: [], was: 'Settings › AI', also: 'api key provider embeddings cheap ollama openai'},
   {id: 'costs', label: 'Costs', about: 'Budgets, and what was spent', icon: 'coin', group: 'AI', groups: [], cards: ['costs', 'spend'], was: 'Settings › Costs, AI spend', also: 'ai spend price'},
-  {id: 'search', label: 'Search and Ask', about: 'Answers, web results, words left out', icon: 'search', group: 'AI', groups: ['Search'], cards: ['search-answers', 'ask-settings'], was: 'Settings › Search, Ask', also: 'stop words searxng folders sources'},
+  {id: 'search', label: 'Search and chats', about: 'Answers, web results, words left out', icon: 'search', group: 'AI', groups: ['Search'], cards: ['search-answers', 'ask-settings'], was: 'Settings › Search and Ask', also: 'ask stop words searxng folders sources'},
   {id: 'assistant', label: 'Assistant', about: 'What it may do without asking', icon: 'assistant', group: 'AI', groups: [], cards: ['assistant'], was: 'Settings › Assistant'},
+  page('/settings/apps', 'Apps that ask', 'Let a chat app or a program ask your library, as if it were an AI model', 'assistant', 'AI', undefined, ['Make a key for an app', 'Take a key away']),
   {id: 'map', label: 'Map and fields', about: 'How people, places and topics are found, and your own fields', icon: 'share', group: 'AI', groups: ['Knowledge graph'], cards: ['your-fields'], was: 'Settings › Knowledge graph, Your fields', also: 'knowledge graph dbpedia'},
 
   page('/monitor', 'Monitor', 'Processor, memory and graphics now', 'chip', 'Machines', 'Workflows › Monitor', ['Set a limit and be told']),
@@ -49,12 +50,14 @@ export const TOPICS: Topic[] = [
   {id: 'computer', label: 'Speed and memory', about: 'How much of this computer Fusion uses, its addresses and logs', icon: 'tune', group: 'Machines',
     groups: ['Hardware and speed', 'Web app and API', 'Nodes', 'Logs and debugging', 'System'], cards: ['memory', 'busy'], was: 'Settings › Memory, Hardware and speed', can: ['Memory limit', 'Let unused models go', 'Slow down when this computer is busy'], also: 'pause automatically battery load'},
 
-  page('/storage', 'Storage', 'Where files are kept, and limits', 'folder', 'Your data', 'Library › Storage', ['Default store', 'Free up space', 'Biggest items', 'Upload to the cloud']),
+  page('/storage', 'Storage', 'What each feature takes, and turning them off', 'folder', 'Your data', 'Library › Storage', ['Free up space', 'Remove downloads', 'Turn a feature off', 'Size limit', 'Default store', 'Biggest items', 'Upload to the cloud']),
+  {...page('/settings/export', 'Export everything', 'All of it in one folder, in formats other apps open', 'share', 'Your data', undefined, ['Take everything with you', 'Go on with one that stopped']), also: 'leave takeout download my data move out migrate vcard mbox markdown ics'},
   page('/system/backups', 'Backups', 'Copies of the catalogue', 'data', 'Your data', 'Workflows › System › Backups', ['Back up now', 'Go back to a copy']),
   {id: 'files', label: 'Files Fusion reads', about: 'Which files, watched folders, and what is written next to them', icon: 'doc', group: 'Your data',
     groups: ['What to process', 'Watched folders', 'Outputs and re-runs', 'Archive', 'Storage', 'Exports'], cards: [], was: 'Settings › What to process, Outputs'},
-  {id: 'connected', label: 'Connected apps', about: 'Email accounts, Telegram and screen capture', icon: 'mail', group: 'Your data', groups: [], cards: ['mail-settings', 'telegram-settings', 'capture-settings'], was: 'Settings › Email accounts, Telegram, Screen capture', also: 'imap gmail bot record screen'},
+  {id: 'connected', label: 'Connected apps', about: 'Email accounts, Mattermost, Telegram and screen capture', icon: 'mail', group: 'Your data', groups: [], cards: ['mail-settings', 'mattermost-settings', 'telegram-settings', 'capture-settings'], was: 'Settings › Email accounts, Telegram, Screen capture', also: 'imap gmail bot record screen mattermost chat channels'},
   page('/settings/use', 'What you use', 'How often you use each part of Fusion, kept on this computer', 'clock', 'Your data', undefined, ['What you never opened', 'Mark what works for you', 'Save the counts']),
+  page('/settings/passwords', 'Passwords', 'Sign in with KeePass, Bitwarden or 1Password, and what may', 'lock', 'Your data', undefined, ['Connect a password manager', 'Unlock and lock it', 'What may sign in without asking']),
   {id: 'privacy', label: 'Privacy', about: 'Usage statistics, and where keys and settings are kept', icon: 'shield', group: 'Your data', groups: [], cards: ['privacy', 'secrets', 'store'], was: 'Settings › Privacy, Secrets', also: 'secrets api keys telemetry'}
 ];
 

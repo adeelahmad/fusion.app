@@ -12,6 +12,7 @@
 //!
 //! Nothing here does I/O: the app runs the calls (rust/app/src/assistant.rs).
 
+pub mod apps;
 pub mod back;
 mod find;
 mod more;
@@ -519,6 +520,13 @@ pub fn never(method: &str, path: &str) -> Option<&'static str> {
     if p.starts_with("/api/approvals/") && m != "GET" {
         return Some("answering an approval is yours to do");
     }
+    if p == "/api/browsers" && m == "POST" {
+        // (its code has to be compared with the one in the browser)
+        return Some("a browser is let in only by you, on Fusion's own page");
+    }
+    if p.starts_with("/api/storage/asks") {
+        return Some("what an AI app asks to remove from Storage is yours to answer");
+    }
     if p == "/api/push/devices" {
         // (whoever adds one is sent what the notices say)
         return Some("a phone or browser is told of notices only once you turn it on there");
@@ -537,7 +545,7 @@ pub fn never(method: &str, path: &str) -> Option<&'static str> {
     {
         return Some("letting code run is yours to allow");
     }
-    if p.starts_with("/api/login")
+    if (p.starts_with("/api/login") && !p.starts_with("/api/logins"))
         || p.starts_with("/api/logout")
         || p.starts_with("/api/mcp/oauth")
         || has("token")
@@ -598,14 +606,30 @@ pub fn never(method: &str, path: &str) -> Option<&'static str> {
         // (its answers have what you copied)
         return Some("the box that finds everything is yours; the AI has its own search");
     }
+    if p.starts_with("/api/logins")
+        && !matches!(
+            (m.as_str(), p.as_str()),
+            ("GET", "/api/logins/point") | ("POST", "/api/logins/lock")
+        )
+    {
+        // (pointing to a login gives its name and site, never what's in it)
+        return Some("your password manager, and what may sign in with it, are yours alone");
+    }
     if p.starts_with("/api/recorder") {
         return Some("cameras, microphones and screens are turned on by you, never by an AI");
+    }
+    if matches!(p.as_str(), "/api/pilot/settings" | "/api/pilot/allow") {
+        return Some("whether Fusion may use your apps is yours to set, at the computer");
     }
     if p.starts_with("/api/sync") {
         return Some("what your devices share, and its passphrase, are yours to set");
     }
     if p.starts_with("/api/remote-app") {
         return Some("who may sign in to Fusion is yours to set");
+    }
+    if p == "/api/app-keys" && m == "POST" {
+        // (the answer is the key)
+        return Some("a key for another app is shown to you, never to an AI");
     }
     if p.starts_with("/api/mcp") && m != "GET" {
         return Some("who may reach Fusion from outside is yours to set");
@@ -666,7 +690,7 @@ fn far_reaching(setting: &str) -> bool {
 }
 
 /// The risk of a call with what it carries: changing where data goes, which programs run or who can reach Fusion
-/// always asks first, though it's one more setting.
+/// always asks first, though it's one more setting. So does an event whose guests are told.
 pub fn call_risk(method: &str, path: &str, body: &Value) -> Risk {
     let risk = route_risk(method, path);
     let p = path.split('?').next().unwrap_or(path);
@@ -675,6 +699,18 @@ pub fn call_risk(method: &str, path: &str, body: &Value) -> Risk {
         && body
             .as_object()
             .is_some_and(|m| m.keys().any(|k| far_reaching(k)))
+    {
+        return Risk::Destructive;
+    }
+    // (its guests are emailed, and an email isn't taken back)
+    let says = |k: &str| match &body[k] {
+        Value::Null | Value::Bool(false) => false,
+        Value::Array(all) => !all.is_empty(),
+        _ => true,
+    };
+    if risk == Risk::Change
+        && (p.starts_with("/api/calendar/events") || p == "/api/calendar/undo")
+        && (says("tell") || says("guests"))
     {
         return Risk::Destructive;
     }
@@ -800,6 +836,15 @@ pub fn decide(mode: Mode, risk: Risk, allowed: bool) -> Need {
     }
 }
 
+/// The same once the model read something that gives orders to an AI: whatever isn't only a look asks, though it was
+/// allowed before. Someone who said that nothing asks still isn't asked.
+pub fn decide_wary(mode: Mode, risk: Risk) -> Need {
+    match mode {
+        Mode::Autopilot if risk != Risk::Read => Need::Ask,
+        m => decide(m, risk, false),
+    }
+}
+
 /// What "allow for this conversation" covers: every reach to this computer's files and commands at once (the
 /// first time is what asks), otherwise this one tool (for `fusion_api`, this one route).
 pub fn grant_key(tool: &str, risk: Risk, route: Option<(&str, &str)>) -> String {
@@ -810,6 +855,12 @@ pub fn grant_key(tool: &str, risk: Risk, route: Option<(&str, &str)>) -> String 
         Some((m, p)) => format!("{tool} {} {}", m.to_ascii_uppercase(), shape(p)),
         None => tool.to_string(),
     }
+}
+
+/// What a person says yes to every time, in every mode, by its [`grant_key`]: the export has everything there is, readable
+/// by anyone, so words hidden in an email must never start one (ADR-219).
+pub fn every_time(key: &str) -> bool {
+    ["export_everything", "fusion_api POST /api/everything"].contains(&key)
 }
 
 /// Every named action.

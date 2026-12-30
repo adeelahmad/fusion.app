@@ -216,14 +216,14 @@ fn read_text(f: &Folders, real: &Path, shown: &str) -> Result<String, String> {
     }
     let cap = f.caps.max_file_kb * 1024;
     let mut buf = Vec::new();
-    std::fs::File::open(real)
+    crate::folders::opened(real)
         .and_then(|h| h.take(cap).read_to_end(&mut buf))
         .map_err(|e| format!("{shown}: {e}"))?;
     if buf.iter().take(8192).any(|b| *b == 0) {
         return Err(format!("{shown}: not text"));
     }
     let mut text = String::from_utf8_lossy(&buf).into_owned();
-    if std::fs::metadata(real).map(|m| m.len()).unwrap_or(0) > cap {
+    if crate::folders::length(real) > cap {
         let _ = write!(
             text,
             "\n… ({shown} is longer than {} KB: the rest isn't read)",

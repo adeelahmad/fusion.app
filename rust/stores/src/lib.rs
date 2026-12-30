@@ -22,3 +22,5 @@ pub mod places;
 pub mod repository;
 pub mod storage_api;
 pub mod vault;
+pub mod vault_lock;
+pub mod vault_words;

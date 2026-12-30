@@ -39,7 +39,7 @@ import {PublishDialog} from '../market/PublishDialog';
 import {edgeId, FIT, FlowCanvas, fromCanvas, StepNode, toCanvas, WireEdge} from '../flows/FlowCanvas';
 import {EngineOff} from '../flows/bits';
 import {
-  arrange, canonical, endOf, everyWords, FlowDef, FlowNodeDef, flowName, FlowOne, groupWords, laneWords, listOf, loadSteps, loadTypes,
+  arrange, atParts, atSpec, canonical, DAYS, endOf, everyWords, FlowDef, FlowNodeDef, flowName, FlowOne, groupWords, laneWords, listOf, loadSteps, loadTypes,
   newNodeId, plainWords, Problem, problemPlace, problemTodo, runState, sameness, StepSpec, stepTitle, TAKE_KINDS, takesWords,
   triggerWords, typeFamily, Types
 } from '../flows/model';
@@ -799,6 +799,10 @@ function FlowPanel({meta, draft, readOnly, builtin, watcher, path, specs, onMeta
   let setTriggers = (ts: string[]) => onMeta({...meta, triggers: ts});
   // `every 5m none`: once with no item each time (ADR-113), for steps that fetch their own work
   let scheduleNone = !!schedule && /\snone\s*$/.test(schedule);
+  // `at 08:00 on mon,fri`: at a time of day, where this computer is (ADR-205)
+  let at = schedule ? atParts(schedule.slice(9)) : null;
+  let setAt = (time: string, days: string[], none: boolean = scheduleNone) =>
+    setTriggers([...meta.triggers.filter(t => !t.startsWith('schedule:')), `schedule:${atSpec(time, days, none)}`]);
   let setSchedule = (n: number | null, unit: string, none: boolean = scheduleNone) => {
     let rest = meta.triggers.filter(t => !t.startsWith('schedule:'));
     setTriggers(n && n > 0 ? [...rest, `schedule:every ${Math.round(n)}${unit}${none ? ' none' : ''}`] : rest);
@@ -857,14 +861,31 @@ function FlowPanel({meta, draft, readOnly, builtin, watcher, path, specs, onMeta
             </Switch>
             {schedule && (
               <div className={style({display: 'flex', gap: 8, alignItems: 'end', flexWrap: 'wrap'})}>
-                <NumberField label="Every" value={sm ? Number(sm[1]) : 6} minValue={1} maxValue={10000} isReadOnly={readOnly}
-                  onChange={v => setSchedule(Number.isNaN(v) ? 1 : v, sm?.[2] === 's' ? 'm' : sm?.[2] || 'h')} styles={style({width: 120})} />
-                <Picker label="Unit" value={sm?.[2] === 's' ? 'm' : sm?.[2] || 'h'} isDisabled={readOnly}
-                  onChange={k => setSchedule(sm ? Number(sm[1]) : 6, String(k))} styles={style({width: 130})}>
-                  {UNITS.map(([k, l]) => <PickerItem key={k} id={k}>{l}</PickerItem>)}
+                <Picker label="How often" value={at ? 'at' : 'every'} isDisabled={readOnly}
+                  onChange={k => k === 'at' ? setAt('08:00', []) : setSchedule(6, 'h')} styles={style({width: 160})}>
+                  <PickerItem id="every">Every so often</PickerItem>
+                  <PickerItem id="at">At a time of day</PickerItem>
                 </Picker>
+                {at ? (
+                  <>
+                    <TextField label="Time" type="time" value={at.time} isReadOnly={readOnly}
+                      onChange={v => /^\d\d:\d\d$/.test(v) && setAt(v, at.days)} styles={style({width: 130})} />
+                    <CheckboxGroup label="Days" orientation="horizontal" value={at.days} isReadOnly={readOnly} onChange={v => v.length && setAt(at.time, v)}>
+                      {DAYS.map(([k, l]) => <Checkbox key={k} value={k}>{l.slice(0, 3)}</Checkbox>)}
+                    </CheckboxGroup>
+                  </>
+                ) : (
+                  <>
+                    <NumberField label="Every" value={sm ? Number(sm[1]) : 6} minValue={1} maxValue={10000} isReadOnly={readOnly}
+                      onChange={v => setSchedule(Number.isNaN(v) ? 1 : v, sm?.[2] === 's' ? 'm' : sm?.[2] || 'h')} styles={style({width: 120})} />
+                    <Picker label="Unit" value={sm?.[2] === 's' ? 'm' : sm?.[2] || 'h'} isDisabled={readOnly}
+                      onChange={k => setSchedule(sm ? Number(sm[1]) : 6, String(k))} styles={style({width: 130})}>
+                      {UNITS.map(([k, l]) => <PickerItem key={k} id={k}>{l}</PickerItem>)}
+                    </Picker>
+                  </>
+                )}
                 <Checkbox isSelected={scheduleNone} isReadOnly={readOnly}
-                  onChange={on => setSchedule(sm ? Number(sm[1]) : 6, sm?.[2] === 's' ? 'm' : sm?.[2] || 'h', on)}>
+                  onChange={on => at ? setAt(at.time, at.days, on) : setSchedule(sm ? Number(sm[1]) : 6, sm?.[2] === 's' ? 'm' : sm?.[2] || 'h', on)}>
                   Once with no item (for steps that fetch their own work, like Import from S3)
                 </Checkbox>
               </div>

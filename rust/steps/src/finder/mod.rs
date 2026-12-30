@@ -458,7 +458,7 @@ fn recordings_rule(st: &Store, fts: bool, rule: &Py) -> Result<Py> {
                         };
                         Ok(either(
                             cond("search", "has", word),
-                            among(seen, s(rl::fts_term(&t, phrase, None)))?,
+                            among(seen, s(rl::fts_either(&t, phrase)))?,
                         ))
                     })
                     .collect::<Result<Vec<_>>>()?;

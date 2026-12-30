@@ -18,8 +18,11 @@ const PAGES: {is: string; page: string; also?: string[]; id?: string}[] = [
   {is: 'day:', page: '/day/', id: '\\d{4}-\\d\\d-\\d\\d'},
   {is: 'todo:', page: '/todos/'},
   {is: 'date:', page: '/birthdays/'},
+  {is: 'event:', page: '/calendar?event=', id: '[0-9a-f]{16}'},
+  {is: 'contact:', page: '/contacts/k'},
   {is: 'mail:', page: '/inbox?id='},
-  {is: 'folder:', page: '/files?folder='}
+  {is: 'folder:', page: '/files?folder='},
+  {is: 'chat:', page: '/chats/'}
 ];
 const plainly = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const ADDRESS = PAGES.flatMap(({is, page, also = [], id = N}) => [page, ...also].map(p => ({

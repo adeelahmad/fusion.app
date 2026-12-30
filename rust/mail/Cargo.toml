@@ -26,8 +26,9 @@ anyhow = "1"
 async-trait = "0.1"
 tokio = { version = "1", features = ["rt"] }
 sha2 = "0.10"
-# signing in with Google or Microsoft (MIT/Apache-2.0; both already in the binary)
-ureq = { version = "3", features = ["platform-verifier"] }
+# signing in with Google or Microsoft, and the accounts' secrets
+fusion-signin = { path = "../signin" }
+# (the boundary of an email being written)
 getrandom = "0.3"
 tempfile = "3"
 # MIME (Apache-2.0 OR MIT): headers, bodies (HTML to text), attachments, encoded words
@@ -45,6 +46,11 @@ lettre = { version = "0.11", default-features = false, features = ["builder", "s
 # binary for web pages)
 html5ever = "0.40"
 base64 = "0.22"
+# finding an address's servers (ADR-204): the autoconfig file, and who takes a domain's mail (MIT, MIT/Apache-2.0; both
+# already in the binary)
+ureq = { version = "3", features = ["platform-verifier"] }
+quick-xml = "0.42"
+hickory-resolver = { version = "0.24", default-features = false, features = ["tokio-runtime", "system-config"] }
 # TCP keepalive on the IMAP socket (MIT/Apache-2.0; already in the binary through tokio and others)
 socket2 = "0.6"
 

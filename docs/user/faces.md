@@ -80,7 +80,7 @@ person. Each face is kept at its time in the video, beside the transcript.
 Both flows are on the **Workflows** page; clone one to change it (say, keyframes every 5 seconds, or only sharper
 faces with **Least certainty** on the Faces node). A watched folder's settings can keep a flow off its files.
 
-Nothing else is read off a face: no age, gender or mood.
+Fusion also guesses gender and how a face looks (happy, sad), as questions for you on [To review](to-review.md#gender-and-feelings), where you can switch it off. No age, and nothing else, is read off a face.
 
 A recording's page lists the faces seen in it, by person and time, on its Faces tab: see
-[A recording's Faces and Datasets tabs](recording-faces-datasets.md).
+[A recording's Faces, Objects and Datasets tabs](recording-faces-datasets.md).

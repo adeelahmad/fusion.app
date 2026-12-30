@@ -112,14 +112,14 @@ pub fn dossier(st: &Store, nid: &str, page: i64, per: i64, qpage: i64, qper: i64
     let entity = match eid {
         Some(id) => db::one(
             st,
-            "SELECT id, name, type, description, notes, uri, link_state, link_score, wikidata, hidden, origin, voice_id, \
+            "SELECT id, name, type, description, notes, uri, link_state, link_score, wikidata, hidden, kept, origin, voice_id, \
              profile FROM kg_entities WHERE id = ?",
             &[int(id)],
         )
         .or_else(|_| {
             db::one(
                 st,
-                "SELECT id, name, type, description, notes, uri, link_state, link_score, wikidata, hidden, origin, \
+                "SELECT id, name, type, description, notes, uri, link_state, link_score, wikidata, hidden, kept, origin, \
                  voice_id, NULL AS profile FROM kg_entities WHERE id = ?",
                 &[int(id)],
             )

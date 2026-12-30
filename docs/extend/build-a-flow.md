@@ -224,7 +224,8 @@ A flow that is on runs by itself as its `triggers` say; any flow can be run by h
 | `resource.added`, `media.added`, `media.transcribed` | As files or recordings are catalogued, or once a recording is transcribed |
 | `step.done:<kind>` | After a step of that kind ran on a file in another flow |
 | `tag.added:<tag>`, `tag.added` | When a file gets that tag, or any tag |
-| `schedule:every <n><s/m/h/d>` | Over everything it takes, at that interval (no cron) |
+| `schedule:every <n><s/m/h/d>` | Over everything it takes, at that interval |
+| `schedule:at <HH:MM> [on mon,wed,…]` | Over everything it takes, at that time of day where the person is |
 | `event:<name>` | The files an event of that name names |
 
 Webhooks that start a run or let a waiting run go on, and the trigger rules in full, are in [Hooks and triggers](../hooks-and-triggers.md). Throttles, debounce, concurrency and waits are in [Flow control, events and waits](../flow-control.md).

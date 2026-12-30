@@ -7,7 +7,7 @@ import {dateTime, duration, plural, size} from '../format';
 import {navigate} from '../router';
 import {ErrorNote, Loading, Page, PageHeader, Section} from '../components/Page';
 import {Among} from './file/Among';
-import {VaultButton} from '../components/Vault';
+import {BehindVault, VaultButton} from '../components/Vault';
 import {NotesPage} from '../notes/NotesPage';
 import {AnalysisView} from '../resources/AnalysisView';
 import {StepsReview} from '../resources/StepsReview';
@@ -18,12 +18,14 @@ import {Properties} from '../resources/Properties';
 import {CutOut} from '../resources/CutOut';
 import {FacesOf} from '../resources/PeopleInPicture';
 import {FactsPanel} from './file/Facts';
+import {ObjectsOf} from './file/Objects';
+import {FoundPanel} from '../found/Found';
 import {LikeThis} from '../components/LikeThis';
 import {DocumentReader} from './DocumentPage';
 import {resourceHref} from '../resources/model';
 import {AssignPeople} from '../resources/AssignPeople';
 import {PlayHere} from '../components/PlayHere';
-import {fileTrack} from '../player';
+import {fileTrack, usePlayer} from '../player';
 import {PluginPanels} from '../plugins/PluginFrame';
 import {PaperOf} from '../people/PaperCard';
 import {EmailOf} from '../resources/EmailOf';
@@ -87,6 +89,10 @@ function link(href: string) {
 }
 
 export default function ResourcePage({target}: {target: string}) {
+  return <BehindVault id={target}><TheFile target={target} /></BehindVault>;
+}
+
+function TheFile({target}: {target: string}) {
   let media = /^m(\d+)$/.exec(target);
   useEffect(() => {
     if (media) {
@@ -202,9 +208,18 @@ export default function ResourcePage({target}: {target: string}) {
       <Section title="Tags" description="Yours, a flow's or a plugin's. Type one and press Enter; a flow can start when a tag is added.">
         <TagsEditor target={r.ref} />
       </Section>
+      <Section title="What’s in it" description="What models found in it, and what you said about it.">
+        <FoundPanel target={r.ref} kind={r.kind} />
+      </Section>
       {r.kind === 'image' && (
         <Section title="People in this picture" description="Type a name under a face and press Enter to tag them, as with voices.">
           <FacesOf resource={r.ref} />
+        </Section>
+      )}
+      {(r.kind === 'image' || r.kind === 'video') && (
+        <Section title="Objects" description={r.kind === 'image' ? 'The things in this picture and where they are. See what else in your library has the same thing.'
+          : 'The things seen in this video and when. Press a moment to play from there.'}>
+          <ObjectsOf target={r.ref} kind={r.kind} name={name} />
         </Section>
       )}
       {r.kind === 'image' && (
@@ -271,6 +286,14 @@ export default function ResourcePage({target}: {target: string}) {
 function Viewer({r}: {r: Resource}) {
   let src = `/api/resources/${r.ref}/file`;
   let mime = r.mime || '';
+  let {play} = usePlayer();
+  // `?t=`: from that moment, as on a recording's page
+  useEffect(() => {
+    let t = Number(new URLSearchParams(window.location.search).get('t') || NaN);
+    if (t >= 0 && (r.kind === 'video' || r.kind === 'audio')) {
+      play(fileTrack(r.ref, r.title || r.name || 'The file', src, r.kind === 'video'), t);
+    }
+  }, [r.ref]); // eslint-disable-line react-hooks/exhaustive-deps
   let box = {maxWidth: '100%', maxHeight: 560, borderRadius: 6} as const;
   let body = r.kind === 'image' || mime.startsWith('image/') ? <img src={src} alt={r.title || r.name || 'The picture'} style={box} />
     : r.kind === 'video' || mime.startsWith('video/') ? <PlayHere track={fileTrack(r.ref, r.title || r.name || 'The video', src, true)} />

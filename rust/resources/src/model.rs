@@ -470,8 +470,9 @@ pub fn add(st: &Store, r: &NewResource) -> Result<(i64, bool)> {
                 st,
                 "UPDATE resources SET kind = ?, url = COALESCE(?, url), name = COALESCE(?, name), \
                  ext = COALESCE(?, ext), mime = COALESCE(?, mime), size = COALESCE(?, size), \
-                 mtime_ns = COALESCE(?, mtime_ns), digest = COALESCE(?, digest), \
-                 content_key = COALESCE(?, content_key), watch_path = COALESCE(?, watch_path), state = 'ok', \
+                 digest = COALESCE(?, CASE WHEN COALESCE(?, mtime_ns) IS mtime_ns THEN digest END), \
+                 content_key = COALESCE(?, CASE WHEN COALESCE(?, mtime_ns) IS mtime_ns THEN content_key END), \
+                 mtime_ns = COALESCE(?, mtime_ns), watch_path = COALESCE(?, watch_path), state = 'ok', \
                  error = NULL, updated = ? WHERE id = ?",
                 &[
                     s(r.kind.as_str()),
@@ -480,9 +481,12 @@ pub fn add(st: &Store, r: &NewResource) -> Result<(i64, bool)> {
                     opt_s(r.ext.as_deref()),
                     opt_s(r.mime.as_deref()),
                     opt_i(r.size),
-                    opt_i(r.mtime_ns),
+                    // (the file changed: what was computed from the one before isn't its own)
                     opt_s(r.digest.as_deref()),
+                    opt_i(r.mtime_ns),
                     opt_s(r.content_key.as_deref()),
+                    opt_i(r.mtime_ns),
+                    opt_i(r.mtime_ns),
                     opt_s(r.watch_path.as_deref()),
                     Py::Float(now),
                     int(id),
@@ -1156,6 +1160,16 @@ pub fn is_telegram(head: &[u8]) -> bool {
             || (h.contains("\"about\"") && h.contains("Telegram")))
 }
 
+/// Whether a JSON file is a chat, read as a document: one exported from Telegram, or one Fusion keeps itself from a
+/// chat app it's connected to (`{"fusion_chat": 1, …`).
+pub fn is_chat(head: &[u8]) -> bool {
+    let h = String::from_utf8_lossy(head);
+    let own = h
+        .trim_start_matches(['\u{feff}', ' ', '\t', '\r', '\n', '{'])
+        .starts_with("\"fusion_chat\"");
+    own || is_telegram(head)
+}
+
 /// How many of a file's first bytes [`ending_inside`] looks at.
 pub const HEAD: usize = 64 * 1024;
 
@@ -1274,7 +1288,7 @@ pub fn ending_inside(head: &[u8]) -> Option<&'static str> {
     Some("txt")
 }
 
-/// A file's kind, looking inside where its name doesn't say ([`is_telegram`]).
+/// A file's kind, looking inside where its name doesn't say ([`is_chat`]).
 pub fn kind_of_path(path: &std::path::Path) -> Kind {
     use std::io::Read;
     let name = path
@@ -1284,9 +1298,9 @@ pub fn kind_of_path(path: &std::path::Path) -> Kind {
     let kind = kind_of_file(&name, fusion_reads::mime::guess_type(&name).as_deref());
     if kind == Kind::Other && pycompat::lower(&name).ends_with(".json") {
         let mut head = Vec::new();
-        if let Ok(f) = std::fs::File::open(path)
+        if let Ok(f) = fusion_crypt::door::open(path)
             && f.take(1024).read_to_end(&mut head).is_ok()
-            && is_telegram(&head)
+            && is_chat(&head)
         {
             return Kind::Document;
         }

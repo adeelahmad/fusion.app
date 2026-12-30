@@ -89,3 +89,77 @@ span.fu-noteopen { cursor: default; }
 }
 .fu-notesnone { border-top: 0; }
 @media (max-width: 640px) { .fu-notehint, .fu-notewhen { display: none; } }
+
+/* the headings beside a note, two notes side by side, a full-width note */
+.fu-notewith { display: flex; gap: 20px; align-items: flex-start; min-width: 0; }
+.fu-notewith > .fusion-notes { flex: 1; min-width: 0; }
+.fu-notecontents { flex: none; width: 200px; max-height: max(420px, calc(100dvh - 250px)); overflow-y: auto; padding-top: 8px; box-sizing: border-box; position: sticky; top: 72px; }
+.fu-notecontents h2 { margin: 0 0 6px 10px; font: 700 .9375rem/1.3 var(--fu-font); color: var(--fu-ink-2); }
+.fu-notecontents ul { list-style: none; margin: 0; padding: 0; }
+.fu-notecontents button { width: 100%; min-height: 30px; padding: 4px 10px; border: 0; border-inline-start: 2px solid var(--fu-line); background: none; color: var(--fu-ink-2); font: 400 .9375rem/1.35 var(--fu-font); text-align: start; cursor: pointer; overflow-wrap: anywhere; }
+.fu-notecontents button:hover { background: var(--fu-hover); color: var(--fu-ink); }
+.fu-notecontents [aria-current] { border-color: var(--fu-accent); color: var(--fu-ink); font-weight: 600; }
+.fusion-notes[data-wide] { --affine-editor-width: 100%; --affine-editor-side-padding: 44px; }
+@media (max-width: 640px) { .fusion-notes[data-wide] { --affine-editor-side-padding: 24px; } }
+.fu-notetwo { min-width: 0; }
+.fu-notetwo[data-two] { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px; align-items: start; }
+.fu-notebeside { min-width: 0; display: flex; flex-direction: column; gap: 12px; }
+.fu-notebeside > header { display: flex; align-items: center; gap: 8px; min-height: 36px; }
+.fu-notebeside > header b { min-width: 0; display: inline-flex; align-items: center; gap: 6px; font: 700 1rem/1.3 var(--fu-font); overflow-wrap: anywhere; }
+.fu-notebeside > header > span { flex: 1; }
+.fu-notetwo[data-two] .fu-notehint { display: none; }
+@media (max-width: 999px) { .fu-notetwo[data-two] { grid-template-columns: minmax(0, 1fr); } }
+
+/* another note, its words shown here */
+.fu-embednote2 > div:first-child { display: flex; align-items: center; gap: 8px; }
+.fu-embednote2 .fu-embednoteline { flex: 1; min-width: 0; }
+.fu-noteshow { min-height: 32px; padding: 0 10px; border: 0; border-radius: 8px; background: none; color: var(--fu-ink-2); font: 500 .875rem/1 var(--fu-font); cursor: pointer; }
+.fu-noteshow:hover { background: var(--fu-hover); color: var(--fu-ink); }
+@media (hover: hover) { .fu-embednote2:not([data-shown]) .fu-noteshow { opacity: 0; } .fu-embednote2:hover .fu-noteshow, .fu-noteshow:focus-visible { opacity: 1; } }
+.fu-embednote2[data-shown] { border: 1px solid var(--fu-line); border-radius: 12px; padding: 6px; }
+.fu-embedwords :is(p, ul, ol, li, table) { font-size: .9375rem !important; }
+.fu-embedwords { max-height: 420px; overflow-y: auto; padding: 4px 14px 12px; }
+
+/* a daily note's days and events */
+.fu-days { display: flex; flex-direction: column; gap: 10px; }
+.fu-dayrow { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.fu-dayrow ul { list-style: none; margin: 0; padding: 0; display: flex; gap: 4px; }
+.fu-dayrow li button { box-sizing: border-box; min-width: 46px; min-height: 56px; padding: 6px 4px; display: flex; flex-direction: column; align-items: center; gap: 2px; border: 0; border-radius: 10px; background: none; color: var(--fu-ink); font: 400 .8125rem/1.2 var(--fu-font); cursor: pointer; }
+.fu-dayrow li span { color: var(--fu-ink-2); } .fu-dayrow li b { font-size: 1.0625rem; font-weight: 600; }
+.fu-dayrow li i { width: 5px; height: 5px; border-radius: 50%; } .fu-dayrow li [data-has] i { background: var(--fu-accent); }
+.fu-dayrow li button:hover { background: var(--fu-hover); }
+.fu-dayrow li [data-today] b { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; }
+.fu-dayrow li [aria-current] { background: var(--fu-fill); }
+.fu-daypick { position: relative; display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 10px; border-radius: 8px; color: var(--fu-ink); font: 600 .9375rem/1 var(--fu-font); }
+.fu-daypick:hover { background: var(--fu-hover); }
+.fu-daypick:focus-within { outline: 2px solid var(--fu-accent); }
+.fu-daypick input { position: absolute; inset: 0; opacity: 0; width: 100%; cursor: pointer; }
+.fu-dayevents { list-style: none; margin: 0; padding: 0; }
+.fu-dayevents li { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; min-height: 40px; font: 400 .9375rem/1.35 var(--fu-font); }
+.fu-dayevents li > span { color: var(--fu-ink-2); } .fu-dayevents b { font-weight: 600; }
+.fu-dayevents li button { margin-inline-start: auto; }
+
+/* Ask AI */
+.fu-askwords { margin: 0 0 12px; padding: 10px 14px; border-radius: 10px; background: var(--fu-well); color: var(--fu-ink-2); font: 400 .9375rem/1.45 var(--fu-font); white-space: pre-wrap; overflow-wrap: anywhere; }
+.fu-askown { display: flex; gap: 8px; margin: 0 0 12px; } .fu-askown > .fu-input { flex: 1; min-width: 0; }
+.fu-askpicks { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+@media print { .fu-notecontents, .fu-days, .fu-notebeside, .fu-noteshow { display: none !important; } }
+@media (max-width: 640px) { .fu-dayrow ul { order: 3; width: 100%; justify-content: space-between; } }
+
+/* all notes in one list */
+.fu-listtools { display: flex; flex-wrap: wrap; gap: 8px; } .fu-listtools input { flex: 1 1 220px; max-width: 360px; } .fu-listtools select { max-width: 220px; }
+.fu-listtools [aria-pressed="true"] { background: var(--fu-accent-tint); }
+.fu-listbar { position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 48px; background: var(--fu-bg); font: 500 .9375rem/1.3 var(--fu-font); color: var(--fu-ink-2); }
+.fu-notelist { width: 100%; border-collapse: collapse; font: 400 .9375rem/1.35 var(--fu-font); color: var(--fu-ink); }
+.fu-notelist th { text-align: start; padding: 4px 10px 4px 0; border-bottom: 1px solid var(--fu-line); color: var(--fu-ink-2); font-weight: 600; white-space: nowrap; }
+.fu-notelist th button { min-height: 32px; display: inline-flex; align-items: center; gap: 4px; padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; } .fu-notelist th button:hover { color: var(--fu-ink); }
+.fu-notelist td { height: 44px; padding: 0 10px 0 0; border-bottom: 1px solid var(--fu-line); color: var(--fu-ink-2); }
+.fu-notelist :is(th, td):first-child { width: 36px; padding-inline-start: 6px; } .fu-notelist :is(th, td):last-child { width: 44px; padding: 0; }
+.fu-notelist input[type="checkbox"] { width: 18px; height: 18px; accent-color: var(--fu-accent); vertical-align: middle; }
+.fu-notelist tbody tr:hover { background: var(--fu-hover); } .fu-notelist [data-picked] { background: var(--fu-accent-tint); }
+.fu-notelist td a { display: flex; align-items: center; gap: 10px; min-height: 44px; color: var(--fu-ink); text-decoration: none; } .fu-notelist td a b { font-weight: 600; overflow-wrap: anywhere; } .fu-notelist td a:hover b { text-decoration: underline; }
+.fu-notelist .fu-tag { border: 0; margin: 2px 4px 2px 0; cursor: pointer; font-family: inherit; }
+.fu-liststar { display: grid; color: var(--fu-warn); }
+.fu-notelist :is([data-col="changed"], [data-col="made"]) { white-space: nowrap; }
+@media (max-width: 1100px) { .fu-notelist [data-col="made"] { display: none; } }
+@media (max-width: 760px) { .fu-notelist :is([data-col="in"], [data-col="tags"]) { display: none; } .fu-listtools :is(input, select) { flex: 1 1 100%; max-width: none; } }

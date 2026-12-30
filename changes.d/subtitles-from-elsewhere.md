@@ -1,0 +1,1 @@
+- **Use subtitles made elsewhere.** A .srt or .vtt file beside a recording, or one you pick, becomes its transcript with its own times and, where it has them, its speakers' names. The transcript there was stays in History. It's in the recording's **Reprocess** menu. Docs: `docs/user/recording-page.md`.

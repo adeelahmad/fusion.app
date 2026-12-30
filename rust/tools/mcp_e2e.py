@@ -2,20 +2,26 @@
 the settings and secrets as the app saves them (mcp.json, secrets.yml beside the AI key), the MCP endpoint
 (initialize, tools/list, Ask's tools and the API's on the fixture's recordings), the quick tunnel with the
 stand-in cloudflared (rust/mcp/examples/fake_cloudflared.rs) started and stopped from the API and the web app,
-only /mcp behind it, the API refusing a tunnel's Host, cloudflared ending when the app is killed, and the
+only /mcp behind it, Fusion's named actions done by an app with the token and by one that signed in with OAuth
+(ADR-223: what can be undone happens, a delete waits for the owner on the Approvals page, the switch in Settings), the API refusing a tunnel's Host, cloudflared ending when the app is killed, and the
 settings page in headless Chrome (Playwright, /usr/bin/google-chrome).
 
 Run after `cargo test --release` in rust/mcp (it builds the stand-in) and `cargo build --release` in rust/app:
     python3 rust/tools/mcp_e2e.py
 Its work (the home, logs, screenshots) is rust/app/target/mcp-e2e, removed at the end unless KEEP=1."""
+import base64
+import hashlib
 import json
 import os
+import re
 import shutil
 import signal
 import subprocess
 import sys
+import threading
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from pathlib import Path
 
@@ -142,14 +148,150 @@ def wait(what, ok, seconds=30):
     return None
 
 
-def ui(app, token):
+def said(token, name, args):
+    """The tool's text, and whether it's an error."""
+    r = call(token, name, args)[1].get("result", {})
+    return r.get("content", [{}])[0].get("text", ""), r.get("isError") is True
+
+
+def tools_of(token):
+    v = mcp(token, {"jsonrpc": "2.0", "id": 2, "method": "tools/list"})[1]
+    return {t["name"]: t for t in v.get("result", {}).get("tools", [])}
+
+
+def sign_in(app, name):
+    """An app that signs in with OAuth and asks for nothing but reading; the owner allows it. Its access token."""
+    base, back = f"http://127.0.0.1:{MCP}", "http://127.0.0.1:9/back"
+    client = jload(http("POST", f"{base}/oauth/register", {"client_name": name, "redirect_uris": [back],
+                                                          "token_endpoint_auth_method": "none"})[1])["client_id"]
+    verifier = "invented-verifier-invented-verifier-invented-verifier"
+    challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b"=").decode()
+    q = urllib.parse.urlencode({"response_type": "code", "client_id": client, "redirect_uri": back, "state": "s",
+                                "scope": "fusion.read", "code_challenge": challenge, "code_challenge_method": "S256",
+                                "resource": f"{base}/mcp"})
+    http("GET", f"{base}/oauth/authorize?{q}")
+    ask = app.api("GET", "/api/mcp")[1]["oauth"]["requests"][-1]
+    app.api("POST", "/api/mcp/oauth/answer", {"request": ask["id"], "allow": True})
+    to = jload(http("GET", f"{base}/oauth/authorize/wait?request={ask['id']}")[1])["redirect"]
+    code = urllib.parse.parse_qs(urllib.parse.urlparse(to).query)["code"][0]
+    form = urllib.parse.urlencode({"grant_type": "authorization_code", "code": code, "client_id": client,
+                                   "redirect_uri": back, "code_verifier": verifier}).encode()
+    req = urllib.request.Request(f"{base}/oauth/token", data=form,
+                                 headers={"Content-Type": "application/x-www-form-urlencoded"})
+    with OPEN.open(req, timeout=30) as r:
+        return json.loads(r.read())["access_token"]
+
+
+def collections(app):
+    v = app.api("GET", "/api/collections")[1]
+    return {c["name"]: c["id"] for c in (v if isinstance(v, list) else v.get("collections", []))}
+
+
+def waiting(app):
+    v = app.api("GET", "/api/approvals?state=pending")[1]
+    return [a for a in (v if isinstance(v, list) else v.get("approvals", [])) if a["state"] == "pending"]
+
+
+def acts(app, token):
+    """Fusion's named actions over MCP (ADR-223). Returns the signed-in app's token, able to do things."""
+    ts = tools_of(token)
+    new = {"find_actions", "look_with_action", "do_action", "action_result", "undo_action"}
+    check(new <= set(ts), "actions: the MCP token has the five tools")
+    check(ts["look_with_action"]["annotations"]["readOnlyHint"] is True
+          and not ts["do_action"]["annotations"].get("readOnlyHint"), "actions: looking is marked as reading, doing isn't")
+    t, bad = said(token, "find_actions", {"find": "add a to-do"})
+    check(not bad and "todo_add" in t, f"find_actions finds adding a to-do ({t[:120]})")
+    t, bad = said(token, "find_actions", {})
+    check(not bad and "Email (" in t and "Calendar (" in t, "find_actions with nothing gives the areas")
+
+    # what can be undone happens at once, and is taken back
+    t, bad = said(token, "do_action", {"action": "collection_create", "args": {"name": "Made by an app"}})
+    check(not bad and "Made by an app" in collections(app), f"do_action makes a collection ({t[:160]})")
+    step = re.search(r"done as step (\S+?)[:;]", t)
+    t, bad = said(token, "undo_action", {"step": step.group(1) if step else "?"})
+    check(not bad and "Made by an app" not in collections(app), f"undo_action takes it back ({t[:120]})")
+    t, bad = said(token, "look_with_action", {"action": "collections"})
+    check(not bad and t.strip().startswith(("[", "{")), f"look_with_action reads ({t[:80]})")
+    t, bad = said(token, "look_with_action", {"action": "collection_create", "args": {"name": "Sly"}})
+    check(bad and "Sly" not in collections(app), "look_with_action changes nothing")
+
+    # what it can't do at all
+    for name, args in (("fusion_api", {"method": "GET", "path": "/api/settings"}), ("dataset_freeze", {}), ("undo_last", {})):
+        t, bad = said(token, "do_action", {"action": name, "args": args})
+        check(bad, f"{name} isn't for apps ({t[:90]})")
+
+    # an app that signed in only reads, until the owner turns it on
+    theirs = sign_in(app, "Invented Helper")
+    check(not new & set(tools_of(theirs)), "signed in to read: the tools that do things aren't listed")
+    t, bad = said(theirs, "do_action", {"action": "collection_create", "args": {"name": "No"}})
+    check(bad and "Can do things in Fusion" in t and "No" not in collections(app), "and are refused, saying what to turn on")
+    mine = app.api("GET", "/api/mcp")[1]["oauth"]["apps"][0]["id"]
+    check(app.api("POST", "/api/mcp/oauth/act", {"id": mine, "on": True})[0] == 200 and new <= set(tools_of(theirs)),
+          "turned on: it has them, with the same token")
+
+    # a delete waits, in the mode that asks least; the owner's no is kept to, their yes does it
+    app.api("PUT", "/api/assistant", {"mode": "everything"})
+    for yes in (False, True):
+        said(theirs, "do_action", {"action": "collection_create", "args": {"name": "Holiday"}}) if not yes else None
+        cid = collections(app)["Holiday"]
+        got = []
+        t = threading.Thread(target=lambda: got.append(
+            said(theirs, "do_action", {"action": "collection_delete", "args": {"id": cid}})))
+        t.start()
+        a = (wait("the question is on the Approvals page", lambda: waiting(app), 20) or [{}])[0]
+        check(a.get("title", "").startswith("Invented Helper asks: "), f"a delete is asked under the app's name ({a.get('title')})")
+        check("Holiday" in a.get("title", ""), "and says which one by its name, not only its number")
+        check("Holiday" in collections(app), "and nothing is deleted before the answer")
+        app.api("POST", f"/api/approvals/{a['id']}/answer", {"approve": yes})
+        t.join(60)
+        text, bad = got[0]
+        check(bad is not yes and ("Holiday" in collections(app)) is not yes,
+              f"the owner's {'yes: it is deleted' if yes else 'no: it stays'} ({text[:110]})")
+    # its steps are kept under its name; the owner's settings aren't its to change
+    app.api("PUT", "/api/assistant", {"mode": "ask"})
+    got = []
+    t = threading.Thread(target=lambda: got.append(
+        said(theirs, "do_action", {"action": "collection_create", "args": {"name": "Asked first"}})))
+    t.start()
+    a = (wait("a change is asked too", lambda: waiting(app), 20) or [{}])[0]
+    check("Asked first" not in collections(app) and bool(a), "Ask for everything: a change waits too")
+    app.api("POST", f"/api/approvals/{a.get('id')}/answer", {"approve": False})
+    t.join(60)
+    app.api("PUT", "/api/assistant", {"mode": "autopilot"})
+    log = (WORK / "home" / "assistant-steps.jsonl").read_text()
+    check('"app":"Invented Helper"' in log.replace(": ", ":"), "the steps are logged with the app's name")
+    # one left waiting for the browser to show
+    threading.Thread(target=lambda: said(theirs, "do_action", {"action": "collection_delete", "args": {
+        "id": next(iter(collections(app).values()), 1)}}), daemon=True).start()
+    wait("one waits for the page", lambda: waiting(app), 20)
+    return theirs
+
+
+def ui_acts(page, app, theirs):
+    """The question on the Approvals page, and the app's switch in Settings."""
+    page.goto(f"http://127.0.0.1:{UI}/approvals", wait_until="networkidle")
+    page.get_by_text("From Invented Helper, an app connected to Fusion").first.wait_for(timeout=15000)
+    page.screenshot(path=str(WORK / "4-approval.png"))
+    page.get_by_role("button", name=re.compile("Reject|Don.t allow")).first.click()
+    check(wait("answered on the page", lambda: not waiting(app), 15) is True, "ui: the app's question is answered on Approvals")
+    page.goto(f"http://127.0.0.1:{UI}/settings/all", wait_until="networkidle")
+    switch = page.get_by_role("switch", name="Invented Helper can do things in Fusion")
+    switch.wait_for(timeout=20000)
+    check(switch.is_checked(), "ui: the app's switch is on")
+    switch.scroll_into_view_if_needed()
+    page.screenshot(path=str(WORK / "5-switch.png"))
+    switch.locator("xpath=ancestor::label").click()
+    check(wait("off", lambda: "do_action" not in tools_of(theirs), 10) is True, "ui: turned off, it only reads again")
+
+
+def ui(app, token, theirs):
     from playwright.sync_api import sync_playwright
     with sync_playwright() as p:
         b = p.chromium.launch(executable_path=CHROME,
                               args=["--no-sandbox", "--disable-gpu", "--no-proxy-server"])
         page = b.new_page(viewport={"width": 1400, "height": 1100})
         errors = []
-        page.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
+        page.on("console", lambda m: errors.append(f"{m.text} {m.location.get('url')}") if m.type == "error" else None)
         page.on("pageerror", lambda e: errors.append(str(e)))
         web = subprocess.Popen([str(RUST), "ui", "--port", str(UI), "--api", f"http://127.0.0.1:{API}"], env=app.env,
                                cwd=str(WORK), stdout=open(WORK / "ui.log", "a"), stderr=subprocess.STDOUT)
@@ -195,6 +337,7 @@ def ui(app, token):
         sec.get_by_text("Cloudflare API token").first.wait_for(timeout=10000)
         sec.screenshot(path=str(WORK / "3-named-form.png"))
         check(True, "ui: the named tunnel's form shows")
+        ui_acts(page, app, theirs)
         check(not errors, f"ui: no console errors {errors[:3]}")
         b.close()
         web.send_signal(signal.SIGTERM)
@@ -289,6 +432,8 @@ def main():
         check(status == 200 and v["result"].get("isError") is True, "an error is the tool's, not a crash")
         check(mcp(None, INIT)[0] == 401, "no token: 401")
 
+        theirs = acts(app, token)
+
         # the quick tunnel from the API, with the stand-in cloudflared
         status, v = app.api("POST", "/api/mcp/quick/start")
         check(status == 200 and v["quick"]["state"] in ("starting", "running"), "quick/start")
@@ -314,7 +459,7 @@ def main():
         check(wait("cloudflared ends", lambda: not alive(run["pid"]), 10) is True, "quick/stop ends cloudflared")
         check(mcp(token, INIT, host=host)[0] == 404, "its hostname is no longer answered")
 
-        ui(app, token)
+        ui(app, token, theirs)
 
         # cloudflared never outlives the app: killed (no chance to stop anything)
         app.api("PUT", "/api/mcp/settings", {"settings": {"enabled": True, "port": MCP, "tunnel": "quick",

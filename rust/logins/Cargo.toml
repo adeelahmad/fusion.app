@@ -1,0 +1,38 @@
+[package]
+name = "fusion-logins"
+version = "0.1.0"
+license = "MIT"
+edition = "2024"
+rust-version = "1.97"
+publish = false
+description = "Logins from the person's own password manager (ADR-217): a KeePass file, Bitwarden or 1Password, used by pointer where they belong and never kept, shown or logged"
+
+[dependencies]
+# KeePass's own file format, read (MIT)
+keepass = { version = "0.18.14", features = ["totp"] }
+# which addresses are one site's: the public suffix list, compiled in (MIT/Apache-2.0)
+psl = "2"
+url = "2"
+# (for its serde feature: what a manager says goes straight into text that is wiped)
+zeroize = { version = "1", features = ["serde"] }
+getrandom = "0.3"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# the catalogue's own rusqlite (one libsqlite3 in the program)
+rusqlite = { version = "=0.43.0", default-features = false }
+fusion-db = { path = "../db" }
+# keys and passwords in memory: out of swap and crash files, wiped after use
+fusion-secret = { path = "../secret" }
+
+[dev-dependencies]
+keepass = { version = "0.18.14", features = ["totp", "save_kdbx4"] }
+tempfile = "3"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+
+[workspace]
+
+[patch.crates-io]
+# SQLite that can open locked databases (rust/sqlite/README.md)
+libsqlite3-sys = { path = "../sqlite" }

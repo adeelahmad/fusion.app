@@ -284,7 +284,15 @@ pub fn all() -> Vec<Arc<Job>> {
 /// Answers to the person, which a pause doesn't hold.
 const ANSWERS: [&str; 2] = ["chat", "ask"];
 /// What the person asks for that a pause doesn't hold either: it's quick, or it's their safety net.
-const REGARDLESS: [&str; 5] = ["chat", "ask", "install", "backup", "restore"];
+const REGARDLESS: [&str; 6] = ["chat", "ask", "install", "backup", "restore", "chats"];
+
+/// The job of this kind that's running, when there is one.
+pub fn running(kind: &str) -> Option<Arc<Job>> {
+    jobs()
+        .values()
+        .find(|j| j.kind == kind && j.status() == "running")
+        .cloned()
+}
 
 /// The jobs at work now (not the ones standing still, nor an answer being written).
 pub fn going() -> Vec<String> {

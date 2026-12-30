@@ -48,6 +48,15 @@ fn num(v: &Py) -> f64 {
     vec::number(v).unwrap_or(f64::NAN)
 }
 
+/// A speaker as it was before an answer moved it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SpeakerWas {
+    pub id: i64,
+    /// Its voice: (id, name, made by Fusion).
+    pub voice: Option<(i64, String, i64)>,
+    pub grouped: i64,
+}
+
 /// `_refresh_voice`: a voice's print is the seconds-weighted mean of its speakers'; a voice left
 /// with none is removed.
 fn refresh_voice(db: &mut Db, voice_id: &Py) -> Result<()> {
@@ -296,6 +305,61 @@ impl Store {
             }
             db.commit()?;
             Ok(ids.len() as i64)
+        })
+    }
+
+    /// These speakers' `(id, voice, grouped)`, for [`Store::put_speakers_back`].
+    pub fn speakers_as_they_are(&self, ids: &[i64]) -> Result<Vec<SpeakerWas>> {
+        self.with(|db| {
+            let mut out = Vec::new();
+            for id in ids {
+                let Some(r) = db.one(
+                    "SELECT sp.grouped, sp.voice_id, v.name, v.auto FROM speakers sp LEFT JOIN voices v ON v.id = \
+                     sp.voice_id WHERE sp.id = ?",
+                    &[int(*id)],
+                )?
+                else {
+                    continue;
+                };
+                let n = |k: &str| match at(&r, k) {
+                    Py::Int(i) => i64::try_from(i.clone()).ok(),
+                    _ => None,
+                };
+                out.push(SpeakerWas {
+                    id: *id,
+                    voice: n("voice_id").map(|v| (v, at(&r, "name").to_str(), n("auto").unwrap_or(0))),
+                    grouped: n("grouped").unwrap_or(0),
+                });
+            }
+            Ok(out)
+        })
+    }
+
+    /// Speakers back under the voices they had (made again when it went with its last speaker), prints recomputed.
+    pub fn put_speakers_back(&self, was: &[SpeakerWas]) -> Result<()> {
+        self.with(|db| {
+            let ids: Vec<i64> = was.iter().map(|w| w.id).collect();
+            let mut touched = voice_ids_of(db, &ids)?;
+            for w in was {
+                if let Some((id, name, auto)) = &w.voice {
+                    let now = Py::Float(clock::time());
+                    db.execute(
+                        "INSERT OR IGNORE INTO voices(id, name, auto, created, updated) VALUES (?, ?, ?, ?, ?)",
+                        &[int(*id), text(name), int(*auto), now.clone(), now],
+                    )?;
+                    if !touched.contains(&int(*id)) {
+                        touched.push(int(*id));
+                    }
+                }
+                db.execute(
+                    "UPDATE speakers SET voice_id = (SELECT id FROM voices WHERE id = ?), grouped = ? WHERE id = ?",
+                    &[w.voice.as_ref().map_or(Py::None, |v| int(v.0)), int(w.grouped), int(w.id)],
+                )?;
+            }
+            for v in &touched {
+                refresh_voice(db, v)?;
+            }
+            db.commit()
         })
     }
 
@@ -638,7 +702,8 @@ impl Store {
     }
 
     /// `name_speakers(name, ids)`: these speakers under a named voice (moved from any other); each
-    /// voice touched gets its print recomputed. The voice's id.
+    /// voice touched gets its print recomputed. The voice's id. `grouped` is 2 for these: a person said who they are
+    /// (1: Fusion put them there by how alike they sound; ADR-222).
     pub fn name_speakers(&self, name: &str, ids: &[i64]) -> Result<Py> {
         let name = pycompat::strip(name).to_string();
         if name.is_empty() {
@@ -663,7 +728,7 @@ impl Store {
                 .collect();
             let rows: Vec<Vec<Py>> = ids.iter().map(|i| vec![vid.clone(), int(*i)]).collect();
             db.executemany(
-                "UPDATE speakers SET voice_id = ?, grouped = 1 WHERE id = ?",
+                "UPDATE speakers SET voice_id = ?, grouped = 2 WHERE id = ?",
                 &rows,
             )?;
             for v in std::iter::once(&vid).chain(before.iter()) {

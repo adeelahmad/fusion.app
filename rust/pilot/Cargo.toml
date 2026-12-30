@@ -1,0 +1,29 @@
+[package]
+name = "fusion-pilot"
+version = "0.1.0"
+license = "MIT"
+edition = "2024"
+rust-version = "1.97"
+publish = false
+description = "Fusion uses the apps on a Mac when told to in plain words: the screen read as text, a small model that picks one step at a time, and a guard that asks first (ADR-218)"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+
+# macOS's own Accessibility, keys and mouse, and the text on a window's picture (src/mac)
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"
+objc2-foundation = "0.3"
+objc2-core-foundation = "0.3"
+objc2-core-graphics = "0.3"
+objc2-app-kit = "0.3"
+objc2-application-services = "0.3"
+
+[dev-dependencies]
+serde_json = { version = "1", features = ["preserve_order"] }
+fusion-candle = { path = "../candle-models" }
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+
+[workspace]

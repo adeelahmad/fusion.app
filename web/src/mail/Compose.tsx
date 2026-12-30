@@ -2,22 +2,24 @@
 // @ tags anything in Fusion, files are dropped in, and what's sent waits ten seconds so it can be taken back.
 import {KeyboardEvent, useCallback, useEffect, useId, useRef, useState} from 'react';
 import {ToastQueue} from '@react-spectrum/s2/Toast';
-import {ApiError, del, get, post, put} from '../api';
+import {ApiError, del, get, post, put, useApi} from '../api';
 import {size} from '../format';
 import {Line} from '../shell/icons';
 import {Addresses} from './Addresses';
-import {Tap, When} from './bits';
+import {Menu, Tap, When} from './bits';
+import {Drafted} from './Drafted';
 import {useAtRich} from '../mention/rich';
-import {Draft, looksRight, MailAccount, off, oops, people, soon} from './model';
+import {Draft, keep, looksRight, MailAccount, nameIn, off, oops, Own, people, soon, Template} from './model';
 
 export type Begin = {mode: 'new' | 'reply' | 'all' | 'forward' | 'draft'; about?: number; to?: string; subject?: string; html?: string; account?: string} | {id: number};
 
-type Fields = Partial<Pick<Draft, 'account' | 'to' | 'cc' | 'bcc' | 'subject' | 'html'>> & {quoted?: null};
+type Fields = Partial<Pick<Draft, 'account' | 'to' | 'cc' | 'bcc' | 'subject' | 'html' | 'remind'>> & {quoted?: null};
 
 const TITLES = {new: 'New email', reply: 'Reply', all: 'Reply to all', forward: 'Forward', draft: 'Draft'};
 /** Words that say a file comes with it. */
 const ATTACHED = /\b(attached|attachment|attaching|enclosed)\b/i;
 const LARGEST_PICTURE = 6e6;
+const REMIND: [number, string][] = [[2, '2 days'], [4, '4 days'], [7, 'a week'], [14, 'two weeks']];
 
 export function Compose({begin, accounts, onClose, onChange, onAgain}: {
   begin: Begin; accounts: MailAccount[]; onClose: () => void; onChange: () => void; onAgain: (id: number) => void;
@@ -33,6 +35,10 @@ export function Compose({begin, accounts, onClose, onChange, onAgain}: {
   let [uploading, setUploading] = useState(0);
   let [dropping, setDropping] = useState(false);
   let [sure, setSure] = useState('');
+  let [doubts, setDoubts] = useState<string[]>([]);
+  let own = useApi<Own>('/api/mail/own');
+  let [naming, setNaming] = useState<string | null>(null);
+  let [drafting, setDrafting] = useState(false);
   let id = useId();
   let body = useRef<HTMLDivElement>(null);
   let picker = useRef<HTMLInputElement>(null);
@@ -203,7 +209,9 @@ export function Compose({begin, accounts, onClose, onChange, onAgain}: {
       return setError('A file is still being added. Try again in a moment.');
     }
     let words = body.current?.innerText || '';
-    if (sure !== 'send' && !d.files.length && ATTACHED.test(words + d.subject)) {
+    let doubt = [!d.subject.trim() && 'There’s no subject.', !d.files.length && ATTACHED.test(words + d.subject) && 'You wrote that something’s attached, but there’s no file.'].filter(x => !!x) as string[];
+    if (sure !== 'send' && doubt.length) {
+      setDoubts(doubt);
       return setSure('send');
     }
     setBusy(true);
@@ -230,6 +238,53 @@ export function Compose({begin, accounts, onClose, onChange, onAgain}: {
     body.current?.focus();
     document.execCommand(what, false, v);
     wrote();
+  };
+  // a letter written before, put where the cursor is, with who it's to where it says {name}
+  let use = (t: Template) => {
+    let who = people(d?.to || '')[0];
+    let name = who && nameIn(who) !== who ? nameIn(who).split(/\s+/)[0].replace(/,$/, '') : '';
+    let safe = document.createElement('i');
+    safe.textContent = name;
+    let s = window.getSelection();
+    if (!s?.rangeCount || !body.current?.contains(s.anchorNode)) {
+      body.current?.focus();
+      s?.collapse(body.current!.firstChild || body.current, 0);
+    }
+    document.execCommand('insertHTML', false, t.html.replace(/ ?\{name\}/g, x => (name ? (x[0] === ' ' ? ' ' : '') + safe.innerHTML : '')));
+    if (t.subject && !d?.subject) {
+      set({subject: t.subject});
+    }
+    wrote();
+  };
+  // a draft written from the library goes above what's there (the signature, or what was typed)
+  let putIn = (plain: string) => {
+    let lines = plain.split('\n').map(l => {
+      let one = document.createElement('div');
+      l.trim() ? one.textContent = l : one.append(document.createElement('br'));
+      return one.outerHTML;
+    });
+    if (body.current?.firstElementChild?.textContent?.trim()) {
+      lines.push('<div><br></div>', '<div><br></div>'); // (the last one joins the line it's put before)
+    }
+    body.current?.focus();
+    window.getSelection()?.collapse(body.current!, 0);
+    document.execCommand('insertHTML', false, lines.join(''));
+    setDrafting(false);
+    wrote();
+  };
+  let keepIt = async (name: string) => {
+    let copy = body.current!.cloneNode(true) as HTMLElement;
+    // (every email gets its signature by itself)
+    let mine = accountOf()?.signature.trim();
+    [...copy.children].filter(x => mine && x.textContent?.replace(/\s+/g, '') === mine.replace(/\s+/g, '')).forEach(x => x.remove());
+    try {
+      await keep('templates', {name, subject: d?.subject || '', html: copy.innerHTML});
+      own.reload();
+      setNaming(null);
+      ToastQueue.neutral('Kept as a template', {timeout: 2500});
+    } catch (e) {
+      oops(e);
+    }
   };
   let [linking, setLinking] = useState<Range | null>(null);
   let [href, setHref] = useState('');
@@ -372,8 +427,22 @@ export function Compose({begin, accounts, onClose, onChange, onAgain}: {
               <button type="submit" className="fu-btn fu-sm">Add</button>
             </form>
           )}
+          {naming !== null && (
+            <form className="fu-maillink" onSubmit={e => { e.preventDefault(); e.stopPropagation(); keepIt(naming!.trim()); }}>
+              <label htmlFor={`${id}-name`}>Template’s name</label>
+              <input id={`${id}-name`} value={naming} autoFocus onChange={e => setNaming(e.target.value)} onKeyDown={e => {
+                if (e.key === 'Escape') {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  setNaming(null);
+                }
+              }} />
+              <button type="submit" className="fu-btn fu-sm" disabled={!naming.trim()}>Save</button>
+            </form>
+          )}
+          {drafting && <Drafted draft={d.id} onUse={putIn} onClose={() => { setDrafting(false); body.current?.focus(); }} />}
           {error && <p className="fu-mailwrong" role="alert">{error}</p>}
-          {sure === 'send' && <p className="fu-mailnote" role="alert"><span>You wrote that something’s attached, but there’s no file.</span><button type="button" className="fu-link" onClick={() => picker.current?.click()}>Add a file</button><button type="button" className="fu-link" onClick={() => send()}>Send it anyway</button></p>}
+          {sure === 'send' && <p className="fu-mailnote" role="alert"><span>{doubts.join(' ')}</span>{doubts.some(x => x.includes('file')) && <button type="button" className="fu-link" onClick={() => picker.current?.click()}>Add a file</button>}<button type="button" className="fu-link" onClick={() => send()}>Send it anyway</button></p>}
           {sure === 'discard' && <p className="fu-mailnote" role="alert"><span>Delete this draft for good?</span><button type="button" className="fu-link" onClick={discard}>Delete</button><button type="button" className="fu-link" onClick={() => setSure('')}>Keep it</button></p>}
           <footer>
             <span className="fu-mailsend">
@@ -393,7 +462,16 @@ export function Compose({begin, accounts, onClose, onChange, onAgain}: {
                 tag.look();
               }}>@</button>
             </span>
+            {(d.mode === 'reply' || d.mode === 'all') && <Tap icon="assistant" label="Draft an answer from your files" pressed={drafting} onPress={() => setDrafting(!drafting)} disabled={!!sending} />}
             <Tap icon="attach" label="Add files" onPress={() => picker.current?.click()} disabled={!!sending} />
+            <Menu icon="note" label="Templates" up disabled={!!sending} choices={[
+              ...(own.data?.templates || []).map(t => ({id: String(t.id), label: t.name, onPick: () => use(t)})),
+              {id: 'save', label: 'Save this as a template', icon: 'add' as const, line: !!own.data?.templates.length, onPick: () => setNaming(d!.subject)}
+            ]} />
+            <Menu icon="bell" label="Remind me if nobody answers" words={d.remind ? `${d.remind} days` : undefined} up disabled={!!sending} choices={[
+              ...REMIND.map(([n, said]) => ({id: String(n), label: `If nobody answers in ${said}`, icon: d!.remind === n ? 'check' as const : undefined, onPick: () => set({remind: n})})),
+              ...(d.remind ? [{id: 'none', label: 'No reminder', line: true, onPick: () => set({remind: null})}] : [])
+            ]} />
             <span className="fu-mailend"><Tap icon="bin" label="Delete the draft" onPress={discard} disabled={!!sending} /></span>
             <input ref={picker} type="file" multiple hidden onChange={e => {
               attach([...(e.target.files || [])]);

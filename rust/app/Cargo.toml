@@ -15,6 +15,7 @@ path = "src/main.rs"
 [dependencies]
 # files Fusion keeps locked (ADR-150)
 fusion-crypt = { path = "../crypt" }
+fusion-secret = { path = "../secret" }
 pycompat = { path = "../pycompat" }
 fusion-config = { path = "../config" }
 fusion-ask = { path = "../ask" }
@@ -46,6 +47,8 @@ sha2 = "0.10"
 base64 = "0.22"
 # the Telegram bot (rust/app/src/telegram.rs), and the computer's name it says it's on
 fusion-telegram = { path = "../telegram" }
+# Mattermost: channels read in, and a bot that answers (rust/app/src/mattermost.rs)
+fusion-mattermost = { path = "../mattermost" }
 fusion-nodes = { path = "../nodes" }
 # live charts and limits (the Monitor page, `/api/monitor…`)
 fusion-vitals = { path = "../vitals" }
@@ -61,7 +64,7 @@ fusion-envelope = { path = "../envelope" }
 # the same on your other devices, through iCloud Drive (ADR-143)
 fusion-sync = { path = "../sync", features = ["kept"] }
 getrandom = "0.3"
-zeroize = "1"
+zeroize = { version = "1", features = ["serde"] }
 # where sandboxes run: here or on a node (ADR-100)
 fusion-sandbox = { path = "../sandbox" }
 # pools of rented machines (ADR-107)
@@ -99,31 +102,43 @@ fusion-datasets = { path = "../datasets" }
 fusion-tune = { path = "../tune" }
 # facts and questions in every resource's text (ADR-118)
 fusion-facts = { path = "../facts" }
+fusion-confirm = { path = "../confirm" }
 # Catch up: what people said they would do for each other (ADR-144)
 fusion-catchup = { path = "../catchup" }
 fusion-noticed = { path = "../noticed" }
 # calendars read into Fusion, and morning and evening briefings (ADR-200, ADR-201)
 fusion-calendar = { path = "../calendar" }
+fusion-agents = { path = "../agents" }
+# the accounts calendars and contacts are signed in with
+fusion-dav = { path = "../dav" }
+fusion-signin = { path = "../signin" }
 fusion-briefing = { path = "../briefing" }
+# logins from the person's own password manager (ADR-217)
+fusion-logins = { path = "../logins" }
 chrono = { version = "0.4", default-features = false, features = ["std", "clock"] }
 # everything there is to do, from notes, calls and email too (ADR-180)
 fusion-todos = { path = "../todos" }
 # notes of your own (ADR-198)
 fusion-pages = { path = "../pages" }
 # the person's own folders (ADR-194)
+# everything out in open formats (ADR-219)
+fusion-export = { path = "../export" }
 fusion-files = { path = "../files" }
 # documents filed under people, and how people are related (ADR-148)
 fusion-papers = { path = "../papers" }
+fusion-contacts = { path = "../contacts" }
 fusion-photos = { path = "../photos" }
 # the Photos page
 fusion-gallery = { path = "../gallery" }
 fusion-watch = { path = "../watch" }
 fusion-notes = { path = "../notes" }
+fusion-chats = { path = "../chats" }
 # tables to look through: the library, spreadsheets, SQLite files, GitHub (ADR-189)
 fusion-cypher = { path = "../cypher" }
 indexmap = "2"
 fusion-tables = { path = "../tables" }
 fusion-recorder = { path = "../recorder" }
+fusion-pilot = { path = "../pilot" }
 # refining datasets (ADR-054): OpenRefine in a microVM, Python fixes, the data.openrefine and data.python nodes
 fusion-refine = { path = "../refine" }
 # the Sandboxes page and `fusion sandbox ls|…`: the microVMs and images, read and managed through the SDK
@@ -144,6 +159,7 @@ url = "2"
 # page layout (ADR-126): docling.rs's layout model, TableFormer and reading order; the nodes doc.layout,
 # doc.reading_order, doc.tables, doc.fields and the flow document-layout
 fusion-layout = { path = "../layout" }
+fusion-vision = { path = "../vision" }
 # the built-in whisper.cpp and whisper_args split as transcription splits them, for the speech model's
 # measurements (ADR-038); Macs add Metal below
 fusion-pipeline = { path = "../pipeline" }

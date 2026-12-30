@@ -8,6 +8,8 @@ mod engine;
 mod highlights;
 mod inside;
 mod language;
+mod objects;
+mod people;
 mod results;
 mod salvage;
 mod schema;

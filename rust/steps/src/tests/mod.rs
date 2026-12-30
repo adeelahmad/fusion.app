@@ -31,6 +31,7 @@ mod suggest;
 mod units;
 mod video;
 mod vision;
+mod who;
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, LazyLock, Mutex};

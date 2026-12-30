@@ -405,7 +405,9 @@ pub fn find(
         return Err("Type what to look for.".into());
     }
     if folders.list.is_empty() {
-        return Err("No folder is picked. Add one in Settings › Ask › Folders.".into());
+        return Err(
+            "No folder is picked. Add one in Settings › Search and chats › Folders.".into(),
+        );
     }
     let glob = Some(a.glob.as_str());
     let within = Some(a.within.as_str());

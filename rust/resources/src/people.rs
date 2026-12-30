@@ -2,7 +2,8 @@
 //! person's page lists it under Resources, as it lists the recordings they speak in. A person is a `voices` row, the
 //! one person record voices, faces, names and email addresses point to (never a second identity).
 //!
-//! The table is `resource_people` (schema v7). Its one relation so far is `about`.
+//! The table is `resource_people` (schema v7). Its one relation so far is `about`. Who wrote in a chat is there too, put
+//! by the step `chat.people` ([`wrote`]).
 //! A person's resources also take in the emails they're in, found through the addresses linked to them
 //! (fusion-mail's `mail_people` and `mail_addresses`, read when those tables are there).
 
@@ -16,6 +17,9 @@ use crate::schema;
 
 /// The one relation for now: the resource is about this person (or concerns them).
 pub const ABOUT: &str = "about";
+
+/// Who put somebody there because they wrote in the chat.
+const CHAT: &str = "step:chat.people";
 
 fn s(x: impl Into<String>) -> Py {
     Py::Str(x.into())
@@ -136,9 +140,59 @@ pub fn set(st: &Store, r: Ref, names: &[String], by: &str) -> Result<Vec<Py>> {
     of_resource(st, Ref::Resource(id))
 }
 
+/// Who wrote in a chat (their name in the app, and their email address when it gives one), linked to the people Fusion
+/// knows: an address linked to somebody is them (and one the user said is nobody's stays so), else a name that's exactly
+/// one person's. Nobody is made. The people found, by name.
+pub fn wrote(st: &Store, resource: i64, who: &[(String, Option<String>)]) -> Result<Vec<String>> {
+    schema::ensure(st)?;
+    let mail = table_there(st, "mail_addresses")?;
+    let mut found: Vec<(i64, String)> = Vec::new();
+    for (name, address) in who {
+        let known = match address.as_deref().filter(|a| mail && !a.is_empty()) {
+            Some(a) => db::one(
+                st,
+                "SELECT v.id, v.name, a.how FROM mail_addresses a LEFT JOIN voices v ON v.id = a.voice_id \
+                 WHERE a.address = ? AND (v.id IS NOT NULL OR a.how = 'unlinked')",
+                &[s(a.to_lowercase())],
+            )?,
+            None => None,
+        };
+        let row = match known {
+            Some(r) => Some(r),
+            None => db::one(
+                st,
+                "SELECT MIN(id) AS id, name FROM voices WHERE name = ? COLLATE NOCASE HAVING COUNT(*) = 1",
+                &[s(name.trim())],
+            )?,
+        };
+        if let Some(r) = row
+            && let Some(id) = db::i(db::at(&r, "id"))
+            && !found.iter().any(|f| f.0 == id)
+        {
+            found.push((id, db::at(&r, "name").to_str()));
+        }
+    }
+    db::exec(
+        st,
+        "DELETE FROM resource_people WHERE resource_id = ? AND by = ?",
+        &[int(resource), s(CHAT)],
+    )?;
+    for (id, _) in &found {
+        db::exec(
+            st,
+            "INSERT OR IGNORE INTO resource_people(resource_id, voice_id, relation, by, at) VALUES (?, ?, ?, ?, ?)",
+            &[int(resource), int(*id), s(ABOUT), s(CHAT), Py::Float(now())],
+        )?;
+    }
+    db::commit(st)?;
+    let mut names: Vec<String> = found.into_iter().map(|f| f.1).collect();
+    names.sort();
+    Ok(names)
+}
+
 /// The person's resources, newest first: the ones assigned to them, the files a workflow heard them in, then the emails
 /// they're in through their addresses, each once: `{total, items: [{ref, resource_id, kind, name, title, dated, mime, how}]}`. `how` is
-/// `about` (assigned), `heard in it` (a workflow's voiceprint is theirs) or `in the email` (from, to or cc through a linked address).
+/// `about` (assigned), `in the chat` (they wrote in it), `heard in it` (a workflow's voiceprint is theirs) or `in the email` (from, to or cc through a linked address).
 pub fn of_person(st: &Store, name: &str, kind: Option<&str>, limit: i64) -> Result<Py> {
     let empty = || {
         let mut d = Dict::new();
@@ -163,7 +217,8 @@ pub fn of_person(st: &Store, name: &str, kind: Option<&str>, limit: i64) -> Resu
     let mut parts = Vec::new();
     let mut args = Vec::new();
     if schema::here(st)?.has(7) {
-        parts.push("SELECT resource_id AS rid, 'about' AS how, 0 AS rank FROM resource_people WHERE voice_id = ?");
+        parts.push("SELECT resource_id AS rid, CASE WHEN by = 'step:chat.people' THEN 'in the chat' ELSE 'about' END AS how, \
+             0 AS rank FROM resource_people WHERE voice_id = ?");
         args.push(int(v));
     }
     if table_there(st, "voice_prints")? {

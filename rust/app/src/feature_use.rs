@@ -734,6 +734,22 @@ fn all_seen(api: &Api, st: &State) -> Vec<Seen> {
         .collect()
 }
 
+/// Since when uses are counted, and when each feature was last used or its steps last ran (seconds since 1970).
+pub fn last_used(api: &Api) -> (Option<u64>, HashMap<String, u64>) {
+    let st = current(&api.env);
+    let last = all_seen(api, &st)
+        .into_iter()
+        .filter_map(|s| Some((s.id, s.last?)))
+        .collect();
+    (st.since, last)
+}
+
+/// Whether there's a feature with this id.
+#[cfg(test)]
+pub fn is_counted(id: &str) -> bool {
+    BOOK.features.iter().any(|f| f.id == id)
+}
+
 /// What the page shows.
 fn status(api: &Api) -> Value {
     let st = current(&api.env);

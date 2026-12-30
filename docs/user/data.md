@@ -1,6 +1,6 @@
 # Your data as tables
 
-**Library › Data** shows what you have as tables: your library, spreadsheets and databases you open, and what comes in
+**Docs › Data** shows what you have as tables: your library, spreadsheets and databases you open, and what comes in
 from GitHub. Sort them, filter them, count them, ask them questions in SQL, and save the answer as a file.
 
 It only reads. Nothing on this page can change your library or a file you open.

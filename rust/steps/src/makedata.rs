@@ -1013,7 +1013,7 @@ pub fn label_paths(t: &Tree) -> Vec<String> {
 }
 
 pub fn load_tree(home: &Path, slug: &str) -> Tree {
-    std::fs::read(tree_path(home, slug))
+    fusion_crypt::door::read(tree_path(home, slug))
         .ok()
         .and_then(|b| serde_json::from_slice::<Value>(&b).ok())
         .map(|v| tree_of(&v["labels"]))
@@ -1028,7 +1028,7 @@ pub fn save_tree(home: &Path, slug: &str, t: &Tree) -> Result<(), String> {
     let v = json!({"format": 1, "dataset": slug, "labels": tree_json(t),
                    "updated": std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0)});
     let tmp = p.with_extension("json.new");
-    std::fs::write(
+    fusion_crypt::door::put(
         &tmp,
         serde_json::to_string_pretty(&v).map_err(|e| e.to_string())?,
     )

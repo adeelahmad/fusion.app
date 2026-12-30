@@ -44,7 +44,8 @@ interface McpView {
   tools: string[];
   // OAuth (ADR-077): apps waiting for your answer, and those you allowed
   oauth: null | {
-    // scope: "fusion.read", with " fusion.datasets" when the app may make datasets (ADR-127)
+    // scope: "fusion.read", with " fusion.datasets" when the app may make datasets (ADR-127) and " fusion.actions"
+    // when it may do things (ADR-223)
     requests: {id: string; client: string; client_id: string; redirect: string; at: number; scope?: string}[];
     // allowed, and the page the app opened hasn't gone on yet
     finishing?: {id: string; client: string; at: number}[];
@@ -54,6 +55,8 @@ interface McpView {
 
 /** The connection may make datasets (fusion.datasets, ADR-127). */
 const makesDatasets = (scope?: string) => (scope ?? '').split(' ').includes('fusion.datasets');
+/** The connection may do what Fusion's pages do (fusion.actions, ADR-223). */
+const doesThings = (scope?: string) => (scope ?? '').split(' ').includes('fusion.actions');
 
 const block = style({display: 'flex', flexDirection: 'column', gap: 12, paddingY: 8});
 const row = style({display: 'flex', gap: 8, alignItems: 'end', flexWrap: 'wrap'});
@@ -181,7 +184,7 @@ export function McpSettings() {
 
       <div className={block}>
         <h3 className={sub}>MCP server</h3>
-        <p className={note}>AI assistants that speak MCP (Claude, Cursor, VS Code…) can search your transcripts, read recordings and ask the graph through it. Its tools read; with the token they can also make datasets, and every example they add waits for your review on the Datasets page. It listens on this computer only; every request must carry its token.</p>
+        <p className={note}>AI assistants that speak MCP (Claude, Cursor, VS Code…) can search your transcripts, read recordings and ask the graph through it. With the token they can also do what you do in Fusion: add a to-do, draft an email, tidy photos. What deletes, sends, shares or costs money waits for your yes on the Approvals page, and every dataset example they add waits for your review. It listens on this computer only; every request must carry its token.</p>
         <div className={row}>
           <Switch isSelected={s.enabled} onChange={x => set({enabled: x})}>Turn on the MCP server</Switch>
           <NumberField label="Port" value={s.port} minValue={1} maxValue={65535} onChange={x => set({port: x || 8769})} styles={style({width: 120})} />
@@ -218,7 +221,7 @@ export function McpSettings() {
 
       <div className={block}>
         <h3 className={sub}>Remote access</h3>
-        <p className={note}>A Cloudflare tunnel makes the MCP server reachable over HTTPS from anywhere, and Fusion itself when you open it above. Anyone with the address and the token, or an app you allowed, can read your archive through it.</p>
+        <p className={note}>A Cloudflare tunnel makes the MCP server reachable over HTTPS from anywhere, and Fusion itself when you open it above. Anyone with the address and the token, or an app you allowed, can read your archive through it, and do things in Fusion if you let it.</p>
         <SegmentedControl aria-label="Remote access" selectedKey={s.tunnel} onSelectionChange={k => set({tunnel: k as Mode})}>
           <SegmentedControlItem id="off">Off</SegmentedControlItem>
           <SegmentedControlItem id="quick">Quick tunnel</SegmentedControlItem>
@@ -300,8 +303,9 @@ export function McpSettings() {
               <Heading>{r.client} asks to connect</Heading>
               <Content>
                 <div className={style({display: 'flex', flexDirection: 'column', gap: 8})}>
-                  <span>It returns to {r.redirect}. Allowing it lets it use Fusion’s tools, which only read, until you disconnect it here.</span>
+                  <span>It returns to {r.redirect}. Allowing it lets it search and read what’s in Fusion until you disconnect it here.</span>
                   {makesDatasets(r.scope) && <span>It also asks to make datasets: create them, add and change examples, and start, freeze and export versions. Every example it adds or changes waits for your review on the Datasets page.</span>}
+                  {doesThings(r.scope) && <span>It also asks to do things in Fusion for you: add a to-do, draft an email, tidy photos. What deletes, sends, shares or costs money waits for your yes on the Approvals page.</span>}
                   <div className={row}>
                     <Button variant="accent" size="S" autoFocus isPending={busy === r.id} onPress={() => act(r.id, () => post<McpView>('/api/mcp/oauth/answer', {request: r.id, allow: true}))}>Allow</Button>
                     <Button variant="secondary" size="S" onPress={() => act(r.id, () => post<McpView>('/api/mcp/oauth/answer', {request: r.id, allow: false}))}>Deny</Button>
@@ -320,11 +324,14 @@ export function McpSettings() {
             <div key={a.id} className={row}>
               <span className={style({flexGrow: 1})}>
                 <strong>{a.client}</strong>
-                <span className={note}> connected {date(a.created)}, last used {dateTime(a.used)}{makesDatasets(a.scope) ? ', can make datasets' : ', reads only'}</span>
+                <span className={note}> connected {date(a.created)}, last used {dateTime(a.used)}{makesDatasets(a.scope) ? ', can make datasets' : doesThings(a.scope) ? '' : ', reads only'}</span>
               </span>
+              <Switch isSelected={doesThings(a.scope)} isDisabled={busy === `act-${a.id}`} aria-label={`${a.client} can do things in Fusion`}
+                onChange={on => act(`act-${a.id}`, () => post<McpView>('/api/mcp/oauth/act', {id: a.id, on}))}>Can do things in Fusion</Switch>
               <Button variant="secondary" size="S" isPending={busy === a.id} onPress={() => act(a.id, () => post<McpView>('/api/mcp/oauth/disconnect', {id: a.id}))}>Disconnect</Button>
             </div>
           ))}
+          {v.oauth.apps.length > 0 && <p className={note}>An app that can do things adds, changes and tidies for you, and each step is kept with its name. What deletes, sends, shares or costs money waits for your yes on the Approvals page. The app may have to list its tools again to see the change.</p>}
         </div>
       )}
 

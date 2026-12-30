@@ -10,7 +10,7 @@ import {AffineSchemas, AffineSlashMenuWidget, EdgelessEditorBlockSpecs, EmbedGit
 import {effects as blocksEffects} from '@blocksuite/blocks/effects';
 import {AffineEditorContainer} from '@blocksuite/presets';
 import {effects as presetsEffects} from '@blocksuite/presets/effects';
-import {DocCollection, Schema, Text} from '@blocksuite/store';
+import {type BlockModel, type BlockSnapshot, type Doc, DocCollection, Schema, Text} from '@blocksuite/store';
 import type {BlobSource} from '@blocksuite/sync';
 import {Signal} from '@preact/signals-core';
 import {html} from 'lit';
@@ -20,7 +20,9 @@ import '@toeverything/theme/style.css';
 import {byName, Found, FoundGroup, inFiles, inGroups} from '../mention/find';
 import {embeds, pathOf, refOf} from '../mention/refs';
 import {lineSvg, type LineIcon} from '../shell/icons';
-import {fromMarkdown, markdownOf} from './fromMarkdown';
+import {ASK, type Asking, type Heading, MAKE, type Making} from './asks';
+import {blocksOf, fromMarkdown, markdownOf, putBlocks} from './fromMarkdown';
+import {canvasMenu, isOwnPageKey, ownBar, ownMenus, ownPage} from './picked';
 import type {Item} from '../spotlight/model';
 import {embed, embedView, registerEmbeds} from './embedBlock';
 import {fetchPicture} from './pictures';
@@ -30,9 +32,11 @@ type SlashMenuItem = (typeof AffineSlashMenuWidget.DEFAULT_CONFIG)['items'][numb
 let ready = false;
 function register() {
   if (!ready) {
+    ownBar();
     blocksEffects();
     presetsEffects();
     registerEmbeds();
+    ownMenus();
     // BlockSuite sends the address of every pasted picture, and of a video's link made a card, to a server of AFFiNE's:
     // here Fusion fetches the picture itself, and the card says what the video's own site says
     FetchUtils.fetchImage = fetchPicture;
@@ -41,7 +45,7 @@ function register() {
     }
     let {items} = AffineSlashMenuWidget.DEFAULT_CONFIG;
     items.splice(items.findIndex(i => 'groupName' in i && i.groupName === 'Content & Media') + 1, 0, slashItem());
-    items.splice(items.findIndex(i => 'groupName' in i && i.groupName === 'Basic'), 0, {groupName: 'Make'}, newItem('note'), newItem('collection'));
+    items.splice(items.findIndex(i => 'groupName' in i && i.groupName === 'Basic'), 0, {groupName: 'Make'}, newItem('note'), newItem('collection'), goOnItem());
     ready = true;
   }
 }
@@ -139,6 +143,22 @@ function readDoc(space: Y.Doc) {
           }
         }
       }
+    }
+  });
+  // what's written on the canvas (shapes, mind maps) is found too, unless the page says it already
+  blocks.forEach(b => {
+    let drawn = b.get('sys:flavour') === 'affine:surface' ? b.get('prop:elements') : null;
+    let all = drawn instanceof Y.Map ? drawn.get('value') : null;
+    if (all instanceof Y.Map) {
+      let had = new Set(words);
+      all.forEach(e => {
+        let t = e instanceof Y.Map ? e.get('text') : null;
+        let s = t instanceof Y.Text ? t.toString().trim() : '';
+        if (s && s !== title && !had.has(s)) {
+          had.add(s);
+          words.push(s);
+        }
+      });
     }
   });
   return {title, text: words.join('\n'), links: [...links]};
@@ -247,6 +267,37 @@ function slashItem(): SlashMenuItem {
   };
 }
 
+/** "/": AI goes on writing from here. */
+function goOnItem(): SlashMenuItem {
+  return {
+    name: 'Go on writing', description: 'AI writes what comes next. You see it first.', icon: icon('assistant'), alias: ['ai', 'ask', 'continue', 'write'],
+    action: ({rootComponent, model}) => {
+      let {doc} = model;
+      let all: BlockModel[] = [];
+      let walk = (b: BlockModel) => {
+        all.push(b);
+        b.children.forEach(walk);
+      };
+      doc.getBlockByFlavour('affine:note').forEach(walk);
+      let text = all.slice(0, all.indexOf(model) + 1).map(b => b.text?.toString().trim()).filter(Boolean).join('\n').slice(-6000);
+      rootComponent.dispatchEvent(new CustomEvent<Asking>(ASK, {bubbles: true, composed: true, detail: {text, start: 'more', over: null, async under(said) {
+        let at = doc.getBlock(model.id)?.model;
+        let up = at && doc.getParent(at);
+        if (!at || !up) {
+          return false;
+        }
+        doc.captureSync();
+        await putBlocks(doc, await blocksOf(doc, said), up.id, up.children.indexOf(at) + 1);
+        if (at.flavour === 'affine:paragraph' && !at.text?.length && !at.children.length) {
+          doc.deleteBlock(at);
+        }
+        doc.captureSync();
+        return true;
+      }}}));
+    }
+  };
+}
+
 /** "/": a page inside this one, or a collection, made and shown where the writing is. */
 function newItem(what: 'note' | 'collection'): SlashMenuItem {
   let note = what === 'note';
@@ -264,10 +315,6 @@ function newItem(what: 'note' | 'collection'): SlashMenuItem {
     }
   };
 }
-/** Asked by "/": make one of these, and `put` it in the page (false: it can't go there). */
-export const MAKE = 'fusion-make';
-export interface Making {what: 'note' | 'collection'; put: (path: string, title: string) => boolean}
-
 export interface Mounted {
   editor: AffineEditorContainer;
   setMode: (mode: 'page' | 'edgeless') => void;
@@ -281,6 +328,12 @@ export interface Mounted {
   /** The page's words as Markdown (what AI reads), and more of them put at its end or its start. */
   words: () => string;
   write: (markdown: string, where: 'start' | 'end') => Promise<void>;
+  /** Its headings, in order. */
+  headings: () => Heading[];
+  /** Told a moment after anything in the page changes, by whoever; gives back how to stop. */
+  heard: (f: () => void) => () => void;
+  /** A mind map of the page's headings and lists, drawn on its canvas; false: there's nothing to draw it from. */
+  mindMap: () => boolean;
   /** This window's name in what it saves: an event with it is its own. */
   by: string;
 }
@@ -288,29 +341,100 @@ export interface Mounted {
 /** Changes that came from the server: not this window's to save. */
 const REMOTE = 'remote';
 
+function newDoc(target: string, id: string) {
+  let schema = new Schema().register(AffineSchemas);
+  let collection = new DocCollection({schema, id: `pytts-${target}`, blobSources: {main: blobs}});
+  collection.meta.initialize();
+  return {collection, doc: collection.createDoc({id})};
+}
+
+/** An empty page with its title; the block its writing goes in. */
+function begin(doc: Doc, title: string) {
+  let first = '';
+  doc.load(() => {
+    let root = doc.addBlock('affine:page', {title: new Text(title)});
+    doc.addBlock('affine:surface', {}, root);
+    first = doc.addBlock('affine:note', {}, root);
+  });
+  return first;
+}
+
+/** What's sent of a page to be kept. */
+function sent(doc: Doc, page: PageState, mode: 'page' | 'edgeless', by: string) {
+  let read = readDoc(doc.spaceDoc);
+  return JSON.stringify({state: b64.to(Y.encodeStateAsUpdate(doc.spaceDoc)), text: read.text, title: read.title, mode,
+    links: read.links, doc_id: page.doc_id, by, sha: page.sha});
+}
+const putPage = (target: string, body: string) => fetch(`/api/pages/${target}`, {method: 'PUT', credentials: 'same-origin', body,
+  headers: {...H, 'Content-Type': 'application/json'}});
+
+/** A new note filled with blocks taken from another page, and kept. */
+export async function fill(target: string, title: string, blocks: BlockSnapshot[]) {
+  let r = await fetch(`/api/pages/${target}`, {credentials: 'same-origin', headers: H});
+  let page: PageState = await r.json();
+  if (!r.ok) {
+    throw new Error((page as unknown as {error?: string}).error || `HTTP ${r.status}`);
+  }
+  let {collection, doc} = newDoc(target, page.doc_id);
+  let into = begin(doc, title);
+  await putBlocks(doc, blocks, into);
+  let put = await putPage(target, sent(doc, page, 'page', ''));
+  collection.dispose?.();
+  if (!put.ok) {
+    throw new Error((await put.json().catch(() => null))?.error || `HTTP ${put.status}`);
+  }
+}
+
+interface Twig {text: string; children: Twig[]}
+/** The page's headings, with the lists under them, as a tree. */
+function outline(doc: Doc, title: string): Twig {
+  let root: Twig = {text: title || 'This note', children: []};
+  let up: {deep: number; twig: Twig}[] = [{deep: 0, twig: root}];
+  let n = 0;
+  let add = (to: Twig, text: string) => {
+    let t = {text: text.replace(/\s+/g, ' ').slice(0, 80), children: []};
+    if (text.trim() && n++ < 200) {
+      to.children.push(t);
+    }
+    return t;
+  };
+  let list = (b: BlockModel, to: Twig) => {
+    if (b.flavour === 'affine:list') {
+      let t = add(to, b.text?.toString() || '');
+      b.children.forEach(c => list(c, t));
+    }
+  };
+  for (let note of doc.getBlockByFlavour('affine:note')) {
+    for (let b of note.children) {
+      let h = levelOf(b);
+      if (h && b.text?.length) {
+        while (up.at(-1)!.deep >= h) {
+          up.pop();
+        }
+        up.push({deep: h, twig: add(up.at(-1)!.twig, b.text.toString())});
+      } else {
+        list(b, up.at(-1)!.twig);
+      }
+    }
+  }
+  return root;
+}
+/** 1 to 6 for a heading. */
+const levelOf = (b: BlockModel) => (b.flavour === 'affine:paragraph' ? Number(/^h([1-6])$/.exec((b as BlockModel & {type?: string}).type || '')?.[1] || 0) : 0);
+
 /** Mount a page in `host`. `onSaved` hears each save (or its failure). */
 export async function mount(host: HTMLElement, page: PageState, defaultTitle: string,
-  onSaved: (ok: boolean, error?: string) => void, onOpen: (path: string) => void, onReopen: () => void, live: () => boolean): Promise<Mounted | null> {
+  onSaved: (ok: boolean, error?: string) => void, onOpen: (path: string, aside: boolean) => void, onReopen: () => void, live: () => boolean): Promise<Mounted | null> {
   register();
-  let schema = new Schema().register(AffineSchemas);
-  let collection = new DocCollection({schema, id: `pytts-${page.target}`, blobSources: {main: blobs}});
-  collection.meta.initialize();
-  let doc = collection.createDoc({id: page.doc_id});
+  let {collection, doc} = newDoc(page.target, page.doc_id);
   if (page.state) {
     Y.applyUpdate(doc.spaceDoc, b64.from(page.state), REMOTE);
     doc.load();
   } else {
-    let first = '';
-    doc.load(() => {
-      let root = doc.addBlock('affine:page', {title: new Text(defaultTitle)});
-      doc.addBlock('affine:surface', {}, root);
-      let note = doc.addBlock('affine:note', {}, root);
-      first = note;
-      if (!page.markdown?.trim()) {
-        doc.addBlock('affine:paragraph', {}, note);
-      }
-    });
-    if (page.markdown?.trim()) {
+    let first = begin(doc, defaultTitle);
+    if (!page.markdown?.trim()) {
+      doc.addBlock('affine:paragraph', {}, first);
+    } else {
       await fromMarkdown(doc, page.markdown, first);
       if (!live()) {
         collection.dispose?.();
@@ -319,7 +443,7 @@ export async function mount(host: HTMLElement, page: PageState, defaultTitle: st
     }
     doc.resetHistory();
   }
-  let config = ConfigExtension('affine:page', {linkedWidget: linkMenus()});
+  let config = ConfigExtension('affine:page', {linkedWidget: linkMenus(), toolbarMoreMenu: canvasMenu});
   let editor = new AffineEditorContainer();
   editor.pageSpecs = [...PageEditorBlockSpecs, config, embedView];
   editor.edgelessSpecs = [...EdgelessEditorBlockSpecs, config, embedView];
@@ -338,7 +462,7 @@ export async function mount(host: HTMLElement, page: PageState, defaultTitle: st
     if (path && !path.startsWith('/api/')) {
       e.preventDefault();
       e.stopPropagation();
-      onOpen(path);
+      onOpen(path, e.altKey);
     }
   };
   host.addEventListener('click', onClick, true);
@@ -362,6 +486,14 @@ export async function mount(host: HTMLElement, page: PageState, defaultTitle: st
     }
   };
   host.addEventListener('paste', onPaste, true);
+  let onKey = (e: KeyboardEvent) => {
+    if (isOwnPageKey(e) && editor.host) {
+      e.preventDefault();
+      e.stopPropagation();
+      ownPage(editor.host);
+    }
+  };
+  host.addEventListener('keydown', onKey, true);
 
   let mode = editor.mode as 'page' | 'edgeless';
   let timer: ReturnType<typeof setTimeout> | null = null;
@@ -375,12 +507,9 @@ export async function mount(host: HTMLElement, page: PageState, defaultTitle: st
       return;
     }
     dirty = false;
-    let read = readDoc(doc.spaceDoc);
-    let body = JSON.stringify({state: b64.to(Y.encodeStateAsUpdate(doc.spaceDoc)), text: read.text, title: read.title, mode,
-      links: read.links, doc_id: page.doc_id, by, sha: page.sha});
+    let body = sent(doc, page, mode, by);
     try {
-      let r = await fetch(`/api/pages/${page.target}`, {method: 'PUT', credentials: 'same-origin', body,
-        headers: {...H, 'Content-Type': 'application/json'}});
+      let r = await putPage(page.target, body);
       let said = await r.json().catch(() => null);
       if (r.status === 409 && said?.reopen) {
         gone = true;
@@ -429,6 +558,36 @@ export async function mount(host: HTMLElement, page: PageState, defaultTitle: st
         await fromMarkdown(doc, markdown, note.id, where === 'start' ? 0 : undefined);
       }
     },
+    headings: () => doc.getBlockByFlavour('affine:note').flatMap(n => n.children)
+      .map(b => ({id: b.id, level: levelOf(b), text: b.text?.toString().trim() || ''})).filter(h => h.level && h.text),
+    heard(f) {
+      let t: ReturnType<typeof setTimeout> | undefined;
+      let on = () => {
+        clearTimeout(t);
+        t = setTimeout(f, 250);
+      };
+      doc.spaceDoc.on('update', on);
+      return () => {
+        clearTimeout(t);
+        doc.spaceDoc.off('update', on);
+      };
+    },
+    mindMap() {
+      let [surface] = doc.getBlockByFlavour('affine:surface') as (BlockModel & {addElement: (e: object) => string; getElementsByType: (t: string) => {xywh: string}[]})[];
+      let tree = outline(doc, readDoc(doc.spaceDoc).title);
+      if (!surface || !tree.children.length) {
+        return false;
+      }
+      // beside the page on the canvas, under any other map there
+      let [note] = doc.getBlockByFlavour('affine:note') as (BlockModel & {xywh: string})[];
+      let box = (s: string): number[] => JSON.parse(s);
+      let [x, y, w] = box(note?.xywh || '[0,0,800,100]');
+      let under = Math.max(y, ...surface.getElementsByType('mindmap').map(m => box(m.xywh)).map(b => b[1] + b[3] + 120));
+      doc.captureSync();
+      surface.addElement({type: 'mindmap', children: {...tree, xywh: `[${x + w + 160},${under},145,50]`}, layoutType: 0, style: 4});
+      doc.captureSync();
+      return true;
+    },
     merge(state) {
       Y.applyUpdate(doc.spaceDoc, b64.from(state), REMOTE);
     },
@@ -450,6 +609,7 @@ export async function mount(host: HTMLElement, page: PageState, defaultTitle: st
       doc.spaceDoc.off('update', later);
       host.removeEventListener('click', onClick, true);
       host.removeEventListener('paste', onPaste, true);
+      host.removeEventListener('keydown', onKey, true);
       if (timer) {
         clearTimeout(timer);
         timer = null;

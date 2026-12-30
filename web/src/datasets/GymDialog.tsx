@@ -98,7 +98,7 @@ export default function GymDialog({slug, version}: {slug: string; version: numbe
                   <TextField label="Anything else" value={terms.more} onChange={more => term({more})} description="A price, or how to reach you" />
                 </>
               )}
-              {made && <span role="status">{`${made.name} is ready, ${size(made.size)}. `}<a href={`/api/share/packages/${encodeURIComponent(made.name)}`} download={made.name}>Save it</a>. It’s also under Library › Share.</span>}
+              {made && <span role="status">{`${made.name} is ready, ${size(made.size)}. `}<a href={`/api/share/packages/${encodeURIComponent(made.name)}`} download={made.name}>Save it</a>. It’s also under Docs › Share.</span>}
             </div>
           </Content>
           <ButtonGroup>

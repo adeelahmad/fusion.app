@@ -1,5 +1,6 @@
-//! `fusion chats`: Ask's conversations from the command line (ADR-116). Lists them, exports them (JSON in the
-//! OpenAI messages shape, JSON Lines, Markdown, HTML or PDF; one, several or all, a file each or together),
+//! `fusion chats`: chats from the command line (ADR-116). Lists them, brings them in from other apps (ADR-220), exports
+//! them (JSON in the OpenAI messages shape, JSON Lines, Markdown, HTML, PDF, or as ChatGPT and ShareGPT have them; one,
+//! several or all, a file each or together),
 //! says what the AI read in them, and makes a collection of that. It reads the catalogue and Ask's own store
 //! directly, so the app needn't be running.
 
@@ -9,14 +10,19 @@ use fusion_ask::export::{Format, Options};
 use serde_json::{Value, json};
 
 const USAGE: &str = "usage: fusion chats ls
-       fusion chats export <ids|all> [--format md|json|jsonl|html|pdf] [--combine] [--no-system] [--no-steps] [-o FILE]
+       fusion chats import PATH...
+       fusion chats export <ids|all> [--format md|json|jsonl|html|pdf|chatgpt|sharegpt] [--combine] [--no-system] [--no-steps] [-o FILE]
        fusion chats read <ids|all> [--cited]
        fusion chats collect <ids|all> [--name NAME] [--cited]
 
-<ids> are conversation numbers (fusion chats ls), like 3 or 3,7,12; all is every conversation.
+import brings in what ChatGPT, Claude or Google (Gemini, by Takeout) sent you: the zip as it is, a folder, or a file of
+chats as JSON or JSON Lines. The same export again changes nothing.
+<ids> are chat numbers (fusion chats ls), like 3 or 3,7,12; all is every chat, starred the ones with a star, and
+from:chatgpt, from:claude, from:gemini or from:fusion one app's.
 export writes one file (a zip when several are exported without --combine) into this folder, or to -o FILE.
 json is the OpenAI chat messages shape (system, user, assistant with tool_calls, tool); jsonl is one
-{\"messages\": [...]} row per conversation, ready as a dataset.";
+{\"messages\": [...]} row per conversation, ready as a dataset. chatgpt is ChatGPT's own conversations.json, which other
+apps can bring in; sharegpt is the shape many trainers read.";
 
 struct Args {
     chats: Option<String>,
@@ -81,6 +87,23 @@ pub fn command(words: &[String]) -> ExitCode {
         println!("{USAGE}");
         return ExitCode::SUCCESS;
     }
+    if sub == "import" {
+        let (flags, paths): (Vec<_>, Vec<_>) =
+            words[1..].iter().cloned().partition(|w| w.starts_with('-'));
+        if paths.is_empty() || !flags.is_empty() {
+            eprintln!("{USAGE}");
+            return ExitCode::from(2);
+        }
+        let ask = match fusion_ask::Ask::new(fusion_config::env::Env::process()) {
+            Ok(a) => a,
+            Err(e) => return fail(e),
+        };
+        return match crate::chats_in::command(&ask, &paths) {
+            Ok(true) => ExitCode::SUCCESS,
+            Ok(false) => ExitCode::FAILURE,
+            Err(e) => fail(e),
+        };
+    }
     let a = match parse(&words[1..]) {
         Ok(a) => a,
         Err(e) => {
@@ -105,17 +128,19 @@ pub fn command(words: &[String]) -> ExitCode {
     match sub {
         "ls" | "list" => match ask.chat_list() {
             Ok(Value::Array(list)) if list.is_empty() => {
-                println!("No conversations yet.");
+                println!("No chats yet.");
                 ExitCode::SUCCESS
             }
             Ok(Value::Array(list)) => {
                 for c in list {
                     println!(
-                        "{:>6}  {}  {:>3} question{}  {}",
+                        "{:>6}  {}  {:>3} question{}  {:<8} {}{}",
                         c["id"],
                         fusion_ask::export::when(c["updated"].as_f64().unwrap_or(0.0)),
                         c["questions"],
                         if c["questions"] == 1 { " " } else { "s" },
+                        c["source"].as_str().unwrap_or_default(),
+                        if c["starred"] == true { "* " } else { "" },
                         c["title"].as_str().unwrap_or_default()
                     );
                 }
@@ -132,7 +157,9 @@ pub fn command(words: &[String]) -> ExitCode {
                 None => Format::Markdown,
                 Some(Some(f)) => f,
                 Some(None) => {
-                    eprintln!("fusion chats: formats are md, json, jsonl, html and pdf");
+                    eprintln!(
+                        "fusion chats: formats are md, json, jsonl, html, pdf, chatgpt and sharegpt"
+                    );
                     return ExitCode::from(2);
                 }
             };

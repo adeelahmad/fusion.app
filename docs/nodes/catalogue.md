@@ -1,8 +1,8 @@
 # Every workflow step
 
-All 236 steps you can put on a workflow canvas, grouped as the canvas groups them. Written by `rust/tools/nodes_doc.py` from `docs/nodes/steps.json`, a snapshot of `GET /api/flows/steps`; the other pages in this folder explain the bigger ones with examples.
+All 244 steps you can put on a workflow canvas, grouped as the canvas groups them. Written by `rust/tools/nodes_doc.py` from `docs/nodes/steps.json`, a snapshot of `GET /api/flows/steps`; the other pages in this folder explain the bigger ones with examples.
 
-## The 57 built-in workflows
+## The 60 built-in workflows
 
 Ready-made workflows (Workflows page): copy one to change it.
 
@@ -10,7 +10,7 @@ Ready-made workflows (Workflows page): copy one to change it.
 |---|---|---|---|
 | Transcription (today's pipeline) | `transcription` | 7 | manual |
 | Dataset: work and tech Q&A from your voice | `dataset-work-tech` | 11 | manual |
-| Videos: keyframes, scenes, text, objects, captions and faces | `video-frames` | 11 | media.added, resource.added, manual |
+| Videos: keyframes, scenes, text, objects, captions and faces | `video-frames` | 12 | media.added, resource.added, manual |
 | Pictures: metadata, place, colours and codes | `picture-facts` | 6 | manual |
 | Dataset: screen text for vision models | `dataset-screen-text` | 5 | manual |
 | Actions on screen (vision model) | `video-actions` | 3 | manual |
@@ -20,7 +20,7 @@ Ready-made workflows (Workflows page): copy one to change it.
 | Video frames: upscale | `video-frames-upscale` | 2 | manual |
 | Transcription, step by step | `transcription-steps` | 14 | manual |
 | Entities, judged, doubtful ones to an agent | `entities-check` | 5 | manual |
-| Pictures: search, objects, captions and text | `pictures` | 14 | resource.added, manual |
+| Pictures: search, objects, captions and text | `pictures` | 15 | resource.added, manual |
 | Faces in videos | `video-faces` | 3 | media.added, resource.added, manual |
 | Faces in pictures | `picture-faces` | 2 | resource.added, manual |
 | Evaluate: fine-tuned vs base model | `dataset-eval` | 2 | manual |
@@ -29,7 +29,7 @@ Ready-made workflows (Workflows page): copy one to change it.
 | Loop example: repeat until, and for each | `loop-example` | 4 | manual |
 | Video analysis, step by step | `video-analysis` | 8 | manual |
 | Text: key phrases, links, tone, names | `text-analysis` | 5 | manual |
-| Sounds: what each recording sounds like (search) | `sounds` | 2 | media.added, resource.added, manual |
+| Sounds: what each recording sounds like (search) | `sounds` | 3 | media.added, resource.added, manual |
 | Bodies, gaze and cut-outs (pictures) | `bodies-and-gaze` | 4 | manual |
 | Bodies, gaze and cut-outs (videos) | `video-bodies-and-gaze` | 5 | manual |
 | Videos by frames: sample, drop repeats, describe, transcribe | `video-by-frames` | 10 | manual |
@@ -47,6 +47,9 @@ Ready-made workflows (Workflows page): copy one to change it.
 | Which sounds, second by second | `sound-classes` | 2 | manual |
 | Search everything by meaning | `meaning` | 6 | manual |
 | Catch up | `catch-up` | 1 | media.transcribed, manual |
+| What's happening, where, and how people look | `happening` | 4 | media.added, resource.added, manual |
+| How people sound, and the dates they say | `heard` | 2 | media.transcribed, manual |
+| Where recordings and videos were made | `recording-place` | 2 | media.added, resource.added, manual |
 | Video: add subtitles | `video-subtitles` | 1 | manual |
 | Video: blur faces and private text | `video-blur` | 1 | manual |
 | Split a long recording | `split-recording` | 2 | manual |
@@ -76,6 +79,14 @@ Ready-made workflows (Workflows page): copy one to change it.
 | **Suggest whose document it is** `people.papers` | Says what a document is (a passport, a school report, a lease), reads its number and dates, and whose it is, by its words. It then waits on Review: nothing is filed under anyone until you accept it. Rules on this computer read it: no AI model, nothing to pay, nothing sent anywhere. |
 | **Facts and questions** `text.facts` | Finds the facts this file's text states and the questions it answers, with two small local models (no AI provider, no LLM): a question writer, and a reader that checks each question is answered by the text. Only English text is read (a recording's English translation counts). They show in the file's Facts and Questions tabs, where you can change, add or take them out. Read again only when the text changes, unless Read again is on. |
 | **Find names (people, places)** `text.names` | Reads the names this document, email or web page says (your people, places, organisations and what the graph already knows, and capitalised names) into the graph, as a recording's are: its page marks them in the text, and the person and topic pages list it. Put it after the nodes that find the text (connect any of their outputs to After). |
+
+## ai
+
+| Step | What it does |
+|---|---|
+| **Do it** `agent.do` | Adds the to-dos, notes, events and tags, and writes the draft emails. Nothing is sent to anyone, and everything can be undone on the agent's page. |
+| **Look at your things** `agent.look` | What's new in your email, documents, recordings and notes since the last time, and what's on your calendar and to-do list, in words for a model to read. No AI is used. With nothing new, the nodes after it are left out. |
+| **Check the answer** `agent.plan` | Reads what a model answered and keeps only what the agent may do, about things it was shown, with days that make sense. With nothing left to do, the nodes after it are left out. |
 
 ## budget
 
@@ -353,6 +364,7 @@ Ready-made workflows (Workflows page): copy one to change it.
 | **Cut by its words** `media.cut` | Makes a copy of a recording without the lines you leave out of its transcript, or with only the lines you pick. Long silences can be shortened too. Your original isn't changed. |
 | **Where to split** `media.parts` | Finds where to split a long meeting or recording, from its transcript: at every long break in the talk (two meetings in one recording), then into parts of about the length you ask, cut at the longest pause near each even time so nobody is cut off. Each part is named by the words that set it apart. Nothing is cut yet: Split into files does that. |
 | **Split into files** `media.split` | Cuts a recording into a file for each part that comes in (from Where to split, Scenes or Shot cuts). Copying takes seconds and loses nothing, and a video's part may start a moment early; exact makes each part again. Your original isn't changed. |
+| **How people sound** `people.sound` | Guesses, for each speaker of a transcribed recording, whether the voice is a man's or a woman's (from the voiceprint it already has), and which lines sound happy, sad, angry, afraid, disgusted or surprised (SenseVoice, on this computer; its model, 240 MB, downloads once). Guesses, often wrong: each waits on Review for you, stays on this computer, and can be switched off there. |
 | **Which sounds** `sound.classify` | Names the sounds heard, second by second, from 521 kinds (speech, music, dog, doorbell, siren, keyboard, rain...) with Google's YAMNet on this computer (its model, 4 MB, downloads once): each stretch of a sound with its times and how sure it is, as results and words. Quicker and finer in time than What it sounds like, which also finds sounds by any words. A voice is only ever Speech or Singing: whose voice it is, how old they are or how they feel is never said. |
 | **What it sounds like** `sound.embed` | Listens to the sound every 10 seconds with CLAP (on this computer; its models, 161 MB, download once): keeps a vector of each stretch, so words find the moment ("applause", "rain on a window", "a dog barking") and so do sounds like it, and tags it from a list of everyday sounds (music, applause, traffic, rain, typing, call to prayer...) as results at their times and as words. The tags name sounds, never anything about a person. |
 | **Speakers on lines** `transcript.speakers` | Puts the speakers (from Speakers) on the transcript's lines (from Whisper): each line gets the speaker who talks most while it is said, or the nearest within a second. Name a speaker on their person page and every line follows. |
@@ -431,7 +443,9 @@ Ready-made workflows (Workflows page): copy one to change it.
 | **Cut out what I mark** `image.touch` | Cuts out the thing under a stroke or a dot, whatever it is; a second stroke, on what isn't the thing, takes that part away. Google's MagicTouch on this computer (its model, 31 MB, downloads once). The strokes are places on the picture from 0 to 1, across and down. On a picture's page, Cut out does the same by drawing. Given a video's keyframes, uses the same strokes on each; Follow things keeps to one thing as it moves. |
 | **Upscale** `image.upscale` | Makes a picture, or each of a video's keyframes, 2 or 4 times larger and sharper with Real-ESRGAN (BSD-3-Clause), on this computer. The model (70 MB) downloads the first time. A large picture is worked on in tiles, so it needs no more memory than one tile; the result's longest side is capped. "Only smaller than" leaves keyframes that are already large alone. |
 | **Whole body** `image.whole_body` | Each person's body (33 points), both hands (21 points each and the gesture) and face (478 points and how the head is turned) together, as one result per person, for reading sign language, exercise or how a tool is held. Google's MediaPipe on this computer (its models, 22 MB, download once); it finds everyone in the picture. Never says who anyone is or how they feel. Given a video's keyframes, does the same on each, at its time. |
+| **How people look** `people.look` | Guesses, for each face in a picture or on a video's keyframes, whether it's a man's or a woman's and whether it looks happy, sad, angry, afraid or disgusted. Guesses by small models on this computer, often wrong: each waits on Review for you, stays on this computer, and can be switched off there. It works with face recognition off and never says who someone is, how old they are or where they're from. |
 | **Find pictures by words** `search.images` | The pictures that look most like what the words say ("a whiteboard with a diagram"), among those "What it shows" has read, most similar first. |
+| **What's happening** `see.happening` | Guesses what people are doing (dancing, cooking, riding a horse) and what kind of place it is (a kitchen, a beach, a street) in a picture or on a video's keyframes, with CLIP on this computer. Each guess waits on Review until you confirm it, the most common first. Most pictures get none: it says nothing when it isn't sure. |
 
 ## take-in/index
 
@@ -454,6 +468,7 @@ Ready-made workflows (Workflows page): copy one to change it.
 
 | Step | What it does |
 |---|---|
+| **Who wrote in a chat** `chat.people` | Links the people who wrote in a chat (from Mattermost, WhatsApp or Telegram) to the people Fusion knows: by an email address you've linked to someone, or a name that's exactly theirs. The chat is then on their page, and is found by who wrote in it. Other documents pass by. |
 | **People in the email** `email.people` | Links an email's sender and recipients to people: an address you've linked to someone (Settings › Email › People), or whose name is exactly the name of someone Fusion knows (from their voice or face), is them. Their names become the email's `people` fact, so it's found by who was in it. |
 | **Index faces** `face.index` | Keeps a print of each face Faces found, so Face search and the Faces page find it, and puts it with its lookalikes for you to name once. It names nobody (Who is in it does that); a face already someone's stays theirs. Runs only when face recognition is on (Faces page); the prints stay on this computer. |
 | **Face search** `face.search` | Finds the faces in the index most like a person's (Who: their named faces), or like the faces of this picture (indexed first by Index faces or Who is in it): in other pictures and frames, with who each is and how alike (0 to 1). Needs face recognition on. |
@@ -522,3 +537,9 @@ Ready-made workflows (Workflows page): copy one to change it.
 | **Subtitles it came with** `video.subtitles` | Reads the subtitles a video came with: the tracks inside the file, and .srt or .vtt files beside it with the same name that somebody else wrote (never the ones Fusion writes). Their words can then be searched, and Subtitles on the video can put them back on. Picture subtitles (from a DVD or Blu-ray) aren't read. |
 | **Summary reel** `video.summary` | A short video of each scene's first seconds back to back (from Scenes or Shot cuts), kept with the video: skim an hour in a minute. |
 | **Convert** `video.transcode` | Makes a copy of the video that plays everywhere (H.264 and AAC in an MP4): at its own size or smaller, at the quality you pick, or made to fit under a size in megabytes (for an email). Or only its sound, as an M4A. Your original isn't changed. |
+
+## understand/text
+
+| Step | What it does |
+|---|---|
+| **Dates and times said** `text.dates` | Finds the dates and times a file says, with the words around them: in a recording's lines, or in the text of a document, an email, a web page or a picture (put it after the nodes that read the text). “Tomorrow” and “last Friday” are worked out from the day a recording was made. Rules on this computer read it, in English and in numbers: no model, nothing to download. Each date waits on Review until you confirm it. |

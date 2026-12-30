@@ -96,6 +96,47 @@ fn request_id(html: &str) -> String {
     html[at..].split('"').next().unwrap().to_string()
 }
 
+/// The app's actions, standing in: they say what they were called with.
+struct Acts;
+
+#[async_trait::async_trait]
+impl fusion_mcp::actions::AppActions for Acts {
+    async fn find(&self, what: &str, area: &str) -> String {
+        format!("found {what}{area}")
+    }
+    async fn act(
+        &self,
+        who: &str,
+        name: &str,
+        args: &Value,
+        reads: bool,
+    ) -> Result<String, String> {
+        Ok(format!("{who} {name} {args} {reads}"))
+    }
+    async fn result(&self, _: &str, id: &str) -> Result<String, String> {
+        Err(format!("nothing with id {id}"))
+    }
+    async fn undo(&self, who: &str, step: &str) -> Result<String, String> {
+        Ok(format!("{who} {step}"))
+    }
+}
+
+async fn tool_names(port: u16, token: &str) -> Vec<String> {
+    let (_, _, list) = mcp(
+        port,
+        Some(token),
+        None,
+        r#"{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}"#,
+    )
+    .await;
+    list["result"]["tools"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|t| t["name"].as_str().map(str::to_string))
+        .collect()
+}
+
 #[tokio::test]
 async fn a_remote_client_connects_with_oauth() {
     let port = 18940;
@@ -125,7 +166,8 @@ async fn a_remote_client_connects_with_oauth() {
         AppApi::new("http://127.0.0.1:18949", home.join("web.token")).unwrap(),
         "1",
         None,
-    );
+    )
+    .with_actions(Some(Arc::new(Acts)));
     let running = server::start(port, gate.clone(), tools).await.unwrap();
 
     // 1. the 401 names the resource's metadata, which names the authorization server
@@ -379,6 +421,8 @@ async fn a_remote_client_connects_with_oauth() {
     // (and the tools that start work on the recordings are the owner's own token's only, ADR-133)
     assert!(names.contains(&"partial_recordings"), "{names:?}");
     assert!(!names.contains(&"transcribe_rest"), "{names:?}");
+    // (nor may an app that signed in ask which logins there are, ADR-217)
+    assert!(!names.contains(&"find_login"), "{names:?}");
     assert!(names.contains(&"person_suggestions"), "{names:?}");
     assert!(!names.contains(&"confirm_person_suggestions"), "{names:?}");
     let (_, _, owner_only) = mcp(
@@ -634,6 +678,49 @@ async fn a_remote_client_connects_with_oauth() {
         query(r.headers()["location"].to_str().unwrap())["error"],
         "invalid_scope"
     );
+    // 8c. doing things (ADR-223): not with what it was allowed so far; once the owner switches it on for this
+    // connection, without connecting again; and not any more once it's off. The MCP token always can
+    const DO: &str = r#"{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"do_action","arguments":{"action":"todo_add","args":{"text":"milk"}}}}"#;
+    assert!(
+        !tool_names(port, &maker)
+            .await
+            .iter()
+            .any(|n| n == "do_action")
+    );
+    let (_, _, no) = mcp(port, Some(&maker), None, DO).await;
+    assert_eq!(no["result"]["isError"], true, "{no}");
+    assert!(
+        no["result"]["content"][0]["text"]
+            .as_str()
+            .unwrap()
+            .contains("Can do things in Fusion"),
+        "{no}"
+    );
+    let mine = o.view()["apps"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|a| a["scope"] == "fusion.read fusion.datasets")
+        .unwrap()["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    o.let_act(&mine, true).unwrap();
+    let names = tool_names(port, &maker).await;
+    for n in fusion_mcp::actions::TOOLS {
+        assert!(names.iter().any(|x| x == n), "{n}: {names:?}");
+    }
+    let (_, _, yes) = mcp(port, Some(&maker), None, DO).await;
+    assert_eq!(
+        yes["result"]["content"][0]["text"], r#"ChatGPT todo_add {"text":"milk"} false"#,
+        "{yes}"
+    );
+    o.let_act(&mine, false).unwrap();
+    let (_, _, no) = mcp(port, Some(&maker), None, DO).await;
+    assert_eq!(no["result"]["isError"], true, "{no}");
+    assert!(o.let_act("nobody", true).is_err());
+    let (_, _, own) = mcp(port, Some("mcptok"), None, DO).await;
+    assert_ne!(own["result"]["isError"], true, "{own}");
     // denied on the page: the error goes back with iss
     let r = client()
         .get(auth(CHATGPT, CHATGPT_REDIRECT, &challenge))

@@ -27,7 +27,7 @@ you picked (`pos`) and the ones you didn't (`neg`), as sentence-transformers and
 each passage came from. "None of them" is left out. A pick you change later replaces its row in the draft; frozen
 versions never change. Every pick, change and undo is kept (`GET /api/facts/ranks/{id}/history`).
 
-Search by meaning has to be built first (Settings › Ask), so there are passages to compare.
+Search by meaning has to be built first (Settings › Search and chats), so there are passages to compare.
 
 ## Build Q&A
 

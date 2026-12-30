@@ -19,6 +19,7 @@
   --fu-link: light-dark(#274DEA, #8AA6FF);
   --fu-positive: light-dark(#05834E, #44C98E);
   --fu-negative: light-dark(#C0190F, #FF7E75);
+  --fu-agent: light-dark(#6B3FCB, #B9A0FF); --fu-atwork: light-dark(#00786A, #3FD1BD);  /* waits for an agent; an agent at work */
   --fu-notice: light-dark(#9A4A00, #F0A65A);
   --fu-shadow: 0 1px 2px rgba(0, 0, 0, .16);
   --fu-pop: 0 8px 24px rgba(0, 0, 0, .14), 0 1px 3px rgba(0, 0, 0, .12);
@@ -894,3 +895,4 @@ body[data-switching]::after { content: "Opening " attr(data-switching) "…"; po
 .fu-mic-words { font-size: 16px; line-height: 24px; max-height: 96px; overflow-y: auto; overflow-wrap: anywhere; }
 @keyframes fu-mic-pulse { 50% { box-shadow: 0 0 0 6px color-mix(in srgb, var(--fu-negative) 25%, transparent); } }
 @media (prefers-reduced-motion: reduce) { .fu-mic[data-talking] .fu-mic-dot { animation: none; } }
+.fu-unsure { text-decoration: underline dotted var(--fu-notice) 2px; text-underline-offset: 4px; }

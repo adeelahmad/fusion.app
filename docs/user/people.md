@@ -85,7 +85,7 @@ recordings, pictures and emails always give the same clusters.
   **Add to <name>** names the picked faces for them. **Match everything at this** keeps the bar for matching and
   matches every face again (see [Faces](faces.md#how-faces-are-matched)). Needs face recognition on.
 
-Nothing else is read off a voice or a face: no age, gender or mood.
+Fusion also guesses gender and feelings, as questions for you on [To review](to-review.md#gender-and-feelings), where you can switch it off. No age, and nothing else, is read off a voice or a face.
 
 ## For agents
 

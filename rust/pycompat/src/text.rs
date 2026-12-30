@@ -89,6 +89,26 @@ pub fn nfc(s: &str) -> String {
     s.nfc().collect()
 }
 
+/// The other way to write a word with a dotted letter of Gurmukhi or Devanagari (ਸ਼, ਫ਼, ज़): the letter and its dot as one
+/// character, as some keyboards type it, or as two, as text is normalized. They look the same, and a search must
+/// find both. `None` when the word has no such letter.
+pub fn other_spelling(s: &str) -> Option<String> {
+    const DOTTED: [char; 14] = [
+        '\u{0958}', '\u{0959}', '\u{095A}', '\u{095B}', '\u{095C}', '\u{095D}', '\u{095E}',
+        '\u{095F}', '\u{0A33}', '\u{0A36}', '\u{0A59}', '\u{0A5A}', '\u{0A5B}', '\u{0A5E}',
+    ];
+    if s.contains(DOTTED) {
+        return Some(nfc(s));
+    }
+    if !s.contains(['\u{093C}', '\u{0A3C}']) {
+        return None;
+    }
+    let one = DOTTED.iter().fold(s.to_string(), |t, c| {
+        t.replace(&nfd(c.encode_utf8(&mut [0; 4])), c.encode_utf8(&mut [0; 4]))
+    });
+    (one != s).then_some(one)
+}
+
 /// `unicodedata.normalize("NFD", s)`.
 pub fn nfd(s: &str) -> String {
     s.nfd().collect()
@@ -364,6 +384,16 @@ mod tests {
         ] {
             assert_eq!(title(t), want, "{t}");
         }
+    }
+
+    #[test]
+    fn a_dotted_letter_is_written_two_ways() {
+        let one = "\u{0A36}ਾਮ";
+        let two = "\u{0A38}\u{0A3C}ਾਮ";
+        assert_eq!(other_spelling(one).as_deref(), Some(two));
+        assert_eq!(other_spelling(two).as_deref(), Some(one));
+        assert_eq!(other_spelling("ਮੀਂਹ"), None);
+        assert_eq!(other_spelling("café"), None);
     }
 
     #[test]

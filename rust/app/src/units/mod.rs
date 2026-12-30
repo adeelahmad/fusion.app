@@ -885,6 +885,84 @@ pub fn router() -> Router<Original> {
             "/api/dates/no",
             post(route_dates_no).fallback(original::proxy),
         )
+        .route(
+            "/api/contacts",
+            get(route_contacts)
+                .post(route_contacts_add)
+                .fallback(original::proxy),
+        )
+        .route(
+            "/api/contacts/{id}",
+            get(route_contact)
+                .put(route_contact_put)
+                .fallback(original::proxy),
+        )
+        .route(
+            "/api/contacts/{id}/photo",
+            put(route_contact_photo_put)
+                .delete(route_contact_photo_drop)
+                .fallback(original::proxy),
+        )
+        .route(
+            "/api/contacts/delete",
+            post(route_contacts_delete).fallback(original::proxy),
+        )
+        .route(
+            "/api/contacts/restore",
+            post(route_contacts_restore).fallback(original::proxy),
+        )
+        .route(
+            "/api/contacts/deleted",
+            get(route_contacts_deleted).fallback(original::proxy),
+        )
+        .route(
+            "/api/contacts/label",
+            post(route_contacts_label).fallback(original::proxy),
+        )
+        .route(
+            "/api/contacts/import",
+            post(route_contacts_import).fallback(original::proxy),
+        )
+        .route(
+            "/api/contacts/import/undo",
+            post(route_contacts_import_undo).fallback(original::proxy),
+        )
+        .route(
+            "/api/contacts/export",
+            get(route_contacts_export).fallback(original::proxy),
+        )
+        .route(
+            "/api/contacts/photo/{card}",
+            get(route_contacts_photo).fallback(original::proxy),
+        )
+        .route(
+            "/api/contacts/same",
+            get(route_contacts_same).fallback(original::proxy),
+        )
+        .route(
+            "/api/contacts/join",
+            post(route_contacts_join).fallback(original::proxy),
+        )
+        .route(
+            "/api/contacts/apart",
+            post(route_contacts_apart).fallback(original::proxy),
+        )
+        .route(
+            "/api/contacts/of",
+            get(route_contacts_of).fallback(original::proxy),
+        )
+        .route(
+            "/api/contacts/books",
+            get(route_contacts_books).fallback(original::proxy),
+        )
+        .route(
+            "/api/contacts/books/{id}",
+            put(route_contacts_book).fallback(original::proxy),
+        )
+        .route(
+            "/api/contacts/sync",
+            post(route_contacts_sync).fallback(original::proxy),
+        )
         .route("/api/family", get(route_family).fallback(original::proxy))
         .route(
             "/api/family/ties",
@@ -923,6 +1001,28 @@ pub fn router() -> Router<Original> {
                 .fallback(original::proxy),
         )
         .route(
+            "/api/files/{id}/unsure",
+            get(route_unsure).fallback(original::proxy),
+        )
+        .route(
+            "/api/files/{id}/subtitles",
+            get(route_subtitles)
+                .post(route_subtitles_take)
+                .fallback(original::proxy),
+        )
+        .route(
+            "/api/moments",
+            get(route_moments)
+                .post(route_moment_add)
+                .fallback(original::proxy),
+        )
+        .route(
+            "/api/moments/{id}",
+            axum::routing::patch(route_moment_edit)
+                .delete(route_moment_delete)
+                .fallback(original::proxy),
+        )
+        .route(
             "/api/todos",
             get(route_todos)
                 .post(route_todo_add)
@@ -941,6 +1041,14 @@ pub fn router() -> Router<Original> {
         .route(
             "/api/my-notes/find",
             get(route_my_notes_find_get).fallback(original::proxy),
+        )
+        .route(
+            "/api/my-notes/all",
+            get(route_my_notes_all_get).fallback(original::proxy),
+        )
+        .route(
+            "/api/my-notes/days",
+            get(route_my_notes_days_get).fallback(original::proxy),
         )
         .route(
             "/api/my-notes/templates",
@@ -970,6 +1078,10 @@ pub fn router() -> Router<Original> {
         .route(
             "/api/my-notes/{ref}/add",
             post(route_my_notes_ref_add_post).fallback(original::proxy),
+        )
+        .route(
+            "/api/my-notes/{ref}/words",
+            post(route_my_notes_ref_words_post).fallback(original::proxy),
         )
         .route(
             "/api/my-notes/{ref}/leave",
@@ -1070,6 +1182,10 @@ pub fn router() -> Router<Original> {
             get(shared_call).post(shared_call).fallback(original::proxy),
         )
         .route("/s/{link}/file", get(shared_call).fallback(original::proxy))
+        .route(
+            "/s/{link}/stream/{part}",
+            get(shared_call).fallback(original::proxy),
+        )
         .route(
             "/api/files/versions/{version}/restore",
             post(route_folders_version_restore).fallback(original::proxy),
@@ -1276,6 +1392,16 @@ pub fn router() -> Router<Original> {
         )
         .route("/api/known", get(route_known).fallback(original::proxy))
         .route(
+            "/api/everything",
+            get(route_everything_get)
+                .post(route_everything_post)
+                .fallback(original::proxy),
+        )
+        .route(
+            "/api/everything/stop",
+            post(route_everything_stop_post).fallback(original::proxy),
+        )
+        .route(
             "/api/home",
             get(route_home_folder_get).fallback(original::proxy),
         )
@@ -1430,6 +1556,30 @@ pub fn router() -> Router<Original> {
         .route(
             "/api/encryption/vault/out",
             post(route_encryption_vault_out_post).fallback(original::proxy),
+        )
+        .route(
+            "/api/encryption/vault/passphrase",
+            post(route_encryption_vault_passphrase_post).fallback(original::proxy),
+        )
+        .route(
+            "/api/encryption/vault/open",
+            post(route_encryption_vault_open_post).fallback(original::proxy),
+        )
+        .route(
+            "/api/encryption/vault/used",
+            post(route_encryption_vault_used_post).fallback(original::proxy),
+        )
+        .route(
+            "/api/encryption/vault/close",
+            post(route_encryption_vault_close_post).fallback(original::proxy),
+        )
+        .route(
+            "/api/encryption/vault/change",
+            post(route_encryption_vault_change_post).fallback(original::proxy),
+        )
+        .route(
+            "/api/encryption/vault/plain",
+            post(route_encryption_vault_plain_post).fallback(original::proxy),
         )
         .route(
             "/api/dictionary",
@@ -2173,6 +2323,32 @@ pub fn router() -> Router<Original> {
             post(route_push_device_test).fallback(original::proxy),
         )
         .route(
+            "/api/mail/own",
+            get(route_mail_page)
+                .put(route_mail_page)
+                .fallback(original::proxy),
+        )
+        .route(
+            "/api/mail/rules",
+            post(route_mail_page).fallback(original::proxy),
+        )
+        .route(
+            "/api/mail/rules/try",
+            post(route_mail_page).fallback(original::proxy),
+        )
+        .route(
+            "/api/mail/rules/{id}",
+            delete(route_mail_page).fallback(original::proxy),
+        )
+        .route(
+            "/api/mail/rules/{id}/run",
+            post(route_mail_page).fallback(original::proxy),
+        )
+        .route(
+            "/api/mail/servers",
+            get(route_mail_page).fallback(original::proxy),
+        )
+        .route(
             "/api/mail/box",
             get(route_mail_page).fallback(original::proxy),
         )
@@ -2555,6 +2731,14 @@ pub fn router() -> Router<Original> {
             get(route_resources_analysis).fallback(original::proxy),
         )
         .route(
+            "/api/resources/{id}/objects",
+            get(route_resources_objects).fallback(original::proxy),
+        )
+        .route(
+            "/api/resources/objects",
+            get(route_resources_with_object).fallback(original::proxy),
+        )
+        .route(
             "/api/resources/{id}/datasets",
             get(route_resources_datasets).fallback(original::proxy),
         )
@@ -2628,6 +2812,18 @@ pub fn router() -> Router<Original> {
         .route(
             "/api/resources/{id}/file",
             get(route_resource_file).fallback(original::proxy),
+        )
+        .route(
+            "/api/resources/{id}/stream/{part}",
+            get(route_resource_stream).fallback(original::proxy),
+        )
+        .route(
+            "/api/resources/{id}/shown",
+            get(route_document_shown).fallback(original::proxy),
+        )
+        .route(
+            "/api/resources/{id}/pages/{n}/image",
+            get(route_document_page).fallback(original::proxy),
         )
         .route(
             "/api/resources/{id}/parts",
@@ -2769,6 +2965,30 @@ pub fn router() -> Router<Original> {
         .route(
             "/api/storage/local/items",
             get(route_storage_local_items).fallback(original::proxy),
+        )
+        .route(
+            "/api/storage/features",
+            get(route_storage_features).fallback(original::proxy),
+        )
+        .route(
+            "/api/storage/features/{id}",
+            put(route_storage_features_turn).fallback(original::proxy),
+        )
+        .route(
+            "/api/storage/features/{id}/downloads",
+            axum::routing::delete(route_storage_features_downloads).fallback(original::proxy),
+        )
+        .route(
+            "/api/storage/features/{id}/made",
+            axum::routing::delete(route_storage_features_made).fallback(original::proxy),
+        )
+        .route(
+            "/api/storage/asks",
+            post(route_storage_asks).fallback(original::proxy),
+        )
+        .route(
+            "/api/storage/asks/{ask}",
+            post(route_storage_asks_answer).fallback(original::proxy),
         )
         .route(
             "/api/storage/local/pin",
@@ -2948,6 +3168,34 @@ pub fn router() -> Router<Original> {
         .route(
             "/api/tune/pairs/{id}/history",
             get(route_api_tune_pairs_id_history_get).fallback(original::proxy),
+        )
+        .route(
+            "/api/questions",
+            get(route_questions_get).fallback(original::proxy),
+        )
+        .route(
+            "/api/questions/answers",
+            get(route_questions_answers_get).fallback(original::proxy),
+        )
+        .route(
+            "/api/questions/settings",
+            get(route_questions_settings_get)
+                .post(route_questions_settings_post)
+                .fallback(original::proxy),
+        )
+        .route(
+            "/api/questions/undo",
+            post(route_questions_undo_post).fallback(original::proxy),
+        )
+        .route(
+            "/api/questions/{id}/answer",
+            post(route_questions_id_answer_post).fallback(original::proxy),
+        )
+        .route(
+            "/api/questions/about/{target}",
+            get(route_questions_about_get)
+                .post(route_questions_about_post)
+                .fallback(original::proxy),
         )
         .route(
             "/api/facts",
@@ -3375,6 +3623,10 @@ pub fn router() -> Router<Original> {
             get(route_178).fallback(original::proxy),
         )
         .route("/media/{id}", get(route_76).fallback(original::proxy))
+        .route(
+            "/media/{id}/stream/{part}",
+            get(route_media_stream).fallback(original::proxy),
+        )
         .route(
             "/public/media/{id}",
             get(route_77).fallback(original::proxy),
@@ -7479,6 +7731,25 @@ async fn route_languages_detect(State(original): State<Original>, req: Request) 
     fusion_reads::handle("POST /api/languages/detect", HashMap::new(), req).await
 }
 
+async fn route_resources_objects(State(original): State<Original>, req: Request) -> Response {
+    if sent_to_original("PYTTS_READS") {
+        return original::proxy(State(original), req).await;
+    }
+    fusion_reads::handle(
+        "GET /api/resources/{id}/objects",
+        path_params("/api/resources/{id}/objects", req.uri().path()),
+        req,
+    )
+    .await
+}
+
+async fn route_resources_with_object(State(original): State<Original>, req: Request) -> Response {
+    if sent_to_original("PYTTS_READS") {
+        return original::proxy(State(original), req).await;
+    }
+    fusion_reads::handle("GET /api/resources/objects", HashMap::new(), req).await
+}
+
 async fn route_resources_analysis(State(original): State<Original>, req: Request) -> Response {
     if sent_to_original("PYTTS_READS") {
         return original::proxy(State(original), req).await;
@@ -8882,6 +9153,32 @@ async fn route_resource_copy_delete(State(original): State<Original>, req: Reque
     .await
 }
 
+/// A video in pieces (HLS, ADR-212): `fusion_reads::pieces`.
+async fn route_media_stream(State(original): State<Original>, req: Request) -> Response {
+    if sent_to_original("PYTTS_READS") {
+        return original::proxy(State(original), req).await;
+    }
+    fusion_reads::handle(
+        "GET /media/{id}/stream/{part}",
+        path_params("/media/{id}/stream/{part}", req.uri().path()),
+        req,
+    )
+    .await
+}
+
+/// The same for a file that isn't a recording.
+async fn route_resource_stream(State(original): State<Original>, req: Request) -> Response {
+    if sent_to_original("PYTTS_READS") {
+        return original::proxy(State(original), req).await;
+    }
+    fusion_reads::handle(
+        "GET /api/resources/{id}/stream/{part}",
+        path_params("/api/resources/{id}/stream/{part}", req.uri().path()),
+        req,
+    )
+    .await
+}
+
 async fn route_resource_file(State(original): State<Original>, req: Request) -> Response {
     if sent_to_original("PYTTS_READS") {
         return original::proxy(State(original), req).await;
@@ -9474,6 +9771,81 @@ reads_route!(
     "POST /api/encryption/vault/out",
     "/api/encryption/vault/out"
 );
+reads_route!(
+    route_encryption_vault_passphrase_post,
+    "POST /api/encryption/vault/passphrase",
+    "/api/encryption/vault/passphrase"
+);
+reads_route!(
+    route_encryption_vault_open_post,
+    "POST /api/encryption/vault/open",
+    "/api/encryption/vault/open"
+);
+reads_route!(
+    route_encryption_vault_used_post,
+    "POST /api/encryption/vault/used",
+    "/api/encryption/vault/used"
+);
+reads_route!(
+    route_encryption_vault_close_post,
+    "POST /api/encryption/vault/close",
+    "/api/encryption/vault/close"
+);
+reads_route!(
+    route_encryption_vault_change_post,
+    "POST /api/encryption/vault/change",
+    "/api/encryption/vault/change"
+);
+reads_route!(
+    route_encryption_vault_plain_post,
+    "POST /api/encryption/vault/plain",
+    "/api/encryption/vault/plain"
+);
+reads_route!(
+    route_everything_get,
+    "GET /api/everything",
+    "/api/everything"
+);
+reads_route!(
+    route_everything_post,
+    "POST /api/everything",
+    "/api/everything"
+);
+reads_route!(
+    route_everything_stop_post,
+    "POST /api/everything/stop",
+    "/api/everything/stop"
+);
+reads_route!(
+    route_storage_features,
+    "GET /api/storage/features",
+    "/api/storage/features"
+);
+reads_route!(
+    route_storage_features_turn,
+    "PUT /api/storage/features/{id}",
+    "/api/storage/features/{id}"
+);
+reads_route!(
+    route_storage_features_downloads,
+    "DELETE /api/storage/features/{id}/downloads",
+    "/api/storage/features/{id}/downloads"
+);
+reads_route!(
+    route_storage_features_made,
+    "DELETE /api/storage/features/{id}/made",
+    "/api/storage/features/{id}/made"
+);
+reads_route!(
+    route_storage_asks,
+    "POST /api/storage/asks",
+    "/api/storage/asks"
+);
+reads_route!(
+    route_storage_asks_answer,
+    "POST /api/storage/asks/{ask}",
+    "/api/storage/asks/{ask}"
+);
 reads_route!(route_home_folder_get, "GET /api/home", "/api/home");
 reads_route!(
     route_home_check_post,
@@ -9950,15 +10322,18 @@ pub fn hook_call(
     })
 }
 
-/// What someone shared by a link, opened by whoever has it (`/s/{link}`, `/s/{link}/file`; ADR-194): here, or through
+/// What someone shared by a link, opened by whoever has it (`/s/{link}` and what's under it; ADR-194): here, or through
 /// the MCP server's tunnel.
 pub fn shared_call(
     req: Request,
 ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Response> + Send>> {
     Box::pin(async move {
-        let file = req.uri().path().ends_with("/file");
-        let path = if file { "/s/{link}/file" } else { "/s/{link}" };
-        let post = *req.method() == axum::http::Method::POST && !file;
+        let path = match req.uri().path().split('/').nth(3) {
+            None => "/s/{link}",
+            Some("stream") => "/s/{link}/stream/{part}",
+            Some(_) => "/s/{link}/file",
+        };
+        let post = *req.method() == axum::http::Method::POST && path == "/s/{link}";
         let route = format!("{} {path}", if post { "POST" } else { "GET" });
         let params = path_params(path, req.uri().path());
         fusion_reads::handle(&route, params, req).await
@@ -10698,6 +11073,103 @@ reads_route!(
     "/api/dates/{id}"
 );
 reads_route!(route_dates_no, "POST /api/dates/no", "/api/dates/no");
+reads_route!(route_contacts, "GET /api/contacts", "/api/contacts");
+reads_route!(route_contacts_add, "POST /api/contacts", "/api/contacts");
+reads_route!(
+    route_contact,
+    "GET /api/contacts/{id}",
+    "/api/contacts/{id}"
+);
+reads_route!(
+    route_contact_put,
+    "PUT /api/contacts/{id}",
+    "/api/contacts/{id}"
+);
+reads_route!(
+    route_contact_photo_put,
+    "PUT /api/contacts/{id}/photo",
+    "/api/contacts/{id}/photo"
+);
+reads_route!(
+    route_contact_photo_drop,
+    "DELETE /api/contacts/{id}/photo",
+    "/api/contacts/{id}/photo"
+);
+reads_route!(
+    route_contacts_delete,
+    "POST /api/contacts/delete",
+    "/api/contacts/delete"
+);
+reads_route!(
+    route_contacts_restore,
+    "POST /api/contacts/restore",
+    "/api/contacts/restore"
+);
+reads_route!(
+    route_contacts_deleted,
+    "GET /api/contacts/deleted",
+    "/api/contacts/deleted"
+);
+reads_route!(
+    route_contacts_label,
+    "POST /api/contacts/label",
+    "/api/contacts/label"
+);
+reads_route!(
+    route_contacts_import,
+    "POST /api/contacts/import",
+    "/api/contacts/import"
+);
+reads_route!(
+    route_contacts_import_undo,
+    "POST /api/contacts/import/undo",
+    "/api/contacts/import/undo"
+);
+reads_route!(
+    route_contacts_export,
+    "GET /api/contacts/export",
+    "/api/contacts/export"
+);
+reads_route!(
+    route_contacts_photo,
+    "GET /api/contacts/photo/{card}",
+    "/api/contacts/photo/{card}"
+);
+reads_route!(
+    route_contacts_same,
+    "GET /api/contacts/same",
+    "/api/contacts/same"
+);
+reads_route!(
+    route_contacts_join,
+    "POST /api/contacts/join",
+    "/api/contacts/join"
+);
+reads_route!(
+    route_contacts_apart,
+    "POST /api/contacts/apart",
+    "/api/contacts/apart"
+);
+reads_route!(
+    route_contacts_of,
+    "GET /api/contacts/of",
+    "/api/contacts/of"
+);
+reads_route!(
+    route_contacts_books,
+    "GET /api/contacts/books",
+    "/api/contacts/books"
+);
+reads_route!(
+    route_contacts_book,
+    "PUT /api/contacts/books/{id}",
+    "/api/contacts/books/{id}"
+);
+reads_route!(
+    route_contacts_sync,
+    "POST /api/contacts/sync",
+    "/api/contacts/sync"
+);
 reads_route!(route_family, "GET /api/family", "/api/family");
 reads_route!(
     route_family_tie,
@@ -10764,6 +11236,16 @@ reads_route!(
     route_pdf_highlight_remove,
     "DELETE /api/resource-highlights/{id}",
     "/api/resource-highlights/{id}"
+);
+reads_route!(
+    route_document_shown,
+    "GET /api/resources/{id}/shown",
+    "/api/resources/{id}/shown"
+);
+reads_route!(
+    route_document_page,
+    "GET /api/resources/{id}/pages/{n}/image",
+    "/api/resources/{id}/pages/{n}/image"
 );
 reads_route!(
     route_pdf_highlight_image,
@@ -10892,6 +11374,16 @@ reads_route!(
     "/api/my-notes/find"
 );
 reads_route!(
+    route_my_notes_all_get,
+    "GET /api/my-notes/all",
+    "/api/my-notes/all"
+);
+reads_route!(
+    route_my_notes_days_get,
+    "GET /api/my-notes/days",
+    "/api/my-notes/days"
+);
+reads_route!(
     route_my_notes_templates_get,
     "GET /api/my-notes/templates",
     "/api/my-notes/templates"
@@ -10937,6 +11429,11 @@ reads_route!(
     "/api/my-notes/{ref}/add"
 );
 reads_route!(
+    route_my_notes_ref_words_post,
+    "POST /api/my-notes/{ref}/words",
+    "/api/my-notes/{ref}/words"
+);
+reads_route!(
     route_my_notes_ref_leave_post,
     "POST /api/my-notes/{ref}/leave",
     "/api/my-notes/{ref}/leave"
@@ -10970,6 +11467,33 @@ reads_route!(
     route_collections_of_ref_get,
     "GET /api/collections/of/{ref}",
     "/api/collections/of/{ref}"
+);
+reads_route!(
+    route_unsure,
+    "GET /api/files/{id}/unsure",
+    "/api/files/{id}/unsure"
+);
+reads_route!(
+    route_subtitles,
+    "GET /api/files/{id}/subtitles",
+    "/api/files/{id}/subtitles"
+);
+reads_route!(
+    route_subtitles_take,
+    "POST /api/files/{id}/subtitles",
+    "/api/files/{id}/subtitles"
+);
+reads_route!(route_moments, "GET /api/moments", "/api/moments");
+reads_route!(route_moment_add, "POST /api/moments", "/api/moments");
+reads_route!(
+    route_moment_edit,
+    "PATCH /api/moments/{id}",
+    "/api/moments/{id}"
+);
+reads_route!(
+    route_moment_delete,
+    "DELETE /api/moments/{id}",
+    "/api/moments/{id}"
 );
 reads_route!(route_links, "GET /api/links", "/api/links");
 reads_route!(route_link, "POST /api/links", "/api/links");
@@ -11424,3 +11948,39 @@ async fn route_python_package_delete(State(original): State<Original>, req: Requ
     )
     .await
 }
+reads_route!(route_questions_get, "GET /api/questions", "/api/questions");
+reads_route!(
+    route_questions_answers_get,
+    "GET /api/questions/answers",
+    "/api/questions/answers"
+);
+reads_route!(
+    route_questions_settings_get,
+    "GET /api/questions/settings",
+    "/api/questions/settings"
+);
+reads_route!(
+    route_questions_settings_post,
+    "POST /api/questions/settings",
+    "/api/questions/settings"
+);
+reads_route!(
+    route_questions_undo_post,
+    "POST /api/questions/undo",
+    "/api/questions/undo"
+);
+reads_route!(
+    route_questions_id_answer_post,
+    "POST /api/questions/{id}/answer",
+    "/api/questions/{id}/answer"
+);
+reads_route!(
+    route_questions_about_get,
+    "GET /api/questions/about/{target}",
+    "/api/questions/about/{target}"
+);
+reads_route!(
+    route_questions_about_post,
+    "POST /api/questions/about/{target}",
+    "/api/questions/about/{target}"
+);

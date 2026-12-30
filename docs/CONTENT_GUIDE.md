@@ -121,7 +121,7 @@ The meanings of Fusion's own nouns are in the [glossary](concepts/glossary.md).
 
 - **Sentence case** for everything: titles, headings, buttons, menu items, labels, tabs. "Find duplicates", not
   "Find Duplicates".
-- **Proper nouns** keep their capitals: Fusion, Whisper, Label Studio, Settings, Ask (as page names).
+- **Proper nouns** keep their capitals: Fusion, Whisper, Label Studio, Settings, Chats (as page names).
 - A sentence that starts with a number doesn't capitalise the next word: "3 files failed".
 - **Acronyms in capitals:** AI, MCP, OCR, IMAP, URL. File extensions in lower case: "notes.pdf".
 

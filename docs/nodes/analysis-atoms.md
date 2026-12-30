@@ -86,7 +86,7 @@ Clone either one to change it. To build your own:
 
 ## Not added, and why
 
-- **Emotion from faces**, and age or gender: Fusion never reads personal traits off faces or voices.
+- **Age from faces**, and other personal traits: Fusion never reads them. Gender and feelings are guesses you confirm ([How people look](catalogue.md)).
 - **Gaze direction, body pose and Segment Anything masks:** added since, as `image.gaze`, `image.pose` and
   `image.masks` ([Body pose, gaze, cut-outs and sounds](bodies-and-sounds.md), ADR-088).
 - **A general sound embedding:** added since, as `sound.embed` with CLAP, which also makes sounds searchable by

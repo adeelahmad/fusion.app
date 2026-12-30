@@ -58,3 +58,7 @@ ort-static = ["ort/alternative-backend"]
 all = { level = "warn", priority = -1 }
 
 [workspace]
+
+[dev-dependencies]
+# examples/icon_prints.rs: the table of known icons is made with the code that reads them
+fusion-images = { path = "../images" }

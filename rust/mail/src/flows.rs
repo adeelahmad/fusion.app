@@ -1,5 +1,5 @@
 //! The default flow: `email`, for each new email (one a watched account fetched, one dropped in a watched folder, or
-//! one attached to another): its facts and attachments, its text for search by words and by meaning, the facts and questions in it (`text.facts`, v3, ADR-118), its language and the names it says (v4, ADR-121), the people in it, and whose document it is when it is one (v5, ADR-148). Run by hand over
+//! one attached to another): its facts and attachments, its text for search by words and by meaning, the facts and questions in it (`text.facts`, v3, ADR-118), its language and the names it says (v4, ADR-121), the people in it, whose document it is when it is one (v5, ADR-148), and the dates it says (v6, ADR-222). Run by hand over
 //! older ones.
 
 use fusion_flow::Flow;
@@ -13,7 +13,7 @@ pub fn email_json() -> Value {
     json!({
         "format": 1,
         "id": EMAIL,
-        "version": 5,
+        "version": 6,
         "title": "Email (watched accounts and .eml files)",
         "enabled": true,
         "triggers": ["resource.added", "manual"],
@@ -26,20 +26,22 @@ pub fn email_json() -> Value {
             {"id": "facts", "step": "text.facts", "title": "Facts and questions"},
             {"id": "language", "step": "lang.detect", "title": "Find the language"},
             {"id": "names", "step": "text.names", "title": "Find names (people, places)"},
-            {"id": "papers", "step": "people.papers", "title": "Suggest whose document it is"}
+            {"id": "papers", "step": "people.papers", "title": "Suggest whose document it is"},
+            {"id": "dates", "step": "text.dates", "title": "Dates and times said"}
         ],
         "edges": [
             {"from": "text.text", "to": "meaning.after"},
             {"from": "meaning.passages", "to": "facts.after"},
             {"from": "text.text", "to": "language.after"},
             {"from": "text.text", "to": "names.after"},
-            {"from": "text.text", "to": "papers.after"}
+            {"from": "text.text", "to": "papers.after"},
+            {"from": "text.text", "to": "dates.after"}
         ],
         "layout": {"nodes": {"parse": {"x": 0, "y": 0}, "text": {"x": 260, "y": 0}, "people": {"x": 520, "y": 0},
                              "meaning": {"x": 520, "y": 140},
                              "facts": {"x": 780, "y": 140},
                              "language": {"x": 780, "y": 0}, "names": {"x": 1040, "y": 140},
-                             "papers": {"x": 1040, "y": 0}}}
+                             "papers": {"x": 1040, "y": 0}, "dates": {"x": 520, "y": 280}}}
     })
 }
 

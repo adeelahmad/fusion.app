@@ -131,6 +131,8 @@ fn a_mention_is_of_a_to_do_a_birthday_an_email_or_a_folder() {
         "CREATE TABLE person_dates (id INTEGER PRIMARY KEY, voice_id INTEGER, kind TEXT, name TEXT, year INTEGER, month INTEGER, day INTEGER, note TEXT)",
         "INSERT INTO person_dates SELECT 5, id, 'birthday', NULL, NULL, 4, 9, NULL FROM voices WHERE name = 'Sara Malik'",
         "CREATE TABLE IF NOT EXISTS mail_inbox (id INTEGER PRIMARY KEY, subject TEXT, from_name TEXT, resource_id INTEGER, dated REAL)",
+        "INSERT INTO chats(id, title, created, updated) VALUES (900, 'Packing for the lake', 1.0, 2.0)",
+        "INSERT INTO chat_messages(chat_id, role, content, meta, at) VALUES (900, 'user', 'What do we pack?', '{}', 1.0)",
         "INSERT INTO mail_inbox(id, subject, from_name, dated) VALUES (7, 'Cabin at the lake', 'Tom Baker', 1.0)",
     ] {
         db::exec(&st, sql, &[]).unwrap();
@@ -146,6 +148,7 @@ fn a_mention_is_of_a_to_do_a_birthday_an_email_or_a_folder() {
         ("todo:1", "/todos/1"),
         ("mail:7", "/inbox?id=7"),
         ("folder:1", "/files?folder=1"),
+        ("chat:900", "/chats/900"),
     ] {
         let i = lake
             .iter()

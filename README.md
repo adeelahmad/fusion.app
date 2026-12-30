@@ -24,13 +24,13 @@ what AI knows. Fusion works the other way: it helps AI learn what you know, on m
 your recordings, videos, pictures, documents and email; understands them with models that run on your computer;
 connects them around the people in them (voices, faces, names); and turns your corrections into datasets and
 models you own. It is one open-source program, with nothing else to install, and nothing leaves your computer
-unless you choose a service that sends it.
+unless you choose a service that sends it. Where it's going: [the vision](docs/VISION.md).
 
 **Capture. Understand. Connect. Learn. Repeat.**
 
 **One application. Multiple machines. One private, self-managed AI infrastructure.** Spread the work over machines
 you own (works today), joined by a Nebula network Fusion runs itself (works today), which share
-transcription queues and start a rented one when they are all busy (built, tested with pretend machines). A built-in Cloudflare tunnel and [MCP server](docs/user/mcp.md) (48 tools that read, OAuth
+transcription queues and start a rented one when they are all busy (built, tested with pretend machines). A built-in Cloudflare tunnel and [MCP server](docs/user/mcp.md) (49 tools that read, OAuth
 2.1) let ChatGPT, Claude and other assistants use your knowledge, and let you [open Fusion from any
 browser](docs/user/remote-access.md) behind a sign-in (Google, GitHub, or a username and password).
 

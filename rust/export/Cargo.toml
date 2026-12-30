@@ -1,0 +1,46 @@
+[package]
+name = "fusion-export"
+version = "0.1.0"
+license = "MIT"
+edition = "2024"
+rust-version = "1.97"
+publish = false
+description = "Everything out of Fusion at once, in formats other apps open (ADR-219): people as vCard, calendars as iCalendar, notes as Markdown, email as mbox, files as they are, the rest as CSV and JSON, and plain copies of the databases; /api/everything…"
+
+[dependencies]
+pycompat = { path = "../pycompat" }
+fusion-config = { path = "../config" }
+fusion-catalogue = { path = "../catalogue", features = ["bundled"] }
+# recordings' transcripts, the graph, the jobs list, and the routes' requests and answers
+fusion-reads = { path = "../reads" }
+fusion-resources = { path = "../resources" }
+fusion-calendar = { path = "../calendar" }
+fusion-clips = { path = "../clips" }
+fusion-contacts = { path = "../contacts" }
+fusion-crypt = { path = "../crypt" }
+fusion-datasets = { path = "../datasets" }
+fusion-db = { path = "../db" }
+fusion-dictionary = { path = "../dictionary" }
+fusion-files = { path = "../files" }
+fusion-mail = { path = "../mail" }
+fusion-pages = { path = "../pages" }
+fusion-papers = { path = "../papers" }
+fusion-stores = { path = "../stores" }
+fusion-xmp = { path = "../xmp" }
+rusqlite = { version = "=0.43.0", default-features = false }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
+sha2 = "0.10"
+base64 = "0.22"
+
+[dev-dependencies]
+tempfile = "3"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+
+[workspace]
+
+[patch.crates-io]
+# SQLite that can open locked databases (rust/sqlite/README.md)
+libsqlite3-sys = { path = "../sqlite" }

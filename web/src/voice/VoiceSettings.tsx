@@ -99,7 +99,7 @@ export function VoiceSettingsCard() {
     <section id={VOICE_ID} className="fu-section" data-attn="medium" style={{scrollMarginTop: 80}}>
       <div className={style({display: 'flex', flexDirection: 'column', gap: 2})}>
         <h2 className="fu-h2">Voice</h2>
-        <span className="fu-muted">Talk to Ask and the assistant, and hear the answers. What you say is heard on the computer Fusion runs on and never sent to Apple or anyone else; nothing you say is kept. Saved apart from the settings above (voice.json).</span>
+        <span className="fu-muted">Talk in Chats and to the assistant, and hear the answers. What you say is heard on the computer Fusion runs on and never sent to Apple or anyone else; nothing you say is kept. Saved apart from the settings above (voice.json).</span>
       </div>
       <div className={style({display: 'flex', flexDirection: 'column', gap: 16, maxWidth: 560})}>
         <span className={v.hearing ? okText : problemText}>

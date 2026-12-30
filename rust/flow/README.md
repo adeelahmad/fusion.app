@@ -333,7 +333,9 @@ for a page that comes back (`Runner::events`).
 - A resource fed again to a live run (re-transcribed, changed) whose items have all finished starts over
   (its unchanged steps are memo hits); while any are unfinished it waits.
 - `schedule:every 6h` starts a run over everything the flow takes at that interval
-  (`meta('schedule:<flow>')`), never two at once.
+  (`meta('schedule:<flow>')`), never two at once. `schedule:at 08:00 on mon,fri` starts one at that time of day by
+  `Host::utc_offset` (`meta('schedule:<flow>:<spec>')`), up to twelve hours late, and though yesterday's is still waiting for
+  an answer (ADR-205). Before any scheduled run, `Host::worth_starting` may say there's nothing to do.
 - `tag.added:<tag>` (and `tag.added`, any tag) runs are fed by `observe` of the app's
   `{"type": "tag.added", "resource", "tag"}` events (or `hook(HookEvent::TagAdded)`); tags are compared in lower
   case. A run takes a resource once, so a flow that tags what it runs over doesn't loop (ADR-062).

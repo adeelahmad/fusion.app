@@ -49,6 +49,8 @@ const AT_ONCE: usize = 300;
 static CHANGING: Mutex<()> = Mutex::new(());
 /// Goes up when something changed without the folder's own date changing.
 static TOLD: AtomicU64 = AtomicU64::new(0);
+/// The library, for what's asked of this from outside a page ([`choices_now`]).
+static API: OnceLock<Arc<Api>> = OnceLock::new();
 type Links = (Arc<fusion_ask::Ask>, tokio::runtime::Handle);
 /// How links are read (Ask's web settings), on the server's runtime.
 static LINKS: OnceLock<Links> = OnceLock::new();
@@ -66,6 +68,7 @@ pub fn read_links_with(ask: Arc<fusion_ask::Ask>) {
 
 /// Starts taking in what's sent.
 pub fn start(api: Arc<Api>) {
+    let _ = API.set(api.clone());
     let started = std::thread::Builder::new()
         .name("sent".into())
         .spawn(move || Taker::new(api).run());
@@ -448,7 +451,7 @@ fn escape(s: &str) -> String {
 fn read_link(url: &str) -> Result<fusion_ask::web::Fetched, String> {
     let (ask, on) = LINKS
         .get()
-        .ok_or("Ask is off, so Fusion can't read web pages")?;
+        .ok_or("Chats is off, so Fusion can't read web pages")?;
     on.block_on(added::fetch_link(&ask.web_settings(), url))
 }
 
@@ -632,6 +635,14 @@ fn choices(st: &Store) -> fusion_config::Result<Choices> {
             "SELECT name FROM collections ORDER BY updated DESC, name COLLATE NOCASE LIMIT 1000",
         )?,
     })
+}
+
+/// The same for the browser extension (`browsers.rs`), which has no page of its own here.
+pub fn choices_now() -> Result<Choices, String> {
+    let api = API.get().ok_or("Fusion is still starting.")?;
+    api.store()
+        .and_then(|st| choices(&st))
+        .map_err(|e| e.message)
 }
 
 /// A page for a thing in the library.

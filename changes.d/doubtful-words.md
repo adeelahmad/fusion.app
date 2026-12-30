@@ -1,0 +1,1 @@
+- **See the words transcription wasn't sure of.** They're underlined with dots in a recording's transcript, and **Only doubtful words** shows just their lines, so checking a transcript takes minutes. A word you correct loses its underline. Whisper models say how sure they are; Parakeet doesn't. Docs: `docs/user/recording-page.md`.

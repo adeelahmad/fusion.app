@@ -2,13 +2,11 @@
 // rest; a collection with recordings that came in since you last opened it is bold with how many, and on top (New
 // ones on top, on unless you turn it off; the one you open keeps its place while it's open); the one open is
 // filled. Sections fold, sort by name, newest recording or size; + makes one, Browse lists them all. Under the
-// Library's sections, and from Collections in the rail on every page (a phone has them in More). Alt+↑/↓ moves between
-// them from anywhere.
+// Collections place's own line, beside its pages (a phone has them in More). Alt+↑/↓ moves between them from anywhere.
 import {useCallback, useEffect, useId, useMemo, useRef, useState} from 'react';
 import {MenuTrigger, Menu, MenuItem, MenuSection, Header as MenuHeader} from '@react-spectrum/s2/Menu';
 import {ActionButton} from '@react-spectrum/s2/ActionButton';
-import {DialogContainer, DialogTrigger} from '@react-spectrum/s2/Dialog';
-import {Popover} from '@react-spectrum/s2/Popover';
+import {DialogContainer} from '@react-spectrum/s2/Dialog';
 import {Text} from '@react-spectrum/s2/Text';
 import {ToastQueue} from '@react-spectrum/s2/Toast';
 import More from '@react-spectrum/s2/icons/More';
@@ -19,8 +17,6 @@ import {useEvents} from '../events';
 import {NewCollectionDialog} from '../pages/CollectionsPage';
 import {channel} from '../channel';
 import {keep, kept} from '../kept';
-import {Line} from '../shell/icons';
-import {RailButton} from '../shell/RailButton';
 
 type Row = Collection & {starred?: number | null; new?: number; last?: number | null};
 type Sort = 'name' | 'recent' | 'size';
@@ -121,7 +117,7 @@ function SectionHead({id, label, open, onToggle, count, children}: {id: string; 
   );
 }
 
-/** `embedded`: under the Library's sections, which already link to the whole list. */
+/** `embedded`: beside the Collections pages, which already link to the whole list. */
 export function CollectionsSidebar({onNavigate, embedded}: {onNavigate?: () => void; embedded?: boolean}) {
   let {pathname} = useLocation();
   let {rows, setRows} = useSidebarCollections();
@@ -242,11 +238,10 @@ export function CollectionsSidebar({onNavigate, embedded}: {onNavigate?: () => v
   );
 }
 
-/** Collections in the rail: the bar on any page, with how many have something new, and Alt+↑/↓ from anywhere. */
-export function CollectionsButton() {
+/** For the rail: how many collections have something new, and Alt+↑/↓ from one to the next on any page. */
+export function useCollectionKeys() {
   let {pathname} = useLocation();
   let {rows} = useSidebarCollections();
-  let [open, setOpen] = useState(false);
   let openId = openIn(pathname);
   let unread = (rows || []).filter(c => (c.new || 0) > 0 && c.id !== openId).length;
   useEffect(() => {
@@ -269,11 +264,5 @@ export function CollectionsButton() {
     window.addEventListener('keydown', key);
     return () => window.removeEventListener('keydown', key);
   }, [rows, openId]);
-  useEffect(() => setOpen(false), [pathname]);
-  return (
-    <DialogTrigger isOpen={open} onOpenChange={setOpen}>
-      <RailButton icon={<Line name="folder" />} label={`Collections${unread ? `, ${unread} with something new` : ''}`} count={unread}>Collections</RailButton>
-      <Popover placement="right bottom"><div className="fu-collpop"><CollectionsSidebar onNavigate={() => setOpen(false)} /></div></Popover>
-    </DialogTrigger>
-  );
+  return unread;
 }

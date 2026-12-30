@@ -115,6 +115,8 @@ pub struct ModelSettings {
     pub endpoints: Vec<EndpointSetting>,
     pub default: Option<ModelChoice>,
     pub fallback: Option<ModelChoice>,
+    /// Fusion's own model does what's asked for without what it was taught (ADR-183): one action at a time.
+    pub untaught: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]

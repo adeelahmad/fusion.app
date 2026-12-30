@@ -45,7 +45,7 @@ export const question = (v: PromptFieldValue) => v.segments.map(s => (s.type ===
   ? tagged({ref: s.value.data.ref, name: String(s.value.data.name)})
   : s.type === 'token' && s.value?.type === 'url' ? s.value.url : s.text)).join('').trim();
 
-const TAGGED = /“([^“”\n]+)” \[(#\d+|[xvecdh]\d+|(?:tag|flow|day|todo|date|mail|folder):[^\]\n]+)\]/g;
+const TAGGED = /“([^“”\n]+)” \[(#\d+|[xvecdh]\d+|(?:tag|flow|day|todo|date|mail|folder|chat):[^\]\n]+)\]/g;
 
 /** A question as it's shown: what was tagged as a link to its page. */
 export function Asked({text}: {text: string}) {

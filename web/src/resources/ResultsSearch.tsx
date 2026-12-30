@@ -10,7 +10,7 @@ import {ErrorNote, Loading} from '../components/Page';
 import {Results, pct, resourceHref} from './model';
 import './resources.css';
 
-export const RESULTS_HELP = 'Words, and filters: node:image.ocr, label:car, confidence:>0.8, kind:faces, role:extract, is:image. Quote values with spaces.';
+export const RESULTS_HELP = 'Words, and filters: node:image.ocr, label:car, confidence:>0.8, kind:faces, role:extract, is:image, confirmed:yes. Quote values with spaces.';
 
 function go(href: string) {
   return (e: React.MouseEvent) => {

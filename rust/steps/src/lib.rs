@@ -119,6 +119,7 @@ pub mod finder;
 pub mod functions;
 pub mod gemma;
 pub mod gemma4;
+pub mod happening;
 pub mod hooks;
 pub mod http;
 pub mod image;
@@ -147,6 +148,7 @@ pub mod pipeline;
 pub mod pressed;
 pub mod prompts;
 pub mod restore;
+pub mod said;
 pub mod scenes;
 pub mod screen_data;
 pub mod script;
@@ -164,6 +166,7 @@ pub mod tune;
 pub mod video;
 pub mod vision;
 pub mod voices;
+pub mod who;
 pub mod words;
 pub mod writing;
 
@@ -244,6 +247,8 @@ pub fn steps() -> Vec<Arc<dyn fusion_flow::Step>> {
     out.extend(facts::steps());
     // what people said they would do for each other (ADR-144)
     out.extend(catchup::steps());
+    out.extend(happening::steps());
+    out.extend(said::steps());
     // whose document it is, suggested (ADR-148)
     out.extend(papers::steps());
     out.extend(language::steps());

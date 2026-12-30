@@ -152,7 +152,7 @@ export function WritingView({added}: {added: number}) {
   let all = res.data;
   return (
     <div className={column}>
-      <p className={muted}>Tap the pencil to rewrite what you typed with one template. Touch and hold it to choose another. The model that answers in Ask writes it: on your own computer, unless you chose a provider in Settings › AI.</p>
+      <p className={muted}>Tap the pencil to rewrite what you typed with one template. Touch and hold it to choose another. The model that answers in Chats writes it: on your own computer, unless you chose a provider in Settings › AI.</p>
       <ErrorNote error={res.error} onRetry={res.reload} />
       {!all && !res.error && <Loading />}
       {all && GROUPS.map(([group, title]) => {

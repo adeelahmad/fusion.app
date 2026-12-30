@@ -1,7 +1,7 @@
 //! The built-in document flows.
 //!
 //! - `document`: for each new document (a watched folder's, an email's attachment, an upload): its details, its
-//!   text, OCR of the pages that have none, its pieces, its text kept for search by meaning (`text.embed`), the facts and questions in it (`text.facts`, v3, ADR-118), its language (`lang.detect`) and the names it says (`text.names`, v4, ADR-121), and its page layout with its reading order, tables and fields (`doc.layout`, `doc.reading_order`, `doc.tables`, `doc.fields`, v5, ADR-126), whose document it is, suggested as soon as its text is there, and again once its scans are read (`people.papers`, v6, ADR-148), and the files a PDF holds (`doc.embedded`, v7). Off for a source whose `flows` say `"document": false`;
+//!   text, OCR of the pages that have none, its pieces, its text kept for search by meaning (`text.embed`), the facts and questions in it (`text.facts`, v3, ADR-118), its language (`lang.detect`) and the names it says (`text.names`, v4, ADR-121), and its page layout with its reading order, tables and fields (`doc.layout`, `doc.reading_order`, `doc.tables`, `doc.fields`, v5, ADR-126), whose document it is, suggested as soon as its text is there, and again once its scans are read (`people.papers`, v6, ADR-148), the files a PDF holds (`doc.embedded`, v7), and who wrote in a chat (`chat.people`, v8, ADR-207), and the dates and times it says (`text.dates`, v9, ADR-222). Off for a source whose `flows` say `"document": false`;
 //!   only taken from folders whose `kinds` include `document` (ADR-060). Run by hand over older ones.
 //! - `web-page`: for each saved web page: its details, text, parts, meaning, facts, language and names (nothing to
 //!   OCR, and no page layout). `archive`: a zip, tar or gz opened, each file in it an item of its own (ADR-160).
@@ -25,7 +25,7 @@ pub fn document_json() -> Value {
     json!({
         "format": 1,
         "id": DOCUMENT,
-        "version": 7,
+        "version": 9,
         "title": "Documents (PDF, Word, Excel, PowerPoint, EPUB, Markdown, text)",
         "enabled": true,
         "triggers": ["resource.added", "manual"],
@@ -35,6 +35,7 @@ pub fn document_json() -> Value {
             {"id": "text", "step": "doc.text", "title": "Document text"},
             {"id": "ocr", "step": "doc.ocr", "title": "Read scanned pages (OCR)"},
             {"id": "inside", "step": "doc.embedded", "title": "Files inside a PDF"},
+            {"id": "wrote", "step": "chat.people", "title": "Who wrote in a chat"},
             {"id": "split", "step": "doc.split", "title": "Split into parts"},
             {"id": "meaning", "step": "text.embed", "title": "Index text by meaning"},
             {"id": "facts", "step": "text.facts", "title": "Facts and questions"},
@@ -46,7 +47,8 @@ pub fn document_json() -> Value {
             {"id": "tables", "step": "doc.tables", "title": "Tables"},
             {"id": "fields", "step": "doc.fields", "title": "Fields (keys and values)"},
             {"id": "papers", "step": "people.papers", "title": "Suggest whose document it is"},
-            {"id": "scans", "step": "people.papers", "title": "Look again once scans are read"}
+            {"id": "scans", "step": "people.papers", "title": "Look again once scans are read"},
+            {"id": "dates", "step": "text.dates", "title": "Dates and times said"}
         ],
         "edges": [
             {"from": "text.pages", "to": "ocr.pages"},
@@ -61,16 +63,17 @@ pub fn document_json() -> Value {
             {"from": "layout.layout", "to": "fields.layout"},
             {"from": "ocr.pages", "to": "fields.ocr"},
             {"from": "text.pages", "to": "papers.after"},
-            {"from": "ocr.pages", "to": "scans.after"}
+            {"from": "ocr.pages", "to": "scans.after"},
+            {"from": "ocr.pages", "to": "dates.after"}
         ],
-        "layout": {"nodes": {"meta": {"x": 0, "y": -140}, "inside": {"x": 260, "y": -140}, "text": {"x": 0, "y": 0}, "ocr": {"x": 260, "y": 0},
+        "layout": {"nodes": {"meta": {"x": 0, "y": -140}, "inside": {"x": 260, "y": -140}, "wrote": {"x": 520, "y": -140}, "text": {"x": 0, "y": 0}, "ocr": {"x": 260, "y": 0},
                              "split": {"x": 520, "y": 0}, "meaning": {"x": 780, "y": 0},
                              "facts": {"x": 1040, "y": 0},
                              "language": {"x": 520, "y": 140}, "names": {"x": 780, "y": 140},
                              "phrases": {"x": 1300, "y": 140},
                              "layout": {"x": 0, "y": 280}, "reading": {"x": 260, "y": 280},
                              "tables": {"x": 520, "y": 280}, "fields": {"x": 780, "y": 280},
-                             "papers": {"x": 260, "y": 140}, "scans": {"x": 1040, "y": 140}}}
+                             "papers": {"x": 260, "y": 140}, "scans": {"x": 1040, "y": 140}, "dates": {"x": 1040, "y": 280}}}
     })
 }
 
@@ -78,7 +81,7 @@ pub fn web_page_json() -> Value {
     json!({
         "format": 1,
         "id": WEB_PAGE,
-        "version": 1,
+        "version": 2,
         "title": "Web pages",
         "enabled": true,
         "triggers": ["resource.added", "manual"],
@@ -91,19 +94,21 @@ pub fn web_page_json() -> Value {
             {"id": "facts", "step": "text.facts", "title": "Facts and questions"},
             {"id": "language", "step": "lang.detect", "title": "Find the language"},
             {"id": "names", "step": "text.names", "title": "Find names (people, places)"},
-            {"id": "phrases", "step": "text.keywords", "title": "Key phrases"}
+            {"id": "phrases", "step": "text.keywords", "title": "Key phrases"},
+            {"id": "dates", "step": "text.dates", "title": "Dates and times said"}
         ],
         "edges": [
             {"from": "split.chunks", "to": "meaning.after"},
             {"from": "meaning.passages", "to": "facts.after"},
             {"from": "text.pages", "to": "language.after"},
             {"from": "text.pages", "to": "names.after"},
-            {"from": "text.text", "to": "phrases.text"}
+            {"from": "text.text", "to": "phrases.text"},
+            {"from": "text.pages", "to": "dates.after"}
         ],
         "layout": {"nodes": {"meta": {"x": 0, "y": -140}, "text": {"x": 0, "y": 140}, "split": {"x": 0, "y": 0},
                              "meaning": {"x": 260, "y": 0}, "facts": {"x": 520, "y": 0},
                              "language": {"x": 260, "y": 140}, "names": {"x": 520, "y": 140},
-                             "phrases": {"x": 780, "y": 140}}}
+                             "phrases": {"x": 780, "y": 140}, "dates": {"x": 780, "y": 0}}}
     })
 }
 

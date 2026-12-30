@@ -1,0 +1,78 @@
+search|search|search|magnifying-glass
+settings|settings|settings|gear
+add|plus|add|plus
+close|x|close|x
+delete|trash-2|delete|trash
+share|share|ios_share|export
+back|chevron-left|arrow_back_ios|caret-left
+forward|chevron-right|arrow_forward_ios|caret-right
+edit|square-pen|edit|pencil-simple
+menu|menu|menu|list
+more|ellipsis|more_horiz|dots-three
+home|house|home|house
+refresh|refresh-cw|refresh|arrows-clockwise
+download|download|download|download-simple
+upload|upload|upload|upload-simple
+play|play|play_arrow|play
+pause|pause|pause|pause
+stop|square|stop|stop
+next track|skip-forward|skip_next|skip-forward
+previous track|skip-back|skip_previous|skip-back
+volume|volume-2|volume_up|speaker-high
+mute|volume-x|volume_off|speaker-x
+microphone|mic|mic|microphone
+camera|camera|photo_camera|camera
+picture|image|image|image
+video|video|videocam|video-camera
+phone call|phone|call|phone
+email|mail|mail|envelope
+send|send|send|paper-plane-tilt
+attach|paperclip|attach_file|paperclip
+link|link|link|link
+copy|copy|content_copy|copy
+paste|clipboard|content_paste|clipboard
+cut|scissors|content_cut|scissors
+undo|undo-2|undo|arrow-u-up-left
+redo|redo-2|redo|arrow-u-up-right
+save|save|save|floppy-disk
+print|printer|print|printer
+folder|folder|folder|folder
+document|file-text|description|file-text
+calendar|calendar|calendar_today|calendar
+clock|clock|schedule|clock
+star|star|star|star
+heart|heart|favorite|heart
+bookmark|bookmark|bookmark|bookmark-simple
+flag|flag|flag|flag
+tag|tag|sell|tag
+lock|lock|lock|lock
+unlock|lock-open|lock_open|lock-open
+show|eye|visibility|eye
+hide|eye-off|visibility_off|eye-slash
+person|user|person|user
+people|users|group|users
+notifications|bell|notifications|bell
+comment|message-square|chat_bubble|chat
+help|circle-question-mark|help|question
+information|info|info|info
+warning|triangle-alert|warning|warning
+done|check|done|check
+filter|funnel|filter_alt|funnel
+sort|arrow-up-down|swap_vert|arrows-down-up
+list view|list|format_list_bulleted|list-bullets
+grid view|layout-grid|grid_view|squares-four
+sidebar|panel-left|vertical_split|sidebar-simple
+full screen|maximize|fullscreen|corners-out
+zoom in|zoom-in|zoom_in|magnifying-glass-plus
+zoom out|zoom-out|zoom_out|magnifying-glass-minus
+location|map-pin|location_on|map-pin
+map|map|map|map-trifold
+shopping cart|shopping-cart|shopping_cart|shopping-cart
+globe|globe|language|globe
+bold|bold|format_bold|text-b
+italic|italic|format_italic|text-italic
+underline|underline|format_underlined|text-underline
+archive|archive|archive|archive
+cloud|cloud|cloud|cloud
+sign out|log-out|logout|sign-out
+emoji|smile|mood|smiley

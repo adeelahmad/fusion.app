@@ -15,6 +15,8 @@ doing, and tells you.
 You can also ask for one in **Chats** or the assistant: "make an agent that watches for bills". The same goes for running,
 stopping, changing, undoing and deleting them.
 
+For a job that's done by pressing and typing in your apps, press **show it once** and [record it](train-your-own-agent.md) instead.
+
 An agent needs an AI. Fusion's own works on this computer for free. Pick it, or another, in **Settings › Models**.
 
 ## When it works

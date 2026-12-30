@@ -9,6 +9,7 @@ Fusion learns from your corrections. Open **Teach › Models in use**. There is 
 | **Reranking** | Picks on **Which passage answers?** | An embedding adapter, on this computer, from your picks and passage answers | How often your picked passage comes first |
 | **Speech model** | Lines you corrected or picked for the speech dataset | A Whisper LoRA, in Fusion's VM (or a node's, or a compute plugin's) | Word accuracy (1 − WER) on recordings it never saw |
 | **Chats** | Requests you pick from your own conversations | Fusion's own chat model, on this computer, to do what you ask for in one go | Requests done right that it never saw |
+| **Your agent** | Tasks you [showed Fusion](train-your-own-agent.md), and the steps you put right | Fusion's own chat model, on this computer, to pick the next step in your apps | Right next steps, on tasks it never saw |
 | **Cheap model** | Picks on **Better answer?** | A fine-tune of the cheap model, on a fine-tuning plugin | Overlap with your chosen answers it never saw (F1) |
 
 ![The Learning page after a turn: the new faces model scores 1.000 on held-out answers against 0.889 for the one in use (the demo's invented faces)](../screenshots/brochure/learning.jpg)

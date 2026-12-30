@@ -96,7 +96,7 @@
      "status": "d",
      "feature": "Sign in with your password manager: a KeePass file, Bitwarden or 1Password connected and unlocked for a while; a routine gets a pointer to a login, never the password; typed only at its own site or app, after your yes for this time or for that routine; each use listed; the assistant and AI apps over MCP can find a login to point to, and never see a password",
      "where": "Settings › Passwords, /api/logins (ADR-217)",
-     "gap": "Tested in the cloud with invented logins: a file made by KeePassXC, and Bitwarden's own program against an invented server. 1Password only with a script in its place. Nothing uses a login until recorded routines are built. Doesn't lock with the screen yet.",
+     "gap": "Tested in the cloud with invented logins: a file made by KeePassXC, and Bitwarden's own program against an invented server. 1Password only with a script in its place. A recorded task signs in with one on an invented Mac; not on a real one yet. Doesn't lock with the screen yet.",
      "journey": "Settings › Passwords › Connect a KeePass file, Bitwarden or 1Password › type the master password › Unlock › Look up a login shows names and sites",
      "verified": false
     },
@@ -1695,13 +1695,6 @@
      "verified": true
     },
     {
-     "status": "p",
-     "feature": "Record your clicks and keys between Record and Stop, as named steps such as “press Send in Mail”",
-     "where": "Train your own agent",
-     "gap": "Being built; asked for on 30 Dec. Password fields are left out, a clear sign shows it's on, and you see the steps before anything is saved.",
-     "journey": "Press Record › do the task › Stop › read the steps, take out what you don't want › Save"
-    },
-    {
      "status": "d",
      "feature": "Small video nodes from the owner's scripts: frames every N seconds, shot cuts, drop repeated frames (Keyframes in 3 parts, Keyframes kept), motion events and still stretches, cut a clip, summary reel, frames to a video or a PDF, objects tracked across frames; built-in flow video-analysis",
      "where": "PR 88 (ADR-087)",
@@ -3292,6 +3285,14 @@
      "journey": "Teach › Your models › type what it should know › tick the files › Write the questions › read them › Teach it › before and after › Use it in Chats",
      "verified": false,
      "ran": "2026-12-28"
+    },
+    {
+     "status": "d",
+     "feature": "Train your own agent: record a task between Record and Stop as named steps such as “press Send in Mail”, check them, have it done again with a yes before anything is sent, bought or deleted, put it on the canvas as blocks, show it the right button when one moved, and teach a small model on this computer from all of that, with before and after",
+     "where": "Teach › Train your own agent, /api/routines (ADR-216, docs/user/train-your-own-agent.md)",
+     "gap": "Tested end to end on an invented Mac. Not yet run on a real Mac: the part that hears presses and keys is only compiled for it.",
+     "journey": "Teach › Train your own agent › Record › do the task › Stop › read the steps › Save › Do it › say yes when it asks › Teach it now › before and after › Use it",
+     "verified": false
     }
    ]
   },
@@ -5030,6 +5031,51 @@
     {
      "title": "If you forget the passphrase",
      "steps": "Settings › Backups › Vault › Open the vault › type your recovery key › give it a new passphrase"
+    }
+   ]
+  },
+  {
+   "match": "Train your own agent: record a task between Record and Stop as named steps such as “press Send in Mail”, check them, have it done again with a yes before anything is sent, bought or deleted, put it on the canvas as blocks, show it the right button when one moved, and teach a small model on this computer from all of that, with before and after",
+   "journeys": [
+    {
+     "title": "Start",
+     "steps": "Teach › Train your own agent › Record › do the task › Stop › read the steps › Save › Do it › say yes when it asks › Teach it now › before and after › Use it"
+    },
+    {
+     "title": "Do it again by asking",
+     "steps": "Chats › Do my weekly report › watch each step › say yes before it sends › done"
+    },
+    {
+     "title": "Something that changes each time",
+     "steps": "Read the steps › Edit the one that types the name › call it to › Save › Do it › Fusion asks who it's for"
+    },
+    {
+     "title": "Put it on the canvas",
+     "steps": "Teach › Train your own agent › Save and open on the canvas › add your own blocks between the steps › start it at a time or when a file arrives"
+    },
+    {
+     "title": "Put it right",
+     "steps": "Do it › a button has moved › Fusion shows what's there › pick the right one › it uses that from then on"
+    },
+    {
+     "title": "Sign in on the way",
+     "steps": "On the password step, Use a saved login › pick one from your password manager › Do it › say yes › Fusion types it"
+    },
+    {
+     "title": "Let it try by itself",
+     "steps": "Type what you want › Let it try by itself › watch it › change what was wrong › Save it as a task"
+    },
+    {
+     "title": "Teach your own model",
+     "steps": "Teach it now, or leave it for the night › read before and after › Use it, or Go back to the one before"
+    },
+    {
+     "title": "Stop it",
+     "steps": "Press Esc in any app, or Stop › it stops at once"
+    },
+    {
+     "title": "Forget what it saw",
+     "steps": "See what it learns from › Forget what it saw"
     }
    ]
   }

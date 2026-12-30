@@ -7454,6 +7454,120 @@
   },
   {
    "method": "GET",
+   "path": "/api/routines",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "POST",
+   "path": "/api/routines",
+   "query": [],
+   "body": [
+    "goal",
+    "last",
+    "learn",
+    "steps",
+    "title"
+   ]
+  },
+  {
+   "method": "DELETE",
+   "path": "/api/routines/lessons",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "DELETE",
+   "path": "/api/routines/record",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/routines/record",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "POST",
+   "path": "/api/routines/record",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "POST",
+   "path": "/api/routines/record/stop",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "DELETE",
+   "path": "/api/routines/run",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/routines/run",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "POST",
+   "path": "/api/routines/run/answer",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "POST",
+   "path": "/api/routines/run/stop",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "POST",
+   "path": "/api/routines/try",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "DELETE",
+   "path": "/api/routines/{id}",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/routines/{id}",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "PATCH",
+   "path": "/api/routines/{id}",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "POST",
+   "path": "/api/routines/{id}/blank",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "POST",
+   "path": "/api/routines/{id}/run",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "POST",
+   "path": "/api/routines/{id}/workflow",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "GET",
    "path": "/api/rules/fields",
    "query": [],
    "body": []

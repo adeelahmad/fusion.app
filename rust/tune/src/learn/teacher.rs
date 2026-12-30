@@ -2,7 +2,8 @@
 //!
 //! The loop knows when to learn, freezes what it learns from, judges, switches and rolls back. How a model is taught
 //! is the [`Teacher`]'s: the part of the app that owns the model gives one at start-up ([`set`]) and its loop is
-//! there; without one it isn't. The model behind Ask ([`Loop::Ask`]) is the first.
+//! there; without one it isn't. There are two: the model
+//! behind Ask ([`Loop::Ask`]) and the one that uses the computer ([`Loop::Agent`], ADR-216).
 //!
 //! A training may take longer than a night: a teacher told to stop says [`Taught::Paused`], and the same run carries
 //! on where it was the next time ([`Job::going_on`]).
@@ -71,29 +72,39 @@ pub trait Teacher: Send + Sync {
 /// The fewest held-out examples a model is judged by.
 pub const LEAST_HELD: usize = 5;
 
-static ASK: RwLock<Option<Arc<dyn Teacher>>> = RwLock::new(None);
+type Given = RwLock<Option<Arc<dyn Teacher>>>;
+static ASK: Given = RwLock::new(None);
+static AGENT: Given = RwLock::new(None);
+
+fn given(lp: Loop) -> Option<&'static Given> {
+    match lp {
+        Loop::Ask => Some(&ASK),
+        Loop::Agent => Some(&AGENT),
+        _ => None,
+    }
+}
 
 /// One long training at a time; the loops' own lock is free meanwhile.
 static BUSY: Mutex<()> = Mutex::new(());
 
 /// The teacher of a loop, given at start-up (None: taken away, for tests).
 pub fn set(lp: Loop, teacher: Option<Arc<dyn Teacher>>) -> Result<()> {
-    if lp != Loop::Ask {
+    let Some(at) = given(lp) else {
         return Err(value_error(format!(
             "the {} loop has its own way to learn",
             lp.name()
         )));
-    }
-    *ASK.write().unwrap_or_else(PoisonError::into_inner) = teacher;
+    };
+    *at.write().unwrap_or_else(PoisonError::into_inner) = teacher;
     Ok(())
 }
 
 /// The teacher of a loop, when it has one.
 pub fn of(lp: Loop) -> Option<Arc<dyn Teacher>> {
-    if lp != Loop::Ask {
-        return None;
-    }
-    ASK.read().unwrap_or_else(PoisonError::into_inner).clone()
+    given(lp)?
+        .read()
+        .unwrap_or_else(PoisonError::into_inner)
+        .clone()
 }
 
 pub(super) fn needed(lp: Loop) -> Result<Arc<dyn Teacher>> {

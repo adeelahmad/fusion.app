@@ -114,6 +114,7 @@ def everywhere():
         "labels/letters.json": json.dumps({"format": 1, "dataset": "letters", "labels": [{"label": NAME, "children": []}]}).encode(),
         "hooks/payloads/900001.json": json.dumps({"from": NAME}).encode(),
         "ask-chats/900001/files/letter.txt": f"{NAME} wrote this.\n".encode(),
+        "routines/letters.json": json.dumps({"id": "letters", "title": NAME, "steps": []}).encode(),
         "mattermost/chat.example.com/Letters/2026-05-04 Letters.json": json.dumps({"fusion_chat": 1, "app": "Mattermost", "messages": [{"from": NAME, "text": "Hello"}]}).encode(),
         "data/letters.csv": f"name,letters\n{NAME},4\n".encode(),
         "dictionary.json": json.dumps({"version": 1, "store": "s1", "rev": 1, "entries": [

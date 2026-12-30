@@ -1,6 +1,6 @@
 # Every workflow step
 
-All 244 steps you can put on a workflow canvas, grouped as the canvas groups them. Written by `rust/tools/nodes_doc.py` from `docs/nodes/steps.json`, a snapshot of `GET /api/flows/steps`; the other pages in this folder explain the bigger ones with examples.
+All 246 steps you can put on a workflow canvas, grouped as the canvas groups them. Written by `rust/tools/nodes_doc.py` from `docs/nodes/steps.json`, a snapshot of `GET /api/flows/steps`; the other pages in this folder explain the bigger ones with examples.
 
 ## The 60 built-in workflows
 
@@ -79,6 +79,13 @@ Ready-made workflows (Workflows page): copy one to change it.
 | **Suggest whose document it is** `people.papers` | Says what a document is (a passport, a school report, a lease), reads its number and dates, and whose it is, by its words. It then waits on Review: nothing is filed under anyone until you accept it. Rules on this computer read it: no AI model, nothing to pay, nothing sent anywhere. |
 | **Facts and questions** `text.facts` | Finds the facts this file's text states and the questions it answers, with two small local models (no AI provider, no LLM): a question writer, and a reader that checks each question is answered by the text. Only English text is read (a recording's English translation counts). They show in the file's Facts and Questions tabs, where you can change, add or take them out. Read again only when the text changes, unless Read again is on. |
 | **Find names (people, places)** `text.names` | Reads the names this document, email or web page says (your people, places, organisations and what the graph already knows, and capitalised names) into the graph, as a recording's are: its page marks them in the text, and the person and topic pages list it. Put it after the nodes that find the text (connect any of their outputs to After). |
+
+## agent
+
+| Step | What it does |
+|---|---|
+| **Do a task on this computer** `computer.routine` | Does a task you showed Fusion on Train your own agent: opens the app, presses and types, step by step. It asks you first before anything is sent, bought or deleted, and waits for you when a password is needed or a thing isn't where it was. Works on a Mac. |
+| **Press or type on this computer** `computer.step` | One step in an app on this computer: press a button, type in a field, open an app, choose from a menu. Things are named as they're written on the screen, so it finds them wherever they are. It asks you first before anything is sent, bought or deleted. Works on a Mac. |
 
 ## ai
 

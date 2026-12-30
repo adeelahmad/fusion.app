@@ -1,0 +1,18 @@
+/* Train your own agent (AgentPage.tsx): recording, the steps, and what it asks. */
+.fu-judge.fu-showit { align-items: stretch; } .fu-judge.fu-showit > p { text-align: left; margin: 0; line-height: 1.5; }
+.fu-showit h2 { display: flex; align-items: center; gap: 10px; text-align: left; }
+.fu-showit .fu-recdot { flex: none; width: 12px; height: 12px; border-radius: 50%; background: var(--fu-negative); }
+.fu-showit[data-on] { outline: 2px solid var(--fu-negative); } .fu-showit .fu-btn.fu-on .fu-recdot { background: currentColor; }
+.fu-agentsteps { margin: 0; padding: 0 0 0 1.8em; width: 100%; box-sizing: border-box; }
+.fu-agentsteps li { padding: 10px 0; border-top: 1px solid var(--fu-line); overflow-wrap: anywhere; } .fu-agentsteps li::marker { color: var(--fu-ink-2); }
+.fu-agentsteps li p { margin: 0; line-height: 1.5; }
+.fu-agentsteps li > .fu-steprow { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; } .fu-steprow > div:first-child { flex: 1 1 240px; min-width: 0; }
+.fu-judge.fu-showit form > input, .fu-showit form > select { flex: none; width: 100%; box-sizing: border-box; }
+.fu-agentsteps li[data-now] > p, .fu-agentsteps li[data-now] .fu-steprow p { font-weight: 700; } .fu-agentsteps li[data-done] { color: var(--fu-ink-2); }
+.fu-place .fu-judge form label.fu-learnit { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 12px; align-items: center; min-height: 52px; }
+.fu-judge form .fu-learnit input, .fu-which input { flex: none; width: 22px; height: 22px; min-height: 0; margin: 0; padding: 0; accent-color: var(--fu-accent); }
+.fu-learnit i, .fu-which i { display: block; font-style: normal; font-weight: 400; color: var(--fu-ink-2); }
+.fu-which { margin: 0; padding: 0; border: 0; min-width: 0; max-height: 420px; overflow: auto; width: 100%; }
+.fu-which label { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 12px; align-items: center; min-height: 52px; padding: 6px 4px; border-top: 1px solid var(--fu-line); cursor: pointer; overflow-wrap: anywhere; }
+.fu-agentsaid { white-space: pre-line; font-size: 1.125rem; } .fu-taskopen { display: flex; flex-direction: column; gap: 14px; padding-top: 6px; }
+.fu-showit .fu-gauge em { flex: none; width: 4.5em; font-style: normal; } .fu-showit .fu-gauges > p { margin: 4px 0 0; color: var(--fu-ink-2); }

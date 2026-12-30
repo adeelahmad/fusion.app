@@ -3994,6 +3994,7 @@ dependencies = [
  "fusion-recorder",
  "fusion-refine",
  "fusion-resources",
+ "fusion-routines",
  "fusion-sandbox",
  "fusion-scale",
  "fusion-secret",
@@ -4481,6 +4482,7 @@ dependencies = [
  "fusion-papers",
  "fusion-reads",
  "fusion-resources",
+ "fusion-routines",
  "fusion-stores",
  "fusion-xmp",
  "pycompat",
@@ -5110,6 +5112,15 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2 0.10.9",
+]
+
+[[package]]
+name = "fusion-routines"
+version = "0.1.0"
+dependencies = [
+ "fusion-pilot",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

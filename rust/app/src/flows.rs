@@ -717,6 +717,16 @@ fn runner(
             ));
         }
     }
+    // a task done on this computer, and one step of one (ADR-216): `computer.routine`, `computer.step`
+    for step in crate::routines::nodes::steps() {
+        let kind = step.spec().kind.clone();
+        if let Err(p) = catalog.register(step) {
+            fusion_reads::logs::warning(&format!(
+                "using this computer: {kind} isn't taken: {}",
+                fusion_plugins::home::problems_text(&p)
+            ));
+        }
+    }
     // email (P14): `email.parse`, `email.text`, `email.people`
     for step in fusion_mail::steps::steps() {
         let kind = step.spec().kind.clone();

@@ -81,11 +81,12 @@ fn learned(name: &str) -> Option<Result<Kept, String>> {
     crate::mine::weights(name)
         .map(|dir| dir.map(Kept::Folder))
         .or_else(|| crate::ask_model::weights(name))
+        .or_else(|| crate::routines::agent::weights(name))
 }
 
 /// The model a name runs on: its own, or the one it was taught on.
 fn runs_on(name: &str) -> &'static Own {
-    match crate::ask_model::taught_on(name) {
+    match crate::ask_model::taught_on(name).or_else(|| crate::routines::agent::taught_on(name)) {
         Some(own) => own,
         None => Own::named(name),
     }
@@ -453,6 +454,33 @@ pub fn line(gemma: bool, messages: &[Value], wait: std::time::Duration) -> Resul
     model
         .answer_as("")?
         .generate(&chat::render(messages, &[]), &sample, &mut piece)
+        .map(|r| r.text)
+        .map_err(|e| e.0)
+}
+
+/// The same from the person's own agent (`agent/…`), or from any other of Fusion's own by its name.
+pub fn line_as(
+    name: &str,
+    messages: &[Value],
+    wait: std::time::Duration,
+) -> Result<String, String> {
+    let mut held = ready(runs_on(name), wait)?;
+    let Held::Ready(model, _) = &mut *held else {
+        return Err("Fusion's own model isn't loaded".to_string());
+    };
+    let sample = Sample {
+        temperature: 0.0,
+        max_tokens: 260,
+        hold: true,
+        ..Sample::default()
+    };
+    let mut said = String::new();
+    model
+        .answer_as(name)?
+        .generate(&chat::render(messages, &[]), &sample, &mut |p| {
+            said.push_str(p);
+            !fusion_pilot::step::enough(&said)
+        })
         .map(|r| r.text)
         .map_err(|e| e.0)
 }

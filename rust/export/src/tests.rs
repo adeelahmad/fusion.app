@@ -174,6 +174,10 @@ fn home() -> Home {
         "feeds.json",
         b"{\"feeds\": [{\"url\": \"https://example.org/f.xml\", \"title\": \"News\"}]}",
     );
+    put(
+        "routines/r1.json",
+        br#"{"id": "r1", "title": "Weekly note", "goal": "Send the weekly note", "steps": [{"n": 1, "step": {"do": "keys", "keys": "cmd+n"}}]}"#,
+    );
     put("ask-chats/2/files/map.v2.png", b"a map");
     put("ask-chats/2/files/.fusion", b"its own note");
     put("ask-chats/2/sandbox/x", b"not a file of the chat");
@@ -292,6 +296,10 @@ fn everything_comes_out_whole() {
     assert_eq!(all_files(&folder.join("Chats")).len(), 4);
     assert_eq!(read("Workflows/mine.json"), "{\"name\": \"Mine\"}");
     assert!(read("Workflows/feeds.opml").contains("xmlUrl=\"https://example.org/f.xml\""));
+    assert!(
+        read("Tasks/Weekly note.md").starts_with("# Weekly note\n\nSend the weekly note\n\n1. ")
+    );
+    assert!(read("Tasks/Weekly note.json").contains("\"r1\""));
     assert_eq!(read("Models/Chat/one/adapter_model.safetensors"), "weights");
     assert!(read("People/contacts.vcf").starts_with("BEGIN:VCARD\r\n"));
     assert!(read("Transcripts/clips.csv").contains("The good bit,keep,"));

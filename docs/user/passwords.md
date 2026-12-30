@@ -3,8 +3,8 @@
 A routine that opens a site or an app often has to sign in first. Fusion can use the password manager you already have for
 that. It keeps no passwords of its own: it asks your manager for one login, types it where it belongs, and forgets it.
 
-> **Coming next:** routines you record are still being built. You can connect a manager and look up its logins today; nothing signs in
-> with one until routines are here.
+To use one, [record a task](train-your-own-agent.md) that signs in. Fusion leaves the password out of the steps; press **Use a saved login**
+on that step and pick the login.
 
 | Manager | How it connects |
 |---|---|

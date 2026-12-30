@@ -41,6 +41,22 @@
    "doc": "Reads the names this document, email or web page says (your people, places, organisations and what the graph already knows, and capitalised names) into the graph, as a recording's are: its page marks them in the text, and the person and topic pages list it. Put it after the nodes that find the text (connect any of their outputs to After)."
   },
   {
+   "kind": "computer.routine",
+   "version": 1,
+   "title": "Do a task on this computer",
+   "group": "agent",
+   "role": "output",
+   "doc": "Does a task you showed Fusion on Train your own agent: opens the app, presses and types, step by step. It asks you first before anything is sent, bought or deleted, and waits for you when a password is needed or a thing isn't where it was. Works on a Mac."
+  },
+  {
+   "kind": "computer.step",
+   "version": 1,
+   "title": "Press or type on this computer",
+   "group": "agent",
+   "role": "output",
+   "doc": "One step in an app on this computer: press a button, type in a field, open an app, choose from a menu. Things are named as they're written on the screen, so it finds them wherever they are. It asks you first before anything is sent, bought or deleted. Works on a Mac."
+  },
+  {
    "kind": "agent.do",
    "version": 1,
    "title": "Do it",

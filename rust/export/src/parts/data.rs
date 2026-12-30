@@ -135,6 +135,7 @@ pub fn model_files(home: &Path) -> Vec<(PathBuf, PathBuf)> {
     let mut out = Vec::new();
     for (from, to) in [
         ("mine", "Chat"),
+        ("agent", "Agent"),
         ("adapters", "Search"),
         ("speech/models", "Speech"),
     ] {
@@ -313,6 +314,50 @@ fn opml(feeds: &[Value]) -> (String, usize) {
     }
     out.push_str("</body>\n</opml>\n");
     (out, n)
+}
+
+/// What was recorded in Train your own agent (ADR-216).
+pub fn tasks(c: &mut Ctx) -> Go<usize> {
+    let mut all: Vec<PathBuf> = std::fs::read_dir(c.home.join("routines"))
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.is_file() && p.extension().is_some_and(|x| x == "json"))
+        .collect();
+    all.sort();
+    let mut n = 0;
+    for p in all {
+        c.go()?;
+        let id = p.file_stem().unwrap_or_default().to_string_lossy();
+        let read = door::read(&p).map_err(|e| e.to_string()).and_then(|b| {
+            serde_json::from_slice::<fusion_routines::routine::Routine>(&b)
+                .map(|r| (b, r))
+                .map_err(|e| e.to_string())
+        });
+        let (b, r) = match read {
+            Ok(x) => x,
+            Err(e) => {
+                c.out.miss(format!("The task {id}"), e);
+                continue;
+            }
+        };
+        let mut words = format!("# {}\n\n", r.title);
+        if !r.goal.is_empty() && r.goal != r.title {
+            words.push_str(&format!("{}\n\n", r.goal));
+        }
+        for (i, l) in r.steps.iter().enumerate() {
+            words.push_str(&format!("{}. {}\n", i + 1, l.step.said()));
+        }
+        let title: String = r.title.chars().take(80).collect();
+        let name = tame(&slash(if title.trim().is_empty() { &id } else { &title }));
+        c.out
+            .put(Path::new("Tasks").join(format!("{name}.md")), words)?;
+        c.out
+            .put(Path::new("Tasks").join(format!("{name}.json")), b)?;
+        n += 1;
+    }
+    Ok(n)
 }
 
 pub fn flows(c: &mut Ctx) -> Go<usize> {

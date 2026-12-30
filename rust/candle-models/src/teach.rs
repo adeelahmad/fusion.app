@@ -26,7 +26,8 @@ use crate::chat;
 use crate::qwen::{Lora, PARTS, Pair, Qwen, Sizes, base_of, rotary, softmax};
 use crate::{Error, Result};
 
-/// The most tokens one example may have, its question and its answer together. A longer one is left out.
+/// The most tokens one example may have, its question and its answer together, unless the plan says more
+/// ([`Plan::longest`]). A longer one is left out.
 pub const LONGEST: usize = 1024;
 /// The most tokens read for one training, so what's kept of them fits in memory (6 KB a token). A larger dataset is
 /// thinned evenly.
@@ -68,6 +69,8 @@ pub struct Plan {
     pub rate: f64,
     /// The most tokens in one pass.
     pub pack: usize,
+    /// The most tokens in one example. What a pass holds grows with its square: about 1.5 GB more at 2,048.
+    pub longest: usize,
     pub seed: u64,
     /// For a computer with little memory: about 2 GB less held, and about a quarter slower.
     pub light: bool,
@@ -82,6 +85,7 @@ impl Default for Plan {
             rounds: 6,
             rate: 3e-4,
             pack: 128,
+            longest: LONGEST,
             seed: 7,
             light: false,
         }
@@ -476,7 +480,7 @@ fn groups<'a>(kept: &'a [Kept], order: &[usize], most: usize) -> Vec<Vec<&'a Kep
 }
 
 /// The example's tokens, and where its answer starts. None when it's too long.
-fn tokens(tokenizer: &Tokenizer, e: &Example) -> Result<Option<(Vec<u32>, usize)>> {
+fn tokens(tokenizer: &Tokenizer, e: &Example, longest: usize) -> Result<Option<(Vec<u32>, usize)>> {
     let read = |s: &str| {
         tokenizer
             .encode(s, false)
@@ -486,7 +490,7 @@ fn tokens(tokenizer: &Tokenizer, e: &Example) -> Result<Option<(Vec<u32>, usize)
     let mut ids = read(&e.prompt)?;
     let start = ids.len();
     ids.extend(read(&format!("{}{}", e.answer, chat::IM_END))?);
-    Ok((ids.len() <= LONGEST && start > 0).then_some((ids, start)))
+    Ok((ids.len() <= longest && start > 0).then_some((ids, start)))
 }
 
 /// `all`, or as many of them, evenly spread, as `most` tokens hold.
@@ -575,7 +579,10 @@ impl Place {
             .enumerate()
             .map(|(i, v)| (i.to_string(), v.clone()))
             .collect();
-        candle_core::safetensors::save(&tensors, dir.join(LEARNED))?;
+        let learned = dir.join(LEARNED);
+        candle_core::safetensors::save(&tensors, &learned)?;
+        // (locked when this computer's databases are)
+        fusion_crypt::door::keep(&learned).map_err(io)?;
         if let Some((_, _, lora)) = &self.best {
             lora.save(&dir.join(BEST))?;
         }
@@ -584,15 +591,20 @@ impl Place {
             "group": self.group, "done": self.done, "before": self.before, "first_loss": self.first_loss,
             "recent": self.recent, "best": best});
         let tmp = dir.join(format!("{PLACE}.part"));
-        std::fs::write(&tmp, told_as.to_string()).map_err(io)?;
+        fusion_crypt::door::put(&tmp, told_as.to_string()).map_err(io)?;
         std::fs::rename(&tmp, &told).map_err(io)
     }
 
     /// The place put away in `dir`. None: there's none, or it can't be read, and the teaching starts over.
     pub fn load(dir: &Path) -> Option<Place> {
-        let told: Value = serde_json::from_slice(&std::fs::read(dir.join(PLACE)).ok()?).ok()?;
+        let told: Value =
+            serde_json::from_slice(&fusion_crypt::door::read(dir.join(PLACE)).ok()?).ok()?;
         let n = |k: &str| Some(told[k].as_u64()? as usize);
-        let mut tensors = candle_core::safetensors::load(dir.join(LEARNED), &Device::Cpu).ok()?;
+        let mut tensors = candle_core::safetensors::load_buffer(
+            &fusion_crypt::door::read(dir.join(LEARNED)).ok()?,
+            &Device::Cpu,
+        )
+        .ok()?;
         let vars = (0..n("vars")?)
             .map(|i| tensors.remove(&i.to_string()))
             .collect::<Option<Vec<_>>>()?;
@@ -678,7 +690,7 @@ pub fn teach_from(
     let read = |of: &[Example]| -> Result<Vec<(Vec<u32>, usize)>> {
         let mut out = Vec::new();
         for e in of {
-            out.extend(tokens(&tok, e)?);
+            out.extend(tokens(&tok, e, plan.longest)?);
         }
         Ok(out)
     };
@@ -690,7 +702,7 @@ pub fn teach_from(
     let (used, all_tokens) = (train.len(), train.iter().map(|(i, _)| i.len()).sum());
 
     // once through the layers that stay as they are
-    let mut model = Qwen::load(weights, LONGEST, device)?;
+    let mut model = Qwen::load(weights, plan.longest, device)?;
     let sizes = model.sizes.clone();
     let from = sizes.layers.saturating_sub(plan.layers.max(1));
     let whole: Vec<(Vec<u32>, usize)> = train.into_iter().chain(held).collect();
@@ -757,7 +769,7 @@ pub fn teach_from(
             ffn_norm: l.ffn_norm,
         });
     }
-    let (cos, sin) = rotary(&sizes, LONGEST, device)?;
+    let (cos, sin) = rotary(&sizes, plan.longest, device)?;
     let head = Head {
         base: base_of(&sizes).to_string(),
         sizes,
@@ -966,6 +978,7 @@ mod tests {
             pack: 20,
             seed: 3,
             light: true,
+            longest: 512,
         };
         let mut heard = Vec::new();
         let made = teach(&w, &t, &Device::Cpu, &all, &check, &plan, &mut |s| {
@@ -987,7 +1000,7 @@ mod tests {
 
         // the loss as the model that answers has it
         let tok = Tokenizer::from_file(&t).map_err(|e| Error(e.to_string()))?;
-        let Some((ids, at)) = tokens(&tok, &check[0])? else {
+        let Some((ids, at)) = tokens(&tok, &check[0], 512)? else {
             return Err(Error("too long".into()));
         };
         let mut m = Qwen::load(&w, 256, &Device::Cpu)?;

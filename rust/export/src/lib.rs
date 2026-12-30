@@ -51,7 +51,7 @@ pub struct Part {
 }
 
 /// In the order they're written and listed. A part's id is in what people saved: never change one.
-pub const PARTS: [Part; 18] = [
+pub const PARTS: [Part; 19] = [
     Part {
         id: "people",
         folder: "People",
@@ -192,6 +192,14 @@ pub const PARTS: [Part; 18] = [
         about: "Your workflows as JSON, and the sites and podcasts you follow as OPML, which any feed reader imports.",
         off: None,
         run: parts::data::flows,
+    },
+    Part {
+        id: "tasks",
+        folder: "Tasks",
+        name: "Tasks you recorded",
+        about: "The steps of each task you showed your agent: Markdown to read, JSON for programs. Passwords were never kept.",
+        off: None,
+        run: parts::data::tasks,
     },
     Part {
         id: "databases",

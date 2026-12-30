@@ -314,3 +314,9 @@ pdf_comment_add | add a comment to that highlight on the PDF
 pdf_highlight_color | make that highlight on the PDF green
 my_voice | can you talk like me
 my_voice_delete | get rid of the copy of my voice
+task_do | do my weekly report again on the computer
+tasks_known | which tasks did I show you
+task_try | use my Mac to turn on dark mode
+task_canvas | put my recorded task on the canvas
+agent_teach | train my own agent now
+task_stop | stop using my computer

@@ -123,6 +123,7 @@ Text that a model reads can try to steer it, so what a model can do is an entry 
 |---|---|---|---|---|
 | The assistant on every page (ADR-129) | On, in *Autopilot* | The mode decides what runs and what asks; `never()` lists what no mode reaches; calls go through the app's own guard, budgets and jobs; every step is logged | `rust/actions/src/lib.rs`, `rust/ask` | ✅ |
 | Ask doing things (ADR-154) | On, in the same mode; not while it only builds a collection, nor for `POST /api/ask` without `act` | The same | `rust/actions`, `rust/ask` | ✅ |
+| Tasks recorded and done again (ADR-216) | Nothing is recorded until you press Record | Recording starts only from a press at this computer, never from another device or by an AI; the menu bar says so; half an hour at most; passwords and places that can't be told are left out; kept only once you save. Doing one asks before anything is sent, bought or deleted, and no AI may answer | `rust/routines`, `rust/app/src/routines` | ✅ on an invented Mac; the Mac's own listening isn't run yet |
 | MCP apps making datasets (ADR-127) | Yes: a scope of its own | Every row waits for your review; a version can't be finished while any waits; nothing is deleted | `rust/mcp/src/datasets.rs` | ✅ |
 | AI agent node (`agent.run`) | Runs in a workflow you start or turn on | A shell in a microVM with the folders you chose and no network; approval nodes before what matters | `rust/steps/src/agent.rs` | ⚙️ sandbox builds only |
 

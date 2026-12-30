@@ -14,10 +14,12 @@ const REVIEWED: [&str; 4] = [
 ];
 
 /// Where a change decides what runs, or what Fusion does from then on: an app asks for these too.
-const REACHING: [&str; 9] = [
+const REACHING: [&str; 10] = [
     // (it reads files on this computer by their paths)
     "/api/ask/import",
     "/api/agents",
+    // (the steps of a task are what's done in the owner's apps)
+    "/api/routines",
     "/api/settings",
     "/api/storage/features/",
     "/api/marketplace/",
@@ -37,6 +39,11 @@ pub fn not_for_apps(a: &Action) -> Option<&'static str> {
     if a.name == "login_find" {
         return Some(
             "which logins the owner has isn't for apps: Fusion's own MCP token has find_login",
+        );
+    }
+    if a.name == "task_try" {
+        return Some(
+            "using the owner's apps freely has a switch of its own: Fusion's own MCP token has use_apps",
         );
     }
     if ["apps_do", "apps_status"].contains(&a.name) {
@@ -100,6 +107,8 @@ mod tests {
                 "agent_add",
                 "chats_import",
                 "agent_turn",
+                "task_save",
+                "task_do",
             ] {
                 assert_eq!(need(mode, name), Need::Ask, "{name} in {mode:?}");
             }
@@ -111,15 +120,18 @@ mod tests {
 
     #[test]
     fn an_app_has_every_action_but_the_reviewed_and_the_conversations_own() {
-        for name in
-            REVIEWED
-                .iter()
-                .chain(&["undo_last", "login_find", "vault", "apps_do", "apps_status"])
-        {
+        for name in REVIEWED.iter().chain(&[
+            "undo_last",
+            "login_find",
+            "vault",
+            "apps_do",
+            "apps_status",
+            "task_try",
+        ]) {
             assert!(not_for_apps(action(name).unwrap()).is_some(), "{name}");
         }
         let left = all().count() - for_apps().count();
-        assert!(left <= 10, "{left} are left out");
+        assert!(left <= 11, "{left} are left out");
         for name in ["mail_box", "todo_add", "event_add", "photos", "briefing"] {
             assert!(for_apps().any(|a| a.name == name), "{name}");
         }

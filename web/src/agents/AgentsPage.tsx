@@ -77,7 +77,7 @@ export default function AgentsPage() {
         <textarea id={id} rows={3} maxLength={6000} value={words} placeholder="Every weekday at 8, tell me who is waiting for an answer and draft one for each" onChange={e => setWords(e.target.value)} />
         <div className="fu-agentrow">
           <button type="submit" className="fu-btn fu-on" disabled={!words.trim() || busy}>Make the agent</button>
-          <p>You see it, change it and try it before it does anything.</p>
+          <p>You see it, change it and try it before it does anything. For a job in your apps, <a className="fu-link" href="/train-agent" onClick={e => go(e, '/train-agent')}>show it once</a>.</p>
         </div>
       </form>
       {!d && all.loading && <Loading />}

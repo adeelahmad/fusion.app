@@ -80,7 +80,7 @@ function ApprovalCard({a, focus, onAnswered}: {a: Approval; focus: boolean; onAn
   let [busy, setBusy] = useState<'' | 'yes' | 'no'>('');
   // a question from the assistant, or from an AI app connected over MCP (ADR-223)
   let app = a.flow === 'assistant' ? (a.context as {app?: string} | null)?.app : undefined;
-  let who = a.flow === 'assistant' ? app || 'the assistant' : '';
+  let who = a.flow === 'assistant' ? app || 'the assistant' : a.flow === 'routines' ? 'your agent' : '';
   let answer = async (approve: boolean) => {
     if (several && !by.trim()) {
       ToastQueue.negative('Say who’s answering first', {timeout: 4000});
@@ -115,7 +115,7 @@ function ApprovalCard({a, focus, onAnswered}: {a: Approval; focus: boolean; onAn
       {a.message && <Text>{a.message}</Text>}
       <div className={row}>
         {who
-          ? <span>{app ? `From ${app}, an app connected to Fusion: approve allows it once` : 'From the assistant (✦ Assistant, bottom right): approve allows it once'}</span>
+          ? <span>{a.flow === 'routines' ? 'Your agent' : app ? `From ${app}, an app connected to Fusion: approve allows it once` : 'From the assistant (✦ Assistant, bottom right): approve allows it once'}</span>
           : <span>Flow <a href={`/flows/${encodeURIComponent(a.flow)}`} onClick={e => { e.preventDefault(); navigate(`/flows/${encodeURIComponent(a.flow)}`); }}>{a.flow}</a></span>}
         {a.resource > 0 && (
           <span>· File <a href={`/resource/x${a.resource}`} onClick={e => { e.preventDefault(); navigate(`/resource/x${a.resource}`); }}>{a.resource_name || `x${a.resource}`}</a></span>

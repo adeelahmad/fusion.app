@@ -120,6 +120,7 @@ const PasswordsPage = lazy(() => import('./logins/PasswordsPage'));
 const UsePage = lazy(() => import('./settings/UsePage'));
 const ExportEverythingPage = lazy(() => import('./settings/ExportEverythingPage'));
 const TeachPage = lazy(() => import('./teach/TeachPage'));
+const TrainPage = lazy(() => import('./teach/AgentPage'));
 const ModelsPage = lazy(() => import('./teach/ModelsPage'));
 const ModelPage = lazy(() => import('./teach/ModelsPage').then(m => ({default: m.ModelPage})));
 const WorkflowsPlace = lazy(() => import('./automate/WorkflowsPlace'));
@@ -518,6 +519,9 @@ function Routes({pathname}: {pathname: string}): ReactNode {
   }
   if (pathname === '/teach') {
     return <TeachPage />;
+  }
+  if (pathname === '/train-agent') {
+    return <TrainPage />;
   }
   if (pathname === '/models') {
     return <ModelsPage />;

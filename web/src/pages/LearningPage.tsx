@@ -111,6 +111,7 @@ function LoopCard({loop, reload}: {loop: Loop; reload: () => void}) {
     <Section title={loop.title} label={`${loop.title} loop`}
       description={<>{loop.kind === 'ask'
         ? <>Corrections: requests you pick from your conversations in {link(loop.correct_at, loop.correct_where)}. It practises on requests made from Fusion’s own actions too.</>
+        : loop.kind === 'agent' ? <>Corrections: the steps you showed it and put right on {link(loop.correct_at, loop.correct_where)}. It practises on an invented computer too.</>
         : <>Corrections: your answers to “{loop.question}” on {link(loop.correct_at, loop.correct_where)}.</>} Each turn is a version of the {link(`/datasets/${loop.dataset}`, loop.dataset)} dataset, scored on {loop.metric}.</>}
       actions={
         <ButtonGroup>
@@ -166,7 +167,7 @@ function LoopCard({loop, reload}: {loop: Loop; reload: () => void}) {
           ]} />
         </div>
       ) : (
-        <p className="fu-muted">No turns yet. {loop.kind === 'ask' ? 'Pick a few requests' : <>Make a few dozen corrections on {link(loop.correct_at, loop.correct_where)}</>}, then press Run now.</p>
+        <p className="fu-muted">No turns yet. {loop.kind === 'ask' ? 'Pick a few requests' : loop.kind === 'agent' ? <>Record a task on {link(loop.correct_at, loop.correct_where)}</> : <>Make a few dozen corrections on {link(loop.correct_at, loop.correct_where)}</>}, then press Run now.</p>
       )}
       <details onToggle={e => setOpen((e.target as HTMLDetailsElement).open)}>
         <summary>Settings and history</summary>

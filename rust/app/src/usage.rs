@@ -135,6 +135,8 @@ pub const FEATURES: &[&str] = &[
     "recorder",
     "refine",
     "resources",
+    // tasks shown once and done again (ADR-216)
+    "routines",
     "same",
     "sandboxes",
     "scenes",

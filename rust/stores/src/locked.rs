@@ -535,7 +535,7 @@ pub fn forget_readable(h: &Here) -> Result<usize> {
 
 /// Where the files Fusion makes are, below the home (what people had it make, and what it read, have settings of their
 /// own for where they go).
-const OURS: [&str; 12] = [
+const OURS: [&str; 13] = [
     "mail",
     "shared",
     "datasets",
@@ -545,6 +545,7 @@ const OURS: [&str; 12] = [
     "agents",
     "labels",
     "hooks/payloads",
+    "routines",
     // (channels read in, and tables sent to be looked through)
     CHANNELS,
     TABLES,
@@ -1143,6 +1144,7 @@ pub(crate) mod tests {
             ("ask-chats/7/files/letter.txt", true),
             ("ask-chats/7/sandbox/bin/fusion", false),
             ("hooks/payloads/4.json", true),
+            ("routines/weekly-note.json", true),
             ("dictionary.json", true),
             ("ask.json", false),
             ("mattermost/a.example/Garden/2026-05-04 Garden.json", true),

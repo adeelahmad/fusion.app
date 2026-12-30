@@ -223,6 +223,9 @@ function useAnswers(only?: Part) {
         if (guess == null) {
           return [yes('Type a name', () => setAsking({item, what: 'other'})), later];
         }
+        if (ask === 'word') {
+          return [yes('Yes', () => tell(item, 'Confirmed', {answer: 'yes'})), other('Another word'), later];
+        }
         let words = ask === 'link' || ['facts', 'questions', 'descriptions', 'dates'].includes(topic);
         return [yes('Yes', () => tell(item, words ? 'Confirmed' : `Confirmed: ${guess}`, {answer: 'yes'})),
           no('No', () => tell(item, words ? 'Marked as wrong' : `Not ${guess}`, {answer: 'no'})),
@@ -264,7 +267,7 @@ function useAnswers(only?: Part) {
         <Pick title={asking.item.ask.q.ask === 'voice' ? asking.item.question : 'Who is this?'} label="Name" free options={(data?.people || []).map((name, id) => ({id, name}))}
           onPick={o => tell(asking.item, `It's ${o.name}`, {answer: 'other', value: o.name})} />
       ) : (
-        <Pick title="What is it?" label="What it is" free hint={asking.item.ask.q.ask === 'name' ? 'Pick what it is, or type the right name.' : 'Pick one Fusion knows, or type your own.'}
+        <Pick title={asking.item.ask.q.ask === 'word' ? 'What did they say?' : 'What is it?'} label={asking.item.ask.q.ask === 'word' ? 'The word' : 'What it is'} free hint={asking.item.ask.q.ask === 'word' ? 'It’s put right wherever Fusion heard the same.' : asking.item.ask.q.ask === 'name' ? 'Pick what it is, or type the right name.' : 'Pick one Fusion knows, or type your own.'}
           options={asking.item.ask.q.others.map((name, id) => ({id, name}))} onPick={o => tell(asking.item, `It's ${o.name}`, {answer: 'other', value: o.name})} />
       ))}
       {asking && (asking.what === 'home' || asking.what === 'kind') && (

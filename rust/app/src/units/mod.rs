@@ -3184,6 +3184,16 @@ pub fn router() -> Router<Original> {
                 .fallback(original::proxy),
         )
         .route(
+            "/api/questions/people",
+            get(route_questions_people_get).fallback(original::proxy),
+        )
+        .route(
+            "/api/your-ai",
+            get(route_your_ai_get)
+                .post(route_your_ai_post)
+                .fallback(original::proxy),
+        )
+        .route(
             "/api/questions/undo",
             post(route_questions_undo_post).fallback(original::proxy),
         )
@@ -11964,6 +11974,13 @@ reads_route!(
     "POST /api/questions/settings",
     "/api/questions/settings"
 );
+reads_route!(
+    route_questions_people_get,
+    "GET /api/questions/people",
+    "/api/questions/people"
+);
+reads_route!(route_your_ai_get, "GET /api/your-ai", "/api/your-ai");
+reads_route!(route_your_ai_post, "POST /api/your-ai", "/api/your-ai");
 reads_route!(
     route_questions_undo_post,
     "POST /api/questions/undo",

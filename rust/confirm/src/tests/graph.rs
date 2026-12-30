@@ -204,11 +204,215 @@ fn a_link_a_model_read_is_confirmed_or_hidden() {
     );
     h.undo(&no);
     assert!(h.find("link", "Tomas works at Bakery").is_some());
+    // linked another way: theirs is made, the one that was read is hidden, and Undo puts both back
+    let q = h.find("link", "Tomas works at Bakery").unwrap();
+    assert_eq!(
+        q["link"],
+        json!({"a": {"id": a, "name": "Tomas", "person": q["link"]["a"]["person"]},
+               "b": {"id": b, "name": "Bakery", "person": null}, "what": "works at"})
+    );
+    let owns = "SELECT COUNT(*) FROM kg_relations WHERE type = 'owns' AND origin = 'yours'";
+    let other = h.say(&q["id"], &json!({"answer": "other", "value": "Owns"}));
+    assert_eq!(h.one(owns), 1);
+    assert_eq!(
+        h.one(&format!("SELECT hidden FROM kg_relations WHERE id = {l}")),
+        1
+    );
+    h.undo(&other);
+    assert_eq!(h.one(owns), 0);
+    assert!(h.find("link", "Tomas works at Bakery").is_some());
+    // the same with somebody else in their place
+    let c = h.thing("Marta", "Person");
+    let marta = format!(
+        "SELECT COUNT(*) FROM kg_relations WHERE type = 'works at' AND src = {c} AND dst = {b} AND origin = 'yours'"
+    );
+    let who = h.say(&q["id"], &json!({"answer": "other", "who": c}));
+    assert_eq!(h.one(&marta), 1);
+    h.undo(&who);
+    assert_eq!(h.one(&marta), 0);
     let (s, _) = h.call(
         "POST /api/questions/{id}/answer",
         &[("id", &format!("link-{l}"))],
         &[],
-        &json!({"answer": "other", "value": "x"}),
+        &json!({"answer": "other"}),
     );
     assert_eq!(s, 400);
+}
+
+/// Two recordings where a name nobody knows was heard badly, twice after the same word, and a word heard well elsewhere.
+fn misheard(h: &Home) {
+    fusion_reads::unsure::SCHEMA.ensure(&h.st).unwrap();
+    let dir = h._dir.0.join("in");
+    std::fs::create_dir_all(&dir).unwrap();
+    h.sql(
+        "UPDATE media SET path = ?1 || '/' || name, dir = ?1",
+        &[text(&dir.to_string_lossy())],
+    );
+    for (media, idx, line) in [
+        (1, 0, "We walked to Grenich, then on to the quay."),
+        (1, 1, "Is grenich far?"),
+        (2, 0, "The quay at grenich was shut."),
+        (2, 1, "I like the quay in winter."),
+        (2, 2, "They sold the quay to someone."),
+    ] {
+        h.sql(
+            "UPDATE segments SET text = ? WHERE media_id = ? AND idx = ?",
+            &[text(line), int(media), int(idx)],
+        );
+    }
+    for (media, word, before, after, p) in [
+        (1, "Grenich,", "to", "then", 0.4),
+        (1, "grenich", "Is", "far?", 0.2),
+        (2, "grenich", "at", "was", 0.3),
+        (1, "quay.", "the", "", 0.3),
+        (2, "quay", "The", "at", 0.35),
+        // (a line that was put right since, and a word nobody needs asking about)
+        (2, "grenich", "old", "town", 0.1),
+        (2, "the", "like", "quay", 0.1),
+    ] {
+        h.sql(
+            "INSERT INTO unsure_words(media_id, word, before, after, p) VALUES (?, ?, ?, ?, ?)",
+            &[
+                int(media),
+                text(word),
+                text(before),
+                text(after),
+                Py::Float(p),
+            ],
+        );
+    }
+}
+
+impl Home {
+    fn says(&self, media: i64, idx: i64) -> String {
+        self.st
+            .with(|db| {
+                db.first(
+                    "SELECT text FROM segments WHERE media_id = ? AND idx = ?",
+                    &[int(media), int(idx)],
+                )
+            })
+            .unwrap()
+            .unwrap()
+            .values[0]
+            .to_str()
+    }
+}
+
+#[test]
+fn a_misheard_name_is_put_right_everywhere_and_back() {
+    let h = home("words");
+    misheard(&h);
+    h.thing("Greenwich", "Location");
+    let v = h.ask(&[("ask", "word")]);
+    assert_eq!(v["total"], 2, "{v}");
+    let q = &v["questions"][0];
+    assert_eq!(q["question"], "Did they say “grenich”?");
+    assert_eq!(q["clip"]["text"], "Is grenich far?");
+    assert_eq!(q["clip"]["word"], json!([3, 10]));
+    assert_eq!(q["others"], json!(["Greenwich"]));
+    assert_eq!(q["covers"]["files"], 2);
+    // it was never sure of it anywhere: every place it doubted is put right, each as it's written there
+    let done = h.say(
+        &q["id"],
+        &json!({"answer": "other", "value": "Greenwich", "find": q["clip"]["find"]}),
+    );
+    assert_eq!((&done["settled"], &done["files"]), (&json!(3), &json!(2)));
+    assert_eq!(h.says(1, 0), "We walked to Greenwich, then on to the quay.");
+    assert_eq!(h.says(1, 1), "Is Greenwich far?");
+    assert_eq!(h.says(2, 0), "The quay at Greenwich was shut.");
+    assert_eq!(asked(&h.ask(&[("ask", "word")])), ["Did they say “quay”?"]);
+    // a line changed again since keeps what it says now
+    h.sql(
+        "UPDATE segments SET text = 'Is Greenwich far away?' WHERE media_id = 1 AND idx = 1",
+        &[],
+    );
+    h.undo(&done);
+    assert_eq!(h.says(1, 0), "We walked to Grenich, then on to the quay.");
+    assert_eq!(h.says(1, 1), "Is Greenwich far away?");
+    assert_eq!(h.ask(&[("ask", "word")])["total"], 2);
+}
+
+#[test]
+fn a_word_it_knows_is_changed_only_where_its_the_same_mistake() {
+    let h = home("words-known");
+    misheard(&h);
+    let q = h.find("word", "quay").unwrap();
+    let done = h.say(
+        &q["id"],
+        &json!({"answer": "other", "value": "key", "find": q["clip"]["find"]}),
+    );
+    // (the other place has "the" before it too)
+    assert_eq!(done["settled"], 2);
+    assert_eq!(h.says(1, 0), "We walked to Grenich, then on to the key.");
+    assert_eq!(
+        h.says(2, 1),
+        "I like the quay in winter.",
+        "it was sure there"
+    );
+    h.undo(&done);
+    assert_eq!(h.says(1, 0), "We walked to Grenich, then on to the quay.");
+    // right after all: not doubted any more, nor later
+    let q = h.find("word", "quay").unwrap();
+    let yes = h.say(
+        &q["id"],
+        &json!({"answer": "yes", "find": q["clip"]["find"]}),
+    );
+    assert_eq!(yes["settled"], 2);
+    assert!(h.find("word", "quay").is_none());
+    h.undo(&yes);
+    let q = h.find("word", "quay").unwrap();
+    let put_off = h.say(&q["id"], &json!({"answer": "unsure"}));
+    assert_eq!(put_off["settled"], 0);
+    let (s, _) = h.call(
+        "POST /api/questions/{id}/answer",
+        &[("id", q["id"].as_str().unwrap())],
+        &[],
+        &json!({"answer": "no"}),
+    );
+    assert_eq!(s, 400);
+}
+
+#[test]
+fn your_ai_has_a_name_and_grows_with_what_it_was_taught() {
+    let h = home("your-ai");
+    let see = || h.call("GET /api/your-ai", &[], &[], &Value::Null).1;
+    let v = see();
+    assert_eq!(
+        (&v["name"], &v["size"], &v["knows"], &v["next"]),
+        (&json!(null), &json!(1), &json!(0), &json!(10))
+    );
+    let f = h.file("a.mp4", "video");
+    let items: Vec<Value> = (0..12)
+        .map(|n| json!({"label": "dog", "confidence": 0.7 + f64::from(n) / 100.0, "t0": n}))
+        .collect();
+    h.found(f, "objects", "image.detect@2", 10.0, &json!(items));
+    let q = h.ask(&[])["questions"][0].clone();
+    let done = h.say(
+        &q["id"],
+        &json!({"answer": "yes", "find": q["clip"]["find"]}),
+    );
+    let v = h
+        .call(
+            "POST /api/your-ai",
+            &[],
+            &[],
+            &json!({"name": "Pip", "colour": "mint"}),
+        )
+        .1;
+    assert_eq!(
+        (&v["name"], &v["size"], &v["knows"]),
+        (&json!("Pip"), &json!(2), &json!(12))
+    );
+    assert_eq!(v["today"], json!({"settled": 12, "answers": 1}));
+    assert_eq!(
+        v["right"],
+        json!([{"topic": "things", "right": 1, "answered": 1}])
+    );
+    // an answer taken back is taken off what it knows, but it never gets smaller
+    h.undo(&done);
+    let v = see();
+    assert_eq!((&v["size"], &v["knows"]), (&json!(2), &json!(0)));
+    let (s, t) = h.call("GET /api/questions/people", &[], &[], &Value::Null);
+    assert_eq!((s, t), (200, json!({"people": [], "links": []})));
 }

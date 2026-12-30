@@ -588,6 +588,7 @@ F = [
      "Running DBpedia Spotlight on the node is its own setup (a Java service and a language model)."),
     ("An Objects tab beside a picture, video or", ["folder"], ["Open a picture or a video", "Open **Objects**"], ""),
     ("Everything captured from pictures, video", ["folder"], ["Open **Home › To review**", "Open **What Fusion found**", "Answer the first question"], "The models it looks and listens with download once, on first use."),
+    ("Five games to say what's right", ["folder"], ["Open **Home › Games**", "Name your AI", "Pick a game", "Answer the first question"], "The models that find things download once, on first use."),
     ("Faces and Datasets tabs on each recording's page", ["demo"], ["Open a recording", "Open **Faces** or **Datasets**"], ""),
     ("Tags and metadata as nodes", ["demo"], ["Open **Docs › Tags**"], ""),
     ("search.tags, search.graph, search.content", ["demo"], ["Open **Workflows**", "Copy a workflow", "Drag in a search node", "Save", "Click **Run**"], ""),

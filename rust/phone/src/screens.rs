@@ -13,7 +13,8 @@ use crate::page::{
 use crate::text::encode;
 use crate::when::{Clock, count, length, talk};
 use crate::{
-    days, fields, files, narrow, organise, papers, photos, places, recording, review, todos, typing,
+    days, fields, files, games, narrow, organise, papers, photos, places, recording, review, todos,
+    typing,
 };
 
 /// How many results, or things of the library, come at once.
@@ -60,6 +61,8 @@ impl Go {
             self,
             Go::Home
                 | Go::Capture
+                | Go::Games
+                | Go::Game { .. }
                 | Go::Review
                 | Go::ReviewOf { .. }
                 | Go::More
@@ -517,6 +520,8 @@ pub fn title(go: &Go) -> &str {
         Go::Written { .. } => "Written by AI",
         Go::Capture => "Capture",
         Go::Review | Go::ReviewOf { .. } | Go::Waiting => "To review",
+        Go::Games => "Games",
+        Go::Game { id, .. } => games::title(id),
         Go::More => "More",
         Go::Place { id } => places::title(id),
         Go::Alerts => "Alerts",
@@ -604,6 +609,8 @@ pub fn load(go: &Go, c: &Client<'_>, here: &Here<'_>) -> Result<Page, Problem> {
             b.extend(coming_in(c)?);
             b
         }
+        Go::Games => return games::hub(c, here),
+        Go::Game { id, began } => return games::game(c, here, id, *began),
         Go::Review => return review::page(c, here, ""),
         Go::ReviewOf { part } => return review::page(c, here, part),
         Go::Waiting => {

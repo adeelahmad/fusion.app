@@ -3667,7 +3667,10 @@
   {
    "method": "GET",
    "path": "/api/gallery",
-   "query": [],
+   "query": [
+    "kind",
+    "to"
+   ],
    "body": []
   },
   {
@@ -3710,7 +3713,13 @@
   {
    "method": "GET",
    "path": "/api/gallery/items",
-   "query": [],
+   "query": [
+    "from",
+    "kind",
+    "limit",
+    "offset",
+    "to"
+   ],
    "body": []
   },
   {
@@ -6852,7 +6861,9 @@
   {
    "method": "GET",
    "path": "/api/questions",
-   "query": [],
+   "query": [
+    "n"
+   ],
    "body": []
   },
   {
@@ -6876,6 +6887,14 @@
   {
    "method": "GET",
    "path": "/api/questions/answers",
+   "query": [
+    "n"
+   ],
+   "body": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/questions/people",
    "query": [],
    "body": []
   },
@@ -9453,6 +9472,18 @@
   {
    "method": "PATCH",
    "path": "/api/writing/{id}",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/your-ai",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "POST",
+   "path": "/api/your-ai",
    "query": [],
    "body": []
   }

@@ -2,9 +2,10 @@
 // screens can be nothing else; what it asks and how it's answered is rust/phone/src/quick.rs, on the iPhone.
 import AVFoundation
 import SwiftUI
+import UIKit
 
 enum Place: Hashable {
-    case ask, add, todos, waiting, catchUp
+    case ask, add, todos, waiting, catchUp, play
     case record(start: Bool)
 
     /// From a button on the Watch face. Record starts at once: that's what it was tapped for.
@@ -45,6 +46,7 @@ enum Tried {
         case "todos": .todos
         case "waiting": .waiting
         case "catch-up": .catchUp
+        case "play": .play
         case "record": .record(start: false)
         default: nil
         }
@@ -71,6 +73,7 @@ struct FusionWatch: App {
                     case .record(let start): Record(start: start)
                     case .waiting: Waiting()
                     case .catchUp: CatchUp()
+                    case .play: Play()
                     }
                 }
             }
@@ -92,6 +95,7 @@ struct Home: View {
             NavigationLink(value: Place.record(start: false)) { Label("Record", systemImage: "mic") }
             NavigationLink(value: Place.add) { Label("Add", systemImage: "plus") }
             NavigationLink(value: Place.todos) { Label("To-dos", systemImage: "checklist") }
+            NavigationLink(value: Place.play) { Label("Swipe", systemImage: "hand.draw") }
             NavigationLink(value: Place.waiting) { Label("To review", systemImage: "tray") }
             NavigationLink(value: Place.catchUp) { Label("Catch up", systemImage: "person.2.wave.2") }
             if shown.left > 0 {
@@ -395,6 +399,73 @@ struct Waiting: View {
             let said = await Fusion.ask(.decide(id, yes: yes))
             if !said.ok { trouble = said.say }
             sending = nil
+            turn += 1
+        }
+    }
+}
+
+/// The quickest of the games (ADR-224): something Fusion found, right or not. Swiped right for yes and left for no, or
+/// the buttons under it. The next one comes by itself, and the last answer can be taken back.
+struct Play: View {
+    @State private var turn = 0
+    @State private var trouble: String?
+    @State private var sending = false
+    @State private var answered = 0
+    @State private var moved: CGFloat = 0
+
+    var body: some View {
+        ScrollView {
+            Answer(question: .play) { said in
+                if let t = said.things.first { card(t) } else { Text(said.say) }
+            }
+            .id(turn)
+            if answered > 0 {
+                Button("Undo") { send(.unsay, by: -1) }.buttonStyle(.bordered).disabled(sending)
+            }
+        }
+        .navigationTitle(answered > 0 ? "\(answered) answered" : "Swipe")
+        .alert(trouble ?? "", isPresented: .constant(trouble != nil)) { Button("OK") { trouble = nil } }
+    }
+
+    @ViewBuilder
+    private func card(_ t: Thing) -> some View {
+        VStack(spacing: 8) {
+            VStack(spacing: 6) {
+                if let p = t.picture, let d = Data(base64Encoded: p), let i = UIImage(data: d) {
+                    Image(uiImage: i).resizable().scaledToFit().frame(maxHeight: 90)
+                        .clipShape(RoundedRectangle(cornerRadius: 10)).accessibilityHidden(true)
+                }
+                Text(t.title).font(.headline).multilineTextAlignment(.center)
+                if !t.text.isEmpty { Text(t.text).font(.footnote).foregroundStyle(.secondary).lineLimit(4) }
+            }
+            .frame(maxWidth: .infinity)
+            .offset(x: moved)
+            // (across only: down still scrolls)
+            .gesture(DragGesture(minimumDistance: 20)
+                .onChanged { g in if abs(g.translation.width) > abs(g.translation.height) { moved = g.translation.width } }
+                .onEnded { g in
+                    let far = abs(g.translation.width) > abs(g.translation.height) ? g.translation.width : 0
+                    moved = 0
+                    if abs(far) > 50 { send(.answer(t.id, far > 0 ? "yes" : "no")) }
+                })
+            HStack {
+                Button("No") { send(.answer(t.id, "no")) }
+                Button("Yes") { send(.answer(t.id, "yes")) }
+            }
+            .buttonStyle(.borderedProminent)
+            Button("Not sure") { send(.answer(t.id, "unsure"), by: 0) }.buttonStyle(.bordered)
+        }
+        .disabled(sending)
+        .onAppear { if let kind = Tried.take("DO") { send(.answer(t.id, kind)) } }
+    }
+
+    private func send(_ q: Question, by: Int = 1) {
+        guard !sending else { return }
+        sending = true
+        Task {
+            let said = await Fusion.ask(q)
+            if said.ok { answered = max(0, answered + by) } else { trouble = said.say }
+            sending = false
             turn += 1
         }
     }

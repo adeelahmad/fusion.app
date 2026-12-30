@@ -48,6 +48,7 @@ const FindPage = lazy(() => import('./search/FindPage'));
 const AdvancedPage = lazy(() => import('./search/AdvancedPage'));
 const FoldersPage = lazy(() => import('./search/FoldersPage'));
 const ReviewPage = lazy(() => import('./review/ReviewPage'));
+const GamesPage = lazy(() => import('./games/GamesPage'));
 const MorePage = lazy(() => import('./shell/MorePage'));
 const SearchPage = lazy(() => import('./pages/SearchPage'));
 const FilePage = lazy(() => import('./pages/FilePage'));
@@ -416,6 +417,9 @@ function Routes({pathname}: {pathname: string}): ReactNode {
   }
   if (pathname === '/calendar') {
     return <CalendarPage />;
+  }
+  if (pathname === '/games') {
+    return <GamesPage />;
   }
   if (pathname === '/briefing') {
     return <BriefingPage />;

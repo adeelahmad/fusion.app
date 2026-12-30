@@ -312,6 +312,13 @@ export const PARTS: TryPart[] = [
       href: '/workflows', open: 'Open Workflows'
     },
     {
+      id: 'games', title: 'Name your AI, and play', minutes: 3,
+      why: 'Fusion guesses. You know. A minute of play settles many guesses at once.',
+      todo: ['Name your AI and pick how it looks.', 'Pick a game and answer five questions. Not sure is fine.', 'Undo one answer, then look at your AI again.'],
+      see: 'The end of the round says how many finds your answers settled, and in how many files. Your AI has grown a little.',
+      href: '/games', open: 'Open Games'
+    },
+    {
       id: 'night', title: 'Let it learn while you sleep', minutes: 5,
       why: 'Search by meaning, faces, voices and speech get better from your files and your answers, without you doing anything.',
       todo: ['Open Models in use, and press Learn now to see what a night does.', 'Read what it says about each model.', 'Turn on Learn by itself at night if you like it.'],

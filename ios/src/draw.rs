@@ -25,7 +25,7 @@ use objc2_ui_kit::{
 
 use crate::page::PageView;
 use crate::platform::{ns, set_text_trait, to_main};
-use crate::{media, theme};
+use crate::{game, media, theme};
 
 /// The least a finger needs.
 pub const TOUCH: CGFloat = 44.0;
@@ -174,14 +174,25 @@ pub fn tappable(
     act: &Act,
     page: &PageView,
 ) -> Retained<UIControl> {
-    let mtm = page.mtm();
+    let c = one_button(inside, across, down, name);
+    on_tap(&c, act, page);
+    c
+}
+
+/// The same, before it does anything.
+pub fn one_button(
+    inside: &UIView,
+    across: CGFloat,
+    down: CGFloat,
+    name: &str,
+) -> Retained<UIControl> {
+    let mtm = inside.mtm();
     let c = UIControl::new(mtm);
     inside.setUserInteractionEnabled(false);
     fill(&c, inside, across, down);
     c.setIsAccessibilityElement(true, mtm);
     c.setAccessibilityLabel(Some(&ns(name)), mtm);
     traits(&c, is_button());
-    on_tap(&c, act, page);
     c
 }
 
@@ -1031,6 +1042,10 @@ pub fn view(b: &Block, page: &PageView) -> Option<Retained<UIView>> {
             traits(&l, unsafe { UIAccessibilityTraitStaticText });
             Retained::into_super(l)
         }
+        Block::Pal(p) => game::pal(p, page),
+        Block::Swipe(c) => game::swipe(c, page),
+        Block::Odd(o) => game::odd(o, page),
+        Block::Keys(all) => game::keys(all, page),
         Block::Link { label: text, act } => {
             let l = label(
                 text,

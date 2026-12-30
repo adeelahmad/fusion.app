@@ -4,6 +4,7 @@
 
 use std::path::Path;
 
+use base64::Engine as _;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -21,6 +22,9 @@ const ALOUD: usize = 400;
 const LONGEST: usize = 500_000;
 /// The longest to-do, in characters.
 const TODO: usize = 2000;
+
+/// The most of a picture one message to a Watch has room for, in base 64.
+pub const PICTURE: usize = 44_000;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "do", rename_all = "snake_case")]
@@ -62,6 +66,15 @@ pub enum Quick {
         id: i64,
         yes: bool,
     },
+    /// A game's question for a glance (ADR-224): something found, right or not?
+    Play,
+    /// The answer to one, `name` its [`Thing::id`]; `kind`: `yes`, `no` or `unsure`.
+    Answer {
+        name: String,
+        kind: String,
+    },
+    /// The last answer from the Watch, taken back.
+    Unsay,
     CatchUp,
     /// The last text copied on the computer.
     Copied,
@@ -79,6 +92,9 @@ pub struct Thing {
     pub link: String,
     /// It waits for a yes or no, and this device may give it.
     pub decide: bool,
+    /// What it looks like, as a JPEG in base 64; "": it has no picture.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub picture: String,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -113,6 +129,10 @@ impl Said {
         for t in &mut self.things {
             t.title = short(&t.title, 120);
             t.text = short(&t.text, 400);
+            // (the app makes it smaller first: ios/src/watch.rs)
+            if t.picture.len() > PICTURE {
+                t.picture.clear();
+            }
         }
         self
     }
@@ -176,6 +196,12 @@ pub fn run(q: &Quick, with: &With<'_>) -> Said {
         }
         Quick::Waiting => waiting(c, a),
         Quick::Decide { id, yes } => decide(with.folder, c, *id, *yes),
+        Quick::Play => play(c, a),
+        Quick::Answer { name, kind } => match crate::games::from_watch(name, kind) {
+            Some(t) => change(with.folder, c, &t, "Kept."),
+            None => Ok(Said::no("Answer yes, no or not sure.")),
+        },
+        Quick::Unsay => change(with.folder, c, &crate::games::unsay("watch"), "Undone."),
         Quick::CatchUp => catch_up(c),
         Quick::Copied => copied(c),
         Quick::Todos => todos(c, a),
@@ -286,6 +312,7 @@ fn found(c: &Client<'_>, words: &str, most: usize) -> Result<Near, Problem> {
             text: text.split_whitespace().collect::<Vec<_>>().join(" "),
             link: crate::links::to_file(s(r, "ref"), s(r, "title")),
             decide: false,
+            ..Thing::default()
         }
     });
     Ok(Near {
@@ -377,6 +404,7 @@ fn ask(c: &Client<'_>, words: &str) -> Result<Said, Problem> {
             text: String::new(),
             link: crate::links::to_file(s(r, "ref"), s(r, "title")),
             decide: false,
+            ..Thing::default()
         })
         .collect();
     Ok(Said::yes(short(&text, ALOUD), text, sources))
@@ -702,6 +730,7 @@ fn waiting(c: &Client<'_>, a: &Account) -> Result<Said, Problem> {
             text: s(x, "message").into(),
             link: String::new(),
             decide: a.change,
+            ..Thing::default()
         })
         .collect();
     let n = v["pending"].as_u64().unwrap_or(things.len() as u64);
@@ -734,6 +763,40 @@ fn waiting(c: &Client<'_>, a: &Account) -> Result<Said, Problem> {
 fn decide(folder: &Folder, c: &Client<'_>, id: i64, yes: bool) -> Result<Said, Problem> {
     let t = crate::page::Tell::Approve { id, yes };
     change(folder, c, &t, if yes { "Approved." } else { "Rejected." })
+}
+
+/// Something Fusion found, to say yes or no to, as the person's own AI asks it.
+fn play(c: &Client<'_>, a: &Account) -> Result<Said, Problem> {
+    if !a.change {
+        return Ok(Said::no(crate::screens::LOOK_ONLY));
+    }
+    let Some((q, picture)) = crate::games::for_watch(c)? else {
+        return Ok(Said::yes(
+            "Nothing to ask about now.",
+            "Nothing to ask about now.",
+            Vec::new(),
+        ));
+    };
+    let title = s(&q, "question").to_string();
+    // (a question is still one without its picture's bytes, where it has words)
+    let picture = picture
+        .and_then(|p| c.bytes(&p).ok())
+        .map(|b| base64::engine::general_purpose::STANDARD.encode(b))
+        .unwrap_or_default();
+    let t = Thing {
+        id: format!(
+            "{}/{}",
+            s(&q, "id"),
+            q["clip"]["find"].as_i64().unwrap_or(0)
+        ),
+        title: title.clone(),
+        detail: s(&q["clip"], "name").into(),
+        text: s(&q["clip"], "text").into(),
+        decide: true,
+        picture,
+        ..Thing::default()
+    };
+    Ok(Said::yes(title.clone(), title, vec![t]))
 }
 
 /// `3 weeks` of days.
@@ -787,6 +850,7 @@ fn catch_up(c: &Client<'_>) -> Result<Said, Problem> {
                 detail: spelled(s(&p["first"], "due")),
                 text,
                 decide: false,
+                ..Thing::default()
             })
         })
         .take(12)

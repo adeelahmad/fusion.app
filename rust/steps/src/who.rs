@@ -484,12 +484,25 @@ impl Kind for IsPerson {
             let what = if *face { "looks" } else { "sounds" };
             let clip = clip_of(st, c)?;
             let kind = clip["kind"].as_str().unwrap_or("sound").to_string();
-            out.questions.push((
-                if later { 0 } else { l.len() as i64 },
-                json!({"id": format!("person-{id}"), "ask": "person", "topic": "people", "question": format!("Is this {}?", p.name),
+            // (others beside it, for picking out those that aren't: the least alike of what a yes covers)
+            let beside: Vec<Value> = if want.members > 1 && covers.len() > 1 {
+                covers
+                    .iter()
+                    .rev()
+                    .take(want.members)
+                    .map(|m| clip_of(st, m))
+                    .collect::<Result<_>>()?
+            } else {
+                Vec::new()
+            };
+            let mut q = json!({"id": format!("person-{id}"), "ask": "person", "topic": "people", "question": format!("Is this {}?", p.name),
                        "guess": p.name, "why": format!("It {what} {}% like them.", (c.alike * 100.0).round() as i64), "person": p.name,
-                       "others": [], "clip": clip, "covers": {"finds": n, "files": files(&covers), "kinds": {kind: n}}}),
-            ));
+                       "others": [], "clip": clip, "covers": {"finds": n, "files": files(&covers), "kinds": {kind: n}}});
+            if beside.len() > 1 {
+                q["members"] = json!(beside);
+            }
+            out.questions
+                .push((if later { 0 } else { l.len() as i64 }, q));
         }
         Ok(out)
     }
@@ -514,9 +527,19 @@ impl Kind for IsPerson {
                     .copied()
                     .filter(|m| m.alike >= c.alike && !said.leave_out.contains(&m.id))
                     .collect();
-                before["was"] = was(st, &theirs)?;
+                // (left out: said not to be them)
+                let out: Vec<&May> = refs
+                    .iter()
+                    .copied()
+                    .filter(|m| said.leave_out.contains(&m.id))
+                    .collect();
+                before["was"] = was(st, &[theirs.clone(), out.clone()].concat())?;
+                if !out.is_empty() {
+                    before["not"] = json!({"person": p.name, "ids": ids(&out)});
+                    take(st, &out, &p.name)?;
+                }
                 give(st, &theirs, &p.name)?;
-                theirs
+                theirs.into_iter().chain(out).collect()
             }
             "no" => {
                 let theirs: Vec<&May> = refs
@@ -602,6 +625,64 @@ impl Kind for IsPerson {
             mark(st, "people", id, "later", false)?;
         }
         Ok(())
+    }
+
+    fn people(&self, st: &Store) -> Result<Vec<Value>> {
+        let all = people(st)?;
+        let faces_here = faces::here(st)?;
+        voices::ensure(st)?;
+        let of = [voices_of(st, &all)?, (*faces_of(st, &all)?).clone()];
+        // (said by the person: a speaker they named, a print they confirmed, a face they named)
+        let mut said: HashMap<i64, i64> = HashMap::new();
+        let mut count = |sql: &str| -> Result<()> {
+            for r in db::all(st, sql, &[])? {
+                if let Some(v) = id_of(&r, "v") {
+                    *said.entry(v).or_default() += id_of(&r, "n").unwrap_or(0);
+                }
+            }
+            Ok(())
+        };
+        count(
+            "SELECT voice_id AS v, COUNT(*) AS n FROM speakers WHERE grouped = 2 GROUP BY voice_id",
+        )?;
+        count(
+            "SELECT voice_id AS v, COUNT(*) AS n FROM voice_prints WHERE confirmed = 1 GROUP BY voice_id",
+        )?;
+        let mut pictures: HashMap<i64, String> = HashMap::new();
+        if faces_here {
+            count(
+                "SELECT voice_id AS v, COUNT(*) AS n FROM face_prints WHERE how = 'named' GROUP BY voice_id",
+            )?;
+            for r in db::all(
+                st,
+                "SELECT voice_id AS v, resource_id AS r, derivative_id AS d, MAX(quality) FROM face_prints WHERE how = 'named' \
+                 AND derivative_id IS NOT NULL GROUP BY voice_id",
+                &[],
+            )? {
+                if let (Some(v), Some(x), Some(d)) =
+                    (id_of(&r, "v"), id_of(&r, "r"), id_of(&r, "d"))
+                {
+                    pictures.insert(v, format!("/api/resources/x{x}/derivatives/{d}/file"));
+                }
+            }
+        }
+        let mut out: Vec<Value> = all
+            .iter()
+            .map(|p| {
+                let n = |k: usize| of[k].get(&p.id).map_or(0, |l| l.len() as i64);
+                let (heard, seen) = (n(0), n(1));
+                // (whichever has more waiting is asked about first)
+                let ask =
+                    (heard + seen > 0).then(|| format!("person-{}", number(p.id, seen > heard)));
+                json!({"id": p.id, "name": p.name, "known": said.get(&p.id).copied().unwrap_or(0),
+                       "waiting": heard + seen, "question": ask, "face": pictures.get(&p.id)})
+            })
+            .filter(|p| p["known"] != json!(0) || p["waiting"] != json!(0))
+            .collect();
+        out.sort_by_key(|p| {
+            std::cmp::Reverse(p["known"].as_i64().unwrap_or(0) + p["waiting"].as_i64().unwrap_or(0))
+        });
+        Ok(out)
     }
 }
 

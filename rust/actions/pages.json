@@ -310,6 +310,13 @@
    "words": ""
   },
   {
+   "href": "/games",
+   "label": "Games",
+   "also": "",
+   "about": "Confirm what Fusion found by playing, and watch your own AI grow",
+   "words": "Swipe yes or no, Pick who’s speaking, Tap the odd ones out, Draw who’s linked to whom, Fix a misheard word, Name your AI and choose its look"
+  },
+  {
    "href": "/graph",
    "label": "Graph",
    "also": "Graph map",

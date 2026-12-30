@@ -21,6 +21,8 @@ pub struct Want {
     pub clips: Vec<String>,
     /// Only what this file has.
     pub resource: Option<i64>,
+    /// Up to this many clips of what one answer covers, for picking out those that aren't (`members`); 0: none.
+    pub members: usize,
 }
 
 /// The questions of a kind, the most common first, and how much waits in all.
@@ -65,10 +67,19 @@ pub trait Kind: Sync {
     fn answer(&self, st: &Store, id: i64, said: &Said) -> Result<Settled>;
     /// Puts back what an answer changed.
     fn undo(&self, st: &Store, before: &Value) -> Result<()>;
+    /// The people this kind asks about, each as `{id, name, known, waiting, question, face}`.
+    fn people(&self, _st: &Store) -> Result<Vec<Value>> {
+        Ok(Vec::new())
+    }
 }
 
 /// Every kind this crate has.
-static ALL: &[&dyn Kind] = &[&crate::is::Is, &crate::names::Name, &crate::links::Link];
+static ALL: &[&dyn Kind] = &[
+    &crate::is::Is,
+    &crate::names::Name,
+    &crate::links::Link,
+    &crate::words::Word,
+];
 /// Those other crates add ([`add`]).
 static MORE: RwLock<Vec<&'static dyn Kind>> = RwLock::new(Vec::new());
 

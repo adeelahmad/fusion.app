@@ -25,6 +25,8 @@ is a guess until you say so: a dog, someone dancing, a kitchen, rain, "12 June 2
 - **Something else** lets you say what it is. **Not sure** asks again after everything else.
 - **Undo** puts everything an answer changed back as it was.
 
+The same questions are [games](games.md), for when you have a minute.
+
 Nothing is deleted: a find is "not confirmed yet", "confirmed" or "not in it". Search leaves out what you said isn't there.
 In the search over what the nodes found, `confirmed:yes`, `confirmed:no` and `confirmed:waiting` show each.
 

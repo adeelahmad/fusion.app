@@ -156,6 +156,8 @@ tap. **Clipboard** lists what you copied on your computer, once you allow it the
 Automate, Settings and the rest. Those with a window beside them are your computer's own pages, shown inside the app.
 They open once you have [opened Fusion to the internet](remote-access.md) behind a sign-in; you sign in once.
 
+**Games**, in **More**, asks what's right in what Fusion found, [as five short games](games.md).
+
 **Without opening the app**, ask Siri, build a shortcut, link to Fusion from another app, or use your Apple Watch:
 [Siri, Shortcuts and Apple Watch](siri-shortcuts-watch.md).
 

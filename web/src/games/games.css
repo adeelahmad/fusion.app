@@ -1,0 +1,173 @@
+/* The games (ADR-224). `gm-`. A game's own two colours are --g and --i, which hold in light and dark. */
+.gm {--hill: light-dark(#5E80FF, #2F4BC4); --near: light-dark(#3B63FB, #223A9E); --sky: light-dark(#FFCB3D, #1A1F4B); --skyink: light-dark(#241900, #fff); max-width: 1200px; margin: 0 auto; color: var(--fu-ink); font-family: var(--fu-font);}
+.gm *, .gm-stage * {box-sizing: border-box; min-width: 0;}
+.gm button, .gm-stage button {font: inherit; color: inherit; border: 0; background: none; padding: 0; cursor: pointer; touch-action: manipulation;}
+.gm ul {list-style: none; margin: 0; padding: 0;}
+.gm h1, .gm h2, .gm-stage h2 {margin: 0; letter-spacing: -.025em; line-height: 1.08; font-weight: 800; text-wrap: balance;}
+.gm p, .gm-stage p {margin: 0;}
+.gm :focus-visible, .gm-stage :focus-visible {outline: 3px solid currentColor; outline-offset: 3px;}
+.gm-stage h2:focus-visible, .gm-stage:focus-visible {outline: none;}
+.gm-head {display: flex; align-items: center; justify-content: space-between; padding: 0 12px 12px;}
+.gm-head h1 {font-size: 28px;}
+.gm-head button {min-height: 44px; font-weight: 600; color: var(--fu-ink-2);}
+
+.gm-stories {display: flex; gap: 14px; overflow-x: auto; padding: 4px 8px 14px; scrollbar-width: none;}
+.gm-stories button {flex: none; width: 76px; font-size: 13px; font-weight: 600; text-align: center; overflow-wrap: anywhere;}
+.gm-ring {display: block; width: 68px; height: 68px; margin: 0 auto 5px; border-radius: 50%; padding: 4px; background: conic-gradient(var(--c, var(--fu-accent)) calc(var(--p) * 1%), var(--rest, var(--fu-line)) 0);}
+.gm-ring i {display: block; height: 100%; border-radius: 50%; overflow: hidden; border: 3px solid var(--in, var(--fu-bg));}
+
+.gm-pic {display: block; width: 100%; height: 100%; object-fit: cover; user-select: none;}
+.gm-letter {display: grid; place-items: center; width: 100%; height: 100%; color: #14141a; font-weight: 800; font-size: clamp(20px, 45cqmin, 64px); font-style: normal;}
+.gm-ring i, .gm-four i, .gm-node i, .gm-faces i, .gm-link i {container-type: size;}
+
+.gm-world {position: relative; background: var(--sky); color: var(--skyink); overflow: hidden; height: clamp(500px, 66vh, 620px); border-radius: 24px 24px 0 0;}
+.gm-world > svg {position: absolute; inset: 0; width: 100%; height: 100%;}
+.gm-hill {fill: var(--hill);} .gm-near {fill: var(--near);}
+.gm-road {fill: none; stroke: #fff; stroke-width: 9; stroke-linecap: round;}
+.gm-maybe {stroke-width: 3; stroke-dasharray: 1 9; opacity: .75;}
+.gm-sky {position: absolute; inset: 20px 24px auto; z-index: 3;}
+.gm-sky h2 {font-size: clamp(28px, 4.4vw, 44px);}
+.gm-sky p {margin-top: 6px; font-weight: 600;}
+.gm-who {position: absolute; transform: translate(-50%, -50%); width: clamp(58px, 8vw, 84px); z-index: 2; font-size: 13px; font-weight: 700; line-height: 1.2; text-align: center; color: #fff; overflow-wrap: anywhere;}
+.gm-who .gm-ring {width: 100%; height: auto; aspect-ratio: 1; margin: 0 0 3px; --c: #fff; --rest: #ffffff4d; --in: var(--near);}
+.gm-who b {display: block; font-variant-numeric: tabular-nums;}
+.gm-pal {display: block; flex: none; transition: width .6s;} .gm-pal svg {display: block; width: 100%; height: auto;}
+.gm-mine {position: absolute; left: 50%; bottom: 88px; transform: translateX(-50%); z-index: 4;}
+.gm-eye {transform-origin: 60px 70px; animation: gm-blink 5s infinite;}
+.gm-belly {transition: y .6s;}
+.gm-pal.gm-yes svg {animation: gm-nod .6s;} .gm-pal.gm-no svg {animation: gm-shake .6s;} .gm-pal.gm-hm svg {animation: gm-tilt .7s;}
+.gm-say {background: #fff; color: #14141a; border-radius: 18px; padding: 10px 14px; font-weight: 650; line-height: 1.3;}
+.gm-hubsay {position: absolute; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 4; width: min(420px, calc(100% - 32px)); display: flex; gap: 10px; align-items: center; justify-content: space-between;}
+.gm .gm-hubsay button {flex: none; min-height: 44px; padding: 0 16px; border-radius: 999px; background: #14141a; color: #fff;}
+
+.gm-games {display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); border-radius: 0 0 24px 24px; overflow: hidden;}
+.gm .gm-games button {grid-column: span 2; text-align: left; padding: 22px clamp(16px, 2.4vw, 30px) 0; min-height: 236px; display: flex; flex-direction: column; background: var(--g); color: var(--i); overflow: hidden;}
+.gm .gm-games button:nth-child(n+4) {grid-column: span 3;}
+.gm .gm-games button:focus-visible {outline-offset: -6px;}
+.gm-games button:disabled {cursor: default;}
+.gm-games strong {font-size: 26px; line-height: 1.1; font-weight: 800; letter-spacing: -.025em;}
+.gm-games strong + span {font-weight: 600; margin-top: 4px;}
+.gm-art {margin-top: auto; height: 130px; display: flex; justify-content: center; align-items: flex-end; pointer-events: none;}
+.gm-fan {display: flex; justify-content: center; align-items: flex-end;}
+.gm-fan i {position: relative; width: 104px; height: 120px; border-radius: 16px 16px 0 0; overflow: hidden; background: #ffffff73;}
+.gm-fan i:first-child {transform: rotate(-9deg); margin-right: -84px;} .gm-fan i:nth-child(2) {transform: rotate(9deg); margin-right: -104px; translate: 20px 0;} .gm-fan i:last-child {background: #fff; z-index: 1; font-style: normal;}
+.gm-faces, .gm-link {display: flex; gap: 10px; padding-bottom: 20px; align-items: center;}
+.gm-faces i, .gm-link i {position: relative; width: 84px; height: 84px; border-radius: 50%; overflow: hidden; font-style: normal; background: #fff;}
+.gm-link b {width: 54px; height: 8px; margin: 0 -14px; border-radius: 9px; background: var(--i); z-index: 1;}
+.gm-heard {padding-bottom: 42px; font-size: clamp(24px, 3vw, 34px); font-weight: 800; letter-spacing: -.02em; overflow-wrap: anywhere;}
+.gm-art .gm-voice, .gm-art .gm-paper {padding: 8px; font-size: 11px;}
+
+.gm-cols {display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 40px 56px; padding: 40px 4px;}
+.gm-cols h2 {font-size: 24px; margin-bottom: 14px; overflow-wrap: anywhere;}
+.gm-cols li {display: flex; gap: 12px; align-items: center; padding: 12px 0; border-top: 1px solid var(--fu-line);}
+.gm-cols li > :first-child {flex: 1; overflow-wrap: anywhere;}
+.gm-cols small {display: block; color: var(--fu-ink-2); font-size: 14px;}
+.gm-cols li button {flex: none; min-height: 44px; padding: 0 8px; font-weight: 700; color: var(--fu-link);}
+.gm-cols li > b {flex: none; min-width: 74px; text-align: right; font-variant-numeric: tabular-nums;}
+.gm-cols .gm-sub {color: var(--fu-ink-2); padding-top: 12px;}
+.gm-bar {flex: none; width: 34%; height: 12px; border-radius: 9px; background: var(--fu-line); overflow: hidden;} .gm-bar i {display: block; height: 100%; background: var(--fu-accent);}
+
+/* playing */
+.gm-stage {position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); border: 0; background: var(--g); color: var(--i); font-family: var(--fu-font); overflow: auto;}
+.gm-stage[open] {display: flex; flex-direction: column;}
+.gm-stage::backdrop {background: #000;}
+.gm-top {display: flex; align-items: center; gap: 14px; padding: 10px 16px;}
+.gm-stage .gm-top button {width: 44px; height: 44px; border-radius: 50%; font-size: 24px; font-weight: 700; flex: none;}
+.gm-top b {font-variant-numeric: tabular-nums; white-space: nowrap;}
+.gm-pips {flex: 1; display: flex; gap: 6px;} .gm-pips i {flex: 1; height: 8px; border-radius: 8px; background: currentColor; opacity: .25; transition: opacity .3s;} .gm-pips .gm-done {opacity: 1;}
+.gm-main {flex: 1 0 auto; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 6px 16px; width: min(760px, 100%); margin: auto; text-align: center;}
+.gm-main h2 {font-size: clamp(25px, 5vw, 38px); overflow-wrap: anywhere;}
+.gm-sub {font-weight: 600; font-size: 15px;}
+.gm-acts {display: flex; gap: 10px; justify-content: center; align-items: center; flex-wrap: wrap;}
+.gm-stage .gm-acts button {min-height: 52px; padding: 0 24px; border-radius: 999px; font-weight: 800; background: var(--i); color: var(--g); max-width: 100%;}
+.gm-stage .gm-acts .gm-quiet {background: transparent; color: inherit; box-shadow: inset 0 0 0 2px currentColor;}
+.gm-stage button:disabled {cursor: default;} .gm-stage .gm-acts button:disabled {opacity: .55;}
+.gm-stage kbd {font: 600 13px/1 inherit; opacity: .8; margin-left: 6px;}
+@media (hover: none) {.gm-stage kbd {display: none;}}
+.gm-stage input {height: 52px; width: min(260px, 100%); border-radius: 999px; border: 0; padding: 0 20px; background: #fff; color: #14141a; font: inherit; font-weight: 700;}
+.gm-stage input::placeholder {color: #5b5b66; font-weight: 500;}
+.gm-foot {display: flex; align-items: center; gap: 12px; width: min(760px, 100%); margin: 0 auto; padding: 4px 16px 10px; min-height: 84px;}
+.gm-foot .gm-pal {width: 66px;} .gm-foot .gm-say {flex: 1; max-width: max-content; border-bottom-left-radius: 4px; text-align: left;}
+.gm-stage .gm-foot > button:last-child:not(.gm-pal) {min-height: 44px; font-weight: 800; padding: 0 6px; margin-left: auto;}
+.gm-up {width: 84px; font-weight: 700; font-size: 14px; overflow-wrap: anywhere;} .gm-up b {display: block;}
+.gm-stage .gm-ring {--c: currentColor; --rest: color-mix(in srgb, currentColor 25%, transparent); --in: var(--g);}
+.gm-main > .gm-ring {width: 150px; height: 150px;}
+
+.gm-deck {position: relative; width: min(300px, 76vw); height: min(390px, 44vh);}
+.gm-card {position: absolute; inset: 0; border-radius: 26px; overflow: hidden; background: #fff; color: #14141a; box-shadow: 0 10px 0 #0000002e; user-select: none; touch-action: none; cursor: grab;}
+.gm-card:has(video) {cursor: auto;}
+.gm-ease {transition: transform .3s, opacity .3s;}
+.gm-under {transform: rotate(4deg) translateY(6px); background: #ffffff80; box-shadow: none;}
+.gm-from {position: absolute; inset: auto 0 0; padding: 30px 14px 12px; background: linear-gradient(#0000, #000c 45%); color: #fff; font-size: 14px; font-weight: 600; text-align: left; pointer-events: none; overflow-wrap: anywhere;}
+.gm-stamp {position: absolute; top: 18px; padding: 4px 14px; border-radius: 10px; font-size: 26px; font-weight: 900; background: #fff; color: #14141a; z-index: 3;}
+.gm-stage .gm-watch {position: absolute; top: 12px; right: 12px; width: 52px; height: 52px; border-radius: 50%; background: #14141a; color: #fff; display: grid; place-items: center; z-index: 2;} .gm-watch svg {width: 22px;}
+.gm-voice {position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; width: 100%; height: 100%; padding: 20px; background: #EAF0FF; color: #14141a;}
+.gm-voice small, .gm-paper small {font-size: 14px; font-weight: 600; line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden;}
+.gm-card .gm-voice {padding-bottom: 72px;} .gm-card .gm-paper {padding-bottom: 80px;}
+.gm-stage .gm-playb {flex: none; width: 80px; height: 80px; border-radius: 50%; background: #14141a; color: #fff; display: grid; place-items: center;} .gm-playb svg {width: 34px;}
+.gm-wave {display: flex; gap: 4px; align-items: center; justify-content: center; height: 52px; max-width: 100%;} .gm-wave i {width: 5px; border-radius: 5px; background: #3B63FB;}
+.gm-on .gm-wave i {animation: gm-wave .5s infinite alternate;}
+.gm-paper {display: grid; align-content: center; width: 100%; height: 100%; padding: 22px; background: #FFF9E8; color: #14141a; font-size: 18px; line-height: 1.4; text-align: left; overflow: hidden; overflow-wrap: anywhere;}
+.gm-paper q {quotes: '“' '”'; display: -webkit-box; -webkit-line-clamp: 9; -webkit-box-orient: vertical; overflow: hidden;}
+.gm-stage mark, .gm mark {background: #FFCB3D; color: #241900; border-radius: 4px; padding: 0 2px;}
+.gm-seg {display: inline-flex; border-radius: 99px; box-shadow: inset 0 0 0 2px currentColor;}
+.gm-stage .gm-seg button {min-height: 44px; padding: 0 16px; border-radius: 99px; font-weight: 700;} .gm-stage .gm-seg [aria-pressed=true] {background: var(--i); color: var(--g);}
+.gm-duo {display: grid; grid-template-columns: 1fr 1fr; gap: 12px; width: 100%;}
+.gm-duo > div {border-radius: 22px; padding: 12px; background: #00000026; display: flex; flex-wrap: wrap; gap: 8px;} .gm-duo b {flex: 1 0 100%;}
+.gm-stage .gm-duo button {flex: 1; min-height: 52px; border-radius: 99px; background: #fff; color: #14141a; font-weight: 800;} .gm-stage .gm-set button {opacity: .6;}
+
+.gm-big {position: relative; width: min(240px, 54vw); height: min(240px, 28vh); min-height: 170px; border-radius: 28px; overflow: hidden; background: #fff;}
+.gm-four {display: grid; grid-template-columns: repeat(auto-fit, minmax(72px, 150px)); justify-content: center; gap: 12px; width: 100%;}
+.gm-stage .gm-four button {border-radius: 20px; overflow: hidden; background: #fff; color: #14141a; font-weight: 800; padding-bottom: 9px; box-shadow: 0 6px 0 #0000002e; overflow-wrap: anywhere;}
+.gm-four i {display: block; aspect-ratio: 1; overflow: hidden; margin-bottom: 7px;}
+.gm-two {display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; width: min(560px, 100%);}
+.gm-stage .gm-two button {position: relative; height: min(340px, 42vh); border-radius: 26px; overflow: hidden; box-shadow: 0 8px 0 #0000002e;}
+.gm-grid {display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px; width: min(440px, 100%, 52vh);}
+.gm-of2 {grid-template-columns: repeat(2, minmax(0, 1fr)); width: min(360px, 100%, 48vh);}
+.gm-stage .gm-grid button {display: block; width: 100%; aspect-ratio: 1; border-radius: 18px; overflow: hidden; position: relative; transition: transform .2s, opacity .2s; background: #fff; color: #14141a;}
+.gm-stage .gm-grid button[aria-pressed=true] {transform: scale(.86) rotate(-5deg);} .gm-grid button[aria-pressed=true] > :first-child {opacity: .35;}
+.gm-grid button[aria-pressed=true]::after {content: ""; position: absolute; inset: 46% 8%; background: #14141a; border-radius: 9px; transform: rotate(-45deg);}
+.gm-grid .gm-voice {padding: 8px; gap: 8px; background: #fff;} .gm-grid .gm-wave {height: 30px;} .gm-grid .gm-voice b {font-size: 14px;}
+.gm-grid .gm-paper {padding: 10px; font-size: 13px; line-height: 1.3;} .gm-grid .gm-paper q {-webkit-line-clamp: 5;}
+.gm-lab {position: absolute; inset: auto 0 0; background: #14141a; color: #fff; font-size: 13px; font-weight: 700; padding: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;}
+.gm-turn {width: min(520px, 100%); gap: 14px 12px;} .gm-turn small {display: block; margin-top: 6px; font-size: 13px; line-height: 1.3;}
+.gm-board {position: relative; width: 100%; height: min(380px, 42vh); min-height: 300px; touch-action: none;}
+.gm-board svg {position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible;}
+.gm-board line {stroke: #1B0F3D; stroke-width: 8; stroke-linecap: round; stroke-dasharray: 2 14;} .gm-board .gm-firm {stroke: #fff; stroke-dasharray: none;}
+.gm-stage .gm-node {position: absolute; transform: translate(-50%, -50%); width: clamp(72px, 18vw, 96px); font-weight: 800; font-size: 14px; line-height: 1.15; user-select: none; touch-action: none; overflow-wrap: anywhere;}
+.gm-node i {display: block; width: 72%; margin: 0 auto 3px; aspect-ratio: 1; border-radius: 50%; overflow: hidden; border: 5px solid #fff; pointer-events: none;}
+.gm-node[aria-pressed=true] i {border-color: #1B0F3D; box-shadow: 0 0 0 4px #fff;} .gm-stage .gm-centre {width: clamp(84px, 20vw, 116px);}
+.gm-stage .gm-acts u {text-decoration-thickness: 2px; text-underline-offset: 3px;}
+.gm-said {display: flex; gap: 14px; align-items: center; justify-content: center; text-align: left; max-width: 560px; overflow-wrap: anywhere;} .gm-small {flex: none; width: 56px; height: 56px;}
+.gm-small .gm-voice {padding: 0; background: none;} .gm-small .gm-wave {display: none;} .gm-stage .gm-small .gm-playb {width: 52px; height: 52px;} .gm-small .gm-playb svg {width: 22px;}
+.gm-stage .gm-line {display: flex; flex-wrap: wrap; gap: 4px 10px; justify-content: center; font-size: clamp(22px, 4.6vw, 34px); line-height: 1.35; font-weight: 800; letter-spacing: -.02em; overflow-wrap: anywhere;}
+.gm-line span {padding: 0 6px; border-radius: 10px;} .gm-line .gm-now {background: #ffffff8c;} .gm-line .gm-asked {background: #fff; box-shadow: inset 0 -5px 0 #33041A;}
+.gm-stage .gm-find {position: relative; width: min(320px, 80vw); height: min(250px, 30vh); min-height: 150px; margin: 0; border-radius: 26px; overflow: hidden; background: #14141a; color: #fff; font-weight: 800; font-size: 19px;}
+.gm-find figcaption {position: absolute; inset: auto 0 0; padding: 8px 14px; background: #14141acc; font-size: 15px;} .gm-open {animation: gm-pop .6s;}
+.gm-story {position: relative; width: min(400px, 100%); height: min(640px, 72vh); border-radius: 28px; overflow: hidden; background: #26262b;}
+.gm-st {position: absolute; inset: auto 14px 16px; background: #fff; color: #14141a; border-radius: 22px; padding: 14px; z-index: 2;} .gm-st h2 {font-size: 22px;} .gm-st p {font-size: 14px; margin: 4px 0 10px; overflow-wrap: anywhere;}
+.gm-stage .gm-story .gm-acts button {background: #14141a; color: #fff; min-height: 46px; padding: 0 18px;} .gm-stage .gm-story .gm-acts .gm-quiet {background: none; color: #14141a;} .gm-story .gm-voice {padding-bottom: 180px;}
+.gm-story video {height: calc(100% - 170px); object-fit: contain;}
+.gm-make {display: grid; gap: 16px; justify-items: center;} .gm-model {width: 150px;} .gm-row {display: flex; gap: 10px; flex-wrap: wrap; justify-content: center;}
+.gm-stage .gm-row button {width: 52px; height: 52px; border-radius: 16px; padding: 5px; background: #ffffff66;} .gm-row svg {width: 100%; height: 100%; display: block;} .gm-stage .gm-row button[aria-pressed=true] {box-shadow: 0 0 0 3px var(--g), 0 0 0 7px var(--i);}
+.gm-make input {text-align: center; font-size: 20px;}
+
+@keyframes gm-pop {0% {transform: scale(.6);} 60% {transform: scale(1.12);}}
+@keyframes gm-nod {30%, 70% {transform: translateY(9%) scaleY(.92);} 50% {transform: translateY(-6%);}}
+@keyframes gm-shake {20%, 60% {transform: rotate(-9deg);} 40%, 80% {transform: rotate(9deg);}}
+@keyframes gm-tilt {50% {transform: rotate(14deg);}}
+@keyframes gm-blink {0%, 95%, 100% {transform: none;} 97% {transform: scaleY(.1);}}
+@keyframes gm-wave {to {height: 16%;}}
+
+@media (max-width: 720px) {
+  .gm-games {grid-template-columns: repeat(2, minmax(0, 1fr));}
+  .gm .gm-games button, .gm .gm-games button:nth-child(n+4) {grid-column: span 1; min-height: 216px; padding-top: 18px;}
+  .gm .gm-games button:first-child {grid-column: 1 / -1;}
+  .gm-games strong {font-size: 22px;} .gm-games strong + span {font-size: 15px;}
+  .gm-faces i, .gm-link i {width: 60px; height: 60px;} .gm-faces i:nth-child(3) {display: none;} .gm-link b {width: 36px;}
+  .gm-cols {grid-template-columns: minmax(0, 1fr);}
+  .gm-stage .gm-acts button {padding: 0 18px;}
+  .gm-stage .gm-four button {font-size: 14px; border-radius: 16px;} .gm-four {gap: 8px; grid-template-columns: repeat(auto-fit, minmax(68px, 1fr));}
+  .gm-who:nth-child(n+8) {display: none;}
+}
+@media (prefers-reduced-motion: reduce) {.gm *, .gm-stage * {animation: none !important; transition: none !important;}}

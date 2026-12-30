@@ -578,6 +578,8 @@ mod tests {
             ..Asked::default()
         };
         assert_eq!(list(&st, &odd, 0, 10).unwrap()["total"], 0);
+        // Windows keeps a file that is still open
+        drop(st);
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }

@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 
 use ocrs::{ImageSource, OcrEngine, OcrEngineParams, TextItem as _};
 
-use crate::scripts::{self, Recognizer};
+use crate::scripts::{self, Reader};
 use crate::{Result, VisionError, models};
 
 /// One line of text on a picture.
@@ -106,7 +106,7 @@ impl Ocr {
     }
 
     /// The lines of text on an image file, each also read by the recognisers of other scripts (ADR-132).
-    pub fn read_file_in(&self, path: &Path, scripts: &[Arc<Recognizer>]) -> Result<Vec<Line>> {
+    pub fn read_file_in(&self, path: &Path, scripts: &[Reader]) -> Result<Vec<Line>> {
         let img = image::open(path)
             .map_err(|e| {
                 VisionError(format!(
@@ -125,7 +125,7 @@ impl Ocr {
         &self,
         rgb: &[u8],
         (w, h): (u32, u32),
-        scripts: &[Arc<Recognizer>],
+        scripts: &[Reader],
     ) -> Result<Vec<Line>> {
         let src = ImageSource::from_bytes(rgb, (w, h))
             .map_err(|e| VisionError(format!("the picture couldn't be used: {e}")))?;
@@ -134,34 +134,41 @@ impl Ocr {
         let words = self.engine.detect_words(&input).map_err(failed)?;
         let lines = self.engine.find_text_lines(&input, &words);
         let read = self.engine.recognize_text(&input, &lines).map_err(failed)?;
-        let mut out = Vec::new();
-        for (k, words) in lines.iter().enumerate() {
-            let latin = read.get(k).and_then(Option::as_ref);
-            let found = if scripts.is_empty() {
+        let boxes: Vec<Option<[u32; 4]>> = lines.iter().map(|l| line_box(l, (w, h))).collect();
+        let scripts = worth_reading(scripts, &boxes, |r, b| {
+            r.recognizer
+                .read_box(rgb, (w, h), b)
+                .is_ok_and(|(t, p)| scripts::best(&[(r.recognizer.script, t, p)]).is_some())
+        });
+        let read_in = |b: [u32; 4]| {
+            let readings: Vec<(&scripts::Script, String, f32)> = scripts
+                .iter()
+                .filter_map(|r| match r.recognizer.read_box(rgb, (w, h), b) {
+                    Ok((t, p)) => Some((r.recognizer.script, t, p)),
+                    Err(e) => {
+                        log::warn!("{e}");
+                        None
+                    }
+                })
+                .collect();
+            scripts::best(&readings)
+        };
+        let mut found = Vec::new();
+        for (k, at) in boxes.iter().enumerate() {
+            let in_script = if scripts.is_empty() {
                 None
             } else {
-                line_box(words, (w, h)).and_then(|b| {
-                    let readings: Vec<(&scripts::Script, String, f32)> = scripts
-                        .iter()
-                        .filter_map(|r| match r.read_box(rgb, (w, h), b) {
-                            Ok((t, p)) => Some((r.script, t, p)),
-                            Err(e) => {
-                                log::warn!("{e}");
-                                None
-                            }
-                        })
-                        .collect();
-                    scripts::best(&readings).map(|(t, _)| (t, b))
-                })
+                at.and_then(|b| read_in(b).map(|(t, s)| (t, s, b)))
             };
-            if let Some((text, [bx, by, bw, bh])) = found {
-                out.push(Line {
+            if let Some((text, script, at)) = in_script {
+                found.push(Found {
                     text,
-                    bbox: fraction(bx as i32, by as i32, bw as i32, bh as i32, w, h),
+                    at: at.map(|v| v as i32),
+                    script: Some(script),
                 });
                 continue;
             }
-            let Some(l) = latin else {
+            let Some(l) = read.get(k).and_then(Option::as_ref) else {
                 continue;
             };
             let text = l.to_string().trim().to_string();
@@ -169,13 +176,129 @@ impl Ocr {
                 continue;
             }
             let r = l.bounding_rect();
-            out.push(Line {
+            found.push(Found {
                 text,
-                bbox: fraction(r.left(), r.top(), r.width(), r.height(), w, h),
+                at: [r.left(), r.top(), r.width(), r.height()],
+                script: None,
             });
         }
-        Ok(out)
+        // (a picture with Latin text only keeps ocrs's lines as they are)
+        if found.iter().any(|f| f.script.is_some()) {
+            found = whole_lines(found, |at| read_in(at.map(|v| v.max(0) as u32)));
+        }
+        Ok(found
+            .into_iter()
+            .map(|f| Line {
+                bbox: fraction(f.at[0], f.at[1], f.at[2], f.at[3], w, h),
+                text: f.text,
+            })
+            .collect())
     }
+}
+
+/// How many of a picture's lines, the widest, are tried in a script it may not have.
+const TRIED: usize = 8;
+
+/// The readers a picture is read with: the ones asked for, and of the guesses those that read one of its widest
+/// lines (`reads`), so a picture without that script costs a few lines more and not every line twice.
+fn worth_reading<'a>(
+    readers: &'a [Reader],
+    boxes: &[Option<[u32; 4]>],
+    reads: impl Fn(&Reader, [u32; 4]) -> bool,
+) -> Vec<&'a Reader> {
+    let mut widest: Vec<[u32; 4]> = boxes.iter().flatten().copied().collect();
+    widest.sort_by_key(|b| std::cmp::Reverse(b[2]));
+    widest.truncate(TRIED);
+    readers
+        .iter()
+        .filter(|r| !r.guess || widest.iter().any(|b| reads(r, *b)))
+        .collect()
+}
+
+/// A line found on a picture: its text, its box in pixels, and the script it was read in (`None`: Latin, by ocrs).
+#[derive(Debug, Clone, PartialEq)]
+struct Found {
+    text: String,
+    at: [i32; 4],
+    script: Option<&'static str>,
+}
+
+/// How much two spans share, as a part of the shorter one.
+fn shared_span(a: i32, a_len: i32, b: i32, b_len: i32) -> f64 {
+    let both = (a + a_len).min(b + b_len) - a.max(b);
+    f64::from(both.max(0)) / f64::from(a_len.min(b_len).max(1))
+}
+
+/// ocrs finds words by the shapes of Latin ones. In other scripts it can find the vowel signs above or below a line
+/// as a line of their own, or one line twice; and a line can come after the one under it. So, on a picture with
+/// another script: two boxes over the same line are read again as one, small boxes inside such a line go, and a
+/// line goes before the ones it stands over. Columns stay as they are (their lines don't share any width).
+fn whole_lines(
+    mut lines: Vec<Found>,
+    read: impl Fn([i32; 4]) -> Option<(String, &'static str)>,
+) -> Vec<Found> {
+    let area = |r: [i32; 4]| f64::from(r[2]) * f64::from(r[3]);
+    let mut i = 0;
+    while i < lines.len() {
+        let mut j = 0;
+        while j < lines.len() {
+            let (a, b) = (lines[i].at, lines[j].at);
+            let wide = shared_span(a[0], a[2], b[0], b[2]);
+            let tall = shared_span(a[1], a[3], b[1], b[3]);
+            if i == j || lines[i].script.is_none() || wide * tall < 0.3 || area(a) < area(b) {
+                j += 1;
+                continue;
+            }
+            // the same line once more, or a piece of it
+            let inside = wide * tall >= 0.7;
+            let x0 = a[0].min(b[0]);
+            let y0 = a[1].min(b[1]);
+            let all = [
+                x0,
+                y0,
+                (a[0] + a[2]).max(b[0] + b[2]) - x0,
+                (a[1] + a[3]).max(b[1] + b[3]) - y0,
+            ];
+            // (two lines that only touch would make a box much taller than either)
+            let one_line = tall >= 0.6 && f64::from(all[3]) <= 1.4 * f64::from(a[3].max(b[3]));
+            if !inside && !one_line {
+                j += 1;
+                continue;
+            }
+            if one_line
+                && all != a
+                && let Some((text, script)) = read(all)
+                && text.chars().count() >= lines[i].text.chars().count()
+            {
+                lines[i] = Found {
+                    text,
+                    at: all,
+                    script: Some(script),
+                };
+            } else if !inside {
+                j += 1;
+                continue;
+            }
+            lines.remove(j);
+            if j < i {
+                i -= 1;
+            }
+            // (its box may be bigger now: look at the others again)
+            j = 0;
+        }
+        i += 1;
+    }
+    let mut out: Vec<Found> = Vec::with_capacity(lines.len());
+    for l in lines {
+        let over = |o: &Found| {
+            l.at[1] + l.at[3] / 2 < o.at[1] && shared_span(l.at[0], l.at[2], o.at[0], o.at[2]) > 0.5
+        };
+        match out.iter().position(over) {
+            Some(k) => out.insert(k, l),
+            None => out.push(l),
+        }
+    }
+    out
 }
 
 /// The box around a line's words in pixels `[x, y, w, h]`, a little bigger than the words (the recognisers were
@@ -209,7 +332,7 @@ mod tests {
     use super::*;
 
     /// Real models on rendered lines: `FUSION_TEST_OCR_MODELS` is a models folder with `ocrs/` and
-    /// `ocr-scripts/`, `FUSION_TEST_OCR_PICTURES` a folder with naskh.png, nastaliq.png, hindi.png and mixed.png.
+    /// `ocr-scripts/`, `FUSION_TEST_OCR_PICTURES` a folder with naskh.png, nastaliq.png, hindi.png, punjabi.png and mixed.png.
     #[test]
     #[ignore = "needs the real models and pictures"]
     fn other_scripts_are_read() {
@@ -221,10 +344,10 @@ mod tests {
         };
         let m = Path::new(&m);
         let ocr = Ocr::shared(&models::dir_in(m.parent().unwrap_or(m)), false).unwrap();
-        let all: Vec<&'static scripts::Script> = scripts::SCRIPTS.iter().collect();
+        let all = scripts::wanted("all", None);
         let recs = scripts::shared(&scripts::dir_in(m), &all, false);
         assert_eq!(recs.len(), scripts::SCRIPTS.len());
-        let read = |name: &str, recs: &[Arc<Recognizer>]| {
+        let read = |name: &str, recs: &[Reader]| {
             ocr.read_file_in(&Path::new(&p).join(format!("{name}.png")), recs)
                 .unwrap()
                 .into_iter()
@@ -238,11 +361,65 @@ mod tests {
         assert!(!read("naskh", &[]).contains("بارش"));
         let hindi = read("hindi", &recs);
         assert!(hindi.contains("बारिश"), "{hindi}");
+        // Punjabi, found by itself in a file nobody said is Punjabi
+        let auto = scripts::shared(&scripts::dir_in(m), &scripts::wanted("auto", None), false);
+        let punjabi = read("punjabi", &auto);
+        assert!(punjabi.contains("ਲਾਹੌਰ ਵਿੱਚ ਮੀਂਹ"), "{punjabi}");
+        assert!(!read("punjabi", &[]).contains("ਮੀਂਹ"));
         let mixed = read("mixed", &recs);
         assert!(
             mixed.contains("Invoice 2026") && mixed.contains("رقم"),
             "{mixed}"
         );
+    }
+
+    fn found(text: &str, at: [i32; 4], script: Option<&'static str>) -> Found {
+        Found {
+            text: text.into(),
+            at,
+            script,
+        }
+    }
+
+    fn texts(v: &[Found]) -> Vec<&str> {
+        v.iter().map(|f| f.text.as_str()).collect()
+    }
+
+    #[test]
+    fn vowel_signs_found_as_a_line_go_and_a_line_found_twice_is_read_once() {
+        let pa = Some("gurmukhi");
+        let lines = vec![
+            found("~555", [39, 20, 1385, 18], None),
+            found("ਵਿਸ਼ਾ ਸੁਣਾਏ", [26, 12, 1594, 97], pa),
+            found("ਵਿਸ਼ਾ ਸੁਣਾਏਗਾ", [33, 33, 1669, 66], pa),
+            found("Total 40", [30, 200, 300, 60], None),
+        ];
+        let out = whole_lines(lines, |at| {
+            assert_eq!(at, [26, 12, 1676, 97]);
+            Some(("ਵਿਸ਼ਾ ਸੁਣਾਏਗਾ।".into(), "gurmukhi"))
+        });
+        assert_eq!(texts(&out), ["ਵਿਸ਼ਾ ਸੁਣਾਏਗਾ।", "Total 40"]);
+        assert_eq!(out[0].at, [26, 12, 1676, 97]);
+    }
+
+    #[test]
+    fn a_line_goes_before_those_under_it_and_columns_stay() {
+        let pa = Some("gurmukhi");
+        let none = |_: [i32; 4]| None;
+        // two columns, the left one's first line found last
+        let lines = vec![
+            found("L2", [10, 135, 400, 70], pa),
+            found("L3", [10, 260, 400, 70], pa),
+            found("R1", [600, 10, 400, 70], pa),
+            found("L1", [10, 10, 300, 70], pa),
+        ];
+        assert_eq!(texts(&whole_lines(lines, none)), ["L1", "L2", "L3", "R1"]);
+        // lines set close, whose boxes touch, are two lines
+        let close = vec![
+            found("one", [10, 10, 400, 70], pa),
+            found("two", [10, 62, 400, 70], pa),
+        ];
+        assert_eq!(texts(&whole_lines(close, none)), ["one", "two"]);
     }
 
     #[test]

@@ -49,9 +49,10 @@ pub const ROUTES: [&str; 14] = [
 ];
 
 /// The kinds of thing a collection holds, in the order pages show them.
-pub const TYPES: [&str; 12] = [
+pub const TYPES: [&str; 13] = [
     "recording",
     "video",
+    "clip",
     "picture",
     "document",
     "page",
@@ -262,6 +263,16 @@ impl Shelf {
             };
             let kind = opt_text(&d, "kind");
             let title = opt_text(&d, "name");
+            // (a clip plays where it is: its recording, from when to when)
+            let clip = match target.strip_prefix('k').and_then(|n| n.parse().ok()) {
+                Some(id) => fusion_reads::moments::get(st, id)?
+                    .map_or(Value::Null, |k| to_json(&Py::Dict(k))),
+                None => Value::Null,
+            };
+            let length = clip["t1"]
+                .as_f64()
+                .zip(clip["t0"].as_f64())
+                .map(|(b, a)| b - a);
             things.push(Thing {
                 kind: TYPES
                     .iter()
@@ -270,9 +281,15 @@ impl Shelf {
                     .unwrap_or("topic"),
                 card: Some(json!({
                     "ref": target, "title": title, "name": title, "href": opt_text(&d, "href"),
-                    "description": if kind == "topic" { opt_text(&d, "detail") } else { String::new() },
+                    "description": match kind.as_str() {
+                        "topic" => opt_text(&d, "detail"),
+                        "clip" => clip["note"].as_str().unwrap_or_default().to_string(),
+                        _ => String::new(),
+                    },
                     "people": [], "snippets": [], "labels": [], "image": Value::Null,
+                    "duration": length, "clip": clip,
                 })),
+                duration: length,
                 name: title.clone(),
                 title,
                 target,

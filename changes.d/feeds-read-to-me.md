@@ -1,0 +1,1 @@
+- Ask and the assistant can read and sum up a post from the sites you follow, also one that is only listed and not kept in your library ("what does the latest post say?").

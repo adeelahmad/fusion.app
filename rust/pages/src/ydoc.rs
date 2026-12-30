@@ -511,3 +511,95 @@ pub fn titled(state: &[u8], title: &str) -> Result<Vec<u8>> {
     }
     Ok(txn.encode_state_as_update_v1(&StateVector::default()))
 }
+
+/// Every text people wrote in the page's blocks: paragraphs, lists, code, tables' titles and cells. Not its title.
+fn texts<T: ReadTxn>(txn: &T) -> Vec<yrs::TextRef> {
+    let Some(blocks) = txn.get_map("blocks") else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    for (_, b) in blocks.iter(txn) {
+        let Out::YMap(b) = b else { continue };
+        for key in ["prop:text", "prop:title"] {
+            if key == "prop:title" && word(&b, txn, "sys:flavour").as_deref() == Some("affine:page")
+            {
+                continue;
+            }
+            if let Some(Out::YText(t)) = b.get(txn, key) {
+                out.push(t);
+            }
+        }
+        let Some(Out::YMap(rows)) = b.get(txn, "prop:cells") else {
+            continue;
+        };
+        for (_, row) in rows.iter(txn) {
+            let Out::YMap(row) = row else { continue };
+            for (_, cell) in row.iter(txn) {
+                if let Out::YMap(cell) = cell
+                    && let Some(Out::YText(t)) = cell.get(txn, "value")
+                {
+                    out.push(t);
+                }
+            }
+        }
+    }
+    out
+}
+
+/// How often the page says these words, each time within one paragraph.
+pub fn count(state: &[u8], find: &str) -> Result<usize> {
+    let doc = open(state)?;
+    let txn = doc.transact();
+    Ok(texts(&txn)
+        .iter()
+        .map(|t| t.get_string(&txn).matches(find).count())
+        .sum())
+}
+
+/// The page with these words for those, wherever it says them, by the edits an editor would make. The new words look
+/// as the first of the old ones did.
+pub fn swapped(state: &[u8], find: &str, with: &str) -> Result<Vec<u8>> {
+    let doc = open(state)?;
+    let mut txn = doc.transact_mut();
+    for t in texts(&txn) {
+        let said = t.get_string(&txn);
+        let mut places: Vec<(usize, Attrs)> = Vec::new();
+        for (at, _) in said.match_indices(find) {
+            let mut from = 0;
+            let mut look = Attrs::new();
+            for d in t.diff(&txn, YChange::identity) {
+                let Out::Any(Any::String(w)) = &d.insert else {
+                    continue;
+                };
+                if at < from + w.len() {
+                    look = d.attributes.as_deref().cloned().unwrap_or_default();
+                    break;
+                }
+                from += w.len();
+            }
+            places.push((at, look));
+        }
+        // (from the end, so the places before stay where they are)
+        for (at, look) in places.into_iter().rev() {
+            t.remove_range(&mut txn, at as u32, find.len() as u32);
+            if !with.is_empty() {
+                t.insert_with_attributes(&mut txn, at as u32, with, look);
+            }
+        }
+    }
+    Ok(txn.encode_state_as_update_v1(&StateVector::default()))
+}
+
+/// Whether something is drawn on the page's canvas.
+pub fn drawn(state: &[u8]) -> Result<bool> {
+    let doc = open(state)?;
+    let txn = doc.transact();
+    let Some(blocks) = txn.get_map("blocks") else {
+        return Ok(false);
+    };
+    Ok(blocks.iter(&txn).any(|(_, b)| {
+        let Out::YMap(b) = b else { return false };
+        matches!(b.get(&txn, "prop:elements"), Some(Out::YMap(e))
+            if matches!(e.get(&txn, "value"), Some(Out::YMap(v)) if v.len(&txn) > 0))
+    }))
+}

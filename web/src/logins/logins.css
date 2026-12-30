@@ -1,0 +1,14 @@
+.fu-loginform { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; margin-top: 12px; max-width: 560px; }
+.fu-loginform > :not(button) { width: 100%; }
+.fu-loginform p, .fu-loginnote { margin: 0; line-height: 1.5; color: var(--fu-ink-2); }
+.fu-loginform .fu-btn { overflow-wrap: anywhere; text-align: left; }
+.fu-loginunlock { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; }
+.fu-loginunlock > :first-child:not(:only-child) { flex: 0 1 280px; }
+.fu-placelist .fu-loginlist, .fu-loginlist { margin: 12px 0 0; padding: 0; list-style: none; border-bottom: 1px solid var(--fu-line); }
+.fu-loginpick > p { margin: 0 0 12px; line-height: 1.5; }
+li.fu-row .fu-rowbody > .fu-placeacts { margin-top: 10px; }
+.fu-loginend { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+@media (max-width: 700px) {
+  li.fu-row:has(> .fu-rowend > .fu-loginend) { grid-template-columns: auto minmax(0, 1fr); }
+  li.fu-row > .fu-rowend:has(> .fu-loginend) { grid-column: 2; text-align: left; }
+}

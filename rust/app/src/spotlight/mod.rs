@@ -279,8 +279,15 @@ const DO: &[(&str, &str, &str, &str, &str)] = &[
         "new-chat",
         "New chat",
         "ask ai start a conversation question",
-        "/ask",
-        "assistant",
+        "/chats",
+        "chats",
+    ),
+    (
+        "import-chats",
+        "Import chats",
+        "import bring in chatgpt claude gemini export conversations",
+        "/chats?do=import-chats",
+        "chats",
     ),
     (
         "assistant",
@@ -520,7 +527,59 @@ fn people(st: &Store, t: &Typed, out: &mut Found) {
                 count(heard, "recording")
             ));
         }
+        // how to reach them is what a name is often typed for (ADR-203)
+        if let Some(at) = reached(st, v["id"].as_i64().unwrap_or(0)) {
+            v["detail"] = json!(format!("{}, {at}", text(&v["detail"])));
+        }
     }
+}
+
+/// A contact's first number, else its first address.
+fn reached(st: &Store, voice: i64) -> Option<String> {
+    let cards = rows(
+        st,
+        "SELECT brief FROM contact_cards WHERE voice_id = ? AND gone IS NULL AND grp = 0 ORDER BY id",
+        &[Py::Int(voice.into())],
+    );
+    let all: Vec<Value> = cards
+        .iter()
+        .filter_map(|r| serde_json::from_str::<Value>(&s(r, "brief")).ok())
+        .flat_map(|v| v["fields"].as_array().cloned().unwrap_or_default())
+        .collect();
+    ["phone", "email"].iter().find_map(|k| {
+        all.iter()
+            .find(|f| f["kind"] == *k)
+            .and_then(|f| f["value"].as_str())
+            .map(str::to_string)
+    })
+}
+
+/// Companies in the contacts, and whose number or address was typed whole.
+fn contacts(st: &Store, t: &Typed, out: &mut Found) {
+    let mut list = Vec::new();
+    for r in rows(
+        st,
+        "SELECT id, name FROM contact_cards WHERE voice_id IS NULL AND gone IS NULL AND grp = 0",
+        &[],
+    ) {
+        let (id, name) = (n(&r, "id"), s(&r, "name"));
+        list.push((t.score(&name), json!({
+            "key": format!("contact:{id}"), "kind": "contact", "group": "Contacts", "title": name, "icon": "people",
+            "detail": "Contact", "href": format!("/contacts/k{id}"),
+        })));
+    }
+    let digits: String = t.words().concat();
+    if digits.len() >= 7 && digits.bytes().all(|b| b.is_ascii_digit()) {
+        for (key, name) in
+            fusion_contacts::store::by_value(st, "phone", &digits).unwrap_or_default()
+        {
+            list.push((98.0, json!({
+                "key": format!("reach:{key}"), "kind": "contact", "group": "Contacts", "title": name, "icon": "people",
+                "detail": "Their number", "href": format!("/contacts/{key}"),
+            })));
+        }
+    }
+    out.best(list, EACH);
 }
 
 /// Topics, places, organisations and people who are only talked about, from the graph, by any name they go by.
@@ -586,7 +645,14 @@ fn sorted_by_you(st: &Store, t: &Typed, out: &mut Found) {
     out.best(list, EACH);
 }
 
-/// Your to-dos, the days you remember, and emails that aren't files of their own (ADR-197).
+/// "Friday 8 January 2027", as an event's day is said.
+fn when(day: &str) -> String {
+    fusion_calendar::zone::day(day)
+        .map(|d| d.format("%A %-d %B %Y").to_string())
+        .unwrap_or_default()
+}
+
+/// Your to-dos, your calendars' events, the days you remember, and emails that aren't files of their own (ADR-197).
 fn kept(st: &Store, t: &Typed, out: &mut Found) {
     let words = t.words();
     if words.is_empty() {
@@ -615,6 +681,51 @@ fn kept(st: &Store, t: &Typed, out: &mut Found) {
             "detail": if done { "To-do, done" } else { "To-do" }, "href": format!("/todos/{id}"),
         })));
     }
+    out.best(list, EACH);
+    // (the chats: with the AI here, and those brought in from other apps)
+    let mut list = Vec::new();
+    for r in rows(
+        st,
+        &format!(
+            "SELECT id, title, updated FROM chats WHERE media_id IS NULL AND collection_id IS NULL AND {} \
+             AND EXISTS (SELECT 1 FROM chat_messages m WHERE m.chat_id = chats.id) ORDER BY updated DESC LIMIT 20",
+            has("title")
+        ),
+        &args,
+    ) {
+        let (id, name) = (
+            n(&r, "id"),
+            one_line(&fusion_reads::pages::plain(&s(&r, "title"))),
+        );
+        list.push((t.score(&name).max(ENOUGH + 3.0), json!({
+            "key": format!("chat:{id}"), "kind": "chat", "group": "Chats", "title": name, "icon": "chats", "detail": "Chat",
+            "dated": fusion_reads::py::number(db::at(&r, "updated")), "href": format!("/chats/{id}"),
+        })));
+    }
+    out.best(list, EACH);
+    let now = fusion_calendar::zone::now();
+    let list = rows(
+        st,
+        &format!(
+            "SELECT id, title, calendar_name, place, day, clock, start FROM calendar_events WHERE shown = 1 AND {} \
+             ORDER BY start < {now}, abs(start - {now}), id LIMIT 20",
+            has("title || ' ' || people || ' ' || place")
+        ),
+        &args,
+    )
+    .iter()
+    .map(|r| {
+        let (id, name, day) = (s(r, "id"), s(r, "title"), s(r, "day"));
+        let over = n(r, "start") < now;
+        // (what's to come before what's over)
+        let score = of_names(t, [name.as_str(), &s(r, "place")]).max(ENOUGH + 4.0) - if over { 3.0 } else { 0.0 };
+        (score, json!({
+            "key": format!("event:{id}"), "kind": "event", "group": "Events", "title": name, "icon": "calendar",
+            "detail": format!("{}{}", when(&day), match s(r, "clock") { c if c.is_empty() => c, c => format!(", {c}") }),
+            "href": format!("/calendar?event={id}"),
+        }))
+    })
+    .collect();
     out.best(list, EACH);
     let list = rows(
         st,
@@ -837,7 +948,7 @@ fn more(t: &Typed, q: &str, first: &mut Found) -> Vec<Value> {
     }
     let e = percent(q);
     let mut ask = json!({"key": "ask", "kind": "ask", "group": "More", "title": format!("Ask Fusion: {q}"), "icon": "assistant",
-           "detail": "An answer from your files", "href": format!("/ask?q={e}&do=ask")});
+           "detail": "An answer from your files", "href": format!("/chats?q={e}&do=ask")});
     let mut agent = json!({"key": "agent", "kind": "agent", "group": "More", "title": "Let the assistant do it", "icon": "bolt",
            "detail": "It asks before it changes things", "about": "The assistant does it with Fusion's own actions. What it asks \
            you first is set by its permission mode.", "href": "!agent", "text": q});
@@ -946,6 +1057,7 @@ fn names(api: &Arc<Api>, q: &str, today: Day) -> Result<Value> {
         actions(&t, &mut out);
         app(&t, &lists(api), &mut out);
         people(&st, &t, &mut out);
+        contacts(&st, &t, &mut out);
         things(&st, &t, &mut out);
         sorted_by_you(&st, &t, &mut out);
         titled(&st, &t, &mut out);
@@ -1037,6 +1149,7 @@ fn mentionable(api: &Arc<Api>, q: &str, today: Day) -> Result<Value> {
         }
     } else {
         people(&st, &t, &mut out);
+        contacts(&st, &t, &mut out);
         things(&st, &t, &mut out);
         sorted_by_you(&st, &t, &mut out);
         titled(&st, &t, &mut out);

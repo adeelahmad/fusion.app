@@ -63,7 +63,8 @@ computer.
 | Sync between your devices | **Off** | Sealed with your passphrase before it reaches the shared folder. |
 | Screen recording | **Off** | Password managers and private browser windows are left out by default (cut out of the picture on macOS 15 and later, a pause elsewhere); old captures are deleted after the days you set. |
 | Microphone in screen recording | **Off** | A separate switch. |
-| Inferring emotion, age, gender or other personal traits from faces or voices | **Never** | Fusion has no node for it and won't add one. |
+| Guessing gender and feelings from faces and voices | On | Models on this computer only. Each guess is marked "not confirmed yet" until you answer, can be corrected, and never leaves this computer unless you send it. Switch either off in **To review › What Fusion found**. |
+| Guessing age, origin, health, beliefs or any other personal trait from faces or voices | **Never** | Fusion has no node for it and won't add one. |
 | Cloud AI, Telegram, the tunnel for AI apps and for opening Fusion from anywhere, remote training, email accounts, storage remotes | **Off** | Each needs you to add it. |
 
 Recording other people can be regulated where you live (consent to record calls and meetings, biometric data

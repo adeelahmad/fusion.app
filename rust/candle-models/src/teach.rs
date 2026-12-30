@@ -14,7 +14,7 @@ use std::collections::HashMap;
 use std::path::Path;
 
 use candle_core::backend::BackendStorage;
-use candle_core::quantized::QMatMul;
+use candle_core::quantized::{QMatMul, gguf_file};
 use candle_core::{
     CpuStorage, CustomOp1, DType, Device, Layout, MetalStorage, Module, Shape, Storage, Tensor, Var,
 };
@@ -507,6 +507,36 @@ fn thinned(all: Vec<(Vec<u32>, usize)>, most: usize) -> Vec<(Vec<u32>, usize)> {
             take
         })
         .collect()
+}
+
+/// The memory teaching the model at `weights` takes at its busiest, in bytes, for examples of so many tokens in all.
+/// Measured on Linux with [`Plan::default`] on Qwen2.5 1.5B (5.8 GB light, 8 GB otherwise, for few examples) and
+/// Qwen3 4B (10.6 GB light for few, 13.3 GB for [`MOST_TOKENS`]): the file, five and a half times the table of
+/// words (what one pass keeps to go back through grows with the model's width as that does), what's kept of the
+/// examples, and unless it's light the learning layers' plain numbers.
+pub fn room(weights: &Path, tokens: usize, light: bool) -> Result<u64> {
+    let io = |e: std::io::Error| Error(format!("{}: {e}", weights.display()));
+    let mut file = std::fs::File::open(weights).map_err(io)?;
+    let size = file.metadata().map_err(io)?.len();
+    let ct = gguf_file::Content::read(&mut file)?;
+    let sizes = Sizes::of(&ct)?;
+    let from = sizes.layers.saturating_sub(Plan::default().layers);
+    let plain = |t: &gguf_file::TensorInfo| t.shape.elem_count() as u64 * 4;
+    let words = ct.tensor_infos.get("token_embd.weight").map_or(0, plain);
+    // (and an eighth more held aside to check with)
+    let kept = (tokens.min(MOST_TOKENS) * 9 / 8 * sizes.hidden * 4) as u64;
+    let layers: u64 = ct
+        .tensor_infos
+        .iter()
+        .filter(|(name, _)| {
+            name.strip_prefix("blk.")
+                .and_then(|n| n.split('.').next()?.parse::<usize>().ok())
+                .is_some_and(|n| n >= from)
+        })
+        .map(|(_, t)| plain(t))
+        .sum();
+    let faster = if light { 0 } else { layers + words };
+    Ok(size + words * 11 / 2 + kept + faster)
 }
 
 /// The error a stopped training ends with.
@@ -1090,6 +1120,23 @@ mod tests {
             )
             .is_err()
         );
+        Ok(())
+    }
+
+    #[test]
+    fn says_what_memory_it_takes() -> Result<()> {
+        let dir = tiny::dir("room")?;
+        let w = tiny::weights(&dir)?;
+        let few = room(&w, 100, true)?;
+        assert!(few > std::fs::metadata(&w).map_or(0, |m| m.len()));
+        assert!(room(&w, 100, false)? > few, "the faster way keeps more");
+        assert!(room(&w, 10_000, true)? > few, "more examples keep more");
+        assert_eq!(
+            room(&w, MOST_TOKENS, true)?,
+            room(&w, MOST_TOKENS * 3, true)?,
+            "no more are read than that"
+        );
+        assert!(room(&dir.join("nothing"), 100, true).is_err());
         Ok(())
     }
 

@@ -67,7 +67,9 @@ a Mac, System Settings does it.
 
 ## From a browser
 
-**Capture › Send to Fusion › From a web page** has a bookmark to drag to your bookmarks bar. Press it on any page to
+The [browser extension](browser.md) saves a page as you see it, what you selected, or one part of it.
+
+Without it, **Capture › Sent to Fusion › From a web page** has a bookmark to drag to your bookmarks bar. Press it on any page to
 send the page, with the words you've selected. On an Android phone, where Fusion is added to the home screen, Fusion is
 in the browser's own Share menu.
 

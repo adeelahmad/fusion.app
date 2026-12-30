@@ -154,6 +154,7 @@ impl AskTools {
             note: &note,
             pages_left: 0,
             wide: false,
+            wary: false,
         };
         let mut cited = fusion_ask::tools::Cited::default();
         let (text, _) = fusion_ask::tools::run(&cx, &mut cited, name, args).await;
@@ -240,6 +241,13 @@ impl fusion_mcp::tools::RecordingTools for AskTools {
         specs
     }
 
+    fn using(&self, name: &str) {
+        // (an action is marked where it's done, under the app's name)
+        if !fusion_mcp::actions::is_action(name) {
+            crate::marks::outside(name);
+        }
+    }
+
     async fn call(&self, name: &str, args: &Value) -> Result<String, String> {
         let (spaces, open) = self.spaces();
         let (picked, args) = namespace_of(args, &spaces);
@@ -278,6 +286,9 @@ pub async fn start(env: &Env, host: &str, port: u16) -> Option<Arc<Mcp>> {
             env: env.clone(),
             reach: Arc::default(),
         })),
+        actions: Some(Arc::new(crate::assistant::apps::Apps::new(
+            crate::assistant::shared(&crate::assistant::home()),
+        ))),
         version: fusion_config::VERSION.to_string(),
         log: Arc::new(|m: &str| fusion_reads::logs::info(m)),
         find: Arc::new(|name: &str| {
@@ -377,6 +388,14 @@ async fn oauth_answer(State(s): State<McpState>, m: Method, h: HeaderMap, b: Byt
     }
 }
 
+async fn oauth_act(State(s): State<McpState>, m: Method, h: HeaderMap, b: Bytes) -> Response {
+    guarded!(s, m, h);
+    match serde_json::from_slice::<Value>(&b) {
+        Ok(v @ Value::Object(_)) => answer(s.mcp.oauth_act(&v).await),
+        _ => fail(StatusCode::BAD_REQUEST, "expected a JSON object"),
+    }
+}
+
 async fn oauth_disconnect(
     State(s): State<McpState>,
     m: Method,
@@ -439,6 +458,7 @@ pub fn router(state: McpState) -> Router<Original> {
             "/api/mcp/oauth/answer",
             post(oauth_answer).fallback(other_method),
         )
+        .route("/api/mcp/oauth/act", post(oauth_act).fallback(other_method))
         .route(
             "/api/mcp/oauth/disconnect",
             post(oauth_disconnect).fallback(other_method),

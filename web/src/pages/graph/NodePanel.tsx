@@ -22,6 +22,7 @@ import {LinkEditor, LinkFacts} from '../../fields/fields';
 import More from '@react-spectrum/s2/icons/More';
 import Close from '@react-spectrum/s2/icons/Close';
 import {del, get, patch, post, useApi} from '../../api';
+import {NotYet} from '../../found/NotYet';
 import {MentionArea} from '../../mention/MentionArea';
 import {clock, date as fmtDate, duration as fmtDuration} from '../../format';
 import {ShapeIcon, TYPES, TYPE_LABEL, useTypeColor} from '../../components/GraphView';
@@ -191,6 +192,7 @@ function EntityPanel({e, onSelect, onChanged, asPerson}: {e: EntityDetail; onSel
           </MenuTrigger>
         </div>
       )}
+      {!asPerson && <NotYet entity={x} onDone={onChanged} />}
       {!asPerson && (
         <Picker label="Type" size="S" selectedKey={x.type} onSelectionChange={k => k && k !== x.type &&
           act(() => patch(`/api/graph/entities/${x.id}`, {type: String(k)}), onChanged)} styles={style({width: 200})}>

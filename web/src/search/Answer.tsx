@@ -124,7 +124,7 @@ export function Answer({asked}: {asked: Record<string, string>}) {
       )}
       {end && (
         <div className="fu-answeracts">
-          <a className="fu-btn fu-on" href={`/ask${qs({q: asked.q})}`} onClick={e => go(e, `/ask${qs({q: asked.q})}`)}>Ask a follow-up</a>
+          <a className="fu-btn fu-on" href={`/chats${qs({q: asked.q})}`} onClick={e => go(e, `/chats${qs({q: asked.q})}`)}>Ask a follow-up</a>
           {words && <button type="button" className="fu-answerlink" onClick={() => (speaking ? stopSpeaking() : speakReply(speakableText(words.replace(/\[[\d,\s]+\]/g, ''))))}>{speaking ? 'Stop reading' : 'Read aloud'}</button>}
           {['failed', 'getting_ready', 'stopped'].includes(end.status) && <button type="button" className="fu-answerlink" onClick={() => setForced(n => n + 1)}>Try again</button>}
           {['no_model', 'failed'].includes(end.status) && <a className="fu-answerlink" href="/settings#search-answers" onClick={e => go(e, '/settings#search-answers')}>Pick a model</a>}

@@ -1907,6 +1907,19 @@ pub fn disk_free(d: &Path) -> Option<u64> {
     }
 }
 
+/// `shutil.disk_usage(d).total`.
+pub fn disk_total(d: &Path) -> Option<u64> {
+    #[cfg(unix)]
+    {
+        let st = nix::sys::statvfs::statvfs(d).ok()?;
+        Some(st.blocks() as u64 * st.fragment_size() as u64)
+    }
+    #[cfg(not(unix))]
+    {
+        fusion_config::win::disk_total(d)
+    }
+}
+
 /// `mirror_free(cfg)`: free space on the mirror's disk.
 pub fn mirror_free(c: &Ctx) -> u64 {
     let d = mirror_dir(c);

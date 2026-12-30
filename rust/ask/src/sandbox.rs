@@ -30,6 +30,25 @@ pub use fusion_sandbox::{Exec, ExecFuture, HostShell, IMAGE, Mount, Output, Plac
 pub struct Sandbox {
     pub plan: Plan,
     pub exec: Arc<dyn Exec>,
+    /// Its attachments, readable until the last of these is dropped.
+    #[expect(dead_code, reason = "held for what dropping it does")]
+    opened: Option<Arc<Readable>>,
+}
+
+/// A conversation's attachments while a shell may read them; locked again after, when the library is.
+struct Readable(PathBuf);
+
+impl Readable {
+    fn new(dir: &Path) -> std::io::Result<Readable> {
+        fusion_crypt::door::leave_open(dir)?;
+        Ok(Readable(dir.to_path_buf()))
+    }
+}
+
+impl Drop for Readable {
+    fn drop(&mut self) {
+        let _ = fusion_crypt::door::lock_up(&self.0);
+    }
 }
 
 /// The microVM on this machine, when this build has it (`--features sandbox`).
@@ -77,7 +96,7 @@ impl Sandbox {
         home: &Path,
     ) -> Result<Sandbox, String> {
         let home = std::fs::canonicalize(home).unwrap_or_else(|_| home.to_path_buf());
-        let mut mounts = Vec::new();
+        let (mut mounts, mut opened) = (Vec::new(), None);
         let mut taken: Vec<String> = vec!["attachments".into()];
         for (label, real) in folders {
             if home.starts_with(real) || real.starts_with(&home) {
@@ -94,6 +113,12 @@ impl Sandbox {
             mounts.push(Mount::new(real.clone(), format!("/work/{name}"), write));
         }
         if let Some(a) = attachments {
+            // (a shell in there knows nothing of Fusion's lock: they're readable while it may run)
+            if fusion_crypt::door::has_key() {
+                let r = Readable::new(a)
+                    .map_err(|e| format!("the attachments can't be opened: {e}"))?;
+                opened = Some(Arc::new(r));
+            }
             mounts.push(Mount::read(a, "/work/attachments"));
         }
         std::fs::create_dir_all(bridge.join("bin"))
@@ -111,12 +136,13 @@ impl Sandbox {
                 bridge: Some(bridge),
                 labels: vec![
                     ("fusion.by".into(), "chat".into()),
-                    ("fusion.what".into(), format!("Ask chat {chat_id}'s shell")),
+                    ("fusion.what".into(), format!("Chat {chat_id}'s shell")),
                     ("fusion.chat".into(), chat_id.to_string()),
                 ],
                 ..Plan::default()
             },
             exec,
+            opened,
         })
     }
 

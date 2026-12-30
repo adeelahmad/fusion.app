@@ -8,7 +8,7 @@ Fusion learns from your corrections. Open **Teach › Models in use**. There is 
 | **Search by meaning** | "Similar?" answers on Same or not? › Passages, and your similarity sets | An embedding adapter, on this computer | Pairs AUC |
 | **Reranking** | Picks on **Which passage answers?** | An embedding adapter, on this computer, from your picks and passage answers | How often your picked passage comes first |
 | **Speech model** | Lines you corrected or picked for the speech dataset | A Whisper LoRA, in Fusion's VM (or a node's, or a compute plugin's) | Word accuracy (1 − WER) on recordings it never saw |
-| **Ask** | Requests you pick from your own conversations | Fusion's own chat model, on this computer, to do what you ask for in one go | Requests done right that it never saw |
+| **Chats** | Requests you pick from your own conversations | Fusion's own chat model, on this computer, to do what you ask for in one go | Requests done right that it never saw |
 | **Cheap model** | Picks on **Better answer?** | A fine-tune of the cheap model, on a fine-tuning plugin | Overlap with your chosen answers it never saw (F1) |
 
 ![The Learning page after a turn: the new faces model scores 1.000 on held-out answers against 0.889 for the one in use (the demo's invented faces)](../screenshots/brochure/learning.jpg)
@@ -36,11 +36,12 @@ keeps what is in use and says so; the run stays in the history, and you can stil
 
 ## Ask's own model
 
-Ask can do things in Fusion for you. With Fusion's own model, that works for one simple thing at a time. This loop teaches
-that model to turn what you say into the right actions, several in one request too.
+Ask can do things in Fusion for you. Fusion's own model comes taught for that, from practice requests made from Fusion's
+own actions. This loop teaches it from your requests too, and the new one is used only when it does better than the one
+that came with Fusion.
 
-1. Open **Teach › Models in use** and find **Ask**. Press **Pick requests**.
-2. Tick the requests that Ask got right, and press **Teach with …**. Each shows what Ask did. They go in the dataset
+1. Open **Teach › Models in use** and find **Chats**. Press **Pick requests**.
+2. Tick the requests that Chats got right, and press **Teach with …**. Each shows what Chats did. They go in the dataset
    **Requests to Ask** on the Datasets page, where you can put one right or drop it.
 3. Press **Run now**, or leave it to the loop. The first training reads several hundred practice requests too, which
    Fusion makes from its own actions. It can take an hour or more, and you can keep working. When you pause Fusion, it puts
@@ -54,10 +55,11 @@ Good to know:
 - Requests that an online AI answered aren't listed when its terms may not allow teaching another model with its
   answers.
 - What you didn't say is never made up: Ask asks for what's missing. Steps that need your OK still ask.
-- A model is taught for the one Ask uses. When you pick another model for Ask, that one works as it did before, until it's
-  taught too.
-- On a computer with 12 GB of memory or more, the models you can pick in Ask include **Fusion's larger model**. It's a
-  2.5 GB download, made once, and it is slower.
+- A model is taught for the one Chats uses. When you pick Fusion's larger model for Chats, it does one simple thing at a time
+  until it's taught too.
+- On a computer with 12 GB of memory or more, the models you can pick in Chats include **Fusion's larger model**. It's a
+  2.5 GB download, made once, and it is slower. Teaching it takes 13 GB of memory while it runs; teaching the smaller one
+  takes about 7.5 GB. If Fusion's memory limit is below that, it says so and doesn't start.
 
 ## Running by itself
 

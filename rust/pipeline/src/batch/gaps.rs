@@ -131,6 +131,9 @@ impl Batch {
             .collect();
         let lines = G::only_new(&have.covered, lines);
         let added = G::merge(&store, have.media_id, &lines)?;
+        if added > 0 {
+            self.keep_doubts(&store, src, have.media_id, info, true);
+        }
         G::mark_filled(&store, have.media_id, added)?;
         fusion_reads::catalog::touch(&store, have.media_id, None)?;
         fusion_reads::db::commit(&store)?;

@@ -164,6 +164,11 @@ impl Guard {
                 message: "fusion: this server only answers to localhost",
             });
         }
+        // another app asking the library (ADR-211): its own key is the check, in askers.rs. A web page can't send a key
+        // to another address without being let to first, and it isn't.
+        if crate::askers::is_call(path) {
+            return Ok(());
+        }
         if *method != Method::GET && *method != Method::HEAD && !marks_a_change(headers) {
             return Err(Denied {
                 status: StatusCode::FORBIDDEN,
@@ -174,6 +179,11 @@ impl Guard {
             (*method == Method::GET || *method == Method::HEAD || *method == Method::OPTIONS)
                 && (path.starts_with("/iiif/") || path.starts_with("/public/"));
         if public || path == "/api/login" {
+            return Ok(());
+        }
+        // the browser extension's (ADR-208): its own key is the check, in browsers.rs. The Host and X-Fusion were looked
+        // at above, so no web page can make these calls.
+        if crate::browsers::is_call(path) {
             return Ok(());
         }
         let token = std::fs::read_to_string(&self.token_file)
@@ -257,6 +267,34 @@ mod tests {
             assert!(g.check_at(&m, &h, p).is_err(), "{m} {p}");
         }
         assert!(g.check_at(&Method::GET, &h, "/phone/v1/hello").is_ok());
+        // the browser extension brings its own key, for its own calls on this computer only (ADR-208)
+        assert!(g.check_at(&Method::GET, &h, "/browser/v1/me").is_err());
+        let mut b = HeaderMap::new();
+        b.insert(header::HOST, "127.0.0.1:8767".parse().unwrap());
+        assert!(g.check_at(&Method::GET, &b, "/browser/v1/me").is_ok());
+        assert!(g.check_at(&Method::POST, &b, "/browser/v1/send").is_err());
+        for p in [
+            "/browser/v1/",
+            "/browser/v1/send/x",
+            "/browser/v2/me",
+            "/api/files",
+        ] {
+            assert!(g.check_at(&Method::GET, &b, p).is_err(), "{p}");
+        }
+        b.insert("x-fusion", "1".parse().unwrap());
+        assert!(g.check_at(&Method::POST, &b, "/browser/v1/send").is_ok());
+        // so does another app that asks the library, by this computer's own name only (ADR-211)
+        assert!(
+            g.check_at(&Method::POST, &h, "/library/v1/chat/completions")
+                .is_err()
+        );
+        let mut a = HeaderMap::new();
+        a.insert(header::HOST, "localhost:8767".parse().unwrap());
+        assert!(
+            g.check_at(&Method::POST, &a, "/library/v1/chat/completions")
+                .is_ok()
+        );
+        assert!(g.check_at(&Method::POST, &a, "/library/v1/other").is_err());
         // a Task's token coming back is its own check
         for p in [
             "/api/states",

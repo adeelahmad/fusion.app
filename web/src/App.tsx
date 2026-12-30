@@ -5,6 +5,7 @@ import {Provider} from '@react-spectrum/s2/Provider';
 import {EaseBanner} from './components/Ease';
 import {PausedBanner} from './components/Pause';
 import {HomeAwayScreen} from './storage/HomeAway';
+import {OffHere} from './storage/Off';
 import {UsageConsent} from './components/UsageStats';
 import {ToastContainer} from '@react-spectrum/s2/Toast';
 import {DialogContainer} from '@react-spectrum/s2/Dialog';
@@ -30,7 +31,8 @@ import {TryBar} from './tryout/TryBar';
 import {RecorderBar} from './capture/RecorderBar';
 import './capture/capture.css';
 import {useOpened} from './shell/opened';
-import {PHONE, Rail, ROOMY, Sections, Tabs, TopRow, useMedia} from './shell/Shell';
+import {PHONE, Rail, ROOMY, hasColumn, hasSections, Sections, Tabs, TopRow, useMedia} from './shell/Shell';
+import {BarDialog} from './shell/BarDialog';
 import {whereIs} from './shell/places';
 import {keep, kept} from './kept';
 import {PluginTheme} from './plugins/PluginFrame';
@@ -55,6 +57,9 @@ const CollectionsPage = lazy(() => import('./pages/CollectionsPage'));
 const HomesPage = lazy(() => import('./pages/HomesPage'));
 const CalendarPage = lazy(() => import('./calendar/CalendarPage'));
 const BriefingPage = lazy(() => import('./briefing/BriefingPage'));
+const AgentsPage = lazy(() => import('./agents/AgentsPage'));
+const NewAgentPage = lazy(() => import('./agents/AgentsPage').then(m => ({default: m.NewAgentPage})));
+const AgentPage = lazy(() => import('./agents/AgentPage'));
 const TodosPage = lazy(() => import('./pages/TodosPage'));
 const TodoPage = lazy(() => import('./pages/TodosPage').then(m => ({default: m.TodoPage})));
 const DataPage = lazy(() => import('./data/DataPage'));
@@ -70,6 +75,10 @@ const TryPage = lazy(() => import('./tryout/TryPage'));
 const FamilyPage = lazy(() => import('./people/Family'));
 const PaperSetup = lazy(() => import('./people/PaperSetup'));
 const Birthdays = lazy(() => import('./people/Birthdays'));
+const Contacts = lazy(() => import('./people/Contacts'));
+const SameContacts = lazy(() => import('./people/Contacts').then(m => ({default: m.SameContacts})));
+const AddressBooks = lazy(() => import('./people/AddressBooks'));
+const DeletedContacts = lazy(() => import('./people/Contacts').then(m => ({default: m.DeletedContacts})));
 const Papers = lazy(() => import('./people/Papers'));
 const PeoplePage = lazy(() => import('./pages/PeoplePage'));
 const FacesPage = lazy(() => import('./pages/FacesPage'));
@@ -83,26 +92,33 @@ const PlaygroundPage = lazy(() => import('./pages/PlaygroundPage'));
 const TagsPage = lazy(() => import('./resources/Tags').then(m => ({default: m.TagsPage})));
 const ApprovalsPage = lazy(() => import('./pages/ApprovalsPage'));
 const MailPage = lazy(() => import('./mail/MailPage'));
+const FeedsPage = lazy(() => import('./feeds/FeedsPage'));
 const PersonPage = lazy(() => import('./pages/PersonPage'));
 const GraphPage = lazy(() => import('./pages/GraphPage'));
 const NodePage = lazy(() => import('./pages/NodePage'));
 const NotesRoute = lazy(() => import('./pages/NotesRoute'));
 const NotesHome = lazy(() => import('./pages/NotesHome'));
-const AskPage = lazy(() => import('./pages/AskPage'));
+const ChatsPage = lazy(() => import('./chats/ChatsPage'));
 const DashboardPage = lazy(() => import('./pages/DashboardPage'));
 const SharePage = lazy(() => import('./share/SharePage'));
 const MakePage = lazy(() => import('./make/MakePage'));
 const CheckPage = lazy(() => import('./check/CheckPage'));
 const CapturePage = lazy(() => import('./capture/CapturePage'));
 const LivePage = lazy(() => import('./capture/LivePage').then(m => ({default: m.LivePage})));
+const UseAppsPage = lazy(() => import('./automate/AppsPage').then(m => ({default: m.AppsPage})));
 const RecorderPage = lazy(() => import('./capture/RecorderPage').then(m => ({default: m.RecorderPage})));
 const CapturePart = lazy(() => import('./capture/CapturePage').then(m => ({default: m.CapturePart})));
 const SendPage = lazy(() => import('./send/SendPage'));
+const ClipsPage = lazy(() => import('./pages/ClipsPage').then(m => ({default: m.ClipsPage})));
+const BrowserPage = lazy(() => import('./capture/BrowserPage').then(m => ({default: m.BrowserPage})));
+const AppsPage = lazy(() => import('./settings/AppsPage').then(m => ({default: m.AppsPage})));
 const PhotosPage = lazy(() => import('./photos/PhotosPage'));
 const LibraryPage = lazy(() => import('./library/LibraryPage'));
 const WatchPage = lazy(() => import('./pages/WatchPage'));
 const SettingsHome = lazy(() => import('./settings/SettingsHome'));
+const PasswordsPage = lazy(() => import('./logins/PasswordsPage'));
 const UsePage = lazy(() => import('./settings/UsePage'));
+const ExportEverythingPage = lazy(() => import('./settings/ExportEverythingPage'));
 const TeachPage = lazy(() => import('./teach/TeachPage'));
 const ModelsPage = lazy(() => import('./teach/ModelsPage'));
 const ModelPage = lazy(() => import('./teach/ModelsPage').then(m => ({default: m.ModelPage})));
@@ -118,6 +134,7 @@ const ScenesPage = lazy(() => import('./pages/ScenesPage'));
 const SystemPage = lazy(() => import('./pages/SystemPage'));
 const MonitorPage = lazy(() => import('./pages/MonitorPage'));
 const StoragePage = lazy(() => import('./pages/StoragePage'));
+const StoragePlacesPage = lazy(() => import('./pages/StoragePlacesPage'));
 const SandboxesPage = lazy(() => import('./pages/SandboxesPage'));
 const FunctionsPage = lazy(() => import('./pages/FunctionsPage'));
 const MarketplacePage = lazy(() => import('./market/MarketplacePage'));
@@ -140,6 +157,9 @@ const InfoContext = createContext<AppInfo>({info: null, refresh: () => {}});
 export function useInfo() {
   return useContext(InfoContext);
 }
+
+/** A page starts afresh at each address, but for Chats: a new chat gets its address while its first answer is being written. */
+const pageOf = (pathname: string) => pathname === '/ask' || pathname.startsWith('/chats/') ? '/chats' : pathname;
 
 export function App() {
   useSettingsShortcut();
@@ -264,8 +284,9 @@ function Shell() {
   let roomy = useMedia(ROOMY);
   let [shown, toggle] = useSections();
   let {place, section, whole} = whereIs(oldSearch(pathname) ? '/search' : pathname, params);
-  let sections = !whole && place && place.groups.length ? place : null;
-  let column = !!sections && roomy && shown;
+  let sections = !whole && place && hasSections(place) ? place : null;
+  let foldable = !!sections && roomy && hasColumn(sections);
+  let column = foldable && shown;
   let front = pathname === '/' && !oldSearch(pathname) && !homeIsDashboard();
   // on a phone the search box has a row of its own, except on pages that take the whole screen
   let phoneSearch = phone && !front && (!whole || pathname.startsWith('/find'));
@@ -278,9 +299,9 @@ function Shell() {
         e.preventDefault();
         document.getElementById('main')?.focus();
       }}>Skip to the page</a>
-      {!phone && <Rail place={place} all={pathname === '/more'} />}
+      {!phone && <Rail place={place} section={section} all={pathname === '/more'} />}
       <TopRow phone={phone} search={phone ? phoneSearch || front : !front} current={section?.href || pathname} onAppearance={() => setLooking(true)} version={info?.version}
-        sections={sections && roomy ? shown : undefined} onSections={toggle} />
+        sections={foldable ? shown : undefined} onSections={toggle} />
       {phoneSearch && <div className="fu-phonesearch"><SearchBox /></div>}
       <PausedBanner />
       <EaseBanner />
@@ -291,8 +312,9 @@ function Shell() {
         <main id="main" className="fu-main" tabIndex={-1}>
           {sections && !column && <Sections place={sections} section={section} column={false} />}
           <TryBar pathname={pathname} />
+          <OffHere pathname={pathname} />
           <div className="fu-routes">
-            <PageGuard key={pathname}>
+            <PageGuard key={pageOf(pathname)}>
               <Suspense fallback={<Loading />}>
                 <Routes pathname={pathname} />
               </Suspense>
@@ -301,13 +323,14 @@ function Shell() {
           <MiniPlayer />
         </main>
       </div>
-      {phone && <Tabs place={place} pathname={pathname} />}
+      {phone && <Tabs place={place} section={section} pathname={pathname} />}
       <DialogContainer onDismiss={() => setLooking(false)}>
         {looking && <AppearanceDialog />}
       </DialogContainer>
       {look.map && <AttentionLegend />}
       <RecordBar />
       <Spotlight />
+      <BarDialog />
       <RecorderBar />
       <AssistantDock />
       <PluginTheme />
@@ -362,6 +385,9 @@ function Routes({pathname}: {pathname: string}): ReactNode {
   if (pathname === '/capture/record') {
     return <RecorderPage />;
   }
+  if (pathname === '/capture/browser') {
+    return <BrowserPage />;
+  }
   if ((m = match('/capture/:part', pathname))) {
     return <CapturePart part={m.part} />;
   }
@@ -393,6 +419,15 @@ function Routes({pathname}: {pathname: string}): ReactNode {
   if (pathname === '/briefing') {
     return <BriefingPage />;
   }
+  if (pathname === '/agents') {
+    return <AgentsPage />;
+  }
+  if (pathname === '/agents/new') {
+    return <NewAgentPage />;
+  }
+  if ((m = match('/agents/:id', pathname))) {
+    return <AgentPage key={m.id} id={m.id} />;
+  }
   if (pathname === '/todos') {
     return <TodosPage />;
   }
@@ -421,6 +456,9 @@ function Routes({pathname}: {pathname: string}): ReactNode {
   if (pathname === '/files') {
     return <FilesPage />;
   }
+  if (pathname === '/clips') {
+    return <ClipsPage />;
+  }
   if (pathname === '/collections') {
     return <CollectionsPage />;
   }
@@ -444,6 +482,21 @@ function Routes({pathname}: {pathname: string}): ReactNode {
   }
   if (pathname === '/papers/setup') {
     return <PaperSetup />;
+  }
+  if (pathname === '/contacts') {
+    return <Contacts />;
+  }
+  if (pathname === '/contacts/books') {
+    return <AddressBooks />;
+  }
+  if (pathname === '/contacts/same') {
+    return <SameContacts />;
+  }
+  if (pathname === '/contacts/deleted') {
+    return <DeletedContacts />;
+  }
+  if ((m = match('/contacts/:id', pathname))) {
+    return <Contacts open={m.id} />;
   }
   if (pathname === '/birthdays') {
     return <Birthdays />;
@@ -496,6 +549,9 @@ function Routes({pathname}: {pathname: string}): ReactNode {
   if ((m = match('/tags/:tag', pathname))) {
     return <TagsPage key={m.tag} tag={m.tag} />;
   }
+  if (pathname === '/feeds') {
+    return <FeedsPage />;
+  }
   if (pathname === '/inbox') {
     return <MailPage />;
   }
@@ -504,6 +560,9 @@ function Routes({pathname}: {pathname: string}): ReactNode {
   }
   if ((m = match('/plugin-pages/:plugin/:page', pathname))) {
     return <PluginPages plugin={m.plugin} page={m.page} />;
+  }
+  if (pathname === '/apps') {
+    return <UseAppsPage />;
   }
   if (pathname === '/approvals') {
     return <ApprovalsPage />;
@@ -514,7 +573,7 @@ function Routes({pathname}: {pathname: string}): ReactNode {
   if (pathname === '/graph') {
     return <GraphPage />;
   }
-  if (pathname === '/notes' || pathname === '/notes/templates' || pathname === '/notes/trash') {
+  if (pathname === '/notes' || pathname === '/notes/all' || pathname === '/notes/templates' || pathname === '/notes/trash') {
     return <NotesHome key={pathname} what={pathname === '/notes' ? 'notes' : pathname.slice(7) as 'trash'} />;
   }
   if ((m = match('/notes/:target', pathname))) {
@@ -523,8 +582,12 @@ function Routes({pathname}: {pathname: string}): ReactNode {
   if ((m = match('/graph/node/:nid', pathname))) {
     return <NodePage key={m.nid} nid={m.nid} />;
   }
-  if (pathname === '/ask') {
-    return <AskPage />;
+  // (/ask is where it was before December 2026: links in saved notes and notifications still say it)
+  if (pathname === '/chats' || pathname === '/ask') {
+    return <ChatsPage />;
+  }
+  if ((m = match('/chats/:id', pathname))) {
+    return <ChatsPage id={Number(m.id)} />;
   }
   if (pathname === '/watch') {
     return <WatchPage />;
@@ -564,8 +627,11 @@ function Routes({pathname}: {pathname: string}): ReactNode {
   if ((m = match('/flows/:id', pathname))) {
     return <FlowEditorPage key={m.id} id={m.id} />;
   }
-  if (pathname === '/storage') {
-    return <StoragePage />;
+  if (pathname === '/storage/places') {
+    return <StoragePlacesPage />;
+  }
+  if (pathname === '/storage' || (m = match('/storage/:id', pathname))) {
+    return <StoragePage id={m?.id} />;
   }
   if (pathname === '/sandboxes') {
     return <SandboxesPage />;
@@ -609,11 +675,20 @@ function Routes({pathname}: {pathname: string}): ReactNode {
   if (pathname === '/settings/all') {
     return <SettingsPage key="all" />;
   }
+  if (pathname === '/settings/apps') {
+    return <AppsPage />;
+  }
   if (pathname === '/settings/music') {
     return <MusicPage />;
   }
   if (pathname === '/settings/notifications') {
     return <NotificationsPage />;
+  }
+  if (pathname === '/settings/passwords') {
+    return <PasswordsPage />;
+  }
+  if (pathname === '/settings/export') {
+    return <ExportEverythingPage />;
   }
   if (pathname === '/settings/use') {
     return <UsePage />;

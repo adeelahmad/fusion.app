@@ -32,7 +32,7 @@ Other actions that show progress in place (repair garbled lines, add or update a
 AI notes...) work the same way once started: closing the dialog or leaving the page doesn't stop them. They carry on
 in the background, show under **Jobs**, and a message says when they end. Stop is in the Jobs list.
 
-Chats in Ask stream in their own panel and aren't listed as jobs.
+Answers in Chats stream in their own panel and aren't listed as jobs.
 
 ## For agents and scripts
 

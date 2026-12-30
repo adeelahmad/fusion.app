@@ -160,7 +160,7 @@ export function AskSettings({onSaved}: {onSaved?: () => void}) {
   }, [data.data]);
 
   if (!s) {
-    return <span className={note}>{data.error ? `Ask's settings aren't available: ${data.error.message}` : 'Loading Ask’s settings…'}</span>;
+    return <span className={note}>{data.error ? `The settings for Chats aren’t available: ${data.error.message}` : 'Loading the settings for Chats…'}</span>;
   }
   let set = (path: string[], v: any) => setS((old: any) => {
     let next = JSON.parse(JSON.stringify(old));
@@ -198,7 +198,7 @@ export function AskSettings({onSaved}: {onSaved?: () => void}) {
       setKeys({});
       data.reload();
       opts.reload();
-      ToastQueue.positive('Ask’s settings are saved', {timeout: 4000});
+      ToastQueue.positive('The settings for Chats are saved', {timeout: 4000});
       onSaved?.();
     } catch (e: any) {
       setProblem(e.message);
@@ -298,6 +298,8 @@ export function AskSettings({onSaved}: {onSaved?: () => void}) {
         </div>
         {choicePicker('Questions start with', 'default', false)}
         {choicePicker('Fallback model', 'fallback', true)}
+        <Switch isSelected={!s.models?.untaught} onChange={v => set(['models', 'untaught'], !v)}>Fusion’s own model uses what it was taught to do things for you</Switch>
+        <p className={note}>It gets more requests right and can do several things at once. Without it, it answers sooner and does one thing at a time.</p>
       </div>
 
       <div className={block}>
@@ -349,7 +351,7 @@ export function AskSettings({onSaved}: {onSaved?: () => void}) {
 
       {problem && <InlineAlert variant="negative"><Heading>Not saved</Heading><Content>{problem}</Content></InlineAlert>}
       <div>
-        <Button variant="accent" onPress={save} isPending={busy === 'save'}>Save Ask’s settings</Button>
+        <Button variant="accent" onPress={save} isPending={busy === 'save'}>Save these settings</Button>
       </div>
 
       <MeaningIndex />

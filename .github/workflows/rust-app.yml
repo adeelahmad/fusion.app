@@ -188,6 +188,8 @@ jobs:
           cargo test --release --locked --manifest-path rust/crypt/Cargo.toml
           cargo clippy --release --locked --manifest-path rust/recorder/Cargo.toml --all-targets -- -D warnings
           cargo test --release --locked --manifest-path rust/recorder/Cargo.toml
+          cargo clippy --release --locked --manifest-path rust/pilot/Cargo.toml --all-targets -- -D warnings
+          cargo test --release --locked --manifest-path rust/pilot/Cargo.toml
           cargo clippy --release --locked --manifest-path rust/db/Cargo.toml --all-targets -- -D warnings
           cargo test --release --locked --manifest-path rust/db/Cargo.toml
           cargo clippy --release --locked --manifest-path rust/stores/Cargo.toml --all-targets -- -D warnings

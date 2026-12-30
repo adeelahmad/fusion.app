@@ -7,26 +7,42 @@
 //! - `POST /api/mail/act` `{do, ids, whole?, to?, from?, until?}`: read, unread, star, unstar, archive, trash, spam,
 //!   inbox, move, snooze, unsnooze or delete; `ids` are messages, and with `whole` their conversations;
 //!   `{do, every: true, view…}` for a whole view; `{undo: […]}` takes back what `undo` in the answer says.
+//!   `mute` and `unmute` too: a muted conversation's answers skip the inbox.
+//! - `GET|PUT /api/mail/own`: the person's rules, templates and kept searches ([`rules`]); `PUT` replaces the lists it's
+//!   given. `POST /api/mail/rules` `{q, read, star, put, folder, now?}` adds one (`now`: does it to the inbox too),
+//!   `POST /api/mail/rules/{id}/run` does it to the inbox, `DELETE /api/mail/rules/{id}`. With `{ask, by, yes, no}` a
+//!   model says which email it's about ([`crate::judge`]): doing it to the inbox is then a job, and
+//!   `POST /api/mail/rules/try` says what it would say of the newest email, with nothing done.
+//! - `GET /api/mail/servers?address=`: the servers of an address's provider ([`servers`]).
 //! - `GET /api/mail/inbox/{id}/html?pictures=1`: the message as it was written, made safe, as a page for a frame.
 //! - `GET /api/mail/inbox/{id}/files/{n}`: its `n`th attachment. `POST …/files/{n}/keep`: that attachment as a
 //!   resource of its own, for a document or a collection.
 //! - `GET|POST /api/mail/drafts`, `GET|PUT|DELETE /api/mail/drafts/{id}`, `POST …/files?name=`,
 //!   `DELETE …/files/{n}`, `POST …/send` `{at?}`, `POST …/unsend`: writing ([`compose`]).
 
+use std::path::Path;
 use std::sync::Arc;
 
 use fusion_config::PyError;
 use fusion_reads::api::{Api, Reply, Request};
 use fusion_reads::db;
 use fusion_reads::py::{dict, s};
+use fusion_resources::model::py_of_json;
 use pycompat::Py;
 use serde_json::{Map, Value, json};
 
 use crate::api::{Done, Failure, body, inbox_id};
 use crate::boxes::{self, Asked, Do};
-use crate::{compose, hands, html, inbox, parse, settings, watch};
+use crate::{compose, hands, html, inbox, parse, rules, servers, settings, watch};
 
-pub const ROUTES: [&str; 16] = [
+pub const ROUTES: [&str; 23] = [
+    "GET /api/mail/own",
+    "PUT /api/mail/own",
+    "POST /api/mail/rules",
+    "POST /api/mail/rules/try",
+    "DELETE /api/mail/rules/{id}",
+    "POST /api/mail/rules/{id}/run",
+    "GET /api/mail/servers",
     "GET /api/mail/contacts",
     "GET /api/mail/box",
     "GET /api/mail/boxes",
@@ -53,6 +69,26 @@ fn went_wrong(e: PyError) -> Failure {
     }
 }
 
+/// A rule done to the inbox: `{done, undo}` at once when it's a search, `{job}` when a model reads each email.
+fn run_rule(api: &Arc<Api>, home: &Path, r: &crate::settings::Rule) -> Done<Value> {
+    if !crate::judge::asks(r) {
+        return rules::run(api, home, r.id, &|_, _| true).map_err(went_wrong);
+    }
+    let (a, h, id) = (api.clone(), home.to_path_buf(), r.id);
+    let work: fusion_reads::jobs::Work = Arc::new(move |job| {
+        let step = |n: usize, of: usize| {
+            job.add(py_of_json(
+                &json!({"type": "progress", "done": n, "total": of,
+                                       "text": format!("{n} of {of} emails read")}),
+            ));
+            !job.is_cancelled()
+        };
+        Ok(py_of_json(&rules::run(&a, &h, id, &step)?))
+    });
+    let job = fusion_reads::jobs::new_job(api, "mail-rule", "Going through your inbox", work);
+    Ok(json!({"job": job.id.as_str()}))
+}
+
 fn number(what: &str) -> Done<usize> {
     what.parse::<usize>()
         .ok()
@@ -61,7 +97,7 @@ fn number(what: &str) -> Done<usize> {
 }
 
 fn json_reply(v: &Value) -> Reply {
-    Reply::ok(fusion_resources::model::py_of_json(v))
+    Reply::ok(py_of_json(v))
 }
 
 fn asked(get: &dyn Fn(&str) -> Option<String>) -> Done<Asked> {
@@ -106,6 +142,8 @@ fn act_of(b: &Map<String, Value>) -> Done<Do> {
             )?)),
             "unsnooze" => Do::Snooze(None),
             "delete" => Do::Delete,
+            "mute" => Do::Mute(true),
+            "unmute" => Do::Mute(false),
             other => return Err(Failure::bad(format!("do: there's no {other:?}"))),
         },
     )
@@ -128,7 +166,9 @@ pub(crate) fn answer(api: &Arc<Api>, route: &str, req: &Request) -> Done<Reply> 
             8,
         )
         .map_err(went_wrong)?,
-        "GET /api/mail/boxes" => boxes::overview(&st).map_err(went_wrong)?,
+        "GET /api/mail/boxes" => {
+            boxes::overview(&st, &settings::load(&home).searches).map_err(went_wrong)?
+        }
         "POST /api/mail/act" => {
             let b = body(req)?;
             let set = settings::load(&home);
@@ -252,6 +292,38 @@ pub(crate) fn answer(api: &Arc<Api>, route: &str, req: &Request) -> Done<Reply> 
             });
         }
         "POST /api/mail/inbox/{id}/files/{n}/keep" => keep(api, id()?, number(req.param("n"))?)?,
+        "GET /api/mail/own" => rules::own(&home, &settings::load(&home)),
+        "PUT /api/mail/own" => {
+            let v = rules::put(api, &home, &body(req)?).map_err(went_wrong)?;
+            hands::changed(api, "");
+            v
+        }
+        "POST /api/mail/rules" => {
+            let b = body(req)?;
+            let made = rules::add(api, &home, &b).map_err(went_wrong)?;
+            let mut v = json!({"rule": rules::shown(&made)});
+            if b.get("now").and_then(Value::as_bool) == Some(true) {
+                let ran = run_rule(api, &home, &made)?;
+                match ran.get("job") {
+                    Some(job) => v["job"] = job.clone(),
+                    None => v["ran"] = ran,
+                }
+            }
+            v
+        }
+        "POST /api/mail/rules/try" => rules::tried(api, &body(req)?).map_err(went_wrong)?,
+        "DELETE /api/mail/rules/{id}" => {
+            let n = number(req.param("id"))? as u64;
+            rules::remove(&home, n).map_err(went_wrong)?;
+            json!({"deleted": n})
+        }
+        "POST /api/mail/rules/{id}/run" => {
+            let r = rules::get(&home, number(req.param("id"))? as u64).map_err(went_wrong)?;
+            run_rule(api, &home, &r)?
+        }
+        "GET /api/mail/servers" => {
+            servers::find(req.q_given("address").unwrap_or_default()).map_err(Failure::bad)?
+        }
         "GET /api/mail/drafts" => compose::list(&st).map_err(went_wrong)?,
         "POST /api/mail/drafts" => compose::begin(&st, &home, &body(req)?).map_err(went_wrong)?,
         "GET /api/mail/drafts/{id}" => compose::get(&st, id()?).map_err(went_wrong)?,

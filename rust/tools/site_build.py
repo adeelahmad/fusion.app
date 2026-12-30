@@ -251,11 +251,11 @@ ARCH_SVG='''<svg viewBox="0 0 960 360" role="img" aria-labelledby="arch-t"><titl
 <rect x="640" y="165" width="140" height="70" rx="14" fill="#fff4e8" stroke="#f38020"/><text x="710" y="195" text-anchor="middle" font-weight="700">Cloudflare</text><text x="710" y="215" text-anchor="middle" font-size="13">tunnel, HTTPS</text>
 <text x="500" y="190" text-anchor="middle" font-size="13">MCP only, OAuth 2.1</text>
 <g color="#137333"><line x1="780" y1="200" x2="820" y2="200" stroke="#137333" stroke-width="2.5" marker-end="url(#ah)"/></g>
-<rect x="820" y="140" width="130" height="120" rx="14" fill="#e6f4ea" stroke="#137333"/><text x="885" y="178" text-anchor="middle" font-weight="700">AI assistants</text><text x="885" y="202" text-anchor="middle" font-size="13">ChatGPT, Claude,</text><text x="885" y="220" text-anchor="middle" font-size="13">Cursor, your own</text><text x="885" y="242" text-anchor="middle" font-size="13">48 tools that read</text>
+<rect x="820" y="140" width="130" height="120" rx="14" fill="#e6f4ea" stroke="#137333"/><text x="885" y="178" text-anchor="middle" font-weight="700">AI assistants</text><text x="885" y="202" text-anchor="middle" font-size="13">ChatGPT, Claude,</text><text x="885" y="220" text-anchor="middle" font-size="13">Cursor, your own</text><text x="885" y="242" text-anchor="middle" font-size="13">49 tools that read</text>
 </g></svg>'''
 LAYERS=[("🕸️","Self-managed Nebula mesh","Private access and distributed computing across your own devices. Fusion is the certificate authority, adds machines and phones by QR and relays between them."),
 ("🌐","Built-in Cloudflare tunnel","Remote HTTPS access with no inbound ports opened: a quick tunnel with nothing to sign up for, or your own domain. AI assistants reach the MCP server through it; you reach the whole app, behind a sign-in."),
-("🔌","Built-in MCP server","Connect ChatGPT, Claude and other assistants to your knowledge, recordings and search with 48 tools that read, 6 that make datasets for you to review, and OAuth 2.1 sign-in.")]
+("🔌","Built-in MCP server","Connect ChatGPT, Claude and other assistants to your knowledge, recordings and search with 49 tools that read, 6 that make datasets for you to review, and OAuth 2.1 sign-in.")]
 arch=f'''<section class="band arch" id="architecture" aria-labelledby="arch-h"><p class="kicker">A self-hosted personal AI cloud</p><h2 id="arch-h">Your machines, one private network, any assistant.</h2>
 <p class="sub">Fusion connects the computers you own over a private network it runs itself, and opens one narrow, signed-in door for the AI assistants you choose.</p>
 <figure class="arch-fig">{ARCH_SVG}</figure>
@@ -273,15 +273,17 @@ MCP_TOOLS=[("Knowledge graph",["graph_ask","graph_find","graph_walk"],"Ask the g
 ("How things are organised",["tags","list_collections","list_namespaces","list_kinds","get_kind","list_homes","get_home","resource_info"],"Tags, collections, namespaces (Work, Home), kinds of things, homes and any file's page."),
 ("Your Ask conversations",["list_chats","export_chat"],"What you asked Fusion before, as chat messages or Markdown."),
 ("Datasets",["list_datasets","get_dataset","read_examples"],"Your datasets, their versions and examples."),
+("Storage",["storage_features"],"What each part of Fusion takes, when you last used it and whether it's on."),
 ("Infrastructure and learning",["mesh_status","job_status","learning_status"],"Your private network, background jobs and whether a better model is waiting for your OK.")]
 # the tools that change something: datasets' (with a scope of their own) and those only Fusion's own token gets
 MCP_MAKES=["create_dataset","add_examples","edit_example","new_dataset_version","freeze_dataset_version","export_dataset_version"]
-MCP_OWNER=["transcribe_rest","tag_files","confirm_person_suggestions","reject_person_suggestions"]
+MCP_DOES=["find_actions","look_with_action","do_action","action_result","undo_action"]
+MCP_OWNER=["use_apps","apps_status","apps_stop","transcribe_rest","tag_files","confirm_person_suggestions","reject_person_suggestions","turn_feature","ask_to_remove_from_storage","ask_chat","change_chat","delete_chats","import_chats","undo_chat_import","find_login","lock_logins"]
 PROMPTS=["What did John and I decide about the London trip? Quote the moment.","Who do I talk with most about launches, and what do they usually say?",
 "Find the meeting where a whiteboard was on screen and show me the frames.","What happened on 2 March 2024? Recordings, files and who was there.",
 "Find photos of receipts from last month and anything taken near them.","Is my GPU machine online on the mesh, and is the faces model waiting for my OK?"]
 MCP_TITLE="Fusion for AI assistants: an MCP server over your own knowledge"
-MCP_DESC="Fusion's built-in MCP server gives ChatGPT, Claude and other assistants 48 tools to search and read your recordings, people, graph, pictures, video, sounds and documents, signed in with OAuth 2.1."
+MCP_DESC="Fusion's built-in MCP server gives ChatGPT, Claude and other assistants 49 tools to search and read your recordings, people, graph, pictures, video, sounds and documents, signed in with OAuth 2.1."
 # the builder's own use: totals only, never names, content or screens of that archive
 USE=[("36,116","recordings"),("2,016","hours of audio"),("1,387","hours transcribed"),("111,999","transcript lines"),("268","AI notes, summaries and reports")]
 usage=f'''<section class="band usage" id="in-use" aria-labelledby="use-h"><p class="kicker">In daily use</p><h2 id="use-h">Used every day by its builder.</h2>
@@ -633,9 +635,9 @@ mcp_page=f'''<!DOCTYPE html>
 {nav}
 <main>
 <section class="band hero mcp-hero"><p class="eyebrow"><a href="./">Fusion</a> · for AI assistants</p><h1 class="headline">Your knowledge, in the assistant you already use.</h1>
-<p class="what">Fusion has a built-in MCP server. Connect ChatGPT, Claude, Cursor or any MCP client and it can search and read what Fusion knows about your life: conversations, people, the graph, pictures, video frames, sounds, and your own machines. <b>{n_tools} tools only read.</b> If you allow it when you sign the assistant in, {len(MCP_MAKES)} more make datasets, and what they add waits for your review. None deletes a file or sends anything.</p></section>
+<p class="what">Fusion has a built-in MCP server. Connect ChatGPT, Claude, Cursor or any MCP client and it can search and read what Fusion knows about your life: conversations, people, the graph, pictures, video frames, sounds, and your own machines. <b>{n_tools} tools only read.</b> If you allow it when you sign the assistant in, {len(MCP_MAKES)} more make datasets, and what they add waits for your review. None deletes a file or sends anything by itself.</p></section>
 <section class="band"><h2>The tools</h2><p class="sub">As the code has them today. With several namespaces (Work, Home), the recordings' tools take a namespace or "all". Answers cite recordings as [#id @ hh:mm:ss] and files as [x12 p.3].</p>
-<div class="caps mcp-caps">{''.join(f'<div class="cap"><b>{e(t)}</b><p>{e(d)}</p><p class="tools">{"".join(f"<code>{x}</code>" for x in ts)}</p></div>' for t,ts,d in MCP_TOOLS+[('Make datasets, if you allow it',MCP_MAKES,'New datasets and examples from what it finds. Each waits for your review.'),("With Fusion\'s own token only",MCP_OWNER,'Transcribe the parts left out, tag files, and say yes or no to who someone is.')])}</div></section>
+<div class="caps mcp-caps">{''.join(f'<div class="cap"><b>{e(t)}</b><p>{e(d)}</p><p class="tools">{"".join(f"<code>{x}</code>" for x in ts)}</p></div>' for t,ts,d in MCP_TOOLS+[('Make datasets, if you allow it',MCP_MAKES,'New datasets and examples from what it finds. Each waits for your review.'),('Do things, if you allow it',MCP_DOES,'What you do on Fusion’s pages, done for you. Risky steps wait for your yes.'),("With Fusion\'s own token only",MCP_OWNER,'Use the apps on your Mac (off until you turn it on, and you say yes to each task), transcribe the parts left out, tag files, say yes or no to who someone is, ask in Chats and tidy your chats, and point to a login in your password manager without seeing it.')])}</div></section>
 <section class="band"><h2>Connect an assistant</h2><ol class="steps">
 <li><b>Turn it on.</b> In Fusion, open Settings › MCP and remote access and turn on the MCP server. On this computer (Claude Code, Claude Desktop, Cursor, VS Code), copy the client setup shown there, with its token.</li>
 <li><b>For assistants on the web</b> (ChatGPT, Claude's custom connectors), turn on Remote access: a Cloudflare quick tunnel or your own domain. Fusion itself goes through it only if you open it, behind a sign-in.</li>
@@ -643,7 +645,7 @@ mcp_page=f'''<!DOCTYPE html>
 <li><b>Disconnect any time</b> from the same settings: its tokens stop working at once.</li></ol>
 <p class="sub">Full steps and the endpoints for developers: <a href="docs/user/mcp-oauth.html">OAuth setup</a> · <a href="docs/user/mcp.html">the MCP page in the docs</a>.</p></section>
 <section class="band"><h2>Things to ask</h2><ul class="prompts">{''.join(f"<li>“{e(x)}”</li>" for x in PROMPTS)}</ul>
-<p class="sub">Not yet: adding a note or starting a workflow from another assistant. Fusion\'s own assistant does both.</p></section>
+<p class="sub">An assistant you let do things can add a to-do, draft an email or start a workflow too. What deletes, sends or costs money waits for your yes in Fusion.</p></section>
 </main>
 </body></html>'''
 outputs={'site/mcp.html':mcp_page,'site/index.html':page,'site/catalogue.html':catalogue,'site/llms-full.txt':"\n".join(full).rstrip()+"\n",'site/sitemap.xml':sitemap()}

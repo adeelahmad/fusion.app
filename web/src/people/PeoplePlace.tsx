@@ -26,6 +26,7 @@ import {countsChanged} from '../shell/counts';
 import {FaceEditor} from './FaceEditor';
 import {FamilyPart} from './Family';
 import {DatesPart} from './Birthdays';
+import {ContactPart} from './Contacts';
 import {Disc} from './Disc';
 import {PapersLine} from './Papers';
 import {HowKnown, PersonRank, rankText, usePeopleGraph} from './PeopleGraph';
@@ -80,8 +81,9 @@ export function useEveryone() {
   }};
 }
 
-const known = (p: Someone) => [p.voice && 'voice', p.faces && (p.faces.n ? plural(p.faces.n, 'picture') : 'face'), p.text && 'name in text'].filter(Boolean).join(', ').replace(/^./, c => c.toUpperCase());
-const heard = (p: Someone) => (p.voice ? `${p.voice.minutes < 1 ? 'Under 1' : Math.round(p.voice.minutes)} min in ${p.voice.files}` : p.text ? `Talked about in ${p.text.files}` : '');
+// (someone written down, or only a contact, has a record and no voice)
+const known = (p: Someone) => [p.voice && (p.voice.speakers > 0 ? 'voice' : !p.faces && !p.text && 'written down'), p.faces && (p.faces.n ? plural(p.faces.n, 'picture') : 'face'), p.text && 'name in text'].filter(Boolean).join(', ').replace(/^./, c => c.toUpperCase());
+const heard = (p: Someone) => (p.voice?.files ? `${p.voice.minutes < 1 ? 'Under 1' : Math.round(p.voice.minutes)} min in ${p.voice.files}` : p.text ? `Talked about in ${p.text.files}` : '');
 
 function Links({items}: {items: {href: string; label: ReactNode; key?: string}[]}) {
   return <ul className="fu-plainlist">{items.map((i, n) => <li key={i.key || n}><a href={i.href} onClick={e => go(e, i.href)}>{i.label}</a></li>)}</ul>;
@@ -101,7 +103,7 @@ function PersonCard({p, onRename, onMerge, onForget}: {p: Someone; onRename: () 
   let graph = usePeopleGraph();
   let g = graph.byName.get(p.name);
   let profile = readProfile(d.data?.entity || undefined);
-  let about = [v && `Heard in ${plural(v.files, 'recording')} for ${duration(v.minutes * 60)}`, p.faces?.n && `seen in ${plural(p.faces.n, 'picture')}`, p.text && `talked about in ${plural(p.text.files, 'file')}`].filter(Boolean).join(', ');
+  let about = [!!v?.files && `Heard in ${plural(v.files, 'recording')} for ${duration(v.minutes * 60)}`, p.faces?.n && `seen in ${plural(p.faces.n, 'picture')}`, p.text && `talked about in ${plural(p.text.files, 'file')}`].filter(Boolean).join(', ');
   let together: any[] = me.data?.together || [];
   let topics = (d.data?.connections || []).flatMap(c => c.items).filter(i => i.type !== 'Person' && !i.hidden).slice(0, 10);
   let where: any[] = me.data?.recordings || [];
@@ -112,13 +114,13 @@ function PersonCard({p, onRename, onMerge, onForget}: {p: Someone; onRename: () 
     <>
       <CardHead type="Person" title={p.name} meta={[`${known(p)}`, also.length ? `also called ${also.join(', ')}` : ''].filter(Boolean).join('. ')}>
         <Act main icon="go" href={p.href}>Open</Act>
-        <Act icon="assistant" href={`/ask${qs({q: `What do you know about ${p.name}?`})}`}>Ask about them</Act>
+        <Act icon="assistant" href={`/chats${qs({q: `What do you know about ${p.name}?`})}`}>Ask about them</Act>
         {v && <Act icon="people" onPress={onRename}>{v.auto ? 'Name them' : 'Rename'}</Act>}
         {v && <Act icon="people" onPress={onMerge}>Merge</Act>}
         {v && <Act icon="close" onPress={onForget}>Forget the voice</Act>}
       </CardHead>
       <div className="fu-personabout"><Disc name={p.name} image={p.faces?.image} /><p>{about}{about ? '.' : ''}</p></div>
-      {v && !v.auto && <div className="fu-personhome"><DatesPart name={p.name} /><PapersLine name={p.name} /><FamilyPart name={p.name} /></div>}
+      {v && !v.auto && <div className="fu-personhome"><ContactPart name={p.name} id={v.id} /><DatesPart name={p.name} /><PapersLine name={p.name} /><FamilyPart name={p.name} /></div>}
       <div className="fu-folds">
         <Fold store={store} first={first} id="who" title="Who they are" note={g?.cluster?.name}>{() => (
           <>
@@ -177,7 +179,7 @@ type Show = 'all' | 'unnamed' | 'voices' | 'faces' | 'text';
 const SHOW: Record<Show, {title: string; lead?: string; is: (p: Someone) => boolean; none: string}> = {
   all: {title: 'Everyone', is: p => !p.voice?.auto, none: 'Nobody yet. People show up as recordings are written down, pictures are looked at and email comes in.'},
   unnamed: {title: 'To name', lead: 'Voices heard more than once that have no name yet. Name one and every recording they are in says so.', is: p => !!p.voice?.auto, none: 'Every voice has a name.'},
-  voices: {title: 'Voices', lead: 'People Fusion knows by how they sound.', is: p => !!p.voice && !p.voice.auto, none: 'No voices yet.'},
+  voices: {title: 'Voices', lead: 'People Fusion knows by how they sound.', is: p => !!p.voice?.speakers && !p.voice.auto, none: 'No voices yet.'},
   faces: {title: 'Faces', is: p => !!p.faces, none: 'No faces yet.'},
   text: {title: 'Names in text', lead: 'People talked or written about.', is: p => !!p.text, none: 'No names yet.'}
 };

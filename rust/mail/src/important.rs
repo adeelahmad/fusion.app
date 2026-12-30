@@ -107,7 +107,7 @@ fn tidy(l: &[String]) -> Vec<String> {
 }
 
 pub fn load(home: &Path) -> Set {
-    std::fs::read_to_string(home.join(FILE))
+    fusion_crypt::door::read_to_string(home.join(FILE))
         .ok()
         .and_then(|t| serde_json::from_str(&t).ok())
         .unwrap_or_default()
@@ -117,7 +117,7 @@ pub fn save(home: &Path, set: &Set) -> std::io::Result<()> {
     let text = serde_json::to_string_pretty(set).map_err(std::io::Error::other)?;
     let tmp = home.join(format!(".{FILE}.tmp"));
     std::fs::create_dir_all(home)?;
-    std::fs::write(&tmp, format!("{text}\n"))?;
+    fusion_crypt::door::put(&tmp, format!("{text}\n"))?;
     std::fs::rename(&tmp, home.join(FILE))
 }
 

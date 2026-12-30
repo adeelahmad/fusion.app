@@ -24,6 +24,7 @@ fusion-stores = { path = "../stores" }
 fusion-resources = { path = "../resources" }
 rusqlite = { version = "=0.43.0", default-features = false }
 fusion-db = { path = "../db" }
+log = "0.4"
 serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "sync", "time"] }
 zip = { version = "9.9.0", default-features = false, features = ["deflate"] }

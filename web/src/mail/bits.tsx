@@ -1,6 +1,7 @@
 // Small pieces of the mail page: an icon button with its name and key, a menu of choices, the times to come back at.
 import {ReactNode, useEffect, useRef, useState} from 'react';
 import {Line, LineIcon} from '../shell/icons';
+import {copy} from '../components/CopyLine';
 import {laters, soon} from './model';
 
 export function Tap({icon, label, hint, onPress, pressed, disabled, filled, children}: {
@@ -115,4 +116,15 @@ const TINTS = ['conv', 'mixed', 'music', 'good', 'warn', 'bad'];
 export function Face({name, address}: {name: string; address: string}) {
   let n = [...(address || name)].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7) % TINTS.length;
   return <span className="fu-mailface" aria-hidden="true" style={{background: `var(--fu-${TINTS[n]}-bg)`, color: `var(--fu-${TINTS[n]})`}}>{([...(name || address || '?').replace(/^\W+/, '')][0] || '?').toUpperCase()}</span>;
+}
+
+/** The code an email brought to type somewhere, copied with a press. */
+export function Code({code}: {code: string}) {
+  return (
+    <button type="button" className="fu-mailcode" title="Copy the code" onClick={e => {
+      e.preventDefault();
+      e.stopPropagation();
+      copy(code);
+    }}><Line name="clipboard" size={16} />Copy <b>{code}</b></button>
+  );
 }

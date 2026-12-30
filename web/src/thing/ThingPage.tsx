@@ -26,6 +26,7 @@ import {TYPE_ONE} from '../graph/look';
 import {NotesPage} from '../notes/NotesPage';
 import {NodePanel} from '../pages/graph/NodePanel';
 import {ClaimsAbout, ProfileSection, readProfile} from './Profile';
+import {NotYet} from '../found/NotYet';
 import {CleanUpNames, NameFix} from './NameFix';
 import {HomeOf} from '../pages/HomesPage';
 import {KindOf} from '../pages/KindsPage';
@@ -575,6 +576,7 @@ export function ThingPage({nid, crumbs, actions, about, below, title}: ThingPage
         <h1 className="th-name">{d?.name || title || nid}</h1>
         {d && <span className="th-kind">{TYPE_ONE[d.type] || d.type}</span>}
         {d && eid && !d.voice_id && <NameFix eid={eid} name={d.name} type={d.type} onDone={res.reload} label={`Change what ${d.name} is`} />}
+        {d && !d.voice_id && <NotYet entity={d.entity} onDone={res.reload} />}
         {d && <HomeOf target={notesTarget} />}
         {d && <KindOf target={notesTarget} name={d.name} />}
         <span style={{flex: 1}} />

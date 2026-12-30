@@ -519,7 +519,7 @@ def page_part(app, env, ids):
             wait("back to the start", lambda: st().get("time", 99) < 2.5, 10)
 
             # elsewhere: the picture in a corner, playing on
-            page.get_by_role("link", name="Library").first.click()
+            page.get_by_role("link", name="Docs").first.click()
             s = until("the corner", st, lambda x: x.get("where") == "fu-corner-slot", 15) or {}
             check(bool(s), f"elsewhere, the picture is in a corner ({s.get('where')}, {page.url})")
             t0 = st().get("time", 0)
@@ -542,7 +542,7 @@ def page_part(app, env, ids):
             page.wait_for_timeout(800)
             check(bool(s) and not st().get("paused") and st().get("time", 0) > t0, "back on its page: on its screen, playing on")
             # (back to the corner, then open the recording from it)
-            page.get_by_role("link", name="Library").first.click()
+            page.get_by_role("link", name="Docs").first.click()
             wait("the corner again", lambda: st().get("where") == "fu-corner-slot", 15)
             page.get_by_role("button", name=re.compile(r"^Back to ")).click()
             check(wait("opened from the corner", lambda: page.url.split("?")[0].endswith(f"/file/{ids['mp4']}")

@@ -21,7 +21,8 @@ function lastQuote(doc: Document): HTMLElement | null {
   return after.toString().trim().length < 3 && before.toString().trim().length > 0 ? last : null;
 }
 
-export function Frame({id, title, fold}: {id: number; title: string; fold: boolean}) {
+/** `src`: the page to show, made safe already; an email's by its `id`. */
+export function Frame({id, src = `/api/mail/inbox/${id}/html`, title, fold}: {id?: number; src?: string; title: string; fold: boolean}) {
   let frame = useRef<HTMLIFrameElement>(null);
   let [high, setHigh] = useState(80);
   let [blocked, setBlocked] = useState(0);
@@ -81,7 +82,7 @@ export function Frame({id, title, fold}: {id: number; title: string; fold: boole
           <button type="button" className="fu-link" onClick={() => setPictures(true)}>Show pictures</button>
         </p>
       )}
-      <iframe ref={frame} data-plain={plain || undefined} title={title} src={`/api/mail/inbox/${id}/html${pictures ? '?pictures=1' : ''}`} sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox"
+      <iframe ref={frame} data-plain={plain || undefined} title={title} src={`${src}${pictures ? '?pictures=1' : ''}`} sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox"
         referrerPolicy="no-referrer" onLoad={loaded} style={{height: high}} />
       {quote !== 'none' && (
         <button type="button" className="fu-mailquoted" aria-expanded={quote === 'open'} aria-label={quote === 'open' ? 'Hide the older messages' : 'Show the older messages it quotes'}

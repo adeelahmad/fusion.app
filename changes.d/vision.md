@@ -1,0 +1,1 @@
+- **Fusion's vision is written down.** One page says where Fusion is going (a free, private digital home with an AI that learns from you and belongs to you), what it promises, what's built, what's being built and what still leans on other companies. Docs: `docs/VISION.md`.

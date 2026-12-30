@@ -61,7 +61,7 @@ impl Fill {
                      models write questions about a topic from your archive and answer them, as Write about it does \
                      on the page. With no topic it takes the next one with the fewest prompts so far, so a schedule \
                      goes round your topics. With no models named it uses every model set up (Settings › AI, \
-                     Settings › Ask › Models).",
+                     Settings › Search and chats › Models).",
                 )
                 .group("datasets")
                 .role(Role::Dataset)

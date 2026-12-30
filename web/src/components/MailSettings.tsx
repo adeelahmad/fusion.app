@@ -20,7 +20,7 @@ import {TextField} from '@react-spectrum/s2/TextField';
 import {SignedIn, SignInForm, startSignIn} from './MailSignIn';
 import {ToastQueue} from '@react-spectrum/s2/Toast';
 import {style} from '@react-spectrum/s2/style' with {type: 'macro'};
-import {del, post, put, useApi} from '../api';
+import {del, get, post, put, useApi} from '../api';
 
 interface MailStatus {
   state: 'starting' | 'watching' | 'retrying' | 'off' | 'no password' | 'not set up';
@@ -105,8 +105,15 @@ const KNOWN: Record<string, string> = {
 /** The servers that take a sign-in with their provider. */
 const SIGNS_IN: Record<string, 'google' | 'microsoft'> = {'imap.gmail.com': 'google', 'outlook.office365.com': 'microsoft'};
 
+interface Servers {domain: string; provider: string | null; host: string; port: number; tls: MailAccount['tls']; smtp: string; by: 'known' | 'domain' | 'thunderbird' | 'mx' | 'guess'}
+const FOUND: Record<Servers['by'], string> = {
+  known: 'This is {it}’s server.', domain: '{domain} says this is its server.', thunderbird: 'This is the server Thunderbird’s list has for {domain}.', mx: '{it} takes the email of {domain}, so this is its server.',
+  guess: 'Fusion couldn’t find {domain}’s server, so this one is a guess. Your provider’s help pages say which it is.'
+};
+const domainOf = (address: string) => address.split('@')[1]?.trim().toLowerCase() || '';
+
 export function guessHost(address: string): string {
-  let domain = address.split('@')[1]?.trim().toLowerCase() || '';
+  let domain = domainOf(address);
   return domain ? KNOWN[domain] || `imap.${domain}` : '';
 }
 
@@ -148,12 +155,28 @@ function AddAccount({onAdded}: {onAdded: () => void}) {
   let [hostTouched, setHostTouched] = useState(false);
   let [busy, setBusy] = useState(false);
   let [test, setTest] = useState<TestResult | null>(null);
-  let shownHost = hostTouched ? host : guessHost(user);
+  let [found, setFound] = useState<Servers | null>(null);
+  let domain = domainOf(user);
+  let servers = found?.domain === domain ? found : null;
+  let shownHost = hostTouched ? host : servers?.host || guessHost(user);
+  // a domain Fusion doesn't know is looked up once the address is typed: only the domain is asked about
+  let look = async () => {
+    if (!domain.includes('.') || KNOWN[domain] || hostTouched || servers) {
+      return;
+    }
+    try {
+      setFound(await get<Servers>(`/api/mail/servers?address=${encodeURIComponent(user.trim())}`));
+    } catch {
+      // the guess stays, and the server can be typed
+    }
+  };
   let add = async () => {
     setBusy(true);
     setTest(null);
     try {
-      let r = await post<{account: MailAccount; test: TestResult | null}>('/api/mail/accounts', {user: user.trim(), host: shownHost.trim(), secret, whole: true});
+      let r = await post<{account: MailAccount; test: TestResult | null}>('/api/mail/accounts', {
+        user: user.trim(), host: shownHost.trim(), secret, whole: true, ...(servers && !hostTouched ? {port: servers.port, tls: servers.tls, smtp: servers.smtp} : {})
+      });
       setTest(r.test);
       if (r.test?.ok !== false) {
         ToastQueue.positive(`Watching ${r.account.label}`, {timeout: 2500});
@@ -172,11 +195,12 @@ function AddAccount({onAdded}: {onAdded: () => void}) {
   return (
     <form onSubmit={e => { e.preventDefault(); add(); }} className={style({display: 'flex', flexDirection: 'column', gap: 8})}>
       <div className={style({display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'end'})}>
-        <TextField label="Email address" value={user} onChange={setUser} autoFocus autoComplete="off" styles={style({width: 260})} />
+        <TextField label="Email address" value={user} onChange={setUser} onBlur={look} autoFocus autoComplete="off" styles={style({width: 260})} />
         <TextField label="Password (an app password)" type="password" value={secret} onChange={setSecret} autoComplete="off" styles={style({width: 220})} />
         <TextField label="Server" value={shownHost} onChange={v => { setHost(v); setHostTouched(true); }} styles={style({width: 220})} />
         <Button type="submit" variant="accent" isPending={busy} isDisabled={!user.includes('@') || !secret || !shownHost}>Watch this inbox</Button>
       </div>
+      {servers && !hostTouched && <span className="fu-muted" role="status">{FOUND[servers.by].replace('{it}', servers.provider || domain).replace('{domain}', domain)}</span>}
       <span className="fu-muted">Gmail, iCloud, Outlook and Yahoo need an app password (made in the account’s security settings), not your usual one. Every folder comes in, newest first. Your mail stays on the server too.</span>
       {test && !test.ok && <InlineAlert variant="negative"><Heading>Saved, but it can’t log in yet</Heading><Content>{test.error}</Content></InlineAlert>}
     </form>

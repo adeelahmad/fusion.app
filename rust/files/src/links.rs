@@ -25,7 +25,15 @@ use crate::roots::{Place, Roots, err, name_of, roots};
 use crate::{download, list, schema, trash};
 
 /// What a visitor opens (see [`visit`]).
-pub const VISITS: [&str; 3] = ["GET /s/{link}", "POST /s/{link}", "GET /s/{link}/file"];
+pub const VISITS: [&str; 4] = [
+    "GET /s/{link}",
+    "POST /s/{link}",
+    "GET /s/{link}/file",
+    "GET /s/{link}/stream/{part}",
+];
+
+/// A video bigger than this is offered in pieces first (`fusion_reads::pieces`): a smaller one comes soon enough whole.
+const HEAVY: u64 = 20_000_000;
 
 /// The longest a link that ends may be asked to last. (One that doesn't end is asked for with 0.)
 const MOST_DAYS: i64 = 365;
@@ -50,12 +58,19 @@ fn outside() -> Option<(String, bool)> {
     f.and_then(|f| f())
 }
 
-/// `/s/<link>` or `/s/<link>/file`, which need no sign-in.
+/// `/s/<link>`, `/s/<link>/file` or `/s/<link>/stream/<part>`, which need no sign-in.
 pub fn is_visit(path: &str) -> bool {
-    path.strip_prefix("/s/").is_some_and(|rest| {
-        let link = rest.strip_suffix("/file").unwrap_or(rest);
-        is_link(link)
-    })
+    path.strip_prefix("/s/")
+        .is_some_and(|rest| match rest.split_once('/') {
+            None => is_link(rest),
+            Some((link, "file")) => is_link(link),
+            Some((link, more)) => {
+                is_link(link)
+                    && more
+                        .strip_prefix("stream/")
+                        .is_some_and(|p| !p.is_empty() && !p.contains('/'))
+            }
+        })
 }
 
 fn is_link(t: &str) -> bool {
@@ -433,6 +448,17 @@ fn shown(name: &str) -> Option<(&'static str, &'static str)> {
     })
 }
 
+/// Whether it's a video, one a browser plays by itself or not.
+fn film(name: &str) -> bool {
+    const MORE: [&str; 12] = [
+        "mkv", "avi", "wmv", "flv", "mpg", "mpeg", "ts", "mts", "m2ts", "3gp", "ogv", "vob",
+    ];
+    shown(name).is_some_and(|(how, _)| how == "video")
+        || name
+            .rsplit_once('.')
+            .is_some_and(|(_, e)| MORE.contains(&e.to_lowercase().as_str()))
+}
+
 /// What `p` names inside what's shared: never above it, nothing hidden, no links to somewhere else.
 fn inside(roots: &Roots, base: &Place, p: &str) -> Option<Place> {
     let mut at = base.path.clone();
@@ -541,7 +567,26 @@ fn show(id: &str, roots: &Roots, base: &Place, at: &Place, until: Option<f64>) -
     let src = to(&rel, true);
     let look = match shown(&name).map(|(how, _)| how) {
         Some("img") => format!("<img src=\"{src}\" alt=\"{}\">", html(&name)),
-        Some("video") => format!("<video src=\"{src}\" controls preload=\"metadata\"></video>"),
+        whole if film(&name) => {
+            // (the browser takes the first it plays; those that don't play pieces take the file, and no script runs)
+            let pieces = (whole.is_none() || bytes > HEAVY).then(|| {
+                format!(
+                    "<source src=\"/s/{id}/stream/index.m3u8?p={}\" type=\"application/vnd.apple.mpegurl\">",
+                    quote(&rel)
+                )
+            });
+            let file = whole.map(|_| format!("<source src=\"{src}\">"));
+            let note = if whole.is_none() {
+                "<p>If it doesn't play here, download it.</p>"
+            } else {
+                ""
+            };
+            format!(
+                "<video controls playsinline preload=\"metadata\">{}{}</video>{note}",
+                pieces.unwrap_or_default(),
+                file.unwrap_or_default()
+            )
+        }
         Some("audio") => format!("<audio src=\"{src}\" controls preload=\"metadata\"></audio>"),
         _ => String::new(),
     };
@@ -598,6 +643,24 @@ pub fn visit(api: &Arc<Api>, route: &str, req: &Request) -> Result<Reply> {
     let Some(at) = inside(&roots, &base, req.q("p").unwrap_or_default()) else {
         return Ok(gone());
     };
+    if route == "GET /s/{link}/stream/{part}" {
+        let name = name_of(&at.path);
+        if !at.path.is_file() || !film(&name) {
+            return Ok(gone());
+        }
+        let p = quote(req.q("p").unwrap_or_default());
+        let mut out = fusion_reads::files_api::stream_file(
+            api,
+            &at.path.to_string_lossy(),
+            req.param("part"),
+            &|part| format!("{part}?p={p}"),
+        )?;
+        if let Reply::Raw { headers, .. } = &mut out {
+            headers.retain(|(k, _)| k != "Cache-Control");
+            headers.extend(quiet());
+        }
+        return Ok(out);
+    }
     if route != "GET /s/{link}/file" {
         db::exec(
             &st,

@@ -171,9 +171,9 @@ name = "fusion-crypt"
 version = "0.1.0"
 dependencies = [
  "crypto_secretbox",
+ "fusion-secret",
  "getrandom 0.3.4",
  "scrypt",
- "zeroize",
 ]
 
 [[package]]
@@ -199,6 +199,16 @@ dependencies = [
  "sha2",
  "tar",
  "tokio",
+]
+
+[[package]]
+name = "fusion-secret"
+version = "0.1.0"
+dependencies = [
+ "memmap2",
+ "nix 0.29.0",
+ "windows-sys",
+ "zeroize",
 ]
 
 [[package]]
@@ -306,6 +316,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4566d79b1fa17cb1520b5ec00f8d8865b2121b8e2e27a6ebbac504f45d86eb36"
 
 [[package]]
+name = "memmap2"
+version = "0.9.12"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6b0ca1155a9ecc25aa12e8313a119f32edf0255fea2f44839c4ac0a12b2ac157"
+dependencies = [
+ "libc",
+]
+
+[[package]]
 name = "mio"
 version = "1.2.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -314,6 +333,18 @@ dependencies = [
  "libc",
  "wasi",
  "windows-sys",
+]
+
+[[package]]
+name = "nix"
+version = "0.29.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "71e2746dc3a24dd78b3cfcb7be93368c6de9963d30f43a6a73998a9cf4b17b46"
+dependencies = [
+ "bitflags",
+ "cfg-if",
+ "cfg_aliases",
+ "libc",
 ]
 
 [[package]]
@@ -711,7 +742,7 @@ dependencies = [
  "indexmap",
  "libc",
  "memchr",
- "nix",
+ "nix 0.32.0",
  "typed-path",
  "windows-sys",
  "zeroize",

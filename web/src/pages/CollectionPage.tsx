@@ -134,7 +134,7 @@ export default function CollectionPage({id}: {id: string}) {
           <Tab id="recordings">Recordings</Tab>
           <Tab id="rules">Rules and details</Tab>
           <Tab id="summary">Summaries</Tab>
-          <Tab id="ask">Ask</Tab>
+          <Tab id="ask">Chats</Tab>
           <Tab id="index">Index</Tab>
           <Tab id="words">Words</Tab>
           <Tab id="graph">Graph</Tab>

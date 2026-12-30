@@ -337,12 +337,12 @@ function KeySection({st, onRecovery, onChanged}: {st: Status; onRecovery: (r: st
           }} styles={style({maxWidth: 420})}>
             {set && <TextField label="Current passphrase or recovery key" type="password" value={old} onChange={setOld} isRequired />}
             <TextField label={set ? 'New passphrase' : 'Passphrase'} type="password" value={pw} onChange={setPw} isRequired
-              description="At least 8 characters. It opens the backups as the recovery key does." autoComplete="new-password" />
+              description="At least 12 characters. Four or five words that don't go together are easy to remember. It opens the backups as the recovery key does." autoComplete="new-password" />
             <TextField label="Again" type="password" value={again} onChange={setAgain} isRequired autoComplete="new-password"
               errorMessage="The two differ" isInvalid={mismatch} />
             <ButtonGroup>
               <Button variant="secondary" onPress={() => setChanging(false)}>Cancel</Button>
-              <Button type="submit" variant="accent" isPending={busy} isDisabled={pw.length < 8 || pw !== again || (set && !old)}>
+              <Button type="submit" variant="accent" isPending={busy} isDisabled={pw.length < 12 || pw !== again || (set && !old)}>
                 {set ? 'Change it' : 'Set the passphrase'}
               </Button>
             </ButtonGroup>

@@ -203,7 +203,11 @@ fn answer(api: &Arc<Api>, route: &str, req: &Request) -> Result<Value> {
                         })?
                         .to_string_lossy()
                         .into_owned(),
-                    None => req.q("path").unwrap_or_default().to_string(),
+                    // (no folder named: My files, which is always the first)
+                    None => match (req.q_given("path"), roots.all.first()) {
+                        (None, Some(mine)) => mine.path.to_string_lossy().into_owned(),
+                        (path, _) => path.unwrap_or_default().to_string(),
+                    },
                 };
                 let from = usize::try_from(req.int_query("from", 0)?).unwrap_or(0);
                 list::folder(
@@ -216,6 +220,8 @@ fn answer(api: &Arc<Api>, route: &str, req: &Request) -> Result<Value> {
             }
             "one" => {
                 let path = match req.q_given("ref") {
+                    // (an assistant says either as its ref)
+                    Some(p) if Path::new(p).is_absolute() => p.to_string(),
                     Some(r) => What::Ref(r.into()).path(&st)?,
                     None => req.q("path").unwrap_or_default().to_string(),
                 };

@@ -54,7 +54,7 @@ const MISSING: &str = "<!doctype html><meta charset=utf-8><meta name=color-schem
 Releases come with it built.</p>
 <p>The API itself is running: <code>fusion search</code>, <code>fusion ai</code> and the other commands work.</p>";
 /// The forwarding prefixes (aiohttp's `* /api/{tail:.*}` and the like).
-pub const FORWARDED: [&str; 4] = ["/api/", "/media/", "/iiif/", "/public/"];
+pub const FORWARDED: [&str; 5] = ["/api/", "/media/", "/iiif/", "/public/", "/browser/v1/"];
 
 /// The web app's files as they were built when this binary was (web/dist; none when it wasn't
 /// built), so a binary copied anywhere still has them.

@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Save to Fusion</title>
+<link rel="stylesheet" href="popup.css">
+</head>
+<body>
+<main id="main"><p role="status" id="status">Looking for Fusion…</p></main>
+<template id="t-form">
+<form>
+  <label for="title">Title</label>
+  <input id="title" autocomplete="off">
+  <fieldset>
+    <legend>What to save</legend>
+    <label class="pick"><input type="radio" name="what" value="page" checked>The page</label>
+    <label class="pick"><input type="radio" name="what" value="selection">What’s selected</label>
+    <label class="pick"><input type="radio" name="what" value="pick">A part I pick</label>
+    <label class="pick"><input type="radio" name="what" value="link">Only the link</label>
+  </fieldset>
+  <label for="note">Note</label>
+  <textarea id="note" rows="2"></textarea>
+  <label for="people">People</label>
+  <input id="people" list="people-l" autocomplete="off" placeholder="Who it’s about, with commas between">
+  <datalist id="people-l"></datalist>
+  <label for="tags">Tags</label>
+  <input id="tags" list="tags-l" autocomplete="off" placeholder="With commas between">
+  <datalist id="tags-l"></datalist>
+  <label for="collection">Collection</label>
+  <input id="collection" list="collection-l" autocomplete="off" placeholder="Pick one, or type a new name">
+  <datalist id="collection-l"></datalist>
+  <button type="submit">Save</button>
+  <p role="status" id="said"></p>
+</form>
+</template>
+<template id="t-connect">
+  <h1>Connect this browser</h1>
+  <p>Fusion opens and shows this code. If it’s the same, press Allow there.</p>
+  <p class="code" id="code"></p>
+  <button id="connect">Open Fusion</button>
+  <p role="status" id="said"></p>
+</template>
+<template id="t-away">
+  <h1>Fusion isn’t open</h1>
+  <p id="said" role="status">Open Fusion, then press Try again.</p>
+  <button id="again">Try again</button>
+  <button id="keep" class="plain">Save this page for later</button>
+  <details><summary>Fusion is at another address</summary>
+    <form id="address"><label for="at">Its address</label><input id="at" autocomplete="off"><button type="submit" class="plain">Use this</button></form>
+  </details>
+</template>
+<script src="fusion.js"></script>
+<script src="popup.js"></script>
+</body>
+</html>

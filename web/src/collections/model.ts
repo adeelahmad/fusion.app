@@ -2,11 +2,12 @@
 import {ToastQueue} from '@react-spectrum/s2/Toast';
 import type {FieldVal, Ref} from '../fields/fields';
 import {date} from '../format';
+import type {Clip} from './clips';
 import type {Card} from '../search/model';
 
 export type Kind = Card['type'];
 /** The kinds, in the order pages show them, and what several of one are called. */
-export const KINDS: [Kind, string][] = [['recording', 'Recordings'], ['video', 'Videos'], ['picture', 'Pictures'], ['document', 'Documents'], ['page', 'Web pages'],
+export const KINDS: [Kind, string][] = [['recording', 'Recordings'], ['video', 'Videos'], ['clip', 'Clips'], ['picture', 'Pictures'], ['document', 'Documents'], ['page', 'Web pages'],
   ['email', 'Emails'], ['collection', 'Collections'], ['person', 'People'], ['topic', 'Topics'], ['group', 'Groups'], ['dataset', 'Datasets'], ['workflow', 'Workflows']];
 const MANY = Object.fromEntries(KINDS) as Record<Kind, string>;
 
@@ -17,6 +18,8 @@ export interface Thing extends Card {
   values: Record<string, any>;
   folder?: string;
   group?: string | null;
+  /** A clip's recording and where it is in it. */
+  clip?: Clip | null;
 }
 export interface Column {name: string; label: string; type: string; options: {choices?: string[]; kinds?: string[]; multiple?: boolean; default?: any}; help: string; from: 'own' | 'recordings' | 'imported'}
 export type Show = 'list' | 'gallery' | 'table' | 'board';
@@ -39,7 +42,7 @@ export const countWords = (counts: Partial<Record<Kind, number>> | undefined): s
   let word = n === 1 ? ONE[k] : many.toLowerCase();
   return `${n.toLocaleString()} ${word}`;
 }).join(', ');
-const ONE: Record<Kind, string> = {recording: 'recording', video: 'video', picture: 'picture', document: 'document', page: 'web page', email: 'email', collection: 'collection',
+const ONE: Record<Kind, string> = {recording: 'recording', video: 'video', clip: 'clip', picture: 'picture', document: 'document', page: 'web page', email: 'email', collection: 'collection',
   person: 'person', topic: 'topic', group: 'group', dataset: 'dataset', workflow: 'workflow'};
 
 /** What can be sorted by, beside the columns. */

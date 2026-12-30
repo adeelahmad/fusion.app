@@ -28,6 +28,7 @@ use serde_json::{Value, json};
 use crate::py::{dict, float, int, s};
 use crate::storage as ST;
 
+pub mod features;
 pub mod leftovers;
 pub mod whole;
 
@@ -404,6 +405,7 @@ pub fn forget() {
         *g = None;
     }
     whole::forget();
+    features::forget();
 }
 
 /// Each part's bytes (folders shared by two parts are counted once).
@@ -747,6 +749,10 @@ pub fn make_room(c: &ST::Ctx, need: u64, keep: &[PathBuf]) -> Result<Room> {
         for f in fs {
             if fits(used, all) {
                 break 'parts;
+            }
+            // (its row is with the vault while that's locked. Asked only here: looking into a file counts as using it)
+            if fusion_crypt::door::in_vault(&f.path) {
+                continue;
             }
             let done = match how {
                 How::Drop => std::fs::remove_file(&f.path).map_err(|e| os_error(&e, &f.path)),

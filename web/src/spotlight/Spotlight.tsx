@@ -8,11 +8,11 @@ import {useLocation} from '../router';
 import {Line} from '../shell/icons';
 import {whereIs} from '../shell/places';
 import {useTheme} from '../theme';
+import {MAC, onFindKey} from './key';
 import {Item, remember, useSpotlight} from './model';
 import {canSwitch, copies, pick} from './run';
 import './spotlight.css';
 
-const MAC = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
 /** The key that opens it, as this computer writes it. */
 export const SPOTLIGHT_KEY = MAC ? '⌘K' : 'Ctrl+K';
 
@@ -36,14 +36,12 @@ export function Spotlight() {
   let {pathname, params} = useLocation();
   let {dark, setTheme} = useTheme();
   useEffect(() => {
-    let onKey = (e: KeyboardEvent) => {
-      if ((MAC ? e.metaKey : e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'k') {
-        e.preventDefault();
-        state.open ? close() : openSpotlight();
-      }
+    window.fusionFind = () => openSpotlight();
+    let stop = onFindKey(() => (state.open ? close() : openSpotlight()));
+    return () => {
+      stop();
+      delete window.fusionFind;
     };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
   }, []);
   useEffect(() => {
     canSwitch(() => setTheme(dark ? 'light' : 'dark'));

@@ -34,6 +34,7 @@ import {ListenTo, VoiceSuggestions, type Clip} from '../people/Suggestions';
 import {FaceEditor} from '../people/FaceEditor';
 import {CatchUpPart} from '../people/CatchUp';
 import {DatesPart} from '../people/Birthdays';
+import {ContactPart} from '../people/Contacts';
 import {FamilyPart} from '../people/Family';
 import {DropHere, PapersLine, PersonPapers} from '../people/Papers';
 import {HowKnown, PersonRank} from '../people/PeopleGraph';
@@ -88,6 +89,7 @@ export default function PersonPage({name}: {name: string}) {
         about={(
           <>
             <CatchUpPart name={name} />
+            {!p.voice.auto && <ContactPart name={name} id={p.voice.id} />}
             {!p.voice.auto && <DatesPart name={name} />}
             <FamilyPart name={name} />
             <PapersLine name={name} onOpen={() => goTab('papers')} />

@@ -41,6 +41,30 @@
    "doc": "Reads the names this document, email or web page says (your people, places, organisations and what the graph already knows, and capitalised names) into the graph, as a recording's are: its page marks them in the text, and the person and topic pages list it. Put it after the nodes that find the text (connect any of their outputs to After)."
   },
   {
+   "kind": "agent.do",
+   "version": 1,
+   "title": "Do it",
+   "group": "ai",
+   "role": "output",
+   "doc": "Adds the to-dos, notes, events and tags, and writes the draft emails. Nothing is sent to anyone, and everything can be undone on the agent's page."
+  },
+  {
+   "kind": "agent.look",
+   "version": 1,
+   "title": "Look at your things",
+   "group": "ai",
+   "role": "query",
+   "doc": "What's new in your email, documents, recordings and notes since the last time, and what's on your calendar and to-do list, in words for a model to read. No AI is used. With nothing new, the nodes after it are left out."
+  },
+  {
+   "kind": "agent.plan",
+   "version": 1,
+   "title": "Check the answer",
+   "group": "ai",
+   "role": "control",
+   "doc": "Reads what a model answered and keeps only what the agent may do, about things it was shown, with days that make sense. With nothing left to do, the nodes after it are left out."
+  },
+  {
    "kind": "budget.check",
    "version": 1,
    "title": "Within AI budget?",
@@ -1017,6 +1041,14 @@
    "doc": "Cuts a recording into a file for each part that comes in (from Where to split, Scenes or Shot cuts). Copying takes seconds and loses nothing, and a video's part may start a moment early; exact makes each part again. Your original isn't changed."
   },
   {
+   "kind": "people.sound",
+   "version": 1,
+   "title": "How people sound",
+   "group": "take-in/audio",
+   "role": "extract",
+   "doc": "Guesses, for each speaker of a transcribed recording, whether the voice is a man's or a woman's (from the voiceprint it already has), and which lines sound happy, sad, angry, afraid, disgusted or surprised (SenseVoice, on this computer; its model, 240 MB, downloads once). Guesses, often wrong: each waits on Review for you, stays on this computer, and can be switched off there."
+  },
+  {
    "kind": "sound.classify",
    "version": 1,
    "title": "Which sounds",
@@ -1441,12 +1473,28 @@
    "doc": "Each person's body (33 points), both hands (21 points each and the gesture) and face (478 points and how the head is turned) together, as one result per person, for reading sign language, exercise or how a tool is held. Google's MediaPipe on this computer (its models, 22 MB, download once); it finds everyone in the picture. Never says who anyone is or how they feel. Given a video's keyframes, does the same on each, at its time."
   },
   {
+   "kind": "people.look",
+   "version": 1,
+   "title": "How people look",
+   "group": "take-in/image",
+   "role": "extract",
+   "doc": "Guesses, for each face in a picture or on a video's keyframes, whether it's a man's or a woman's and whether it looks happy, sad, angry, afraid or disgusted. Guesses by small models on this computer, often wrong: each waits on Review for you, stays on this computer, and can be switched off there. It works with face recognition off and never says who someone is, how old they are or where they're from."
+  },
+  {
    "kind": "search.images",
    "version": 1,
    "title": "Find pictures by words",
    "group": "take-in/image",
    "role": "query",
    "doc": "The pictures that look most like what the words say (\"a whiteboard with a diagram\"), among those \"What it shows\" has read, most similar first."
+  },
+  {
+   "kind": "see.happening",
+   "version": 1,
+   "title": "What's happening",
+   "group": "take-in/image",
+   "role": "extract",
+   "doc": "Guesses what people are doing (dancing, cooking, riding a horse) and what kind of place it is (a kitchen, a beach, a street) in a picture or on a video's keyframes, with CLIP on this computer. Each guess waits on Review until you confirm it, the most common first. Most pictures get none: it says nothing when it isn't sure."
   },
   {
    "kind": "index.extra",
@@ -1503,6 +1551,14 @@
    "group": "take-in/metadata",
    "role": "extract",
    "doc": "What you or your apps wrote about a photo or video: the XMP inside it and in a sidecar beside it (IMG_0001.xmp, from Lightroom, darktable or digiKam), and Google Takeout's JSON (IMG_0001.jpg.json). Its title, description, keywords, star rating, when and where it was taken and the people tagged in it become facts and searchable words. A sidecar wins over what is inside the file; Takeout fills what both leave out."
+  },
+  {
+   "kind": "chat.people",
+   "version": 1,
+   "title": "Who wrote in a chat",
+   "group": "take-in/people",
+   "role": "meta",
+   "doc": "Links the people who wrote in a chat (from Mattermost, WhatsApp or Telegram) to the people Fusion knows: by an email address you've linked to someone, or a name that's exactly theirs. The chat is then on their page, and is found by who wrote in it. Other documents pass by."
   },
   {
    "kind": "email.people",
@@ -1887,6 +1943,14 @@
    "group": "take-in/video",
    "role": "derive",
    "doc": "Makes a copy of the video that plays everywhere (H.264 and AAC in an MP4): at its own size or smaller, at the quality you pick, or made to fit under a size in megabytes (for an email). Or only its sound, as an M4A. Your original isn't changed."
+  },
+  {
+   "kind": "text.dates",
+   "version": 1,
+   "title": "Dates and times said",
+   "group": "understand/text",
+   "role": "extract",
+   "doc": "Finds the dates and times a file says, with the words around them: in a recording's lines, or in the text of a document, an email, a web page or a picture (put it after the nodes that read the text). “Tomorrow” and “last Friday” are worked out from the day a recording was made. Rules on this computer read it, in English and in numbers: no model, nothing to download. Each date waits on Review until you confirm it."
   }
  ]
 }

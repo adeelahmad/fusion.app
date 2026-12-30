@@ -1,13 +1,13 @@
 # Files
 
-**Library › Files** is your folders as they are on this computer. What you do here happens on the disk, so Finder or Explorer shows the
+**Docs › Files** is your folders as they are on this computer. What you do here happens on the disk, so Finder or Explorer shows the
 same thing, and if you ever stop using Fusion your files are where they always were.
 
 ## What's here
 
 - **My files**: everything you add by hand.
 - **From your devices**: what your phone and other devices sent.
-- **Each folder Fusion watches** on this computer, under its own name. Folders on cloud drives aren't here. Their files are in the Library.
+- **Each folder Fusion watches** on this computer, under its own name. Folders on cloud drives aren't here. Their files are in **Docs › Everything**.
 - **Starred** and **Trash**.
 
 The transcripts Fusion writes beside a recording aren't shown. They go wherever the recording goes.
@@ -48,6 +48,10 @@ Press **⋯** beside a file or folder and choose **Share with a link…**. Pick 
   they can't see anything else.
 - It keeps working when you move or rename the file. In the trash it opens nothing.
 - The file goes as it is. A photo can say where it was taken.
+- The link isn't locked end to end: Cloudflare, which passes the file on, could read it. To send something private, put it in an
+  encrypted zip first, or give it to the person another way.
+- A long video starts without waiting for all of it, and suits the visitor's connection. Chrome, Edge, Safari and phones play any kind of video
+  this way. Firefox on a computer plays only the kinds it knows, and offers the rest as a download.
 - **Shared**, at the top of the page, lists every link, how often it was opened, and **Stop**.
 
 Your files stay on this computer, so a link opens while Fusion runs here. The first time, Fusion asks you to **Open a way in**. That starts
@@ -60,7 +64,7 @@ your own in Settings › Sign-in and remote access.
 
 ## On your iPhone or iPad
 
-**More › Library › Files** opens the same folders. Press **⋯** beside a file to share or save it, star it, rename it, move it or put it
+**More › Docs › Files** opens the same folders. Press **⋯** beside a file to share or save it, star it, rename it, move it or put it
 in the trash. **Add here** in a folder puts photos, videos, files, a new photo or a scan from the phone straight into it. With no
 connection they wait on the phone and go there later; if the folder is gone by then, they're in **From your devices**. Changes need **Add and change** turned on for that device in Settings › iPhone and iPad. Emptying the trash is for the computer.
 

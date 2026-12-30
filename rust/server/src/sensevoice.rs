@@ -33,7 +33,13 @@ pub fn ready(api: &Api) -> bool {
 
 /// `ensure_sensevoice(log)`: the model (~240 MB, once), its lines to the job.
 pub fn ensure(api: &Api, job: &Arc<Job>) -> Result<()> {
-    let log = |m: &str| job.add(dict([("type", s("log")), ("message", s(m))]));
+    fetch(api, &|m: &str| {
+        job.add(dict([("type", s("log")), ("message", s(m))]));
+    })
+}
+
+/// The model's files, downloaded where they aren't here yet.
+fn fetch(api: &Api, log: &dyn Fn(&str)) -> Result<()> {
     // pinned: a fixed revision, each file's size and SHA-256 (fusion-ml `models`)
     for (f, id) in SV_FILES
         .into_iter()
@@ -42,7 +48,7 @@ pub fn ensure(api: &Api, job: &Arc<Job>) -> Result<()> {
         let p = sv_dir(api).join(f);
         if !p.metadata().is_ok_and(|m| m.is_file() && m.len() >= 1000) {
             log(&format!("downloading SenseVoice ({f})"));
-            fusion_ml::models::get(id, &p, 1000, &log)
+            fusion_ml::models::get(id, &p, 1000, log)
                 .map_err(|e| PyError::new("RuntimeError", e.to_string()))?;
         }
     }
@@ -265,6 +271,49 @@ pub fn listen_and_store(api: &Api, st: &Store, mid: i64, job: Option<&Arc<Job>>)
     out.insert(s("emotions"), int(emotions));
     out.insert(s("sounds"), int(sounds));
     Ok(out)
+}
+
+/// How each line of a recording sounds: (speaker, start, end, feeling), '' where it isn't clear (ADR-222). What was
+/// heard before is used (`line_tags`); nothing is written there, since those tags are the owner's to ask for.
+pub fn feelings(api: &Api, st: &Store, mid: i64) -> Result<Vec<(String, f64, f64, String)>> {
+    let rows = db::rows(
+        st,
+        "SELECT s.idx, s.t0, s.t1, s.speaker, t.emotion, t.media_id, m.path FROM segments s JOIN media m ON m.id = \
+         s.media_id LEFT JOIN line_tags t ON t.media_id = s.media_id AND t.idx = s.idx WHERE s.media_id = ? AND s.t0 \
+         IS NOT NULL ORDER BY s.idx",
+        &[int(mid)],
+    )?;
+    let col = |r: &Vec<Py>, i: usize| r.get(i).cloned().unwrap_or(Py::None);
+    let secs = |r: &Vec<Py>, i: usize| fusion_reads::py::number(&col(r, i)).unwrap_or(0.0);
+    let word = |v: Py| v.str_value().unwrap_or("").to_string();
+    let mut heard: Vec<String> = rows.iter().map(|r| word(col(r, 4))).collect();
+    if rows.iter().any(|r| col(r, 5) == Py::None) {
+        let path = rows.first().map(|r| word(col(r, 6))).unwrap_or_default();
+        if path.is_empty() || !std::path::Path::new(&path).is_file() {
+            return Err(PyError::new(
+                "LookupError",
+                "the recording's file isn't there",
+            ));
+        }
+        fusion_reads::vault::refuse(&path)?;
+        fetch(api, &|m: &str| log::info!("{m}"))?;
+        let spans: Vec<(Py, f64, f64)> = rows
+            .iter()
+            .map(|r| (col(r, 0), secs(r, 1), secs(r, 2)))
+            .collect();
+        heard = listen(api, &path, &spans, None)?
+            .into_iter()
+            .map(|g| match g {
+                Py::List(g) => g.get(1).map(|e| word(e.clone())).unwrap_or_default(),
+                _ => String::new(),
+            })
+            .collect();
+    }
+    Ok(rows
+        .iter()
+        .zip(heard)
+        .map(|(r, f)| (word(col(r, 3)), secs(r, 1), secs(r, 2), f))
+        .collect())
 }
 
 /// POST /api/files/{id}/listen: a job hears each line (meta_api.py `listen`).

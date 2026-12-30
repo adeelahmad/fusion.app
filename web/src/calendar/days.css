@@ -1,0 +1,8 @@
+/* The days an email says */
+.fu-caldays { margin: 12px 0; }
+.fu-caldays.fu-section { margin: 0 0 16px; }
+.fu-caldays.fu-section li:first-child { border-top: 0; }
+.fu-caldays ul { margin: 0; padding: 0; list-style: none; }
+.fu-caldays li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 8px 0; border-top: 1px solid var(--fu-line); }
+.fu-caldays li > span { flex: 1 1 180px; min-width: 0; overflow-wrap: anywhere; color: var(--fu-ink-2); }
+.fu-caldays b { color: var(--fu-ink); font-weight: 600; }

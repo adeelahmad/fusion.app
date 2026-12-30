@@ -31,6 +31,21 @@ Every answer has **Undo**. Nothing is ever filed until you say so. What waits is
 
 A file dropped on someone's page is taken as theirs, even when Fusion can't tell what it is.
 
+## See the document itself
+
+**People › Documents** shows every document by its first page. Choose one and the whole document opens beside the list, with whose it is,
+its dates and its fields under it. On a phone it opens over the page. To see plain rows instead, choose **List**; Fusion remembers which.
+
+- A PDF shows its pages, a photo or a scan the picture, a Word file its pages with their fonts and tables, and a spreadsheet its rows, a
+  button for each sheet. Slides, text files, Markdown, web pages and books show their words.
+- Under **To file**, press a document's small picture to read it before you say yes.
+- The files in your library show the same way, and so does each document's own page, where **Text** switches to the words Fusion read, with
+  names marked and Find.
+- It's read straight from the file, so it shows before any workflow has run. If the file's disk isn't connected, Fusion says so and shows the
+  words it read before.
+
+Showing a document shows what's printed on it, a passport's number too. The number stays hidden in its fields until you press **Show**.
+
 ## One document, several people
 
 Add everyone it belongs to, or nobody: a manual or a pet's vet record is no one person's. A lease with two tenants shows on both their pages, and it's still one file. Documents

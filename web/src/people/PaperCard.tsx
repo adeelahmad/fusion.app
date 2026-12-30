@@ -5,10 +5,12 @@ import {Button} from '@react-spectrum/s2/Button';
 import {ButtonGroup} from '@react-spectrum/s2/ButtonGroup';
 import {ComboBox, ComboBoxItem} from '@react-spectrum/s2/ComboBox';
 import {Content, Dialog, DialogContainer, Heading} from '@react-spectrum/s2/Dialog';
+import {FullscreenDialog} from '@react-spectrum/s2/FullscreenDialog';
 import {ToastQueue} from '@react-spectrum/s2/Toast';
 import {style} from '@react-spectrum/s2/style' with {type: 'macro'};
 import {post, put, useApi} from '../api';
 import {ErrorNote, Loading} from '../components/Page';
+import {DocThumb, DocView} from '../preview/DocView';
 import {MentionArea} from '../mention/MentionArea';
 import {Said} from '../mention/Said';
 import {Act, CardHead, Facts} from '../place/parts';
@@ -224,10 +226,11 @@ export function PaperFields({p}: {p: Paper}) {
   return rows.length ? <Facts rows={rows} /> : null;
 }
 
+export const iconOf = (p: Paper) => (p.kind === 'image' ? 'picture' : p.kind === 'email' ? 'mail' : 'doc');
 const hrefOf = (p: {ref: string}) => `/resource/${p.ref}`;
 
-/** The card about a filed document. */
-export function PaperCard({target, onChange, onGone}: {target: string; onChange?: () => void; onGone?: () => void}) {
+/** The card about a filed document; `look`: with the document itself, where the page doesn't show it already. */
+export function PaperCard({target, look, onChange, onGone}: {target: string; look?: boolean; onChange?: () => void; onGone?: () => void}) {
   let res = useApi<Paper>(`/api/papers/${target}`);
   let [editing, setEditing] = useState(false);
   useEvents(ev => {
@@ -256,6 +259,7 @@ export function PaperCard({target, onChange, onGone}: {target: string; onChange?
         <Act icon="tune" onPress={() => setEditing(true)}>Change</Act>
         {p.due && <Act icon="check" onPress={() => gotIt(p!).then(done, oops)}>Got it</Act>}
       </CardHead>
+      {look && <DocView key={p.ref} d={p} />}
       <Facts rows={[['Whose', <span className="fu-paperval">{!p.people.length && 'Nobody’s in particular'}{p.people.map(n => <a key={n} href={`/people/${encodeURIComponent(n)}`} onClick={e => go(e, `/people/${encodeURIComponent(n)}`)}>{n}</a>)}</span>], ['Section', p.section_name]]} />
       <PaperFields p={p} />
       {p.note && <p className="fu-papernote"><Said text={p.note} /></p>}
@@ -269,6 +273,29 @@ export function PaperCard({target, onChange, onGone}: {target: string; onChange?
 export async function gotIt(p: Paper) {
   await post(`/api/papers/${p.ref}/state`, {seen: true});
   told(p.status === 'expired' ? 'Fine. It won’t come up again.' : 'Fine. It comes up again if it expires.', () => post(`/api/papers/${p.ref}/state`, {seen: false}));
+}
+
+/** The first page of one waiting to be filed; pressing it shows the whole document over the page. */
+function Peek({p, title}: {p: Paper; title: string}) {
+  let [open, setOpen] = useState(false);
+  return (
+    <>
+      <button type="button" className="fu-paperthumb" aria-label={`Look at ${title}`} onClick={() => setOpen(true)}><DocThumb d={p} icon={iconOf(p)} /></button>
+      <DialogContainer onDismiss={() => setOpen(false)}>
+        {open && (
+          <FullscreenDialog>
+            {({close}) => (
+              <>
+                <Heading slot="title">{title}</Heading>
+                <ButtonGroup><Button variant="secondary" onPress={close}>Close</Button></ButtonGroup>
+                <Content><DocView d={p} tall /></Content>
+              </>
+            )}
+          </FullscreenDialog>
+        )}
+      </DialogContainer>
+    </>
+  );
 }
 
 /** Suggestions, each filed with one press, and all of them with one. `person` is whose page they're on: what was
@@ -311,7 +338,7 @@ export function WaitingPapers({items, person = null, most = 6, onChange}: {items
           let line = sayWaiting(to ? {...p, people: who} : p);
           return (
             <li className="fu-ask" key={p.ref}>
-              <span className="fu-rowicon" aria-hidden><Line name={p.kind === 'image' ? 'picture' : p.kind === 'email' ? 'mail' : 'doc'} size={22} /></span>
+              <Peek p={p} title={p.name || p.title || p.type_name || 'the document'} />
               <div className="fu-askbody"><h3><a href={hrefOf(p)} onClick={e => go(e, hrefOf(p))}>{p.type_name || 'Document'}</a></h3><p>{line}</p><p className="fu-paperfile">{p.name || p.title}</p></div>
               <div className="fu-askacts">
                 {who.length ? <Btn primary disabled={busy} label={`File it: ${p.type_name}, ${line}`} onPress={() => act(() => file(p, to).then(() => told(filedAs(p, who), () => backTo(p))))}>File it</Btn>
@@ -326,7 +353,7 @@ export function WaitingPapers({items, person = null, most = 6, onChange}: {items
           let section = sectionOf(p);
           return (
             <li className="fu-ask" key={p.ref}>
-              <span className="fu-rowicon" aria-hidden><Line name={p.kind === 'image' ? 'picture' : 'doc'} size={22} /></span>
+              <Peek p={p} title={p.name || 'the document'} />
               <div className="fu-askbody"><h3><a href={hrefOf(p)} onClick={e => go(e, hrefOf(p))}>{p.name}</a></h3><p>{person ? `${person} · ${section ? 'Photos and signature' : 'Other'}` : 'Fusion can’t tell what this is or whose.'}</p></div>
               <div className="fu-askacts">
                 {person && <Btn primary disabled={busy} label={`File it: ${p.name}`} onPress={() => act(() => file(p, person!).then(() => {

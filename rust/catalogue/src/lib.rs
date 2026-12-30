@@ -25,6 +25,7 @@ pub mod vec;
 mod voices;
 
 pub use store::Store;
+pub use voices::SpeakerWas;
 
 /// The recordings that are music (pytts/audioclass.py MUSIC), for `m.id NOT IN {MUSIC}`: kept out of
 /// everything but their own page.

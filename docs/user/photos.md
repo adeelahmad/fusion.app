@@ -1,6 +1,6 @@
 # Your photos, day by day
 
-**Library › Photos** shows every photo and video you have, newest first: from your phone, your folders, email, Google
+**Photos & videos** shows every photo and video you have, newest first: from your phone, your folders, email, Google
 Photos or Apple Photos. They stay plain files on your own computer.
 
 ![The Photos page: this day in other years, then every photo by day](../screenshots/brochure/photos.jpg)

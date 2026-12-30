@@ -13,7 +13,7 @@ use url::Url;
 pub const FILE: &str = "push.json";
 /// The kinds a phone is told of unless the owner says otherwise: the ones that can't wait for them to be at the
 /// computer. Any other kind (`fusion_reads::notify::KINDS`) can be turned on.
-pub const TOLD: [&str; 3] = ["email", "approval", "briefing"];
+pub const TOLD: [&str; 5] = ["email", "approval", "event", "briefing", "agent"];
 /// Every kind a phone can be told of, with what the page calls it: the ones told unless the owner says otherwise first.
 /// (An approval has no setting of its own among the notifications: it's always told.)
 pub fn kinds() -> Vec<(&'static str, &'static str)> {

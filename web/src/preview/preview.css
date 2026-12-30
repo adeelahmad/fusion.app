@@ -1,0 +1,37 @@
+/* A document as it looks (DocView.tsx): the paper stays white in the dark too, as the document is. */
+.fu-pv, .fu-pv *, .fu-pvthumb, .fu-pvthumb * { box-sizing: border-box; }
+.fu-pv { max-height: min(74vh, 1000px); overflow: auto; overscroll-behavior: contain; border-radius: 14px; border: 1px solid var(--fu-line); background: var(--fu-fill-2); padding: 12px; display: flex; flex-direction: column; gap: 12px; }
+.fu-pv[data-tall] { max-height: none; padding: 20px; align-items: center; } .fu-pv[data-tall] > * { width: 100%; max-width: 900px; } .fu-pv[data-tall] > .fu-pvsheet { max-width: none; }
+.fu-pv > * { flex: none; }
+.fu-pvpage, .fu-pvpaper { background: #fff; color: #1b1b1b; border-radius: 4px; box-shadow: 0 1px 4px rgb(0 0 0 / .22); overflow: hidden; }
+.fu-pvpage img { display: block; width: 100%; height: 100%; } .fu-pvpage p { margin: 0; padding: 24px; color: #444; }
+.fu-pvpicture { display: block; width: auto; max-width: 100%; margin: 0 auto; border-radius: 6px; }
+.fu-pv[data-tall] > .fu-pvpicture { width: auto; }
+.fu-pvpaper { padding: clamp(18px, 6%, 56px); font: 400 1rem/1.6 var(--fu-font); overflow-wrap: anywhere; }
+.fu-pvpaper h3 { margin: 0 0 8px; font: 800 1.375rem/1.3 var(--fu-font); color: #111; } .fu-pvpaper h3[data-level="2"] { font-size: 1.1875rem; } .fu-pvpaper h3[data-level="3"] { font-size: 1.0625rem; }
+.fu-pvpaper p { margin: 0; white-space: pre-wrap; } .fu-pvpaper > * + * { margin-top: 20px; } .fu-pvpaper > i { display: block; font-style: normal; color: #5c5c5c; font-size: .875rem; }
+.fu-pvnote { margin: 0; padding: 4px; color: var(--fu-ink-2); line-height: 1.5; }
+.fu-pvword { min-width: 0; overflow: hidden; } .fu-pvword section.fu-docx { background: #fff; color: #000; box-shadow: 0 1px 4px rgb(0 0 0 / .22); overflow: hidden; } .fu-pvword section.fu-docx + section.fu-docx { margin-top: 16px; }
+.fu-pvsheet { min-width: 0; } .fu-pvsheet table { border-collapse: collapse; background: #fff; color: #1b1b1b; font: 400 .9375rem/1.4 var(--fu-font); min-width: 100%; }
+.fu-pvsheet td, .fu-pvsheet th { border: 1px solid #d6d6d6; padding: 6px 10px; text-align: left; vertical-align: top; max-width: 320px; overflow-wrap: anywhere; } .fu-pvsheet th { background: #f1f1f1; font-weight: 700; }
+.fu-pvtabs { display: flex; flex-wrap: wrap; gap: 6px; padding-bottom: 10px; } .fu-pvtabs button { min-height: 44px; padding: 0 14px; border: 1px solid var(--fu-line); border-radius: 12px; background: var(--fu-surface); color: var(--fu-ink); font: 600 .9375rem/1 var(--fu-font); cursor: pointer; } .fu-pvtabs button[aria-pressed="true"] { border-color: var(--fu-accent); box-shadow: inset 0 0 0 1px var(--fu-accent); }
+
+.fu-pvthumb { display: block; width: 100%; height: 100%; overflow: hidden; background: #fff; color: #2b2b2b; }
+.fu-pvthumb img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: top; } .fu-pvthumb[data-picture] img { object-position: center; }
+.fu-pvicon { width: 100%; height: 100%; display: grid; place-items: center; background: var(--fu-fill-2); color: var(--fu-ink-2); }
+.fu-pvstart { display: block; width: 100%; height: 100%; padding: 9% 8%; overflow: hidden; white-space: pre-wrap; overflow-wrap: anywhere; text-align: start; font: 400 .5rem/1.5 var(--fu-font); }
+.fu-pvstart table { border-collapse: collapse; width: 100%; table-layout: fixed; } .fu-pvstart td { border: 1px solid #dcdcdc; padding: 1px 2px; white-space: nowrap; overflow: hidden; }
+
+/* documents as their first pages (Papers.tsx) */
+.fu-papergrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: 16px; margin: 0; padding: 0; list-style: none; }
+.fu-papergrid button { width: 100%; height: 100%; display: flex; flex-direction: column; padding: 0; border: 1px solid var(--fu-line); border-radius: 14px; background: var(--fu-surface); color: var(--fu-ink); font: 400 .9375rem/1.4 var(--fu-font); text-align: left; cursor: pointer; overflow: hidden; }
+.fu-papergrid button:hover { background: var(--fu-hover); } .fu-papergrid li[data-current] button { border-color: var(--fu-accent); box-shadow: 0 0 0 2px var(--fu-accent); }
+.fu-papergrid .fu-pvthumb { height: auto; aspect-ratio: 1 / 1.1; border-bottom: 1px solid var(--fu-line); flex: none; }
+.fu-papergrid .fu-papersay { display: flex; flex-direction: column; gap: 3px; padding: 10px 12px 12px; min-width: 0; overflow-wrap: anywhere; } .fu-papersay b { font: 700 1rem/1.3 var(--fu-font); } .fu-papersay > span:not(.fu-state) { color: var(--fu-ink-2); }
+.fu-paperthumb { display: block; width: 56px; height: 68px; border-radius: 8px; border: 1px solid var(--fu-line); overflow: hidden; padding: 0; background: none; cursor: pointer; }
+span.fu-paperthumb { cursor: inherit; }
+.fu-placelist > ul.fu-papergrid { border: 0; } .fu-papergrid > li { border: 0; }
+/* on a phone the documents come soon: nothing can be dropped there, and Add documents chooses files */
+.fu-shell[data-phone] .fu-place[data-roomy] .fu-droparea { display: none; }
+.fu-shell[data-phone] .fu-place[data-roomy] .fu-placeacts { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; max-width: 100%; padding: 2px; } .fu-shell[data-phone] .fu-place[data-roomy] .fu-placeacts > * { flex: none; }
+.fu-shell[data-phone] .fu-papergrid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }

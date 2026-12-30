@@ -13,3 +13,8 @@
 .fu-sendnames button { width: 40px; height: 40px; border: 0; background: none; color: inherit; font-size: 1.25rem; cursor: pointer; border-radius: 50%; }
 .fu-sendacts { display: flex; flex-wrap: wrap; gap: 10px; } .fu-sendacts .fu-btn { min-height: 44px; padding: 0 20px; border-radius: 999px; display: inline-flex; align-items: center; text-decoration: none; }
 .fu-sendsay { line-height: 1.5; } .fu-sendsay p { margin: 0 0 12px; } .fu-sendsay pre { margin: 0 0 12px; padding: 12px 14px; border-radius: 12px; background: var(--fu-fill-2); color: var(--fu-ink); overflow-x: auto; }
+/* The browser extension's page (capture/BrowserPage.tsx). */
+.fu-askcode { font: 600 1.75rem/1.2 ui-monospace, monospace; letter-spacing: 1px; }
+.fu-sendpick { border: 0; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; } .fu-sendpick legend { font-weight: 600; padding: 0; margin-bottom: 4px; }
+.fu-sendpick label { display: flex; align-items: center; gap: 10px; min-height: 36px; }
+.fu-sendsteps { margin: 0; padding-left: 22px; display: flex; flex-direction: column; gap: 12px; line-height: 1.5; } .fu-sendsteps code { overflow-wrap: anywhere; padding: 2px 6px; border-radius: 6px; background: var(--fu-fill-2); }

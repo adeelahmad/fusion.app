@@ -735,8 +735,10 @@ fn run_hook(api: &Arc<Api>, home: &Path, hook: &Hook, payload: &Value) -> Result
             let mut woke = Vec::new();
             for item in &found {
                 let body = serde_json::to_vec(payload).map_err(io)?;
-                fusion_config::vault::write_disk(&dir.join(format!("{item}.json")), &body, true)
-                    .map_err(io)?;
+                // (locked when the library is, whole or not at all, and only this user's to read)
+                let part = dir.join(format!("{item}.part"));
+                fusion_crypt::door::write(&part, &body[..]).map_err(io)?;
+                std::fs::rename(&part, dir.join(format!("{item}.json"))).map_err(io)?;
                 if runner.wake_item(*item).unwrap_or(false) {
                     woke.push(*item);
                 }
@@ -901,7 +903,7 @@ impl Step for Wait {
             })?;
         let app = app_of(ctx.env).ok_or_else(|| StepError::crash("the step has no app"))?;
         let file = payloads(&fusion_reads::api::home(&app.api)).join(format!("{}.json", ctx.item));
-        match std::fs::read(&file) {
+        match fusion_crypt::door::read(&file) {
             Ok(b) => {
                 let payload: Value = serde_json::from_slice(&b).unwrap_or(Value::Null);
                 let _ = std::fs::remove_file(&file);

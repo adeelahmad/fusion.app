@@ -9,6 +9,7 @@ description = "Fusion's settings and ports: paths, defaults and the brand, share
 
 [dependencies]
 pycompat = { path = "../pycompat" }
+fusion-secret = { path = "../secret" }
 num-bigint = "0.4"
 num-integer = "0.1"
 num-traits = "0.2"

@@ -820,6 +820,7 @@ version = "0.1.0"
 dependencies = [
  "apple-native-keyring-store",
  "fusion-native-prefs",
+ "fusion-secret",
  "keyring-core",
  "listeners",
  "nix 0.29.0",
@@ -840,15 +841,16 @@ name = "fusion-crypt"
 version = "0.1.0"
 dependencies = [
  "crypto_secretbox",
+ "fusion-secret",
  "getrandom 0.3.4",
  "scrypt",
- "zeroize",
 ]
 
 [[package]]
 name = "fusion-db"
 version = "0.1.0"
 dependencies = [
+ "fusion-secret",
  "rusqlite",
 ]
 
@@ -1017,6 +1019,16 @@ dependencies = [
  "serde",
  "serde_json",
  "tokio",
+]
+
+[[package]]
+name = "fusion-secret"
+version = "0.1.0"
+dependencies = [
+ "memmap2",
+ "nix 0.29.0",
+ "windows-sys 0.61.2",
+ "zeroize",
 ]
 
 [[package]]
@@ -1486,6 +1498,15 @@ name = "memchr"
 version = "2.8.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "cf8baf1c55e62ffcace7a9f06f4bd9cd3f0c4beb022d3b367256b91b87513d98"
+
+[[package]]
+name = "memmap2"
+version = "0.9.12"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6b0ca1155a9ecc25aa12e8313a119f32edf0255fea2f44839c4ac0a12b2ac157"
+dependencies = [
+ "libc",
+]
 
 [[package]]
 name = "memoffset"

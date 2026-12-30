@@ -1,0 +1,29 @@
+/* Contacts (ADR-203): a contact's lines, its form, and what's done with several */
+.fu-contacttop { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 14px; align-items: center; }
+.fu-contacttop > button { padding: 0; border: 0; background: none; border-radius: 50%; cursor: pointer; }
+.fu-contacttop .fu-rowdisc { width: 72px; height: 72px; font-size: 1.75rem; }
+.fu-contactlines, .fu-cusmall ul.fu-contactlines { margin: 0; padding: 0; list-style: none; }
+.fu-contactlines li { display: grid; grid-template-columns: minmax(72px, max-content) minmax(0, 1fr) 44px; gap: 0 12px; align-items: center; min-height: 44px; }
+.fu-contactlines li + li { border-top: 1px solid var(--fu-line); }
+.fu-contactlines li > :first-child { color: var(--fu-ink-2); }
+.fu-contactlines a { color: var(--fu-link); font-weight: 600; text-decoration: none; overflow-wrap: anywhere; min-height: 44px; display: flex; align-items: center; }
+.fu-contactlines a:hover { text-decoration: underline; }
+.fu-contactlines .fu-iconbtn { color: var(--fu-ink-2); }
+.fu-contactwrong { margin: 0; padding: 10px 14px; border-radius: 12px; background: var(--fu-fill-2); line-height: 1.5; }
+.fu-paperform label.fu-contactcheck { flex-direction: row; align-items: center; min-height: 44px; font-weight: 400; }
+.fu-paperform label.fu-contactcheck input { width: 20px; min-height: 20px; height: 20px; margin: 0; }
+.fu-contactline { display: grid; grid-template-columns: 130px minmax(0, 1fr) 44px; gap: 8px; align-items: start; padding: 4px 0; }
+.fu-contactwhere { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.fu-contactwhere textarea { grid-column: 1 / -1; box-sizing: border-box; width: 100%; padding: 10px 12px; border: 1px solid var(--fu-ink-3); border-radius: 12px; background: var(--fu-surface); color: var(--fu-ink); font: 400 1rem/1.4 var(--fu-font); resize: vertical; }
+.fu-contactadd { display: flex; flex-wrap: wrap; gap: 8px; }
+.fu-contactpick { display: grid; place-items: center; width: 48px; height: 48px; cursor: pointer; } .fu-contactpick input { width: 22px; height: 22px; }
+.fu-contactbar { position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 10px 14px; border-radius: 16px; background: var(--fu-fill-2); }
+.fu-contactbar input { box-sizing: border-box; min-height: 44px; width: 170px; padding: 8px 12px; border: 1px solid var(--fu-ink-3); border-radius: 12px; background: var(--fu-surface); color: var(--fu-ink); font: 400 1rem/1.4 var(--fu-font); }
+.fu-contactnote { margin: 0; } .fu-contactnote a { display: inline-flex; align-items: center; min-height: 44px; color: var(--fu-link); font-weight: 600; }
+.fu-contacthow { text-align: left; } .fu-contacthow summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-weight: 600; } .fu-contacthow li { margin: 6px 0; line-height: 1.5; }
+.fu-contactpair { padding: 16px 0; border-top: 1px solid var(--fu-line); display: flex; flex-direction: column; gap: 12px; } .fu-contactpair > p { margin: 0; color: var(--fu-ink-2); }
+.fu-contactpair > div:first-of-type { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
+.fu-contactside { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 12px; align-items: center; padding: 12px; border-radius: 16px; background: var(--fu-fill-2); } .fu-contactside h3, .fu-contactside p { margin: 0; overflow-wrap: anywhere; } .fu-contactside a { color: var(--fu-ink); }
+@media (max-width: 560px) { .fu-contactline { grid-template-columns: minmax(0, 1fr) 44px; } .fu-contactline > :first-child { grid-column: 1; } .fu-contactline > :nth-child(2) { grid-column: 1; } .fu-contactline > :last-child { grid-column: 2; grid-row: 1; } }
+.fu-bookacts { margin: 0; justify-content: flex-end; }
+@media (max-width: 700px) { li.fu-row:has(.fu-bookacts) { grid-template-columns: minmax(0, 1fr); } li.fu-row:has(.fu-bookacts) > * { grid-column: 1; } .fu-bookacts { justify-content: flex-start; } }

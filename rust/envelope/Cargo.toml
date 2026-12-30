@@ -5,13 +5,16 @@ license = "MIT"
 edition = "2024"
 rust-version = "1.97"
 publish = false
-description = "A phone's call to Fusion and its answer, locked so that only the two of them read it (ADR-170): whatever carries it, a tunnel's operator included, sees that there was a call and how big it was"
+description = "A phone's call to Fusion and its answer, locked so that only the two of them read it (ADR-170, ADR-227): whatever carries it, a tunnel's operator included, sees that there was a call and how big it was"
 
 [dependencies]
 chacha20poly1305 = { version = "0.10", features = ["stream"] }
 getrandom = "0.3"
+hkdf = "0.12"
+libcrux-ml-kem = { version = "0.0.13", default-features = false, features = ["mlkem768"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+sha2 = "0.10"
 snow = "0.10"
 zeroize = "1"
 

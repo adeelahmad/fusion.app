@@ -1,13 +1,12 @@
 //! Chats exported from an app, read as a document with a part for each day: WhatsApp's `_chat.txt` (iPhone) and
-//! `WhatsApp Chat with ….txt` (Android), and Telegram's `result.json` (one chat, or a whole account's). Each line is
+//! `WhatsApp Chat with ….txt` (Android), and Telegram's `result.json` (one chat, or a whole account's); and the files
+//! Fusion keeps from the chat apps it's connected to ([`kept`]). Each line is
 //! `09:30 Ada: Hello`, so search, names and Ask read a chat as they read anything else, and its facts say which app,
 //! who wrote, how much and between which days.
 
 use std::path::Path;
 
 use serde_json::{Value, json};
-
-pub use fusion_resources::model::is_telegram;
 
 use crate::read::{Doc, Format, Meta, Part};
 
@@ -24,8 +23,10 @@ pub struct Message {
 /// A chat.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Chat {
-    pub app: &'static str,
+    pub app: String,
     pub title: Option<String>,
+    /// The email addresses the app gives for its people, by name.
+    pub addresses: Vec<(String, String)>,
     pub messages: Vec<Message>,
 }
 
@@ -230,8 +231,9 @@ pub fn whatsapp(text: &str) -> Option<Chat> {
         })
         .collect();
     (!messages.is_empty() && messages.iter().any(|m| m.from.is_some())).then_some(Chat {
-        app: "WhatsApp",
+        app: "WhatsApp".into(),
         title: None,
+        addresses: Vec::new(),
         messages,
     })
 }
@@ -250,19 +252,62 @@ fn telegram_text(v: &Value) -> String {
     }
 }
 
+/// `2026-10-05T09:30…`.
+fn moment(d: &str) -> Option<(i64, u32, u32, u32, u32)> {
+    let n = |r: std::ops::Range<usize>| d.get(r)?.parse::<u32>().ok();
+    Some((
+        i64::from(n(0..4)?),
+        n(5..7)?,
+        n(8..10)?,
+        n(11..13)?,
+        n(14..16)?,
+    ))
+}
+
+/// A day of a chat as Fusion keeps it from an app it's connected to (`fusion_mattermost::days` writes them):
+/// `{"fusion_chat": 1, "app", "chat", "people": [{"name", "email"}], "messages": [{"at", "from", "text", "reply",
+/// "files": [{"name"}]}]}`.
+pub fn kept(text: &str) -> Option<Chat> {
+    let v: Value = serde_json::from_str(text.trim_start_matches('\u{feff}')).ok()?;
+    v["fusion_chat"].as_u64()?;
+    let messages: Vec<Message> = v["messages"]
+        .as_array()?
+        .iter()
+        .filter_map(|m| {
+            let files = m["files"].as_array().into_iter().flatten();
+            let mut said: Vec<String> = files
+                .filter_map(|f| f["name"].as_str())
+                .map(|n| format!("[{n}]"))
+                .collect();
+            said.extend(m["text"].as_str().map(str::to_string));
+            said.retain(|s| !s.is_empty());
+            let reply = if m["reply"] == true { "(reply) " } else { "" };
+            Some(Message {
+                at: moment(m["at"].as_str()?)?,
+                from: m["from"].as_str().map(str::to_string),
+                text: format!("{reply}{}", said.join(" ")),
+            })
+        })
+        .collect();
+    let (y, m, d, ..) = messages.first()?.at;
+    let chat = v["chat"].as_str().unwrap_or("Chat");
+    Some(Chat {
+        app: v["app"].as_str().unwrap_or_default().to_string(),
+        title: Some(format!("{chat}, {}", day_name((y, m, d)))),
+        addresses: v["people"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|p| Some((p["name"].as_str()?.into(), p["email"].as_str()?.into())))
+            .collect(),
+        messages,
+    })
+}
+
 fn telegram_chat(v: &Value) -> Option<Chat> {
     let mut messages = Vec::new();
     for m in v["messages"].as_array()? {
-        let Some(at) = m["date"].as_str().and_then(|d| {
-            let n = |r: std::ops::Range<usize>| d.get(r)?.parse::<u32>().ok();
-            Some((
-                i64::from(n(0..4)?),
-                n(5..7)?,
-                n(8..10)?,
-                n(11..13)?,
-                n(14..16)?,
-            ))
-        }) else {
+        let Some(at) = m["date"].as_str().and_then(moment) else {
             continue;
         };
         let mut text = telegram_text(&m["text"]);
@@ -295,8 +340,9 @@ fn telegram_chat(v: &Value) -> Option<Chat> {
         });
     }
     (!messages.is_empty()).then(|| Chat {
-        app: "Telegram",
+        app: "Telegram".into(),
         title: v["name"].as_str().map(str::to_string),
+        addresses: Vec::new(),
         messages,
     })
 }
@@ -326,6 +372,12 @@ const MONTHS: [&str; 12] = [
     "December",
 ];
 
+/// `5 October 2026`.
+fn day_name((y, m, d): (i64, u32, u32)) -> String {
+    let month = (m as usize).checked_sub(1).and_then(|m| MONTHS.get(m));
+    format!("{d} {} {y}", month.copied().unwrap_or(""))
+}
+
 fn seconds(at: (i64, u32, u32, u32, u32)) -> f64 {
     let (y, m, d, h, min) = at;
     let (y, m) = if m <= 2 { (y - 1, m + 9) } else { (y, m - 3) };
@@ -348,12 +400,7 @@ pub fn doc(chats: &[Chat]) -> Doc {
             let today = (m.at.0, m.at.1, m.at.2);
             if day != Some(today) {
                 day = Some(today);
-                let name = format!(
-                    "{} {} {}",
-                    today.2,
-                    MONTHS.get(today.1 as usize - 1).copied().unwrap_or(""),
-                    today.0
-                );
+                let name = day_name(today);
                 let title = match (&c.title, chats.len()) {
                     (Some(t), 2..) => format!("{t}, {name}"),
                     _ => name,
@@ -390,7 +437,7 @@ pub fn doc(chats: &[Chat]) -> Doc {
     }
     people.sort_by_key(|p| std::cmp::Reverse(p.1));
     let names: Vec<&str> = people.iter().take(200).map(|p| p.0.as_str()).collect();
-    let app = chats.first().map_or("", |c| c.app);
+    let app = chats.first().map_or("", |c| c.app.as_str());
     let title = match chats {
         [one] => one.title.clone().or_else(|| match names.len() {
             0 => None,
@@ -414,6 +461,14 @@ pub fn doc(chats: &[Chat]) -> Doc {
         json!({"app": app, "people": names, "messages": count, "chats": chats.len(),
                "first": span.map(|s| s.0), "last": span.map(|s| s.1)}),
     );
+    let addresses: serde_json::Map<String, Value> = chats
+        .iter()
+        .flat_map(|c| &c.addresses)
+        .map(|(n, a)| (n.clone(), json!(a)))
+        .collect();
+    if !addresses.is_empty() {
+        meta.extra["chat"]["addresses"] = Value::Object(addresses);
+    }
     Doc {
         format: Format::Chat,
         meta,
@@ -423,6 +478,8 @@ pub fn doc(chats: &[Chat]) -> Doc {
 
 #[cfg(test)]
 mod tests {
+    use fusion_resources::model::{is_chat, is_telegram};
+
     use super::*;
 
     #[test]
@@ -464,6 +521,26 @@ mod tests {
         assert!(whatsapp("05/10/2026, 09:30 - 10:30 meeting\nminutes follow").is_none());
         assert!(whatsapp("2026-10-05 09:30:01 INFO server: started").is_none());
         assert!(whatsapp("").is_none());
+    }
+
+    #[test]
+    fn a_day_kept_from_a_connected_app() {
+        let day = r#"{
+  "fusion_chat": 1, "app": "Mattermost", "server": "Acme", "chat": "Garden", "day": "2026-10-05",
+  "people": [{"name": "Ada Lovelace", "email": "ada@example.com"}, {"name": "Builds"}],
+  "messages": [{"id": "a", "at": "2026-10-05T09:30", "ms": 1, "from": "Ada Lovelace", "text": "Here", "files": [{"id": "f", "name": "plan.pdf", "kept": null}]},
+               {"id": "b", "at": "2026-10-05T09:31", "ms": 2, "from": "Bob", "text": "Thanks", "reply": true}]}"#;
+        assert!(is_chat(day.as_bytes()) && !is_chat(br#"{"a": "fusion_chat"}"#));
+        let d = doc(&[kept(day).unwrap()]);
+        assert_eq!(d.meta.title.as_deref(), Some("Garden, 5 October 2026"));
+        assert_eq!(
+            d.parts[0].text,
+            "09:30 Ada Lovelace: [plan.pdf] Here\n09:31 Bob: (reply) Thanks"
+        );
+        let c = &d.facts()["document"]["chat"];
+        assert_eq!(c["app"], json!("Mattermost"));
+        assert_eq!(c["addresses"], json!({"Ada Lovelace": "ada@example.com"}));
+        assert!(kept(r#"{"messages": []}"#).is_none());
     }
 
     #[test]

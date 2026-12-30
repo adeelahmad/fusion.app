@@ -31,6 +31,12 @@ pub static CACHE: OnceLock<PathBuf> = OnceLock::new();
 /// The server's address and key, once started (or why it couldn't start).
 static SERVER: OnceLock<Result<(String, String), String>> = OnceLock::new();
 
+/// Where a taught model is kept: a folder, or inside Fusion itself (its configuration and its weights).
+pub enum Kept {
+    Folder(PathBuf),
+    Inside((&'static [u8], &'static [u8])),
+}
+
 /// The model as it stands: not yet asked for, downloading and loading, loaded, or failed (why).
 enum Held {
     Idle,
@@ -52,7 +58,13 @@ impl Loaded {
         let name = if learned(name).is_some() { name } else { "" };
         if self.taught != name {
             let lora = match learned(name) {
-                Some(dir) => Some(self.model.read_lora(&dir?).map_err(|e| e.0)?),
+                Some(kept) => Some(
+                    match kept? {
+                        Kept::Folder(dir) => self.model.read_lora(&dir),
+                        Kept::Inside(files) => self.model.read_lora_of(files),
+                    }
+                    .map_err(|e| e.0)?,
+                ),
                 None => None,
             };
             self.model.set_lora(lora).map_err(|e| e.0)?;
@@ -65,8 +77,10 @@ impl Loaded {
 static MODEL: Mutex<Held> = Mutex::new(Held::Idle);
 
 /// Where what a taught model learned is kept, by its name (None: it isn't one).
-fn learned(name: &str) -> Option<Result<PathBuf, String>> {
-    crate::mine::weights(name).or_else(|| crate::ask_model::weights(name))
+fn learned(name: &str) -> Option<Result<Kept, String>> {
+    crate::mine::weights(name)
+        .map(|dir| dir.map(Kept::Folder))
+        .or_else(|| crate::ask_model::weights(name))
 }
 
 /// The model a name runs on: its own, or the one it was taught on.
@@ -241,9 +255,17 @@ async fn models(State(key): State<Arc<String>>, headers: HeaderMap) -> Response 
         .into_response()
 }
 
+/// Why the model isn't used, when it was turned off under Storage (ADR-213).
+fn off() -> Option<String> {
+    crate::storage_features::off_now("ai")
+}
+
 /// The model, loaded: Ok(true) when it's ready, Ok(false) while it downloads or loads (started here when it hadn't
 /// been), Err when it can't be had. One model at a time: another one that was asked for before makes room for it.
 fn ensure_loaded(own: &'static Own) -> Result<bool, String> {
+    if let Some(why) = off() {
+        return Err(why);
+    }
     let mut held = match MODEL.try_lock() {
         Ok(h) => h,
         // busy making a reply, so it's loaded (or another is): this one waits its turn off the server's threads
@@ -307,6 +329,9 @@ fn gemma_cache() -> PathBuf {
 /// Gemma 4's words' part is here: Ok(true) when it is, Ok(false) while it downloads (started here when it hadn't
 /// been), Err when it can't be had.
 fn ensure_gemma() -> Result<bool, String> {
+    if let Some(why) = off() {
+        return Err(why);
+    }
     static GETTING: Mutex<Option<Option<String>>> = Mutex::new(None);
     if gemma4::is_here(&gemma_cache()) {
         return Ok(true);
@@ -395,6 +420,52 @@ pub fn reply_as(
         .map_err(|e| e.0)
 }
 
+/// One line from a model for the next step on this Mac (ADR-218): Gemma 4, or Fusion's own larger one. The prompt
+/// stays in memory, so that the next step reads only what's new in it.
+pub fn line(gemma: bool, messages: &[Value], wait: std::time::Duration) -> Result<String, String> {
+    let sample = Sample {
+        temperature: 0.0,
+        max_tokens: 160,
+        hold: true,
+        ..Sample::default()
+    };
+    let mut said = String::new();
+    let mut piece = |p: &str| {
+        said.push_str(p);
+        !fusion_pilot::step::enough(&said)
+    };
+    if gemma {
+        let until = std::time::Instant::now() + wait;
+        while !ensure_gemma()? {
+            if std::time::Instant::now() >= until {
+                return Err("Gemma 4 is still downloading; try again later".to_string());
+            }
+            std::thread::sleep(std::time::Duration::from_millis(500));
+        }
+        return gemma4::reply(&gemma_cache(), messages, &[], &[], &sample, &mut piece)
+            .map(|r| r.text)
+            .map_err(|e| e.0);
+    }
+    let mut held = ready(Own::named(chat::MODEL_4B), wait)?;
+    let Held::Ready(model, _) = &mut *held else {
+        return Err("Fusion's own model isn't loaded".to_string());
+    };
+    model
+        .answer_as("")?
+        .generate(&chat::render(messages, &[]), &sample, &mut piece)
+        .map(|r| r.text)
+        .map_err(|e| e.0)
+}
+
+/// Whether [`line`]'s model is on this computer already.
+pub fn step_model_here(gemma: bool) -> bool {
+    if gemma {
+        gemma4::is_here(&gemma_cache())
+    } else {
+        is_here(Own::named(chat::MODEL_4B))
+    }
+}
+
 /// What a request asks for.
 struct Asked {
     model: String,
@@ -450,6 +521,7 @@ fn asked(body: &Value) -> Result<Asked, String> {
             top_p: num("top_p").unwrap_or(d.top_p),
             max_tokens: max,
             seed: num("seed").map(|s| s as u64).unwrap_or(d.seed),
+            ..d
         },
         stream: body.get("stream").and_then(Value::as_bool).unwrap_or(false),
         usage: body

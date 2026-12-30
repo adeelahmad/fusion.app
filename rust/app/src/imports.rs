@@ -245,7 +245,7 @@ fn is_id(t: &str) -> bool {
 }
 
 /// The whole file an id stands for.
-fn uploaded(home: &Path, id: &str) -> Result<PathBuf, String> {
+pub(crate) fn uploaded(home: &Path, id: &str) -> Result<PathBuf, String> {
     if !is_id(id) {
         return Err("That isn't one of the files that were sent.".into());
     }
@@ -260,7 +260,7 @@ fn uploaded(home: &Path, id: &str) -> Result<PathBuf, String> {
         })
 }
 
-fn drop_uploads(home: &Path, ids: &[String]) {
+pub(crate) fn drop_uploads(home: &Path, ids: &[String]) {
     for id in ids.iter().filter(|i| is_id(i)) {
         let _ = std::fs::remove_dir_all(place(home).join("in").join(id));
     }
@@ -308,7 +308,7 @@ fn mac() -> bool {
 }
 
 /// A path as a person types or drags it.
-fn typed(text: &str) -> PathBuf {
+pub(crate) fn typed(text: &str) -> PathBuf {
     let t = text.trim().trim_matches(['"', '\'']);
     match t.strip_prefix('~') {
         Some(rest) => std::env::home_dir()
@@ -549,9 +549,12 @@ fn add(api: &Arc<Api>, home: &Path, ask: Ask, by_hand: bool) -> Result<(), Strin
 }
 
 /// An export that came some other way (dropped on a page, sent from a phone, in a watched folder), when its zip is
-/// opened: brought in as notes, in the background.
+/// opened: brought in as notes, or as chats (ADR-220), in the background.
 pub(crate) fn taker() -> fusion_documents::archives::TakeNotes {
     Arc::new(|path: &Path| {
+        if let Some(name) = crate::chats_in::take(path) {
+            return Some(name);
+        }
         let app = plain::quick(path)?;
         let api = crate::added::api();
         let home = fusion_reads::api::home(&api);

@@ -126,7 +126,7 @@ impl Loop {
             Loop::Rerank => "Reranking".into(),
             Loop::Speech => "Speech model".into(),
             Loop::Cheap => "Cheap model".into(),
-            Loop::Ask => "Ask".into(),
+            Loop::Ask => "Chats".into(),
         }
     }
 
@@ -150,7 +150,7 @@ impl Loop {
             Loop::Rerank => ("/rank".into(), "Which passage answers?"),
             Loop::Speech => ("/datasets?tab=finetune".into(), "Datasets › Fine-tune"),
             Loop::Cheap => ("/prefer".into(), "Better answer?"),
-            Loop::Ask => ("/ask".into(), "Ask"),
+            Loop::Ask => ("/chats".into(), "Chats"),
         }
     }
 

@@ -354,6 +354,9 @@ fn a_folder_moves_with_everything_in_it() {
         &json!({}),
     );
     assert_eq!(names(&v), ["bill.pdf", "call.mp3"]);
+    // no folder named is My files
+    let v = ok(&h, "GET /api/files/in", &[], &json!({}));
+    assert_eq!(v, see(&h, &mine));
     // not into itself
     let v = ok(
         &h,
@@ -508,6 +511,13 @@ fn a_replaced_file_keeps_its_id_and_its_earlier_versions() {
         &json!({}),
     );
     assert_eq!(v["versions"].as_array().unwrap().len(), 1, "{v}");
+    let by_ref = ok(
+        &h,
+        "GET /api/files/one",
+        &[("ref", &p.to_string_lossy())],
+        &json!({}),
+    );
+    assert_eq!(by_ref, v, "its path does as its ref");
     let id = v["versions"][0]["id"].as_str().unwrap();
     ok(
         &h,
@@ -702,6 +712,7 @@ fn visit(
 
 const OPEN: &str = "GET /s/{link}";
 const SAVE: &str = "GET /s/{link}/file";
+const PIECES: &str = "GET /s/{link}/stream/{part}";
 
 #[test]
 fn a_link_opens_one_thing_and_nothing_beside_it() {
@@ -710,6 +721,8 @@ fn a_link_opens_one_thing_and_nothing_beside_it() {
     std::fs::write(taxes.join("2026 <b>.txt"), "the return").unwrap();
     std::fs::write(taxes.join(".hidden"), "no").unwrap();
     std::fs::write(taxes.join("page.html"), "<script>1</script>").unwrap();
+    std::fs::write(taxes.join("walk.mkv"), "a video").unwrap();
+    std::fs::write(taxes.join("short.mp4"), "a video").unwrap();
     std::fs::write(&secret, "not shared").unwrap();
     #[cfg(unix)]
     {
@@ -726,6 +739,7 @@ fn a_link_opens_one_thing_and_nothing_beside_it() {
     assert!(
         crate::links::is_visit(&format!("/s/{id}"))
             && crate::links::is_visit(&format!("/s/{id}/file"))
+            && crate::links::is_visit(&format!("/s/{id}/stream/480-1.ts"))
     );
     for p in [
         "/s/",
@@ -733,6 +747,8 @@ fn a_link_opens_one_thing_and_nothing_beside_it() {
         "/s",
         &format!("/s/{id}/other"),
         &format!("/s/{id}/file/x"),
+        &format!("/s/{id}/stream/"),
+        &format!("/s/{id}/stream/a/b"),
         &format!("/s/{}", id.to_uppercase()),
     ] {
         assert!(!crate::links::is_visit(p), "{p}");
@@ -770,6 +786,22 @@ fn a_link_opens_one_thing_and_nothing_beside_it() {
     ] {
         assert_eq!(visit(&h, SAVE, &id, &[("p", p)], "", "").0, 404, "{p}");
         assert_eq!(visit(&h, OPEN, &id, &[("p", p)], "", "").0, 404, "{p}");
+        assert_eq!(visit(&h, PIECES, &id, &[("p", p)], "", "").0, 404, "{p}");
+    }
+    // a video no browser plays comes in pieces, a small one that plays as it is; nothing else has pieces
+    let (_, _, page) = visit(&h, OPEN, &id, &[("p", "walk.mkv")], "", "");
+    assert!(
+        page.contains(&format!("/s/{id}/stream/index.m3u8?p=walk.mkv"))
+            && !page.contains("<script"),
+        "{page}"
+    );
+    let (_, _, page) = visit(&h, OPEN, &id, &[("p", "short.mp4")], "", "");
+    assert!(
+        page.contains("<video") && !page.contains("/stream/"),
+        "{page}"
+    );
+    for p in ["", "page.html", "2026 <b>.txt"] {
+        assert_eq!(visit(&h, PIECES, &id, &[("p", p)], "", "").0, 404, "{p}");
     }
     // a page never runs here, however it's asked for
     let (_, headers, _) = visit(&h, SAVE, &id, &[("p", "page.html"), ("look", "1")], "", "");
@@ -811,7 +843,7 @@ fn a_link_opens_one_thing_and_nothing_beside_it() {
         &json!({"entries": v["entries"]}),
     );
     let l = &ok(&h, "GET /api/files/shared", &[], &json!({}))["links"][0];
-    assert_eq!((&l["there"], &l["opened"]), (&json!(true), &json!(2)));
+    assert_eq!((&l["there"], &l["opened"]), (&json!(true), &json!(4)));
     ok(
         &h,
         "DELETE /api/files/share/{link}",
@@ -844,6 +876,10 @@ fn a_link_ends_and_asks_for_its_password() {
         "its name is told before the password"
     );
     assert!(!visit(&h, SAVE, &id, &[], "", "").2.contains("the plan"));
+    assert!(
+        visit(&h, PIECES, &id, &[], "", "").2.contains("password"),
+        "its password is asked for first"
+    );
     let (code, headers, _) = visit(&h, "POST /s/{link}", &id, &[], "", "password=rose+garden");
     assert_eq!(code, 303);
     let cookie = headers

@@ -164,11 +164,20 @@ fn what_no_agent_may_call() {
         ("POST", "/api/remote-app/signout"),
         ("POST", "/api/backups/passphrase"),
         ("POST", "/api/backups/places"),
+        ("POST", "/api/storage/asks/1"),
         ("POST", "/api/backups/recovery"),
         ("POST", "/api/function-keys"),
         ("GET", "/api/mesh/phone"),
         ("POST", "/api/triage/delete/confirm"),
+        ("POST", "/api/app-keys"),
+        ("POST", "/api/browsers"),
         ("GET", "/api/phones"),
+        ("GET", "/api/logins"),
+        ("POST", "/api/logins/point"),
+        ("GET", "/api/logins/point/../state"),
+        ("GET", "/api/logins/state"),
+        ("POST", "/api/logins/asks/3"),
+        ("POST", "/api/logins/managers/keepass-1/unlock"),
         ("POST", "/api/phones/pair"),
         ("PATCH", "/api/phones/p1"),
         ("POST", "/api/encryption/databases"),
@@ -246,6 +255,22 @@ fn what_each_mode_lets_run() {
     assert_eq!(Mode::default(), Mode::Autopilot);
     assert_eq!(Mode::from_word("dangerous"), Some(Mode::Everything));
     assert_eq!(serde_json::to_value(Mode::Ask).unwrap(), "ask");
+}
+
+#[test]
+fn an_export_of_everything_is_asked_about_every_time() {
+    let a = action("export_everything").unwrap();
+    assert!(every_time(&grant_key(a.name, a.risk, None)));
+    assert!(every_time(&grant_key(
+        "fusion_api",
+        a.risk,
+        Some((a.method, a.path))
+    )));
+    assert!(!every_time(&grant_key(
+        "export_everything_stop",
+        Risk::Change,
+        None
+    )));
 }
 
 #[test]
@@ -430,6 +455,25 @@ fn a_secret_in_a_body_and_a_far_reaching_setting() {
         Risk::Destructive
     );
     assert_eq!(settings(json!({"whisper_bin": "/x"})), Risk::Destructive);
+    let event = |b: Value| call_risk("PUT", "/api/calendar/events/1f", &b);
+    assert_eq!(event(json!({"title": "Dinner"})), Risk::Change);
+    assert_eq!(
+        event(json!({"title": "Dinner", "tell": true})),
+        Risk::Destructive
+    );
+    assert_eq!(
+        event(json!({"title": "Dinner", "tell": false})),
+        Risk::Change
+    );
+    let new = |b: Value| call_risk("POST", "/api/calendar/events", &b);
+    assert_eq!(new(json!({"words": "Dentist Monday 9am"})), Risk::Change);
+    assert_eq!(
+        new(json!({"title": "Dinner", "guests": ["ann@example.com"]})),
+        Risk::Destructive
+    );
+    let undo = |b: Value| call_risk("POST", "/api/calendar/undo", &b);
+    assert_eq!(undo(json!({"undo": "1f"})), Risk::Change);
+    assert_eq!(undo(json!({"undo": "1f", "tell": true})), Risk::Destructive);
 }
 
 #[test]

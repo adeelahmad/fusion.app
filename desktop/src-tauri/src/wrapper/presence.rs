@@ -122,11 +122,11 @@ pub fn tray_settings(cfg: &WrapperConfig) -> desktop_core::actions::TrayConfig {
     }
 }
 
-/// Binds keys for Quick Search (`crate::fusion::bind_quick`).
+/// Binds keys for Quick Search (`crate::hotkeys::bind`).
 #[cfg(feature = "tray-menu")]
 type Rebind = Box<dyn Fn(&str) -> Result<(), String> + Send + Sync>;
 
-/// Binds Quick Search's global shortcut again (set by `lib.rs`; see `crate::fusion::bind_quick`).
+/// Binds Quick Search's global shortcut again (set by `lib.rs`; see `crate::hotkeys::bind`).
 #[cfg(feature = "tray-menu")]
 static QUICK_REBIND: OnceLock<Rebind> = OnceLock::new();
 
@@ -186,12 +186,39 @@ pub fn changed<R: Runtime>(app: &AppHandle<R>, old: &WrapperConfig, new: &Wrappe
     }
     #[cfg(feature = "tray-menu")]
     if old.quick_shortcut != new.quick_shortcut {
-        if let Some(rebind) = QUICK_REBIND.get() {
-            rebind(&new.quick_shortcut)?;
+        if let Some(left) = crate::hotkeys::left_to_do() {
+            return Err(left);
         }
     }
     let _ = (app, old, new);
     Ok(())
+}
+
+/// Quick Search's new keys, when they change. An error: they can't be had, and the ones before go on working.
+pub fn rebind(old: &WrapperConfig, new: &WrapperConfig) -> Result<(), String> {
+    #[cfg(feature = "tray-menu")]
+    if old.quick_shortcut != new.quick_shortcut {
+        if let Some(rebind) = QUICK_REBIND.get() {
+            return rebind(&new.quick_shortcut);
+        }
+    }
+    let _ = (old, new);
+    Ok(())
+}
+
+/// Shows Quick Search's keys (set by `lib.rs`; see `crate::fusion::open_quick_keys`).
+static CHOOSE_KEYS: OnceLock<Box<dyn Fn() + Send + Sync>> = OnceLock::new();
+
+/// Called by Search Shortcut… in the menu.
+pub fn on_choose_keys(show: impl Fn() + Send + Sync + 'static) {
+    let _ = CHOOSE_KEYS.set(Box::new(show));
+}
+
+/// Search Shortcut… in the menu.
+pub fn choose_keys() {
+    if let Some(show) = CHOOSE_KEYS.get() {
+        show();
+    }
 }
 
 /// The site's window was built hidden: restore its size and place (when remembered), keep

@@ -1,0 +1,15 @@
+/* What Fusion found: the crop a question is about, and the list on a file's page. */
+.fu-crop { display: block; flex: none; overflow: hidden; border-radius: 12px; background: var(--fu-fill-2); }
+.fu-crop img { display: block; transform-origin: 0 0; }
+.fu-whatsin { display: flex; flex-direction: column; gap: 20px; }
+.fu-whatsin h3 { margin: 0 0 6px; font: 700 1rem/1.35 var(--fu-font); }
+.fu-whatsin p { margin: 0; color: var(--fu-ink-2); }
+.fu-whatsin ul { margin: 0; padding: 0; list-style: none; }
+.fu-whatrow { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 8px 0; border-top: 1px solid var(--fu-line); }
+.fu-whatrow[data-state="no"] .fu-findlabel { text-decoration: line-through; color: var(--fu-ink-2); }
+.fu-findlabel { font-weight: 600; overflow-wrap: anywhere; }
+.fu-findstate { color: var(--fu-ink-2); }
+.fu-findwhere { display: flex; flex-wrap: wrap; gap: 4px 10px; flex: 1 1 120px; min-width: 0; color: var(--fu-ink-2); }
+.fu-whatacts { display: flex; gap: 6px; }
+.fu-foundadd { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; }
+.fu-notyet { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--fu-ink-2); }

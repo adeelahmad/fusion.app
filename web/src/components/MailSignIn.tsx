@@ -10,6 +10,7 @@ import {Picker, PickerItem} from '@react-spectrum/s2/Picker';
 import {style} from '@react-spectrum/s2/style' with {type: 'macro'};
 import {TextField} from '@react-spectrum/s2/TextField';
 import {post} from '../api';
+import {navigate} from '../router';
 
 type Provider = 'google' | 'microsoft';
 /** Whether this page is on the computer Fusion runs on: the provider sends the browser back there. */
@@ -45,6 +46,11 @@ export function SignedIn({onDone}: {onDone: () => void}) {
     history.replaceState(history.state, '', location.pathname);
     if (error || !code) {
       setSaid({ok: false, text: error === 'access_denied' ? 'You closed the sign-in, or your account’s administrator doesn’t allow it.' : q.get('error_description') || error || 'It came back without a code.'});
+      return;
+    }
+    // (calendars and contacts sign in through the same page: back to the one it was for)
+    if (state.startsWith('dav-')) {
+      post<{back: string}>('/api/dav/signin/done', {state, code}).then(r => navigate(r.back, {replace: true}), e => setSaid({ok: false, text: e.message}));
       return;
     }
     post<{account: {label: string}; test: {ok: boolean; error?: string} | null}>('/api/mail/signin/done', {state, code}).then(r => {

@@ -335,6 +335,11 @@ fn resume(home: &Path) -> Result<Value, String> {
     Ok(paused_view(&s))
 }
 
+/// The history on or off (Storage's switch, ADR-213).
+pub fn turn(home: &Path, on: bool) -> Result<(), String> {
+    put_settings(home, json!({"on": on}).to_string().as_bytes()).map(|_| ())
+}
+
 fn put_settings(home: &Path, body: &[u8]) -> Result<Reply, String> {
     let one = CHANGE.lock().unwrap_or_else(PoisonError::into_inner);
     let was = Settings::load(home);

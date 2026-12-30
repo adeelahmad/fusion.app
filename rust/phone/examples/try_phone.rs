@@ -18,8 +18,9 @@ use fusion_phone::keyboard::Order;
 use fusion_phone::links::{self, Link};
 use fusion_phone::offline::Offline;
 use fusion_phone::quick::{self, Quick, With};
-use fusion_phone::screens::{self, Here};
+use fusion_phone::screens::{self, For, Here};
 use fusion_phone::store::{Folder, Secrets};
+use fusion_phone::stream::Stream;
 use fusion_phone::talk::{Fusion, RATE, Stage, Talk};
 use fusion_phone::when::Clock;
 use fusion_phone::{link, narrow, now_ms, outbox, outside, review, sent, sync, tape};
@@ -190,6 +191,33 @@ fn run(args: &[String]) -> Result<Value, String> {
             let p = c.part(call, from, size).map_err(|e| e.to_string())?;
             let sum: u64 = p.bytes.iter().map(|b| u64::from(*b)).sum();
             json!({"kind": p.kind, "of": p.of, "bytes": p.bytes.len(), "sum": sum, "locks": c.locks()})
+        }
+        // how the player gets a recording or video, and one in pieces for as long as this isn't told to stop (its
+        // standard input closed): `<id> hear|watch|whole`
+        "play" => {
+            let [id, to] = rest else {
+                return Err("play <id> hear|watch|whole".into());
+            };
+            let to = match to.as_str() {
+                "hear" => For::Hearing,
+                "watch" => For::Watching,
+                _ => For::Whole,
+            };
+            let (a, t) = client_of(&folder, &secrets)?;
+            let p =
+                screens::plays(&Client::new(&http, &a, &t), id, to).map_err(|e| e.to_string())?;
+            let mut said =
+                json!({"call": p.call, "pieces": p.pieces, "film": p.film, "watch": p.watch});
+            if p.pieces {
+                let s = Stream::open(move |part| {
+                    Client::new(&http, &a, &t).fresh(&format!("{}&part={part}", p.call))
+                })?;
+                said["at"] = json!(s.address());
+                println!("{said}");
+                let _ = std::io::stdin().read_to_end(&mut Vec::new());
+                said = json!({"carries": s.carries()});
+            }
+            said
         }
         "sync" => {
             let done = sync::sync(&folder, &secrets, &http).map_err(|e| e.to_string())?;

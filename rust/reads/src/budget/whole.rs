@@ -37,7 +37,7 @@ const GROUPS: [(&str, &str); 13] = [
 /// Working copies that are made or fetched again when they're needed, below the cache folder.
 const AGAIN: [&str; 4] = ["web", "offsite", "backup/try", "backup/repositories"];
 /// A working copy used this recently stays.
-const AGAIN_AGE: Duration = Duration::from_secs(3600);
+pub(super) const AGAIN_AGE: Duration = Duration::from_secs(3600);
 
 /// The group of a file at `rel` below the home.
 fn group_of(rel: &Path) -> &'static str {
@@ -77,7 +77,7 @@ fn cache_group(first: &str) -> &'static str {
     }
 }
 
-fn cache_dir(c: &ST::Ctx) -> PathBuf {
+pub(super) fn cache_dir(c: &ST::Ctx) -> PathBuf {
     match c.env.non_empty("PYTTS_CACHE") {
         Some(d) => PathBuf::from(fusion_config::path::expanduser(d, c.env)),
         None => c.home.join("cache"),
@@ -235,8 +235,8 @@ pub(super) fn full(c: &ST::Ctx, used: u64, limit: u64, need: u64, why: &str) -> 
         "StorageFull",
         format!(
             "Fusion has reached the limit you set: {} used of {}{}. It has stopped taking in new things; nothing of \
-             yours was deleted. {why}The most is taken by {}. Raise the limit or see what can go under Storage › \
-             What Fusion uses.",
+             yours was deleted. {why}The most is taken by {}. Raise the limit or see what can go under \
+             Settings › Storage.",
             amount(used),
             amount(limit),
             if need > 0 {

@@ -2,8 +2,8 @@
 //!
 //! A taught one is a folder, `<home>/tune/ask/<name>/`, in the open PEFT layout, with `made.json` beside it: what it
 //! was taught on, and which wording of the question it learned ([`calls::WORDING`]). `using.json` says which one Ask
-//! uses; without it Ask asks its model as before. One that learned another wording, or another base than the model
-//! Ask runs, isn't used.
+//! uses; without it Ask uses the one that comes with Fusion ([`INSIDE`]). One that learned another wording, or another
+//! base than the model Ask runs, isn't used: then Ask asks its model the way it did before any was taught.
 //!
 //! It learns from practice requests made from the actions themselves ([`fusion_calls::practice`]), and from the
 //! requests a person picks out of their own Ask conversations: rows of the dataset `ask-requests`, each a request and
@@ -29,10 +29,18 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
 use crate::dictionary::now;
-use crate::local_ai;
+use crate::local_ai::{self, Kept};
 
 /// What a taught one's name starts with wherever a model is named.
 const PREFIX: &str = "ask/";
+/// The one that comes with Fusion: what the 1.5B model was taught on 531 practice requests (`fusion_calls::practice`,
+/// nobody's own words), its weights at half precision. A change of [`calls::WORDING`] or of the base needs a new one.
+const INSIDE: &str = "fusion";
+const INSIDE_WORDING: u32 = 1;
+static INSIDE_FILES: (&[u8], &[u8]) = (
+    include_bytes!("../assets/ask/adapter_config.json"),
+    include_bytes!("../assets/ask/adapter_model.safetensors"),
+);
 /// What the larger model is called where Ask's model is picked.
 pub const LARGER: &str = "Fusion's larger model (2.5 GB)";
 /// The dataset of what a person picked.
@@ -50,7 +58,8 @@ const MOST_LISTED: usize = 200;
 const REPLY: usize = 200;
 const WAIT: Duration = Duration::from_secs(15 * 60);
 const MIB: u64 = fusion_memory::MIB;
-/// The memory a computer needs for the larger model to be offered (it holds 3 GB, and more while it's taught).
+/// The memory a computer needs for the larger model to be offered (it holds 3 GB; teaching it
+/// takes 13, which [`teach::room`] works out).
 const FOR_LARGER: u64 = 11 * 1024 * MIB;
 
 static HOME: OnceLock<PathBuf> = OnceLock::new();
@@ -144,33 +153,60 @@ pub fn larger() -> Option<(String, String, String)> {
 }
 
 /// Where a taught one's weights are, by the name it's asked for under. None: not a name of ours.
-pub fn weights(name: &str) -> Option<Result<PathBuf, String>> {
+pub fn weights(name: &str) -> Option<Result<Kept, String>> {
     let id = name.strip_prefix(PREFIX)?;
+    if id == INSIDE {
+        return Some(Ok(Kept::Inside(INSIDE_FILES)));
+    }
     let home = HOME.get()?;
     Some(
         usable(home, id)
             .and_then(|_| folder(home, id))
-            .ok_or_else(|| format!("Ask's model {id} isn't there any more.")),
+            .map(Kept::Folder)
+            .ok_or_else(|| format!("The model for Chats, {id}, isn't there any more.")),
     )
 }
 
 /// The model a taught one was taught on. None: not a name of ours.
 pub fn taught_on(name: &str) -> Option<&'static Own> {
-    let m = made(HOME.get()?, name.strip_prefix(PREFIX)?)?;
+    let id = name.strip_prefix(PREFIX)?;
+    if id == INSIDE {
+        return Some(Own::named(chat::MODEL));
+    }
+    let m = made(HOME.get()?, id)?;
     Some(Own::of_base(&m.base))
 }
 
-/// The taught one Ask uses with `model` (its name, or empty for Fusion's own), when there is one.
+/// The one that comes with Fusion, for `model` (its name, or empty for Fusion's own). None: it was taught on another.
+fn inside(model: &str) -> Option<String> {
+    let fits =
+        Own::named(model).name == Own::named(chat::MODEL).name && INSIDE_WORDING == calls::WORDING;
+    fits.then(|| format!("{PREFIX}{INSIDE}"))
+}
+
+/// The taught one Ask uses with `model`: the person's, else the one that comes with Fusion.
 fn with(home: &Path, model: &str) -> Option<String> {
-    let name = using(home)?;
-    let same = made(home, &name)?.base == Own::named(model).base;
-    same.then(|| format!("{PREFIX}{name}"))
+    if model == fusion_ml::gemma4::MODEL {
+        return None; // (not one of those that are taught, though Fusion runs it)
+    }
+    using(home)
+        .filter(|n| made(home, n).is_some_and(|m| m.base == Own::named(model).base))
+        .map(|n| format!("{PREFIX}{n}"))
+        .or_else(|| inside(model))
+}
+
+/// Whether the person has Ask do things the way it did before its model was taught (Settings › Ask).
+fn turned_off(home: &Path) -> bool {
+    let files = fusion_ask::settings::Files {
+        home: home.to_path_buf(),
+    };
+    files.load().0.models.untaught
 }
 
 /// What `model` makes of a request when it was taught Ask's calls; None: it wasn't.
 pub fn asked(model: &str, days: &str, request: &str) -> Option<(Did, Vec<Value>)> {
     let home = HOME.get()?;
-    let name = with(home, model)?;
+    let name = with(home, model).filter(|_| !turned_off(home))?;
     let shown = near::actions(&cache(home), &[request.to_string()], true).pop()?;
     let specs: Vec<Value> = shown.iter().map(|a| a.spec()).collect();
     match local_ai::reply_as(&name, &calls::ask(&specs, days, request), REPLY, WAIT) {
@@ -311,9 +347,9 @@ fn dataset(st: &Store) -> fusion_config::Result<datasets::Dataset> {
         None => datasets::create(
             st,
             DATASET,
-            "Requests to Ask",
+            "Requests in Chats",
             Some(
-                "Requests you picked from your own Ask conversations, each with what Ask should do. Ask's own model learns from them on this computer.",
+                "Requests you picked from your own chats, each with what the AI should do. Fusion's own model learns from them on this computer.",
             ),
             Some("tool_call"),
             None,
@@ -574,17 +610,20 @@ impl Teacher for Asks {
         let cache = cache(home);
         let vectors = meaning::near(&cache, &asked, true).ok_or_else(|| wrong(NO_MEANING))?;
         let shown = near::actions(&cache, &asked, true);
-        let model = match name {
-            Some(n) => format!("{PREFIX}{n}"),
-            None => asks_with(home).name.to_string(),
+        // (as it is, Ask has the one that comes with Fusion, where there's one for its model)
+        let own = asks_with(home).name;
+        let learned = match name {
+            Some(n) => Some(format!("{PREFIX}{n}")),
+            None => inside(own),
         };
+        let model = learned.clone().unwrap_or_else(|| own.to_string());
         let mut say = |t: &[Value], most: usize| local_ai::reply_as(&model, t, most, WAIT);
         let mut out = Vec::new();
         for (((c, days), v), s) in all.iter().zip(&vectors).zip(&shown) {
             if stop() {
                 break;
             }
-            let did = if name.is_some() {
+            let did = if learned.is_some() {
                 let specs: Vec<Value> = s.iter().map(|a| a.spec()).collect();
                 let reply = say(&calls::ask(&specs, days, &c.asked), REPLY).map_err(wrong)?;
                 held_out::done(&reply, &specs, &c.asked)
@@ -605,7 +644,7 @@ impl Teacher for Asks {
             && usable(home, n).is_none()
         {
             return Err(wrong(format!(
-                "Ask's model {n} isn't there any more, or an update of Fusion asks it another way. Press Run now to teach a new one."
+                "The model for Chats, {n}, isn't there any more, or an update of Fusion asks it another way. Press Run now to teach a new one."
             )));
         }
         let name = name.unwrap_or_default().to_string();
@@ -639,12 +678,16 @@ fn taught(
     far: &mut String,
 ) -> fusion_config::Result<Option<fusion_candle::qwen::Lora>> {
     let (weights, tokenizer) = local_ai::files_of(own).map_err(wrong)?;
-    let light = fusion_memory::total_memory() < 15 * 1024 * MIB;
+    // (the faster way only where it leaves the rest of the computer enough)
+    let room = |light: bool| {
+        teach::room(&weights, teach::MOST_TOKENS, light).map_err(|e| wrong(e.to_string()))
+    };
+    let light = room(false)? > fusion_memory::total_memory() / 10 * 6;
+    let room = room(light)?;
     let plan = Plan {
         light,
         ..Plan::of(examples.len())
     };
-    let room = fusion_memory::model_size(&weights, 0) + if light { 2 } else { 4 } * 1024 * MIB;
     let mut step = |s: Step| {
         match s {
             Step::Reading(i, n) => *far = format!("read {i} of {n} requests"),
@@ -656,7 +699,7 @@ fn taught(
     let mut on_cpu = false;
     loop {
         local_ai::unload();
-        let _room = fusion_memory::admit("Teaching Ask's model", room, WAIT)
+        let _room = fusion_memory::admit("Teaching the model for Chats", room, WAIT)
             .map_err(|e| wrong(e.to_string()))?;
         let device = if on_cpu {
             fusion_candle::Device::Cpu

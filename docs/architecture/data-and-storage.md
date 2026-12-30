@@ -48,7 +48,7 @@ flowchart LR
 | `ask.db`, `ask.json` | Ask's runs and checkpoints; its settings | `rust/ask/src/store.rs` | ✅ |
 | `lancedb/vectors.db` | Collection indexes for search by meaning (SQLite, despite the folder name) | `rust/reads/src/rag.rs` | ✅ |
 | `<catalogue>.dbpedia.db` | The DBpedia answer cache and the chosen node | `rust/reads/src/dbpedia.rs` | not listed |
-| `config.yml`, `flows.json`, `plugins.json`, `mcp.json`, `telegram.json`, `prompts/` | Settings. On macOS and Windows the `config.yml` values can live in the plist or registry instead | `rust/config/src/prefs.rs`, `rust/native-prefs` | ✅ |
+| `config.yml`, `flows.json`, `plugins.json`, `mcp.json`, `telegram.json`, `mattermost.json`, `prompts/` | Settings. On macOS and Windows the `config.yml` values can live in the plist or registry instead | `rust/config/src/prefs.rs`, `rust/native-prefs` | ✅ |
 | `web.token` | The API's access token | `rust/app/src/guard.rs` | no |
 | Secrets files (`secrets.yml`, `ask-secrets.json`, `mail-secrets.json`, `mesh-ca.key` and others) | Keys and passwords; moved into the Keychain, Credential Manager or Secret Service when that's on | `rust/config/src/vault.rs` (`FILES`) | ✅ (the backup is encrypted) |
 | `mesh.json`, `faces.json`, `approvals.json`, `mail.json`, `mail-important.json`, `storage.json`, `sandboxes.json` | Small settings and records, one file each | the crate that owns each | ✅ |

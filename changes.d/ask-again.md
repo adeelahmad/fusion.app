@@ -1,0 +1,1 @@
+- **Ask again without losing the first answer.** Change any question of a conversation, or ask it again as it was. What was there is kept as another version, and the arrows under the question go between them. Mark an answer good or not: one marked not good is never used to teach Ask's model. Docs: `docs/user/ask.md`.

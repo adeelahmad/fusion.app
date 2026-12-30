@@ -57,6 +57,7 @@ flowchart LR
 | DBpedia through a node | Name lookups and Spotlight answered by a node's own services (ADR-101) | `rust/reads/src/dbpedia.rs`, `rust/app/src/dbpedia_node.rs` | ⚙️ the Spotlight VM not yet run for real |
 | Remote access | The MCP server over a Cloudflare quick tunnel or your own named tunnel; the whole app too when the owner opens it, behind a sign-in (OAuth, or a username and password) | `rust/mcp/src/quick.rs`, `rust/mcp/src/named.rs`, `rust/mcp/src/signin.rs`, `rust/app/src/remote.rs` | ✅ |
 | Telegram | Your own bot by long polling: Fusion calls out, nothing listens | `rust/telegram/src/bot.rs` | ✅ |
+| Mattermost | Your own server or a company's, over its API and WebSocket: Fusion calls out, nothing listens | `rust/mattermost/src/client.rs` | ✅ |
 | Compute plugins | Training on a rented GPU (RunPod, AWS SageMaker, Lambda, Azure ML) | `rust/plugins/compute/` | ⚙️ built with `make plugins` from a source checkout |
 | Machines started by load | Starting and stopping machines as work comes in | none | 💡 planned |
 

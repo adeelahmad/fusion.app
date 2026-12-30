@@ -42,8 +42,8 @@ for search by words, and by meaning once **Index text by meaning** (last in the 
 reader as *Read text (OCR)* (ocrs, its two models, 12 MB, downloaded on first use and checked; `FUSION_MODEL_DOWNLOAD=0`
 stops that). Given *Document text*'s `pages`, it reads only the pages marked; *Every page* reads them all (a PDF whose
 text layer is wrong). Each line is kept with where it is on the page, and the text is searchable by page. Settings:
-*Sharpness* (200 dpi), *At most* (2,000 pages), *Shortest line*, *Scripts* (auto: Urdu and other Arabic script, and the
-script of the document's language; see [Text in other scripts](pictures.md#text-in-other-scripts)). Documents other than PDFs have their own text: the
+*Sharpness* (200 dpi), *At most* (2,000 pages), *Shortest line*, *Scripts* (auto: Urdu and other Arabic script, Punjabi in
+Gurmukhi, and the script of the document's language; see [Text in other scripts](pictures.md#text-in-other-scripts)). Documents other than PDFs have their own text: the
 node does nothing for them.
 
 **Draw pages** (`doc.render`, derive). Each page as a PNG picture (`page_image`, one per page), for the picture nodes

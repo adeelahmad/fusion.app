@@ -15,7 +15,7 @@
 - **Add files**, or drop them anywhere on the page. They are copied into Fusion's folder (a file whose name doesn't say what it is, like `Scan 12`, is known by what's inside); the ones on your disk stay as
   they are.
 - **Paste a link** to a web page and Fusion keeps the page.
-- **Follow a website or podcast**, and what's new on it comes in by itself. See [websites.md](websites.md), which also
+- **Follow a website or podcast**, and what's new on it comes in by itself. Read it in [Feeds](feeds.md). [websites.md](websites.md)
   lists the chats, zip files and older documents Fusion opens.
 
 From any other app, right-click and choose **Send to Fusion**. See [send-to-fusion.md](send-to-fusion.md).

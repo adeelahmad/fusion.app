@@ -277,7 +277,7 @@ mod tests {
         std::fs::create_dir_all(&h.home).map_err(|e| err(e.to_string()))?;
         assert!(add(&h, "x").is_err());
         let recovery = backup::start(&h)?.ok_or_else(|| err("a key already"))?;
-        let master = |typed: &str| -> Result<Vec<u8>> {
+        let master = |typed: &str| -> Result<fusion_secret::Zeroizing<Vec<u8>>> {
             let d = backup::local(&h).ok_or_else(|| err("no key"))?;
             backup::unlock_master(at(&d, "doc"), "", typed)
         };

@@ -3,7 +3,8 @@
 //! time the person picked; then the outbox's own thread hands it to the account's server.
 //!
 //! Only a person's own press sends to other people: no step, no assistant and no connected app has a way here
-//! (`rust/actions`' `never`), and [`crate::send`] writes only to the account's own address.
+//! (`rust/actions`' `never`), and [`crate::send`] writes only to the account's own address. The one other way in is
+//! [`event`], for the guests of an event the person asks people to: an AI's change of one asks them first (ADR-228).
 //!
 //! A message is never sent twice: one that may or may not have gone (Fusion closed, or the connection dropped, while
 //! the server had it) is `unsure`, and only the person says to send it again.
@@ -25,7 +26,7 @@ use serde_json::{Map, Value, json};
 
 use crate::parse::{self, Who};
 use crate::settings::{self, Account};
-use crate::{boxes, hands, html, inbox, people, relevance, send, watch};
+use crate::{answer, boxes, hands, html, inbox, people, relevance, send, watch};
 
 /// How long a message waits before it goes, so it can be taken back, in seconds.
 pub const TAKE_BACK: f64 = 10.0;
@@ -106,7 +107,7 @@ fn shown(r: &Dict) -> Value {
         "quoted": html::clean(&quoted, &[], false).html,
         "snippet": get_s(r, "text").split_whitespace().take(40).collect::<Vec<_>>().join(" "),
         "files": files, "state": get_s(r, "state"), "send_at": get_f(r, "send_at"),
-        "error": nothing("error"), "sent_id": get_i(r, "sent_id"), "updated": get_f(r, "updated"),
+        "remind": get_i(r, "remind"), "error": nothing("error"), "sent_id": get_i(r, "sent_id"), "updated": get_f(r, "updated"),
     })
 }
 
@@ -470,6 +471,18 @@ pub fn change(st: &Store, id: i64, b: &Map<String, Value>) -> Result<Value> {
         args.push(text(&h));
         args.push(text(&html::to_text(&h)));
     }
+    match b.get("remind") {
+        None => {}
+        Some(Value::Null) => set.push("remind = NULL"),
+        Some(v) => {
+            let days = v
+                .as_i64()
+                .filter(|d| (1..=365).contains(d))
+                .ok_or_else(|| bad("remind: how many days to wait for an answer, from 1 to 365"))?;
+            set.push("remind = ?");
+            args.push(int(days));
+        }
+    }
     if b.get("quoted") == Some(&Value::Null) {
         set.push("quoted = ''");
     }
@@ -637,6 +650,20 @@ fn split_people(list: &str) -> Vec<String> {
 pub fn send_it(st: &Store, home: &Path, id: i64, at: Option<f64>) -> Result<Value> {
     let r = open_draft(st, id)?;
     to_whom(&r)?;
+    let written = format!(
+        "{} {}",
+        get_s(&r, "subject"),
+        html::to_text(&get_s(&r, "html"))
+    );
+    if let Some(what) = answer::to_confirm(&written) {
+        return Err(bad(if what.is_empty() {
+            "There's still something to confirm in it. Fill it in, or take it out.".to_string()
+        } else {
+            format!(
+                "There's still something to confirm in it: “{what}”. Fill it in, or take it out."
+            )
+        }));
+    }
     let a = writer(home, Some(&get_s(&r, "account")), None)?;
     send::address(&a).map_err(bad)?;
     if !settings::has_secret(home, &a.id) {
@@ -663,6 +690,43 @@ pub fn send_it(st: &Store, home: &Path, id: i64, at: Option<f64>) -> Result<Valu
     poke();
     get(st, id)
 }
+
+/// What the guests of an event are sent ([`event`]).
+pub struct Event<'a> {
+    pub to: &'a [String],
+    pub subject: &'a str,
+    pub html: &'a str,
+    /// The event as iCalendar, and what it asks of a calendar: REQUEST, CANCEL or REPLY.
+    pub ics: &'a str,
+    pub method: &'a str,
+}
+
+/// An event's letter to its guests, or an answer to whoever asked: it waits like any other, so it can be taken back
+/// ([`unsend`]), and goes from account `a`. Its id.
+pub fn event(st: &Store, home: &Path, a: &Account, e: &Event<'_>) -> Result<i64> {
+    people::ensure(st)?;
+    let id = insert(
+        st,
+        a,
+        "new",
+        None,
+        [&e.to.join(", "), "", ""],
+        e.subject,
+        &html::written(e.html),
+        "",
+    )?;
+    touched(st, id)?;
+    let mime = format!("{CALENDAR}; method={}; charset=utf-8", e.method);
+    let sent = add_file(st, home, id, "invite.ics", &mime, e.ics.as_bytes())
+        .and_then(|_| send_it(st, home, id, None));
+    if let Err(e) = sent {
+        discard(st, home, id)?;
+        return Err(e);
+    }
+    Ok(id)
+}
+
+const CALENDAR: &str = "text/calendar";
 
 /// A Message-ID nobody else has, under the account's own domain.
 fn new_id(a: &Account) -> Result<String> {
@@ -777,7 +841,7 @@ fn message(st: &Store, home: &Path, a: &Account, r: &Dict) -> Result<(Message, V
     }
     let (whole, pictures) = with_pictures(&whole);
     let page = SinglePart::html(format!("<div dir=\"auto\">{whole}</div>"));
-    let shown = if pictures.is_empty() {
+    let mut shown = if pictures.is_empty() {
         MultiPart::alternative()
             .singlepart(SinglePart::plain(plain))
             .singlepart(page)
@@ -791,15 +855,27 @@ fn message(st: &Store, home: &Path, a: &Account, r: &Dict) -> Result<(Message, V
             .singlepart(SinglePart::plain(plain))
             .multipart(related)
     };
-    let mut body = MultiPart::mixed().multipart(shown);
     let dir = folder(home, get_i(r, "id").unwrap_or(0));
+    let mut files = Vec::new();
     for f in files_of(r) {
         let bytes = fusion_crypt::door::read(dir.join(&f.file))
             .map_err(|e| bad(format!("{} can't be read any more: {e}", f.name)))?;
         let kind = ContentType::parse(&f.mime)
             .or_else(|_| ContentType::parse("application/octet-stream"))
             .map_err(|e| bad(e.to_string()))?;
-        body = body.singlepart(Attachment::new(f.name).body(bytes, kind));
+        if f.mime.starts_with(CALENDAR) && f.mime.contains("method=") {
+            // (beside the words, mail apps show it with buttons to answer; as a file, the rest can open it)
+            shown = shown.singlepart(
+                SinglePart::builder()
+                    .header(kind.clone())
+                    .body(bytes.clone()),
+            );
+        }
+        files.push(Attachment::new(f.name).body(bytes, kind));
+    }
+    let mut body = MultiPart::mixed().multipart(shown);
+    for f in files {
+        body = body.singlepart(f);
     }
     let at = std::time::SystemTime::now();
     let build = |keep: bool| -> Result<Message> {
@@ -983,6 +1059,13 @@ fn go(api: &Arc<Api>, st: &Store, r: &Dict) -> Result<()> {
                         "UPDATE mail_drafts SET sent_id = ? WHERE id = ?",
                         &[int(sent), int(id)],
                     )?;
+                    if let Some(days) = get_i(r, "remind") {
+                        db::exec(
+                            st,
+                            "UPDATE mail_inbox SET nudge = ? WHERE id = ?",
+                            &[Py::Float(now() + days as f64 * 86400.0), int(sent)],
+                        )?;
+                    }
                     db::commit(st)?;
                 }
                 Err(e) => fusion_reads::logs::warning(&format!(

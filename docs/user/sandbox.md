@@ -1,6 +1,6 @@
 # The sandbox
 
-Some of Fusion's tools run programs: the Ask chat's shell, the *Run a command* node (`exec.cli`), the AI agent's
+Some of Fusion's tools run programs: the chat's shell, the *Run a command* node (`exec.cli`), the AI agent's
 shell (`agent.run`), Label Studio for labelling and OpenRefine for cleaning datasets. Fusion runs each of them in a
 small Linux virtual machine (a microVM, through [microsandbox](https://github.com/microsandbox/microsandbox)) so they
 see only the folders you gave them and, for the chat's shell and commands, have no network.
@@ -39,7 +39,7 @@ When a build has no sandbox, these tools say so and the rest of Fusion works as 
 **Sandboxes** in the menu (under Storage) shows the VMs and what they take, laid out as a container app does it.
 
 - **Sandboxes:** every VM, running or stopped, with:
-  - what started it: an Ask chat's shell (links to the chat), a workflow's command or agent (links to the run and
+  - what started it: a chat's shell (links to the chat), a workflow's command or agent (links to the run and
     the file), or a tool (Label Studio, OpenRefine, speech fine-tuning). VMs Fusion didn't start, such as your own
     `msb` ones, show as *Not Fusion*;
   - its image, CPUs and memory size, and while it runs its CPU use, memory in use and uptime; else when it was last

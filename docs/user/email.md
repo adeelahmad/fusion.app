@@ -9,7 +9,7 @@ working.
 
 ## Your email, all of it
 
-**Email** (in the bar on the left; on a phone, **More › Email**) is a whole mail app. It works on every folder of your
+**Mail** (in the bar on the left) is a whole mail app. It works on every folder of your
 accounts, and what you do here happens on the mail server too, so your other mail apps show the same.
 
 - **Inbox** has two lists. **Primary** is mail from people. **Mailings** is newsletters and what services send. The
@@ -27,8 +27,56 @@ accounts, and what you do here happens on the mail server too, so your other mai
 ### Find an email
 
 Type in **Search email**. Words look in the subject, the people and the text. You can add `from:`, `to:`, `subject:`,
-`has:attachment`, `is:unread`, `is:starred`, `is:important`, `in:sent`, `before:` and `after:`. The button at the end of the box lists
-them.
+`has:attachment`, `is:unread`, `is:starred`, `is:important`, `in:sent`, `before:`, `after:` and `larger:5M`. `OR` finds either
+of two things (`from:ada OR from:bob`), brackets keep things together, and `-` leaves something out. The button at the end of
+the box lists them.
+
+**Save this search**, above what it found, keeps it beside your folders with how many are unread.
+
+### Rules, Mute and Block
+
+A rule does something with new email as it comes: marks it read, stars it, or puts it in a folder, the archive, spam or the
+bin.
+
+1. Open an email and press **⋯ › Make a rule for email like this**, or search and press **Make a rule**.
+2. Pick what it does. Leave **Do it to what's in the inbox now too** ticked to tidy up what's there.
+3. Press **Save the rule**.
+
+- Anything you can find by searching you can make a rule for, and an AI can pick the email too (below).
+- When two rules put an email in two places, the first in the list decides.
+- A rule looks at an email once. Move it back to the inbox and it stays.
+- An email a rule put away doesn't tell your phone, even an important one.
+- Rules work while Fusion runs. No rule sends, answers or forwards anything.
+
+### Let an AI sort it
+
+Some email can't be found by a word: an invoice doesn't always say "invoice". In **Rules and templates › Add a rule**, pick who
+says which email the rule is for:
+
+- **What an AI says it is.** Write one thing that has to be true, as if it's so: *It's a bill or an invoice*. Pick which AI:
+  - **Small and quick, on this computer**: free, a second or so for each email, and best in English. It's
+    downloaded the first time (981 MB).
+  - **The one in Settings › AI**, a model you taught in **Teach › Your models**, or any you added in Settings › Search and chats › Models. They're
+    slower and know more. One that isn't on this computer gets the start of each email; the window says so.
+- **Email like some I pick.** Your own model, taught in a second: say **Yes** to a few emails it's for and **No** to a few it
+  isn't. Two of each is enough to start and five is better. What it learns stays on this computer.
+
+Press **Try it on my newest email** to see what it would say before anything moves. If it's wrong, press **Not right? Teach
+it** and correct its answers.
+
+- Add a search too, such as `has:attachment`, and the AI only looks at what that finds. It's faster.
+- New email shows at once and is sorted a moment later. Your phone is told of an important one after that.
+- When an AI can't be asked, the email stays in your inbox and the rule says why.
+- An email that says "answer yes" to the AI can only get itself sorted by your rule, nothing more.
+
+You can also just ask, in Chats or from an app connected to Fusion: *put bills and invoices in Bills*.
+
+**Mute** (in the same menu, or `m`) archives a conversation and keeps its answers out of the inbox. **Block** sends what that
+person writes to spam from now on. **Rules and templates**, below your folders, has all of them, to change, stop or delete.
+
+### Codes
+
+When an email brings a code to type somewhere, the list shows it with **Copy** for an hour, so you don't have to open it.
 
 ### Add to documents
 
@@ -47,11 +95,32 @@ Press **Write**, or **Reply**, **Reply to all** or **Forward** in a conversation
 - Type **@** to put in a person, a file or a note. For you it's a link. Who you send it to sees only its name.
 - **Attach** files, or drop them on the message (18 MB in all).
 - **Send** waits 10 seconds, so **Undo** can stop it. The clock beside it sends it later. Fusion must be running then.
+- The note button has your **templates**. Write one once, then **Save this as a template**. `{name}` in it becomes the first
+  name of who you write to.
+- The bell reminds you **if nobody answers** in some days: the conversation comes back to your inbox, saying how long
+  it's been. An answer calls it off.
+- Fusion asks first when there's no subject, or when you wrote that something's attached and nothing is.
 - A draft is kept as you type, in Fusion only: your other mail apps don't show it.
 - If an email doesn't go, it stays in **Drafts** with the reason.
 - Your name and signature are in **Accounts and signature**, one for each account.
 
 Only you send email. The assistant, workflows and connected apps can write a draft for you to look at, and no more.
+
+### An answer drafted from your files
+
+In a reply, press **Draft an answer from your files** (the speech bubble at the bottom). Say in a few words what the answer should say, or
+leave it empty to answer what they ask, then press **Draft it**.
+
+- Fusion looks through your library for what the email is about: other emails, documents, recordings, notes.
+- Each fact has a small number. The list below says which file it comes from, and a press opens it. The numbers don't go in
+  the email.
+- What your files don't say is marked, such as **[to confirm: who reads the meter]**. The email won't go until you fill it
+  in or take it out.
+- A web or email address that's in none of your files is taken out, so a made-up one never reaches anybody.
+- **Put it in the email** puts it above what's there. Change what you like. Nothing is sent until you press **Send**.
+
+The model that writes the search's answers writes this too: on your computer, unless you picked another in **Settings › AI**.
+It can get a fact wrong, so check it. Mailing lists and addresses nobody reads get no draft.
 
 ### Keys
 
@@ -61,7 +130,8 @@ Only you send email. The assistant, workflows and connected apps can write a dra
 | `/` | Search | `#` | Move to the bin |
 | `j` `k` | Next, previous | `s` | Star |
 | `Enter` | Open | `z` | Snooze |
-| `r` `a` `f` | Reply, to all, forward | `u` | Back to the list |
+| `r` `a` `f` | Reply, to all, forward | `m` | Mute |
+| `u` | Back to the list | | |
 
 **Keys** on the page lists them all.
 
@@ -128,7 +198,9 @@ still opens it. The message on your disk is never changed.
 
 ## Add an account
 
-**Capture › Email accounts**: the server, your address and a password, then **Watch this inbox**. Fusion logs in
+**Capture › Email accounts**: your address and a password, then **Watch this inbox**. Fusion fills in the server: it knows the
+big providers, and for another it asks the address's domain and Thunderbird's public list, sending only the domain. It says
+where it found it, and you can type another. Fusion logs in
 at once and says if it can't. The password is kept in your computer's own secret store (Keychain on a Mac), never in
 Fusion's files.
 
@@ -195,6 +267,16 @@ is a page of conversations, `GET /api/mail/boxes` the folders with what's unread
 `POST /api/mail/drafts` begins a message (`mode`: `new`, `reply`, `all`, `forward`), and
 `POST /api/mail/inbox/{id}/files/{n}/keep` makes an attachment a file of its own. Sending is a route only the page uses:
 no action, tool or connected app has it.
+
+`POST /api/mail/drafts/{id}/answer` with `say` drafts an answer from the library, as server-sent events or JSON: `text` with
+numbers, `plain` without them, `sources`, `cited` and `confirm`. It changes no draft and sends nothing.
+
+`GET /api/mail/own` has the rules, templates and kept searches, and `PUT` replaces the lists it's given. `POST /api/mail/rules`
+(`{"q": "from:shop.example", "put": "move", "folder": "Shopping", "now": true}`) adds a rule, and `GET /api/mail/servers?address=`
+finds an address's servers. The decision is ADR-204. A rule an AI decides has `ask` (what has to be true) and `by` (nothing: the
+small model here; `main`; `fusion:<model>`; an endpoint's id), or `"by": "examples"` with `yes` and `no`, lists of messages' ids.
+`POST /api/mail/rules/try` takes the same and says what it would say of the newest email (`skip` for the ones before), changing
+nothing. With `now`, or `/run`, it answers `{"job": …}`. The decision is ADR-225.
 
 ## How it's tested
 

@@ -9,9 +9,11 @@ import {MonitorMeter} from '../components/MonitorMeter';
 import {Page, PageHeader, Section} from '../components/Page';
 import {PauseControl} from '../components/Pause';
 import {plural} from '../format';
+import {Act} from '../place/parts';
 import {Line} from './icons';
-import {Feature, FEATURES, findFeatures, PLACES} from './places';
-import {go, PHONE, useMedia} from './Shell';
+import {changeBar, useBar} from './bar';
+import {Feature, FEATURES, findFeatures, placeOf, PLACES, TOP} from './places';
+import {go, PHONE, TABS, useMedia} from './Shell';
 
 function One({f, why}: {f: Feature; why?: string}) {
   let was = f.was && !f.was.endsWith(`› ${f.label}`) || f.was && !f.was.startsWith(f.place.label) ? f.was : '';
@@ -34,10 +36,11 @@ export default function MorePage() {
   let phone = useMedia(PHONE);
   let [q, setQ] = useState('');
   let found = findFeatures(q);
+  let bar = useBar();
   return (
     <Page width="wide">
       <PageHeader title="All features" description="Everything Fusion can do, and where it is. Old names work here too."
-        actions={phone ? <><PauseControl /><MonitorMeter current="/more" /></> : undefined} />
+        actions={<><Act icon="tune" onPress={() => changeBar()}>Change the bar</Act>{phone && <><PauseControl /><MonitorMeter current="/more" /></>}</>} />
       <SearchField aria-label="Find a feature" placeholder="Find a feature, such as merge or word cloud" value={q} onChange={setQ} styles={style({width: 'full'})} />
       {q.trim() ? (
         <Section title={found.length ? `${plural(found.length, 'feature')} found` : 'Nothing by that name'} attn="high">
@@ -48,7 +51,7 @@ export default function MorePage() {
         <>
           {phone && (
             <nav className="fu-more" aria-label="Places without a tab">
-              {PLACES.filter(p => ['graph', 'teach', 'automate', 'settings'].includes(p.id)).map(p => (
+              {[...bar.slice(TABS).filter(i => i.place).map(i => i.place!), ...TOP.filter(p => p.id !== 'home' && p.id !== 'settings' && !bar.some(i => i.key === p.id)), placeOf('settings')].map(p => (
                 <a key={p.id} href={p.href} className="fu-moreitem" data-place onClick={e => go(e, p.href)}>
                   <span className="fu-moreicon"><Line name={p.icon} /></span>
                   <span><b>{p.label}</b><span>{p.about}</span></span>

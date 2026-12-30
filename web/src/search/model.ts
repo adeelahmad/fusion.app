@@ -9,7 +9,7 @@ export interface Snippet {parts: Part[]; t0?: number | null; line?: number | nul
 export interface Card {
   /** `m12` (a recording) or `x12` (any other file). */
   ref: string;
-  type: 'recording' | 'video' | 'picture' | 'document' | 'page' | 'email'
+  type: 'recording' | 'video' | 'clip' | 'picture' | 'document' | 'page' | 'email'
     /** What a collection can hold beside files (ADR-175). */ | 'collection' | 'person' | 'topic' | 'group' | 'dataset' | 'workflow';
   kind?: string;
   title: string; name: string; path: string; href: string;
@@ -110,7 +110,7 @@ export function asOneLine(a: Record<string, string>): string {
 }
 
 export const TYPE: Record<Card['type'], {label: string; icon: LineIcon}> = {
-  recording: {label: 'Recording', icon: 'mic'}, video: {label: 'Video', icon: 'video'}, picture: {label: 'Picture', icon: 'picture'},
+  recording: {label: 'Recording', icon: 'mic'}, video: {label: 'Video', icon: 'video'}, clip: {label: 'Clip', icon: 'clip'}, picture: {label: 'Picture', icon: 'picture'},
   document: {label: 'Document', icon: 'doc'}, page: {label: 'Web page', icon: 'web'}, email: {label: 'Email', icon: 'mail'},
   collection: {label: 'Collection', icon: 'folder'}, person: {label: 'Person', icon: 'people'}, topic: {label: 'Topic', icon: 'tag'},
   group: {label: 'Group', icon: 'tag'}, dataset: {label: 'Dataset', icon: 'data'}, workflow: {label: 'Workflow', icon: 'automate'}

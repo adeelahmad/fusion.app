@@ -381,7 +381,7 @@ export default function FilesPage() {
       <Pills label="Where" small value={tab} onChange={v => navigate(['starred', 'shared', 'trash'].includes(v) ? `/files?view=${v}` : folderHref(v))}
         options={[...(places.data?.places || []).filter(p => p.here).map(p => [p.path, p.name] as [string, string]), ['starred', 'Starred'], ['shared', 'Shared'], ['trash', 'Trash']]} />
       <ErrorNote error={places.error || showError} />
-      {!!places.data?.away.length && !special && folder?.root && <p className="fu-filenote">{`Not here now: ${places.data.away.join(', ')}. Folders on cloud drives are in the Library.`}</p>}
+      {!!places.data?.away.length && !special && folder?.root && <p className="fu-filenote">{`Not here now: ${places.data.away.join(', ')}. Folders on cloud drives are in Docs › Everything.`}</p>}
       {special === 'trash' ? <Trash on={tick} /> : special === 'shared' ? <SharedLinks on={tick} /> : (
         <>
           {folder && !special && folder.trail.length > 1 && <Crumbs trail={folder.trail} />}

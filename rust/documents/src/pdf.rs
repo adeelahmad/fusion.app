@@ -186,6 +186,15 @@ impl Pages {
         self.pdf.pages().len()
     }
 
+    /// How wide and high each page is as it's drawn (turned and cropped), in points.
+    pub fn sizes(&self) -> Vec<[f32; 2]> {
+        self.pdf
+            .pages()
+            .iter()
+            .map(|p| p.render_dimensions().into())
+            .collect()
+    }
+
     /// The part of page `n` (from 1) inside `rect`, drawn at `dpi`: `[x0, y0, x1, y1]` in the page's user space, as a
     /// PDF annotation says where it is (the page's turn and crop are worked in here).
     pub fn draw_part(

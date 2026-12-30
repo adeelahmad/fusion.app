@@ -13,12 +13,13 @@ use crate::db;
 use crate::export as X;
 use crate::py::{dict, s};
 
-pub const ROUTES: [&str; 10] = [
+pub const ROUTES: [&str; 11] = [
     "GET /api/files/{id}/export",
     "GET /api/files/{id}/fs",
     "POST /api/files/{id}/fs",
     "GET /api/sample",
     "GET /media/{id}",
+    "GET /media/{id}/stream/{part}",
     "GET /api/files/{id}/clean",
     "GET /public/media/{id}",
     "GET /api/files/{id}/video",
@@ -42,6 +43,7 @@ pub fn handle(api: &Api, st: &Arc<Store>, route: &str, req: &Request) -> Option<
         // video=1: what the screen on a video recording's page plays
         "GET /media/{id}" if req.q_given("video").is_some() => video_media(api, st, req),
         "GET /media/{id}" => media(api, st, req),
+        "GET /media/{id}/stream/{part}" => stream(api, st, req),
         "GET /api/files/{id}/clean" => clean_voices(api, st, req),
         "GET /public/media/{id}" => public_media(api, st, req),
         "GET /api/files/{id}/video" => video_status(api, st, req),
@@ -493,7 +495,7 @@ const GONE: &str = "the recording isn't there any more (moved, or its volume isn
 fn screen_row(st: &Arc<Store>, mid: i64) -> Result<pycompat::Dict> {
     db::one(
         st,
-        "SELECT path, ext, mtime_ns, has_video, duration, probe, remote FROM media WHERE id = ?",
+        "SELECT path, ext, mtime_ns, has_video, duration, probe, remote, bit_rate, size FROM media WHERE id = ?",
         &[crate::py::int(mid)],
     )?
     .ok_or_else(|| db::key_error("no such file"))
@@ -609,11 +611,20 @@ fn video_file(path: PathBuf, webm: bool) -> Reply {
 /// The screen on a video recording's page: whether it has a picture, what plays it (the original
 /// when the browser plays it as it is, else the watching copy) and whether that's ready. Asking
 /// starts the copy, as GET /api/files/{id}/clean starts the clean one (again=1: again after it
-/// failed; peek=1: only say). hevc=1 and copy=1 as `wants_copy` reads them.
+/// failed; peek=1: only say). hevc=1 and copy=1 as `wants_copy` reads them. `stream` is where it plays in pieces
+/// (`pieces`, HLS), for a slow way here or a video the browser can't play; with stream=1 (the page plays those) no
+/// copy is started for one that has it. `kbps`: what the original takes.
 fn video_status(api: &Api, st: &Arc<Store>, req: &Request) -> Result<Reply> {
     use crate::watching as w;
     let mid = req.int_param("id")?;
     let row = screen_row(st, mid)?;
+    let cfg = api.cfg()?;
+    let at = place(st, &cfg, mid, &row)?;
+    let stream = (db::at(&row, "has_video").truthy()
+        && req.q_given("copy").is_none()
+        && !matches!(at, Place::Gone)
+        && crate::pieces::fits(crate::py::number(db::at(&row, "duration"))))
+    .then(|| format!("/media/{mid}/stream/index.m3u8"));
     let status = |plays: Option<&str>, ready: bool, making: Option<f64>, error: Option<String>| {
         Reply::ok(dict([
             ("video", pycompat::Py::Bool(plays.is_some())),
@@ -625,13 +636,16 @@ fn video_status(api: &Api, st: &Arc<Store>, req: &Request) -> Result<Reply> {
                 making.map_or(pycompat::Py::None, pycompat::Py::Float),
             ),
             ("error", crate::py::opt_s(error)),
+            ("stream", crate::py::opt_s(stream.as_deref())),
+            (
+                "kbps",
+                pycompat::Py::Float(crate::listening::kbps(&row).round()),
+            ),
         ]))
     };
     if !db::at(&row, "has_video").truthy() {
         return Ok(status(None, false, None, None));
     }
-    let cfg = api.cfg()?;
-    let at = place(st, &cfg, mid, &row)?;
     if !wants_copy(&row, req) {
         let gone = matches!(at, Place::Gone).then(|| GONE.to_string());
         return Ok(status(Some("original"), gone.is_none(), None, gone));
@@ -645,6 +659,7 @@ fn video_status(api: &Api, st: &Arc<Store>, req: &Request) -> Result<Reply> {
         w::failed(mid, stamp, true);
     }
     if req.q_given("peek").is_none()
+        && !(req.q_given("stream").is_some() && stream.is_some())
         && w::making(mid, stamp).is_none()
         && w::failed(mid, stamp, false).is_none()
     {
@@ -666,6 +681,59 @@ fn video_status(api: &Api, st: &Arc<Store>, req: &Request) -> Result<Reply> {
         w::making(mid, stamp),
         w::failed(mid, stamp, false),
     ))
+}
+
+/// `/media/{id}/stream/{part}`: a video recording in pieces (`pieces`), from where it is: `index.m3u8` is what a player
+/// opens.
+fn stream(api: &Api, st: &Arc<Store>, req: &Request) -> Result<Reply> {
+    let mid = req.int_param("id")?;
+    let row = screen_row(st, mid)?;
+    if !db::at(&row, "has_video").truthy() {
+        return Ok(crate::api::fail("it has no picture", 404));
+    }
+    let cfg = api.cfg()?;
+    let Some(src) = source(api, &cfg, &place(st, &cfg, mid, &row)?)? else {
+        return Ok(crate::api::fail(GONE, 404));
+    };
+    crate::pieces::answer(
+        &ffmpeg_setting(&cfg),
+        &src,
+        &db::at(&row, "mtime_ns").to_str(),
+        req.param("part"),
+        &str::to_string,
+    )
+}
+
+/// The same for a file that isn't a recording: `path` here, or on a remote. `to` as `pieces::answer` reads it.
+pub fn stream_file(
+    api: &Api,
+    path: &str,
+    part: &str,
+    to: &dyn Fn(&str) -> String,
+) -> Result<Reply> {
+    let cfg = api.cfg()?;
+    let local = Path::new(path);
+    let (at, stamp) = match std::fs::metadata(local) {
+        Ok(m) if m.is_file() => {
+            let changed = m
+                .modified()
+                .ok()
+                .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                .map_or(0, |d| d.as_nanos());
+            (
+                Place::Here(local.to_path_buf()),
+                format!("{changed}-{}", m.len()),
+            )
+        }
+        _ if crate::storage::is_remote(path, None) => {
+            (Place::There(path.to_string()), String::new())
+        }
+        _ => (Place::Gone, String::new()),
+    };
+    let Some(src) = source(api, &cfg, &at)? else {
+        return Ok(crate::api::fail(GONE, 404));
+    };
+    crate::pieces::answer(&ffmpeg_setting(&cfg), &src, &stamp, part, to)
 }
 
 /// `/media/{id}?video=1`: what the screen plays: the original when the browser plays it as it is

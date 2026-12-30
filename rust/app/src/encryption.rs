@@ -10,9 +10,10 @@ use fusion_reads::jobs;
 use fusion_stores::locked as L;
 use fusion_stores::offsite::Here;
 use fusion_stores::vault as V;
+use fusion_stores::vault_lock as VL;
 use serde_json::{Value, json};
 
-pub const ROUTES: [&str; 7] = [
+pub const ROUTES: [&str; 13] = [
     "GET /api/encryption",
     "POST /api/encryption/recovery",
     "POST /api/encryption/databases",
@@ -20,6 +21,12 @@ pub const ROUTES: [&str; 7] = [
     "GET /api/encryption/vault",
     "POST /api/encryption/vault/in",
     "POST /api/encryption/vault/out",
+    "POST /api/encryption/vault/passphrase",
+    "POST /api/encryption/vault/open",
+    "POST /api/encryption/vault/used",
+    "POST /api/encryption/vault/close",
+    "POST /api/encryption/vault/change",
+    "POST /api/encryption/vault/plain",
 ];
 
 const USAGE: &str = "usage: fusion encryption [status | recovery | lock | unlock | open | forget-readable | gpg | vault]
@@ -39,6 +46,15 @@ Fusion's databases, locked so that nobody reads them from the disk without this 
   vault             what the vault holds, with the name of each file's folder
   vault out FOLDER DIR
                     copy one of those out, readable, into DIR (works without the catalogue)";
+
+/// A command that reads the vault asks for its own passphrase, when it has one.
+fn vault_asked(h: &Here) -> Result<(), String> {
+    if VL::on(h) {
+        let secret = fusion_cli::backup::hidden("The vault's passphrase, or your recovery key: ")?;
+        VL::open_files(h, &secret).map_err(|e| e.message)?;
+    }
+    Ok(())
+}
 
 fn here(env: &Env, config: Option<String>, db: Option<String>) -> Result<Here, String> {
     let api = Api::new(env.clone(), config, db);
@@ -113,11 +129,13 @@ fn act(h: &Here, words: &[&str]) -> Result<ExitCode, String> {
             println!("Removed. Each place forgets it with its next backup.");
         }
         ["vault"] => {
+            vault_asked(h)?;
             for (folder, name, was) in V::folders(h) {
                 println!("{folder}  {name}  (was {was})");
             }
         }
         ["vault", "out", folder, to] => {
+            vault_asked(h)?;
             let at = V::take_out_folder(h, folder, std::path::Path::new(to)).map_err(said)?;
             println!("Copied to {}. The vault still has it.", at.display());
         }
@@ -141,6 +159,17 @@ fn show(v: &Value) {
     }
     if let Some(e) = d["error"].as_str() {
         println!("The last try stopped: {e}");
+    }
+    if d["key_beside"] == true && d["locked"].as_u64().unwrap_or(0) > 0 {
+        println!(
+            "The key is in Fusion's own folder: whoever copies the whole folder has it too. With Fusion closed, \
+             fusion secrets os moves it to this computer's key store."
+        );
+    }
+    if d["old_passphrase"] == true {
+        println!(
+            "Your passphrase was set by an older Fusion. Set it again, even the same one, and it becomes harder to guess."
+        );
     }
     match v["files"]["state"].as_str() {
         Some("new") => println!("Files Fusion makes are locked; the ones from before aren't yet."),
@@ -213,11 +242,46 @@ fn answer(api: &Arc<Api>, route: &str, req: &Request) -> fusion_config::Result<R
     }
 }
 
+/// The vault's own lock (ADR-226). None: another of its routes.
+fn vault_lock(
+    h: &Here,
+    st: &fusion_catalogue::Store,
+    route: &str,
+    req: &Request,
+) -> fusion_config::Result<Option<Reply>> {
+    let mut body = pycompat::Py::None;
+    let text = |b: &pycompat::Py, k: &str| fusion_stores::backup::text_of(b, k);
+    let what = route.rsplit('/').next().unwrap_or_default();
+    if matches!(what, "passphrase" | "open" | "change" | "plain") {
+        body = pycompat::Py::Dict(req.json()?);
+    }
+    let done = match what {
+        "passphrase" => VL::turn_on(h, &text(&body, "passphrase"), &text(&body, "recovery_key")),
+        "open" => VL::open(h, &text(&body, "secret")),
+        "used" => {
+            fusion_crypt::door::use_vault();
+            Ok(())
+        }
+        "close" => VL::close(h),
+        "change" => VL::change_passphrase(h, &text(&body, "secret"), &text(&body, "passphrase")),
+        "plain" => VL::turn_off(h, &text(&body, "secret")),
+        _ => return Ok(None),
+    };
+    match done {
+        Ok(()) => V::list(h, st).map(|v| Some(crate::dictionary::answer(&v))),
+        Err(e) if e.kind == "LockError" => Ok(Some(fail(&e.message, 400))),
+        Err(e) => Err(e),
+    }
+}
+
 /// `/api/encryption/vault…`: what's in it, and moving a file in or out (a job: a long video takes a while).
 fn vault(api: &Arc<Api>, h: Here, route: &str, req: &Request) -> fusion_config::Result<Reply> {
     let st = api.store()?;
     if route.starts_with("GET") {
         return Ok(crate::dictionary::answer(&V::list(&h, &st)?));
+    }
+    if let Some(r) = vault_lock(&h, &st, route, req)? {
+        return Ok(r);
     }
     let body = pycompat::Py::Dict(req.json()?);
     let what = V::What::parse(&fusion_stores::backup::text_of(&body, "id"))?;

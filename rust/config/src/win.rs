@@ -26,6 +26,15 @@ pub fn hostname() -> Option<String> {
 /// `shutil.disk_usage(path).free` on Windows: the free bytes of the volume holding path (the disk
 /// whose mount point is the longest that path starts with: a drive, or a volume mounted in a folder).
 pub fn disk_free(path: &Path) -> Option<u64> {
+    on_disk(path, sysinfo::Disk::available_space)
+}
+
+/// The size of the volume holding path.
+pub fn disk_total(path: &Path) -> Option<u64> {
+    on_disk(path, sysinfo::Disk::total_space)
+}
+
+fn on_disk(path: &Path, what: fn(&sysinfo::Disk) -> u64) -> Option<u64> {
     let full = with_slash(&plain(&std::path::absolute(path).ok()?));
     let disks = sysinfo::Disks::new_with_refreshed_list().ok()?;
     disks
@@ -33,7 +42,7 @@ pub fn disk_free(path: &Path) -> Option<u64> {
         .map(|d| (with_slash(d.mount_point()), d))
         .filter(|(m, _)| full.starts_with(m.as_str()))
         .max_by_key(|(m, _)| m.len())
-        .map(|(_, d)| d.available_space())
+        .map(|(_, d)| what(d))
 }
 
 /// A path's text, lower case (Windows' names ignore case) and ending with one `\`, so a prefix of it

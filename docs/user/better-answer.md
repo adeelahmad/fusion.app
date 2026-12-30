@@ -15,7 +15,7 @@ Open **Better answer?** in the menu (under Same or not?).
    groups), with how many of their questions you've picked so far. Pick one, or press **Use my words** to search
    your archive for what you typed instead.
 2. Tick the **models that write questions** and the **models that answer**. The list is Settings › AI's model
-   (local by default) and every endpoint in Settings › Ask › Models (a frontier model, another local server). Models
+   (local by default) and every endpoint in Settings › Search and chats › Models (a frontier model, another local server). Models
    on your own computer or network are marked; they cost nothing. With one model answering, it answers each question
    twice, differently, so there's always something to pick between.
 3. Press **Write about "…"**. Fusion finds up to five passages about the topic (the lines the graph's evidence points

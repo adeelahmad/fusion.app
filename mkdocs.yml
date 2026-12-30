@@ -93,6 +93,7 @@ not_in_nav: |
 
 nav:
   - Home: index.md
+  - Vision: VISION.md
   - Get started:
       - Quick start: get-started/index.md
       - Install with one line: install.md
@@ -166,24 +167,31 @@ nav:
           - Photos out of iCloud: user/photos-from-apple.md
           - Notes from other apps: user/notes-from-other-apps.md
           - Your data as tables: user/data.md
-          - 'Websites, podcasts, chats and archives': user/websites.md
+          - Feeds: user/feeds.md
+          - 'Websites, chats and archives': user/websites.md
+          - 'Mattermost': user/mattermost.md
           - Sign in to email: user/email-sign-in.md
           - Make something from your files: user/make.md
           - Share only what you mean to: user/share.md
           - Send to Fusion from any app: user/send-to-fusion.md
+          - Save pages from your browser: user/browser.md
           - Search like Google: user/search.md
           - Search by meaning: search-by-meaning.md
           - Search, metadata and tags: search-metadata-tags.md
-          - Ask: user/ask.md
+          - Chats: user/ask.md
           - The assistant: user/assistant.md
           - Voice chat: user/voice.md
+          - Use my apps: user/apps.md
           - The day page: user/day.md
           - Dictionary, snippets and the Mac keyboard: user/dictionary.md
           - Clipboard history: user/clipboard.md
+          - Free up space, turn features off: user/storage.md
           - Where Fusion keeps everything: user/home-folder.md
           - Backups: user/backups.md
+          - Export everything: user/export-everything.md
           - The copy before an update: user/before-updates.md
           - Lock what Fusion keeps: user/encryption.md
+          - Sign in with your password manager: user/passwords.md
           - Notifications: user/notifications.md
           - What you use: user/what-you-use.md
           - Long actions in the background: user/background-jobs.md
@@ -195,7 +203,7 @@ nav:
           - Check a text, picture or photo: user/check.md
           - Transcribe the rest: user/transcribe-the-rest.md
           - The player: user/player.md
-          - Faces and Datasets tabs: user/recording-faces-datasets.md
+          - Faces, Objects and Datasets tabs: user/recording-faces-datasets.md
           - Facts and questions: user/facts-and-questions.md
           - Emotion and sentiment: user/mood.md
       - Documents:
@@ -204,6 +212,7 @@ nav:
           - A person's voices and faces: user/people.md
           - Catch up before you see someone: user/catch-up.md
           - "Worth knowing: what your files say together": user/worth-knowing.md
+          - Contacts: user/contacts.md
           - Documents and family: user/papers.md
           - Faces: user/faces.md
           - Same or not?: user/same-or-not.md
@@ -220,6 +229,7 @@ nav:
           - To-dos: user/todos.md
           - Calendar: user/calendar.md
           - Morning and evening briefings: user/briefing.md
+          - Agents: user/agents.md
           - Kinds: user/kinds.md
           - Topics: user/topics.md
           - Metadata in your archive: user/archive-metadata.md
@@ -254,6 +264,7 @@ nav:
           - Functions (Lambda handlers): user/functions.md
           - Rented machines: user/rented-machines.md
           - AI assistants (MCP): user/mcp.md
+          - Apps that ask your library: user/apps-that-ask.md
           - Connecting ChatGPT (OAuth): user/mcp-oauth.md
   - Nodes:
       - Every workflow step: nodes/catalogue.md

@@ -36,8 +36,8 @@ pub use pyjson::{
 pub use text::{
     bytes_repr, capitalize, casefold, combining, decimal_value, fromhex, html_escape, is_alnum,
     is_alpha, is_decimal, is_digit, is_mark_nonspacing, is_printable, is_space, is_titlecase,
-    is_upper_str, is_word, lower, nfc, nfd, nfkc, nfkd, split_words, splitlines, str_is_digit,
-    str_repr, strip, title, title_char, upper,
+    is_upper_str, is_word, lower, nfc, nfd, nfkc, nfkd, other_spelling, split_words, splitlines,
+    str_is_digit, str_repr, strip, title, title_char, upper,
 };
 pub use value::{Date, DateTime, Dict, Py};
 pub use yaml_dump::{DumpOptions, safe_dump};

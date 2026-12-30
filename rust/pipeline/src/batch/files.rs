@@ -8,6 +8,7 @@ use std::path::Path;
 use std::rc::Rc;
 
 use fusion_audio as A;
+use fusion_catalogue::Store;
 use fusion_reads::text::{self as T, Seg};
 use pycompat::{Dict, Py};
 
@@ -272,6 +273,7 @@ impl Batch {
                 Some(m) => m,
                 None => self.metadata(src, None).await?,
             };
+            let held = info.clone();
             let info = info.borrow().clone();
             let path = fusion_config::path::PurePath::new(&resolve(src));
             let mid = store.upsert_media(
@@ -371,6 +373,7 @@ impl Batch {
                     &langs,
                     None,
                 )?;
+                self.keep_doubts(&store, src, mid, &held, source != "sidecar");
             }
             if let Some(vp) = vp {
                 self.save_voice(mid, vp)?;
@@ -396,6 +399,30 @@ impl Batch {
                 ));
                 None
             }
+        }
+    }
+
+    /// The words Whisper wasn't sure of, for the recording's page. Never costs the transcript.
+    pub(super) fn keep_doubts(
+        &self,
+        store: &Store,
+        src: &Path,
+        mid: i64,
+        info: &Rc<RefCell<Dict>>,
+        heard_now: bool,
+    ) {
+        let words = super::stages::take_doubts(&mut info.borrow_mut());
+        if words.is_none() && !heard_now {
+            return;
+        }
+        if let Err(e) =
+            fusion_reads::unsure::save(store, mid, &words.unwrap_or_default(), self.c.fill_gaps)
+        {
+            self.say(&format!(
+                "{}: the words it wasn't sure of weren't kept ({})",
+                file_name(src),
+                e.message
+            ));
         }
     }
 

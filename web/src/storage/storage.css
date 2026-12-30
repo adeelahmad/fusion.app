@@ -1,0 +1,70 @@
+/* Settings › Storage: cards of rows on the page's own grey, the way a phone lists what its apps take. */
+.fu-st, .fu-st * { box-sizing: border-box; }
+.fu-st { width: 100%; max-width: 760px; margin: 0 auto; padding: 20px 24px 72px; display: flex; flex-direction: column; gap: 20px; color: var(--fu-ink); font: 400 1rem/1.4 var(--fu-font); }
+.fu-st h1 { margin: 0; font: 800 1.75rem/1.2 var(--fu-font); letter-spacing: -.025em; }
+.fu-st h2 { margin: 0; font: 700 1.125rem/1.3 var(--fu-font); }
+.fu-st p { margin: 0; }
+.fu-stcard { background: var(--fu-surface); border-radius: 20px; box-shadow: var(--fu-lift); overflow: hidden; }
+.fu-stcard > ul { margin: 0; padding: 0; list-style: none; }
+.fu-stnote { padding: 0 16px; color: var(--fu-ink-2); font-size: .9375rem; line-height: 1.45; margin-top: -12px !important; }
+.fu-stgroup { display: flex; flex-direction: column; gap: 20px; }
+
+/* the bar */
+.fu-stdisk { padding: 18px 18px 16px; display: flex; flex-direction: column; gap: 12px; }
+.fu-stdiskhead { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 4px 16px; }
+.fu-stdiskhead > span { color: var(--fu-ink-2); font-variant-numeric: tabular-nums; }
+.fu-stbar { display: flex; gap: 2px; height: 26px; border-radius: 7px; overflow: hidden; background: var(--fu-fill); }
+.fu-stbar > i { min-width: 5px; flex: 0 1 auto; }
+.fu-stlegend { margin: 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 4px 16px; color: var(--fu-ink-2); font-size: .9375rem; }
+.fu-stlegend li { display: inline-flex; align-items: center; gap: 6px; }
+.fu-stlegend i { width: 10px; height: 10px; border-radius: 50%; flex: none; }
+.fu-stother { background: light-dark(#8E9197, #83868C); }
+.fu-stfusion { background: light-dark(#5E6BD8, #7B88F0); }
+
+/* the tools over the list */
+.fu-sttools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+.fu-stfind { flex: 1 1 220px; display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 16px; border-radius: 999px; background: var(--fu-surface); box-shadow: var(--fu-lift); color: var(--fu-ink-2); }
+.fu-stfind:focus-within { outline: 2px solid var(--fu-accent); outline-offset: 2px; }
+.fu-stfind input { flex: 1; min-width: 0; height: 44px; border: 0; background: none; outline: none; color: var(--fu-ink); font: 400 1rem/1.2 var(--fu-font); }
+.fu-stfind input::placeholder { color: var(--fu-ink-3); }
+.fu-stsort { margin-left: auto; display: inline-flex; align-items: center; color: var(--fu-link); }
+.fu-stsort select { appearance: none; min-height: 44px; padding: 0 28px 0 8px; margin-right: -26px; border: 0; background: none; color: inherit; font: 600 1rem/1.2 var(--fu-font); text-align: right; cursor: pointer; border-radius: 10px; }
+.fu-stsort select option { color: var(--fu-ink); background: var(--fu-surface); }
+.fu-stsort svg { pointer-events: none; }
+
+/* a row: icon, name and last use, size, and the way in */
+.fu-strow { position: relative; display: flex; align-items: center; gap: 14px; min-height: 68px; padding: 10px 14px 10px 16px; width: 100%; text-align: left; color: inherit; text-decoration: none; }
+a.fu-strow:hover { background: var(--fu-hover); }
+.fu-stcard li + li .fu-strow::before { content: ''; position: absolute; top: 0; left: 74px; right: 16px; border-top: 1px solid var(--fu-line); }
+.fu-stcard li + li .fu-strow[data-plain]::before { left: 16px; }
+.fu-strow > div:first-of-type { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.fu-strow b { display: block; font: 500 1.0625rem/1.3 var(--fu-font); }
+.fu-strow small { display: block; margin-top: 2px; color: var(--fu-ink-2); font-size: .9375rem; line-height: 1.35; }
+.fu-stsize { display: inline-flex; align-items: center; gap: 6px; color: var(--fu-ink-2); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.fu-stsize svg { color: var(--fu-ink-3); }
+.fu-sttile { width: 44px; height: 44px; flex: none; border-radius: 11px; display: grid; place-items: center; color: #fff; }
+.fu-sttile[data-big] { width: 68px; height: 68px; border-radius: 16px; }
+.fu-strow[data-off] .fu-sttile { filter: grayscale(1); opacity: .6; }
+
+/* a feature's own page */
+.fu-stback { align-self: start; display: inline-flex; align-items: center; gap: 2px; min-height: 44px; margin: -8px 0 -12px -6px; padding-right: 10px; color: var(--fu-link); font-weight: 600; text-decoration: none; }
+.fu-stback:hover { text-decoration: underline; }
+.fu-sthead { display: flex; align-items: center; gap: 16px; padding: 18px; }
+.fu-sthead h1 { font-size: 1.5rem; } .fu-sthead p { margin-top: 4px; color: var(--fu-ink-2); }
+.fu-stact { width: 100%; min-height: 52px; padding: 12px 16px; border: 0; background: none; color: var(--fu-link); font: 500 1.0625rem/1.3 var(--fu-font); text-align: center; cursor: pointer; display: block; text-decoration: none; }
+.fu-stact:hover { background: var(--fu-hover); }
+.fu-stact[data-bad] { color: var(--fu-negative); }
+.fu-stact:disabled { opacity: .55; cursor: default; }
+.fu-sttip { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; }
+.fu-sttip .fu-btn { min-height: 44px; }
+
+/* a feature's own page says when it's off (App.tsx) */
+.fu-stoff { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin: 12px 24px 0; padding: 10px 16px; border-radius: 14px; background: var(--fu-warn-bg); color: var(--fu-ink); font: 400 1rem/1.4 var(--fu-font); }
+.fu-stoff span { flex: 1 1 260px; }
+
+.fu-shell[data-phone] .fu-st { padding: 12px 16px 96px; }
+.fu-shell[data-phone] .fu-st h1 { font-size: 2rem; } .fu-shell[data-phone] .fu-st .fu-sthead h1 { font-size: 1.5rem; }
+/* the search box floats at the bottom, over the tabs, in reach of a thumb */
+.fu-shell[data-phone] .fu-sttools { display: contents; }
+.fu-shell[data-phone] .fu-stsort { margin: -8px 8px -12px auto; }
+.fu-shell[data-phone] .fu-stfind { order: 9; flex: none; position: sticky; bottom: calc(76px + env(safe-area-inset-bottom)); z-index: 2; box-shadow: 0 4px 18px rgb(0 0 0 / .18); border: 1px solid var(--fu-line); }

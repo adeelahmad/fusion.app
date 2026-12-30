@@ -42,6 +42,8 @@ import {logActivity, patch, post, useApi, FileDoc} from '../api';
 import {Linked} from '../mention/Linked';
 import {ago, clock, dateTime, language, plural, stem} from '../format';
 import {navigate, useLocation} from '../router';
+import {ClipForm} from '../collections/clips';
+import {Subtitles} from './file/Subtitles';
 import {usePlayer, VoiceControls} from '../player';
 import {personSlots} from '../theme';
 import {useJob} from '../jobs';
@@ -50,7 +52,7 @@ import {useInfo} from '../App';
 import {AskPanel} from '../components/AskPanel';
 import {WordCloud} from '../components/WordCloud';
 import {useBatch} from '../components/Batch';
-import {VaultButton} from '../components/Vault';
+import {BehindVault, VaultButton} from '../components/Vault';
 import {ErrorNote, Loading} from '../components/Page';
 import {JobProgress} from '../components/bits';
 import {Transcript} from './file/Transcript';
@@ -84,6 +86,8 @@ import {Screen} from './file/Screen';
 import {Tracks} from './file/Tracks';
 import {DatasetsPanel, FacesPanel} from './file/UsedBy';
 import {FactsPanel} from './file/Facts';
+import {ObjectsPanel} from './file/Objects';
+import {FoundPanel} from '../found/Found';
 import {HearMenu} from '../listen/HearMenu';
 
 type Doc = FileDoc & {fields?: FieldValue[]; notes?: Note[]; line_tags?: Record<number, {emotion: string | null; events: string[]}>};
@@ -92,8 +96,8 @@ const EXPORTS: [string, string][] = [['txt', 'Text'], ['dialog', 'Text with spea
   ['md', 'Markdown'], ['pdf', 'PDF'], ['json', 'JSON (everything)'], ['iiif', 'IIIF manifest'], ['notes', 'AI notes'], ['wav', 'Audio as WAV'], ['audio', 'The original file']];
 // every panel about a recording: each panel beside the transcript can show any of them
 const PANELS: PanelTab[] = [['summary', 'Summary'], ['speakers', 'Speakers'], ['entities', 'Entities'], ['notes', 'Notes'], ['similar', 'Similar'],
-  ['chat', 'Chat'], ['graph', 'Graph'], ['links', 'Links'], ['tags', 'Tags'], ['page', 'Page'], ['fields', 'Fields'], ['history', 'History'], ['files', 'Files'], ['copies', 'Copies'],
-  ['faces', 'Faces'], ['facts', 'Facts'], ['questions', 'Questions'], ['datasets', 'Datasets'], ['metadata', 'Metadata'], ['iiif', 'IIIF'], ['details', 'Details'], ['ai', 'All AI notes'], ['mood', 'Mood and sounds'], ['words', 'Words'],
+  ['chat', 'Chats'], ['graph', 'Graph'], ['links', 'Links'], ['tags', 'Tags'], ['page', 'Page'], ['fields', 'Fields'], ['history', 'History'], ['files', 'Files'], ['copies', 'Copies'],
+  ['found', 'What’s in it'], ['faces', 'Faces'], ['objects', 'Objects'], ['facts', 'Facts'], ['questions', 'Questions'], ['datasets', 'Datasets'], ['metadata', 'Metadata'], ['iiif', 'IIIF'], ['details', 'Details'], ['ai', 'All AI notes'], ['mood', 'Mood and sounds'], ['words', 'Words'],
   ['activity', 'Activity'], ['analysis', 'What the nodes found'], ['steps', 'Steps on screen']].map(([key, label]) => ({key, label}));
 const FIRST_PANELS = ['summary', 'speakers', 'entities', 'notes', 'similar', 'links', 'tags'];
 
@@ -119,6 +123,10 @@ const STATUS: Record<string, [string, 'positive' | 'informative' | 'negative' | 
 
 
 export default function FilePage({id}: {id: number}) {
+  return <BehindVault id={`m${id}`}><TheFile id={id} /></BehindVault>;
+}
+
+function TheFile({id}: {id: number}) {
   let {params} = useLocation();
   let res = useApi<Doc>(`/api/files/${id}`);
   let player = usePlayer();
@@ -158,6 +166,8 @@ export default function FilePage({id}: {id: number}) {
   let [noteFor, setNoteFor] = useState<number | null>(null);
   let [hlFor, setHlFor] = useState<{id: number; comment: boolean} | null>(null);
   let [renaming, setRenaming] = useState<string | null>(null);
+  let [subtitles, setSubtitles] = useState(false);
+  let [clip, setClip] = useState<{t0: number; t1: number; key: number} | null>(null);
   let [titleEdit, setTitleEdit] = useState<string | null>(null);
   let batch = useBatch(() => res.reload());
   let work = useJob(() => changed());
@@ -267,6 +277,14 @@ export default function FilePage({id}: {id: number}) {
       ToastQueue.negative(e.message);
     }
   }
+  // a clip of these lines, or of the line being said (ten seconds where nobody speaks)
+  let clipOf = (i0?: number, i1 = i0) => {
+    let segs = doc!.segments;
+    let now = activeIndex(segs, time);
+    let a = segs.find(s => s.idx === (i0 ?? now));
+    let b = segs.find(s => s.idx === (i1 ?? now));
+    setClip(a && b ? {t0: a.t0, t1: b.t1, key: Date.now()} : {t0: time, t1: dur ? Math.min(dur, time + 10) : time + 10, key: Date.now()});
+  };
   let openTab = (k: string) => setWant({key: k, n: Date.now()});
   let onSpeaker = async (label: string, a: SpeakerAction) => {
     let sp = doc!.speakers.find(s => s.label === label);
@@ -349,6 +367,10 @@ export default function FilePage({id}: {id: number}) {
         return <CopiesPanel fileId={id} name={m.title || m.name} original={m.has_video ? `/media/${id}?video=1` : undefined} tick={tick} copies={copies} onMake={setCopyKind} />;
       case 'faces':
         return <FacesPanel fileId={id} tick={tick} onSeek={seek} />;
+      case 'found':
+        return <FoundPanel target={`m${id}`} kind={m.has_video ? 'video' : 'audio'} onSeek={seek} />;
+      case 'objects':
+        return <ObjectsPanel target={`m${id}`} kind={m.has_video ? 'video' : 'audio'} tick={tick} onSeek={seek} />;
       case 'datasets':
         return <DatasetsPanel target={`m${id}`} tick={tick} onSeek={seek} />;
       case 'metadata':
@@ -488,12 +510,15 @@ export default function FilePage({id}: {id: number}) {
                 work.start(() => post('/api/reprocess', {ids: [id], actions: ['files']}));
               } else if (k === 'repair') {
                 setRepairing(true);
+              } else if (k === 'subtitles') {
+                setSubtitles(true);
               } else if (k === 'rest') {
                 transcribeRest(id, m.title || m.name, changed);
               }
             }}>
               <MenuItem id="reprocess"><Text>Transcribe again, speakers, voices…</Text></MenuItem>
               <MenuItem id="rest" isDisabled={m.kind !== 'ok'}><Text>{known ? 'Transcribe the rest (the parts left out)' : 'Transcribe the rest'}</Text></MenuItem>
+              <MenuItem id="subtitles"><Text>Use subtitles made elsewhere…</Text></MenuItem>
               <MenuItem id="listen"><Text>Listen for moods and sounds</Text></MenuItem>
               <MenuItem id="summary" isDisabled={!aiReady}><Text>Summarize with AI</Text></MenuItem>
               <MenuItem id="chapters" isDisabled={!aiReady}><Text>Make chapters with AI</Text></MenuItem>
@@ -583,6 +608,7 @@ export default function FilePage({id}: {id: number}) {
               <ActionButton size="S" aria-label={`Speed ${player.rate}×`} onPress={() => player.setRate(SPEEDS[(SPEEDS.indexOf(player.rate) + 1) % SPEEDS.length] || 1)}>
                 <Text>{`${player.rate}×`}</Text>
               </ActionButton>
+              <ActionButton size="S" onPress={() => clipOf()}><Text>Keep a clip</Text></ActionButton>
               <Switch isSelected={skipSilence} onChange={setSkipSilence} size="S">Skip silence</Switch>
               <VoiceControls />
             </div>
@@ -631,7 +657,7 @@ export default function FilePage({id}: {id: number}) {
               <Reading doc={doc} slots={slots} names={names} lines={lines} matches={matches.data ?? null} chapters={items}
                 time={time} playing={here && player.playing} follow={follow} find={find} findAt={findAt} tags={tags} translation={translation}
                 onSeek={seek} onSpeaker={onSpeaker} onNote={idx => setNoteFor(idx)}
-                highlights={doc.highlights} onMark={mark} onOpenHighlight={hid => setHlFor({id: hid, comment: false})}
+                highlights={doc.highlights} onMark={mark} onClip={sel => clipOf(sel.idx0, sel.idx1)} onOpenHighlight={hid => setHlFor({id: hid, comment: false})}
                 garbled={new Map((garbled.data?.lines || []).map(l => [l.idx, l.reasons.join('; ') || 'reads garbled']))} />
             )}
           </section>
@@ -651,6 +677,13 @@ export default function FilePage({id}: {id: number}) {
 
       <DialogContainer onDismiss={() => setFix(false)}>
         {fix !== false && <FixDialog fileId={id} lines={fix} count={fix ? fix.length : doc.segments.length} onApplied={changed} />}
+      </DialogContainer>
+      <DialogContainer onDismiss={() => setSubtitles(false)}>
+        {subtitles && <Subtitles fileId={id} onDone={changed} />}
+      </DialogContainer>
+      <DialogContainer onDismiss={() => setClip(null)}>
+        {/* (the container keeps the one that closed: a new clip starts afresh) */}
+        {clip && <ClipForm key={clip.key} media={id} t0={clip.t0} t1={clip.t1} now={() => (here ? player.audio?.currentTime ?? time : time)} />}
       </DialogContainer>
       <DialogContainer onDismiss={() => setNoteFor(null)}>
         {noteFor != null && <NoteDialog fileId={id} idx={noteFor} line={doc.segments.find(s => s.idx === noteFor)?.text || ''} onDone={changed} />}

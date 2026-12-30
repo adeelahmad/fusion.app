@@ -227,7 +227,7 @@ export interface AskScope {
   collection_id?: number;
   file_id?: number;
 }
-export const startAsk = (body: AskChoice & AskScope & {question: string; chat_id: number | null; attachments?: {name: string; data: string}[]; assistant?: boolean; act?: boolean}) =>
+export const startAsk = (body: AskChoice & AskScope & {question: string; chat_id: number | null; instead_of?: number; attachments?: {name: string; data: string}[]; assistant?: boolean; act?: boolean}) =>
   post<{run: string; chat_id: number; attempt?: number; attachments?: {name: string; size: number; text: boolean}[]}>('/api/ask', body);
 export const stopAsk = (id: string) => post(`/api/ask/runs/${encodeURIComponent(id)}/stop`);
 export const retryAsk = (id: string, body: Partial<{endpoint: string; model: string; steps: number; minutes: number; pages: number}> = {}) =>
@@ -294,7 +294,7 @@ export function conversationHref(s: AskSource) {
   if (s.collection_id) {
     return `/collections/${s.collection_id}`;
   }
-  return `/ask?chat=${s.id}`;
+  return `/chats/${s.id}`;
 }
 
 /** Follow a run's events until it ends (the stream picks up where it was after a drop); resolves with the run. */

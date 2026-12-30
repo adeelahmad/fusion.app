@@ -377,6 +377,76 @@ fn view(api: &Api, st: &Arc<Store>, req: &Request) -> Result<Reply> {
     big(req, Py::Dict(out))
 }
 
+/// What the graph has, a row for each.
+pub fn nodes_csv(g: &G::View) -> String {
+    let mut out = G::csv_row(
+        &[
+            "id",
+            "name",
+            "type",
+            "kind",
+            "links",
+            "mentions",
+            "recordings",
+            "group",
+            "dbpedia",
+        ]
+        .map(String::from),
+    );
+    let or_e = |v: &Py| {
+        if v.truthy() {
+            G::csv_value(v)
+        } else {
+            String::new()
+        }
+    };
+    for n in &g.nodes {
+        out.push_str(&G::csv_row(&[
+            n.id.clone(),
+            G::csv_value(&n.name),
+            G::csv_value(&n.typ),
+            n.kind.to_string(),
+            n.links.to_string(),
+            n.mentions.map_or(String::new(), |m| m.to_string()),
+            n.recs.to_string(),
+            or_e(&n.group),
+            or_e(&n.field("uri")),
+        ]));
+    }
+    out
+}
+
+/// How they connect.
+pub fn edges_csv(g: &G::View) -> String {
+    let names: std::collections::HashMap<&str, &Py> =
+        g.nodes.iter().map(|n| (n.id.as_str(), &n.name)).collect();
+    let nm = |k: &str| names.get(k).map_or(String::new(), |v| G::csv_value(v));
+    let mut out = G::csv_row(
+        &[
+            "source",
+            "source_name",
+            "target",
+            "target_name",
+            "kind",
+            "label",
+            "weight",
+        ]
+        .map(String::from),
+    );
+    for e in &g.edges {
+        out.push_str(&G::csv_row(&[
+            e.source.clone(),
+            nm(&e.source),
+            e.target.clone(),
+            nm(&e.target),
+            e.kind.to_string(),
+            e.label.clone(),
+            pycompat::float_repr(e.weight),
+        ]));
+    }
+    out
+}
+
 fn export(st: &Arc<Store>, req: &Request) -> Result<Reply> {
     let scope = req.q("scope").unwrap_or("all").to_string();
     let r = req.q_given("ref");
@@ -409,73 +479,8 @@ fn export(st: &Arc<Store>, req: &Request) -> Result<Reply> {
     };
     Ok(match fmt {
         "graphml" => reply("application/xml", format!("{name}.graphml"), G::graphml(&g)),
-        "nodes.csv" | "edges.csv" => {
-            let mut out = String::new();
-            if fmt == "nodes.csv" {
-                out.push_str(&G::csv_row(
-                    &[
-                        "id",
-                        "name",
-                        "type",
-                        "kind",
-                        "links",
-                        "mentions",
-                        "recordings",
-                        "group",
-                        "dbpedia",
-                    ]
-                    .map(String::from),
-                ));
-                for n in &g.nodes {
-                    let or_e = |v: &Py| {
-                        if v.truthy() {
-                            G::csv_value(v)
-                        } else {
-                            String::new()
-                        }
-                    };
-                    out.push_str(&G::csv_row(&[
-                        n.id.clone(),
-                        G::csv_value(&n.name),
-                        G::csv_value(&n.typ),
-                        n.kind.to_string(),
-                        n.links.to_string(),
-                        n.mentions.map_or(String::new(), |m| m.to_string()),
-                        n.recs.to_string(),
-                        or_e(&n.group),
-                        or_e(&n.field("uri")),
-                    ]));
-                }
-            } else {
-                let names: std::collections::HashMap<&str, &Py> =
-                    g.nodes.iter().map(|n| (n.id.as_str(), &n.name)).collect();
-                out.push_str(&G::csv_row(
-                    &[
-                        "source",
-                        "source_name",
-                        "target",
-                        "target_name",
-                        "kind",
-                        "label",
-                        "weight",
-                    ]
-                    .map(String::from),
-                ));
-                for e in &g.edges {
-                    let nm = |k: &str| names.get(k).map_or(String::new(), |v| G::csv_value(v));
-                    out.push_str(&G::csv_row(&[
-                        e.source.clone(),
-                        nm(&e.source),
-                        e.target.clone(),
-                        nm(&e.target),
-                        e.kind.to_string(),
-                        e.label.clone(),
-                        pycompat::float_repr(e.weight),
-                    ]));
-                }
-            }
-            reply("text/csv", format!("{name}-{fmt}"), out)
-        }
+        "nodes.csv" => reply("text/csv", format!("{name}-{fmt}"), nodes_csv(&g)),
+        "edges.csv" => reply("text/csv", format!("{name}-{fmt}"), edges_csv(&g)),
         "mermaid" => reply("text/plain", format!("{name}.mmd"), G::mermaid(&g)),
         _ => {
             let text = pycompat::json_dumps_opts(

@@ -34,11 +34,11 @@ export function TeachAskDialog({onDone}: {onDone: () => void}) {
     <Dialog size="L">
       {({close}) => (
         <>
-          <Heading slot="title">Teach Ask with your requests</Heading>
+          <Heading slot="title">Teach the model with your requests</Heading>
           <Content>
             <div className={style({display: 'flex', flexDirection: 'column', gap: 12})}>
               <span className={style({font: 'body-sm'})}>
-                Tick the requests Ask got right. Its model learns to do the same with others like them. The teaching happens on this computer. Other ways to ask the same thing may be written by the AI in Settings › AI.
+                Tick the requests the AI got right in Chats. Its model learns to do the same with others like them. The teaching happens on this computer. Other ways to ask the same thing may be written by the AI in Settings › Models.
               </span>
               {all.loading && !all.data && <span className={style({font: 'body-sm', color: 'neutral-subdued'})}>Looking through your conversations…</span>}
               {all.error && <span role="alert" className={style({font: 'body-sm', color: 'negative'})}>{all.error.message}</span>}

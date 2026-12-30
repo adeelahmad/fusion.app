@@ -449,7 +449,8 @@ impl Round<'_> {
             && f.messages == Some(o.messages.into())
             && f.unseen == o.unseen.map(i64::from)
             && o.unseen.is_some();
-        if same && !full && f.waiting == 0 {
+        let settled = self.settled(&f.name)?;
+        if same && !full && f.waiting == 0 && settled.is_empty() {
             return Ok(Turn::Done);
         }
         self.opened = None;
@@ -465,7 +466,10 @@ impl Round<'_> {
         };
         marks.retain(|m| !m.deleted);
         let (new, moved) = self.in_step(f, validity, first, &marks)?;
+        let at = self.watcher_at(&f.name, validity).unwrap_or(0);
+        let held = self.watched(&f.name) && new.iter().any(|m| m.uid > at);
         let (left, busy) = self.bring(there, f, validity, new)?;
+        let left_since = left == 0 && !busy && !held && self.not_there(&f.name, &settled)?;
         db::exec(
             self.st,
             "UPDATE mail_folders SET uid_validity = ?, uid_next = ?, messages = ?, unseen = ?, waiting = ?, \
@@ -485,7 +489,7 @@ impl Round<'_> {
         )
         .and_then(|_| db::commit(self.st))
         .map_err(said)?;
-        if moved || left < f.waiting.max(0) as usize || (f.waiting == 0 && !same) {
+        if moved || left_since || left < f.waiting.max(0) as usize || (f.waiting == 0 && !same) {
             changed(self.api, &self.a.id);
             // (who they write to is known once what they sent is here: judged again by it)
             if f.role.as_deref() == Some("sent")
@@ -501,6 +505,46 @@ impl Round<'_> {
             (false, 0) => Turn::Done,
             _ => Turn::More,
         })
+    }
+
+    /// The messages put in this folder here whose move the server has done, and that haven't been seen there yet.
+    fn settled(&self, folder: &str) -> anyhow::Result<Vec<i64>> {
+        Ok(db::all(
+            self.st,
+            "SELECT inbox_id FROM mail_places p WHERE account = ? AND folder = ? AND uid < 0 AND inbox_id IS NOT NULL \
+             AND NOT EXISTS (SELECT 1 FROM mail_ops o WHERE o.inbox_id = p.inbox_id)",
+            &[text(&self.a.id), text(folder)],
+        )
+        .map_err(said)?
+        .iter()
+        .filter_map(|r| get_i(r, "inbox_id"))
+        .collect())
+    }
+
+    /// Those of them the folder didn't have when all of it was looked at: another app took them away in between.
+    /// Whether there were any.
+    fn not_there(&self, folder: &str, settled: &[i64]) -> anyhow::Result<bool> {
+        let mut any = false;
+        for id in settled {
+            let out = db::exec(
+                self.st,
+                "DELETE FROM mail_places WHERE account = ? AND folder = ? AND inbox_id = ? AND uid < 0",
+                &[text(&self.a.id), text(folder), int(*id)],
+            )
+            .map_err(said)?;
+            if out.rowcount > 0 {
+                any = true;
+                db::exec(
+                    self.st,
+                    "UPDATE mail_inbox SET gone = ? WHERE id = ? AND NOT EXISTS \
+                     (SELECT 1 FROM mail_places WHERE inbox_id = ?)",
+                    &[Py::Float(now()), int(*id), int(*id)],
+                )
+                .map_err(said)?;
+            }
+        }
+        db::commit(self.st).map_err(said)?;
+        Ok(any)
     }
 
     /// The marks taken over, and what left the folder; the uids that aren't known here, and whether anything changed.

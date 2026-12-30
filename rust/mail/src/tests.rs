@@ -962,6 +962,7 @@ fn important_mail_is_told_of_as_it_comes_and_put_right() {
         &home,
         &MailSettings {
             accounts: vec![account.clone()],
+            ..MailSettings::default()
         },
     )
     .unwrap();

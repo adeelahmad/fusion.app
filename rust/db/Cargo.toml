@@ -12,6 +12,7 @@ description = "How Fusion opens its databases: plain or locked with the archive'
 test-locked = []
 
 [dependencies]
+fusion-secret = { path = "../secret" }
 rusqlite = { version = "=0.43.0", default-features = false, features = ["backup"] }
 
 [dev-dependencies]

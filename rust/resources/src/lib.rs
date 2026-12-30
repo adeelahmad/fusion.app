@@ -11,6 +11,7 @@
 //! - [`language`]: every resource's language and translations as BCP-47 tags (ADR-121), found, counted, filtered.
 //! - [`highlights`]: highlights and comments on a PDF, kept beside it.
 //! - [`reader`]: a document read like a transcript, with the names it says marked; names read into the graph.
+//! - [`objects`]: the Objects tab: what was found in a picture or a video, and the other files that have it.
 //! - [`api`]: the `/api/resources…` routes, a handler for `fusion_reads::api::add_handler`.
 //! - [`engine`]: what the flow engine reads and writes here: its output store (memo hits; outputs and the memo row in
 //!   one transaction per batch) and its resources (views, a run's pages behind a cursor, the live feeds' heads).
@@ -26,6 +27,7 @@ pub mod language;
 pub mod memo;
 pub mod metadata;
 pub mod model;
+pub mod objects;
 pub mod people;
 pub mod read;
 pub mod reader;

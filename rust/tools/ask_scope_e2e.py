@@ -171,9 +171,9 @@ def page_part(app, env, cid, cname, mid):
             page.on("pageerror", lambda e: errors.append(str(e)))
             page.goto(f"http://127.0.0.1:{port}/?token={app.token}", wait_until="networkidle")
 
-            # the collection's Ask tab: Ask's panel, kept to the collection
+            # the collection's Chats tab: Ask's panel, kept to the collection
             page.goto(f"http://127.0.0.1:{port}/collections/{cid}", wait_until="networkidle")
-            page.get_by_role("tab", name="Ask").click()
+            page.get_by_role("tab", name="Chats").click()
             page.wait_for_timeout(1500)
             page.screenshot(path=str(shots / "collection-ask-open.png"), full_page=True)
             hint = f"Ask about {cname}"

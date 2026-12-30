@@ -249,6 +249,12 @@ fn a_file_is_never_changed() {
     )
     .expect("write");
     assert!(Source::file(&other).is_err());
+    // the same file from memory, also one that wrote ahead
+    let mut raw = std::fs::read(&f).expect("read");
+    raw[18..20].fill(2);
+    let s = Source::bytes(raw).expect("in memory");
+    assert!(!s.tables().expect("tables").is_empty());
+    assert!(Source::bytes(b"not a database".to_vec()).is_err());
 }
 
 fn mask(t: &str) -> Option<String> {

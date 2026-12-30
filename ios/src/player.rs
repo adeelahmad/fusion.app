@@ -6,6 +6,7 @@ use std::ptr::NonNull;
 
 use fusion_phone::client::Problem;
 use fusion_phone::page::{Act, Go};
+use fusion_phone::screens::For;
 use fusion_phone::when::length;
 use fusion_phone::{recording, review};
 use objc2::rc::{Retained, Weak};
@@ -21,7 +22,7 @@ use objc2_ui_kit::{
 
 use crate::draw::{self, doing};
 use crate::list::ask;
-use crate::media;
+use crate::media::{self, Behind};
 use crate::page::PageView;
 use crate::platform::{background, ns, with_fusion};
 use crate::theme;
@@ -40,10 +41,16 @@ const SPEEDS: [(f32, &str); 6] = [
 struct Now {
     id: String,
     player: Retained<AVPlayer>,
-    /// What answers the player, which only points at it.
-    _fetches: Option<Retained<media::Fetches>>,
+    /// What answers the player.
+    behind: Behind,
     /// It has a picture.
     film: bool,
+    /// It can be watched, though it may be only heard now.
+    watch: bool,
+    /// Its pieces didn't play: all of it is on its way.
+    changing: bool,
+    /// The most bits a second asked for; 0: as many as it likes.
+    most: f64,
     /// Its noise is taken out.
     clean: bool,
     speed: f32,
@@ -123,6 +130,24 @@ impl Now {
         unsafe { self.player.setRate(self.speed) };
     }
 
+    /// A video in pieces gets as sharp as the way to the computer carries. The player can't tell: from this app, every
+    /// piece comes in a blink.
+    fn suit(&mut self) {
+        let Behind::Pieces(s) = &self.behind else {
+            return;
+        };
+        let Some(most) = s.carries().map(|c| c * 0.8) else {
+            return;
+        };
+        if (most - self.most).abs() < self.most * 0.1 {
+            return;
+        }
+        self.most = most;
+        if let Some(i) = unsafe { self.player.currentItem() } {
+            unsafe { i.setPreferredPeakBitRate(most) };
+        }
+    }
+
     fn pause(&self) {
         unsafe { self.player.pause() };
     }
@@ -186,7 +211,8 @@ pub fn play(on: &PageView, id: &str, name: &str, at: f64, watch: bool) {
         }
         return;
     }
-    fetch(on, id, name, at, watch, false, 1.0);
+    let to = if watch { For::Watching } else { For::Hearing };
+    fetch(on, id, name, at, to, false, 1.0);
 }
 
 /// Play where somebody talks longest.
@@ -207,7 +233,7 @@ pub fn play_voice(on: &PageView, name: &str) {
     );
 }
 
-fn fetch(on: &PageView, id: &str, name: &str, at: f64, watch: bool, clean: bool, speed: f32) {
+fn fetch(on: &PageView, id: &str, name: &str, at: f64, how: For, clean: bool, speed: f32) {
     let (asked, id, name, to) = (
         id.to_string(),
         id.to_string(),
@@ -221,18 +247,18 @@ fn fetch(on: &PageView, id: &str, name: &str, at: f64, watch: bool, clean: bool,
             if clean {
                 with_fusion(|c, _| recording::cleaned(c, &asked))?;
             }
-            media::source(&asked, clean)
+            media::source(&asked, clean, how)
         },
         move |r, mtm| {
             let Some(p) = to.load() else { return };
             p.busy(false);
-            let (from, film_) = match r {
+            let (from, plays) = match r {
                 Ok(r) => r,
                 Err(why) => {
                     return ask(&p, "This can't be played now", &why.to_string(), Vec::new());
                 }
             };
-            let Some((item, fetches)) = media::item(&from, mtm) else {
+            let Some((item, behind)) = media::item(&from, mtm) else {
                 return;
             };
             stop();
@@ -241,14 +267,20 @@ fn fetch(on: &PageView, id: &str, name: &str, at: f64, watch: bool, clean: bool,
                 // heard with the ringer off too, as any player is, and while another app is open
                 let s = AVAudioSession::sharedInstance();
                 let _ = s.setCategory_error(&ns("AVAudioSessionCategoryPlayback"));
-                AVPlayer::playerWithPlayerItem(Some(&item), mtm)
+                let player = AVPlayer::playerWithPlayerItem(Some(&item), mtm);
+                // (a television would look for the pieces on itself: it's sent the picture instead)
+                player.setAllowsExternalPlayback(!plays.pieces);
+                player
             };
             let mut now = Now {
                 bar: bar(&id, &name, mtm),
                 id,
                 player,
-                _fetches: fetches,
-                film: film_,
+                behind,
+                film: plays.film,
+                watch: plays.watch,
+                changing: false,
+                most: 0.0,
                 clean,
                 speed,
                 start: None,
@@ -263,7 +295,7 @@ fn fetch(on: &PageView, id: &str, name: &str, at: f64, watch: bool, clean: bool,
             NOW.with(|n| n.replace(Some(now)));
             choices(mtm);
             attach(&p);
-            if watch && film_ {
+            if how == For::Watching && plays.film {
                 film(&p);
             }
         },
@@ -279,17 +311,23 @@ fn ticking() -> Retained<NSTimer> {
 fn tick() {
     let now = with(|n| {
         n.show();
+        n.suit();
         // SAFETY: read on the main thread
         let broken = unsafe {
             n.player
                 .currentItem()
                 .is_some_and(|i| i.status() == AVPlayerItemStatus::Failed)
-        };
-        (n.page.load(), n.id.clone(), n.at(), broken)
+        } && !n.changing;
+        let pieces = broken && matches!(n.behind, Behind::Pieces(_));
+        n.changing |= pieces;
+        (n.page.load(), n.id.clone(), n.at(), broken, pieces)
     });
-    let Some((Some(page), id, at, broken)) = now else {
+    let Some((Some(page), id, at, broken, pieces)) = now else {
         return;
     };
+    if pieces {
+        return whole(&page, id, at);
+    }
     if broken {
         stop();
         page.bar_room(None);
@@ -301,6 +339,39 @@ fn tick() {
         );
     }
     page.follow(&id, at);
+}
+
+/// Its pieces didn't play: go on from there with all of it, in the same player.
+fn whole(on: &PageView, id: String, at: f64) {
+    let asked = id.clone();
+    background(
+        on.mtm(),
+        move || media::source(&asked, false, For::Whole),
+        move |r, mtm| {
+            let next = r.ok().and_then(|(f, p)| Some((media::item(&f, mtm)?, p)));
+            with(|n| {
+                if n.id != id || !n.changing {
+                    return;
+                }
+                n.changing = false;
+                // (without one, the next look says that it can't be played)
+                let Some(((item, behind), plays)) = next else {
+                    n.behind = Behind::Nothing;
+                    return;
+                };
+                // SAFETY: made and used on the main thread
+                unsafe {
+                    n.player.replaceCurrentItemWithPlayerItem(Some(&item));
+                    n.player.setAllowsExternalPlayback(true);
+                }
+                n.behind = behind;
+                n.film = plays.film;
+                n.go(at);
+                n.play();
+            });
+            choices(mtm);
+        },
+    );
 }
 
 /// Show the bar at the foot of `on`, if anything is being heard.
@@ -460,8 +531,8 @@ fn on(b: &UIButton, what: impl Fn() + 'static) {
 
 /// What the bar's three dots offer, with what's on now ticked.
 fn choices(mtm: MainThreadMarker) {
-    let Some((more, film_, clean, speed)) =
-        with(|n| (n.bar.more.clone(), n.film, n.clean, n.speed))
+    let Some((more, watch, clean, speed)) =
+        with(|n| (n.bar.more.clone(), n.watch, n.clean, n.speed))
     else {
         return;
     };
@@ -476,13 +547,17 @@ fn choices(mtm: MainThreadMarker) {
         a
     };
     let mut all = Vec::new();
-    if film_ {
+    if watch {
         all.push(item(
             "Watch the video",
             false,
             Box::new(|| {
-                if let Some(p) = with(|n| n.page.load()).flatten() {
-                    film(&p);
+                let now = with(|n| {
+                    let name = n.bar.name.text().map(|t| t.to_string()).unwrap_or_default();
+                    (n.page.load(), n.id.clone(), name, n.at())
+                });
+                if let Some((Some(p), id, name, at)) = now {
+                    play(&p, &id, &name, at, true);
                 }
             }),
         ));
@@ -499,7 +574,7 @@ fn choices(mtm: MainThreadMarker) {
                 if !clean {
                     p.say("Taking the noise out. The first time takes a while.");
                 }
-                fetch(&p, &id, &name, at, false, !clean, speed);
+                fetch(&p, &id, &name, at, For::Hearing, !clean, speed);
             }
         }),
     ));

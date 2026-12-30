@@ -24,7 +24,7 @@ pub const PRODUCER: &str = "lang.detect@2";
 const PRODUCER_BEFORE: &str = "lang.detect@1";
 /// The kinds of a resource's text read for its language, most telling first. Not its caption: those are Fusion's own
 /// words, in English, and made an Urdu notice's picture English.
-const TEXT_KINDS: &str = "'page', 'body', 'subject', 'cell', 'ocr'";
+pub const TEXT_KINDS: &str = "'page', 'body', 'subject', 'cell', 'ocr'";
 
 fn s(x: impl Into<String>) -> Py {
     Py::Str(x.into())

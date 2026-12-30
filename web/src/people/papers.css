@@ -1,7 +1,7 @@
 /* Documents (Papers.tsx, PaperCard.tsx) and Family (Family.tsx). */
 /* on a person's page the card goes under the list when there isn't room beside it */
 .fu-papertabbox { container-type: inline-size; }
-@container (max-width: 860px) { .fu-papertab.fu-place[data-side] { grid-template-columns: minmax(0, 1fr); gap: 12px; } .fu-papertab .fu-details { position: static; max-height: none; } }
+@container (max-width: 860px) { .fu-papertab.fu-place[data-side][data-roomy] { grid-template-columns: minmax(0, 1fr); gap: 12px; } .fu-papertab .fu-details { position: static; max-height: none; } }
 .fu-papertab.fu-place { padding: 0 0 24px; max-width: none; }
 .fu-paperasks .fu-askbody h3, .fu-askplain h3 { margin: 0; font: 700 1.125rem/1.35 var(--fu-font); }
 .fu-askbody h3 a { color: var(--fu-ink); text-decoration: none; } .fu-askbody h3 a:hover { text-decoration: underline; }

@@ -1,5 +1,5 @@
-// Settings › Storage: where Fusion keeps everything (moving it to another folder or drive, ADR-188), and the one limit
-// on all of it with what uses what.
+// Settings › Storage › Place and limit: where Fusion keeps everything (moving it to another folder or drive, ADR-188),
+// and the one limit on all of it.
 import {useEffect, useState} from 'react';
 import {AlertDialog} from '@react-spectrum/s2/AlertDialog';
 import {ActionButton} from '@react-spectrum/s2/ActionButton';
@@ -42,7 +42,7 @@ export function KeptIn() {
   return (
     <span className={small}>
       {`Fusion keeps its own files in ${h.folder}. `}
-      <Link href="/storage">Keep them somewhere else, or set a limit</Link>
+      <Link href="/storage/home">Keep them somewhere else, or set a limit</Link>
     </span>
   );
 }
@@ -179,16 +179,16 @@ function OldFolder({o, busy, onDelete}: {o: Old; busy: boolean; onDelete: () => 
   );
 }
 
-interface Whole {total_gb: number; limit: number | null; used: number; full: boolean; groups: {name: string; label: string; bytes: number}[]}
+interface Whole {total_gb: number; limit: number | null; used: number; full: boolean}
 
-/** One limit on everything, and what uses what. */
-export function WhatItUses() {
+/** One limit on everything. */
+export function SizeLimit() {
   let res = useApi<{total: Whole}>('/api/storage/local');
   let [gb, setGb] = useState<number | null>(null);
   let [busy, setBusy] = useState(false);
   let t = res.data?.total;
   if (res.error) {
-    return <Section title="What Fusion uses"><ErrorNote error={res.error} onRetry={res.reload} /></Section>;
+    return <Section title="Size limit"><ErrorNote error={res.error} onRetry={res.reload} /></Section>;
   }
   if (!t) {
     return null;
@@ -209,7 +209,7 @@ export function WhatItUses() {
   };
   let pct = t.limit ? Math.min(100, t.used / t.limit * 100) : 0;
   return (
-    <Section title="What Fusion uses" description="Everything in Fusion's folder counts: databases, models, email, copies, all of it. At the limit it first clears what can be made or fetched again, then stops taking in new things and says so. It never deletes anything of yours.">
+    <Section title="Size limit" description="Everything in Fusion's folder counts: databases, models, email, copies, all of it. At the limit it first clears what can be made or fetched again, then stops taking in new things and says so. It never deletes anything of yours.">
       <div className={column}>
         {t.limit
           ? <Meter label="Used" value={pct} variant={t.full ? 'negative' : pct > 90 ? 'notice' : 'informative'} valueLabel={`${size(t.used)} of ${size(t.limit)}`} styles={style({width: 'full'})} />
@@ -217,20 +217,13 @@ export function WhatItUses() {
         {t.full && (
           <InlineAlert variant="negative">
             <Heading>Fusion has reached its limit</Heading>
-            <Content>New recordings, email and files wait until there's room. Raise the limit, delete something from the list below, or move Fusion's folder to a bigger drive.</Content>
+            <Content>New recordings, email and files wait until there's room. Raise the limit, see what can go in Storage, or move Fusion's folder to a bigger drive.</Content>
           </InlineAlert>
         )}
         <form className={row} onSubmit={e => { e.preventDefault(); save(); }}>
           <NumberField label="The most it may take (GB, 0 for no limit)" value={value} onChange={v => setGb(Number.isFinite(v) ? v : 0)} minValue={0} step={1} />
           <Button type="submit" variant="accent" isPending={busy}>Save limit</Button>
         </form>
-        <ul className={style({display: 'flex', flexDirection: 'column', gap: 4, font: 'body-sm', margin: 0, padding: 0, listStyleType: 'none'})}>
-          {t.groups.map(g => (
-            <li key={g.name} className={style({display: 'flex', justifyContent: 'space-between', gap: 12})}>
-              <span>{g.label}</span><span className={style({color: 'neutral-subdued'})}>{size(g.bytes)}</span>
-            </li>
-          ))}
-        </ul>
       </div>
     </Section>
   );

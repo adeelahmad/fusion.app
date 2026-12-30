@@ -11,6 +11,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 
 use fusion_reads::text::Seg;
+use fusion_reads::unsure::Unsure;
 use whisper_rs::{FullParams, SamplingStrategy, WhisperContext, WhisperContextParameters};
 
 /// What this build's whisper.cpp runs on: `cuda`, `metal` or `cpu`.
@@ -226,6 +227,55 @@ unsafe extern "C" fn asked_to_stop(stop: *mut std::ffi::c_void) -> bool {
     unsafe { stop.cast::<AtomicBool>().as_ref() }.is_some_and(|s| s.load(Ordering::SeqCst))
 }
 
+thread_local! {
+    /// The words [`one_model`] wasn't sure of, while somebody on this thread asks for them.
+    static DOUBTS: std::cell::RefCell<Option<Vec<Unsure>>> = const { std::cell::RefCell::new(None) };
+}
+
+/// Runs a transcription on this thread and gives, besides what it gives, the words it wasn't sure of. Only Whisper
+/// says how sure it is.
+pub fn with_doubts<T>(f: impl FnOnce() -> T) -> (T, Vec<Unsure>) {
+    DOUBTS.with(|d| *d.borrow_mut() = Some(Vec::new()));
+    let out = f();
+    (
+        out,
+        DOUBTS.with(|d| d.borrow_mut().take()).unwrap_or_default(),
+    )
+}
+
+fn doubt(words: &[(String, f32)]) {
+    DOUBTS.with(|d| {
+        if let Some(d) = d.borrow_mut().as_mut() {
+            d.extend(fusion_reads::unsure::doubtful(words));
+        }
+    });
+}
+
+/// Whisper's pieces put together as words, each as likely as its least likely piece. A piece with a space before it
+/// starts a word; one may be a part of a letter, so letters are read once the word is whole. A mark on its own (a full
+/// stop) goes with the word before it and says nothing about it.
+fn words_of<'a>(tokens: impl Iterator<Item = (&'a [u8], f32)>) -> Vec<(String, f32)> {
+    let mut out: Vec<(Vec<u8>, f32)> = Vec::new();
+    for (bytes, p) in tokens {
+        let mark = std::str::from_utf8(bytes).is_ok_and(|t| {
+            !t.trim().is_empty() && t.trim().chars().all(|c| c.is_ascii_punctuation())
+        });
+        match out.last_mut() {
+            Some((w, least)) if !bytes.starts_with(b" ") => {
+                w.extend_from_slice(bytes);
+                if !mark {
+                    *least = least.min(p);
+                }
+            }
+            _ => out.push((bytes.to_vec(), p)),
+        }
+    }
+    out.into_iter()
+        .map(|(w, p)| (String::from_utf8_lossy(&w).trim().to_string(), p))
+        .filter(|(w, _)| !w.is_empty())
+        .collect()
+}
+
 /// The languages some sound may be in, with how likely each is (16 kHz mono; its first 30 seconds count).
 pub fn languages(
     model: &Path,
@@ -337,6 +387,7 @@ pub(crate) fn one_model(
     }
     let mut got_to = 0.0_f64;
     let mut out = Vec::new();
+    let eot = ctx.token_eot();
     for seg in state.as_iter() {
         let text = seg
             .to_str_lossy()
@@ -347,6 +398,12 @@ pub(crate) fn one_model(
             // centiseconds, as whisper-cli's JSON writes them (x 10 ms) and the original reads them (/ 1000)
             let t0 = (seg.start_timestamp() * 10) as f64 / 1000.0;
             let t1 = (seg.end_timestamp() * 10) as f64 / 1000.0;
+            let tokens = (0..seg.n_tokens())
+                .filter_map(|i| seg.get_token(i))
+                // (past it: times, languages and the like)
+                .filter(|t| t.token_id() < eot)
+                .filter_map(|t| Some((t.to_bytes().ok()?, t.token_probability())));
+            doubt(&words_of(tokens));
             out.push((Some(t0), Some(t1), text));
         }
     }
@@ -398,6 +455,35 @@ mod tests {
         assert_eq!(x.prompt.as_deref(), Some("salaam"));
         assert!(parse_extra(&s(&["-ovtt"])).is_err_and(|e| e.contains("whisper_engine: program")));
         assert!(parse_extra(&s(&["-tp"])).is_err());
+    }
+
+    #[test]
+    fn pieces_make_words_as_likely_as_their_least_likely() {
+        let kh = "خ".as_bytes();
+        let t: Vec<(&[u8], f32)> = vec![
+            (b" The", 0.9),
+            (b" qu", 0.8),
+            (b"ay", 0.3),
+            (b".", 0.1),
+            (b" ", 0.9),
+            (&kh[..1], 0.7),
+            (&kh[1..], 0.6),
+        ];
+        assert_eq!(
+            words_of(t.into_iter()),
+            [
+                ("The".to_string(), 0.9),
+                ("quay.".to_string(), 0.3),
+                ("خ".to_string(), 0.6)
+            ]
+        );
+        let (got, d) = with_doubts(|| {
+            doubt(&[("quay.".to_string(), 0.3)]);
+            7
+        });
+        assert_eq!((got, d.len()), (7, 1));
+        doubt(&[("quay.".to_string(), 0.3)]); // nobody asked
+        assert!(with_doubts(|| ()).1.is_empty());
     }
 
     #[test]

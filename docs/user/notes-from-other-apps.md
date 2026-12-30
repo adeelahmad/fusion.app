@@ -5,6 +5,8 @@ pictures and attached files. They become plain Markdown files of yours, which op
 
 Nothing changes in the app they come from.
 
+Chats with ChatGPT, Claude or Gemini come in on the **Chats** page: see [Bring in your chats](ask.md#bring-in-your-chats-from-chatgpt-claude-and-gemini).
+
 ## What you give Fusion
 
 | From | What to export | What it looks like |

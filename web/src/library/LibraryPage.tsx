@@ -1,4 +1,4 @@
-// /resources?tab=all - the Library: every file, by the day it's from, as a list, pictures in a grid, a table or a
+// /resources?tab=all - Docs: every file, by the day it's from, as a list, pictures in a grid, a table or a
 // timeline, one kind at a time from the sections beside it. /capture/new is the same list by when files came in.
 // The rows and the card about one are the search results' own.
 import {ReactNode, useEffect, useState} from 'react';
@@ -30,11 +30,12 @@ import './library.css';
 
 const KINDS: Record<string, {title: string; ask: Record<string, string>; none: string}> = {
   '': {title: 'Everything', ask: {}, none: 'Nothing here yet. Add files, or watch a folder in Capture, and they show here.'},
-  audio: {title: 'Recordings', ask: {tab: 'recordings'}, none: 'No recordings yet.'},
+  audio: {title: 'Audio', ask: {tab: 'recordings'}, none: 'No audio yet.'},
   video: {title: 'Videos', ask: {tab: 'videos'}, none: 'No videos yet.'},
-  image: {title: 'Pictures', ask: {tab: 'pictures'}, none: 'No pictures yet.'},
+  image: {title: 'Images', ask: {tab: 'pictures'}, none: 'No images yet.'},
+  pdf: {title: 'PDFs', ask: {filetype: 'pdf'}, none: 'No PDFs yet.'},
   document: {title: 'Documents', ask: {type: 'document'}, none: 'No documents yet.'},
-  email: {title: 'Email', ask: {tab: 'email'}, none: 'No email yet. Add your mail account in Capture.'},
+  email: {title: 'Saved email', ask: {tab: 'email'}, none: 'No email yet. Add your mail account in Capture.'},
   webpage: {title: 'Web pages', ask: {type: 'page'}, none: 'No web pages yet. Paste a link in Capture.'}
 };
 type View = 'list' | 'grid' | 'table' | 'timeline';
@@ -103,7 +104,7 @@ function Timeline({cards, onPick}: {cards: Card[]; onPick: (c: Card) => void}) {
                 <ul>
                   {d.cards.map(c => (
                     <li key={c.ref}><button type="button" onClick={() => onPick(c)}>
-                      {c.image ? <Thumb c={c} quiet /> : null}<span><b>{c.title}</b><i>{[TYPE[c.type]?.label, c.duration ? clock(c.duration) : ''].filter(Boolean).join(', ')}</i></span>
+                      {c.image || c.type === 'document' ? <Thumb c={c} quiet /> : null}<span><b>{c.title}</b><i>{[TYPE[c.type]?.label, c.duration ? clock(c.duration) : ''].filter(Boolean).join(', ')}</i></span>
                     </button></li>
                   ))}
                 </ul>
@@ -212,7 +213,7 @@ export default function LibraryPage({added}: {added?: boolean}) {
   let c = picked.current;
   return (
     <PlacePage title={added ? 'Just in' : about.title} lead={added ? 'What came in last, whatever brought it.' : undefined}
-      about={c?.title} onClose={picked.clear} details={c ? <DetailsPanel key={c.ref} c={c} /> : null}
+      roomy={kind === 'document' || kind === 'pdf'} about={c?.title} onClose={picked.clear} details={c ? <DetailsPanel key={c.ref} c={c} /> : null}
       actions={<>
         <Act icon="add" main onPress={() => pickFiles()}>Add files</Act>
         <MenuTrigger>

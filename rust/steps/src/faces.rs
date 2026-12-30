@@ -115,6 +115,11 @@ fn ensure_for_salvage(st: &Store) -> Result<()> {
     ensure(st).map(|_| ())
 }
 
+/// Whether the face index is there; creates nothing.
+pub(crate) fn here(st: &Store) -> Result<bool> {
+    SCHEMA.present(st)
+}
+
 /// The tables made (after fusion-resources', whose `resources` they point at): the version.
 pub fn ensure(st: &Store) -> Result<i64> {
     fusion_resources::schema::ensure(st)?;
@@ -230,7 +235,7 @@ fn floats(v: &Py) -> Vec<f32> {
 
 /// A stored print as faces are compared now: through the "same or not" adapter in use for the face model, if the
 /// owner picked one (fusion-tune's `same`), else as it is. The stored print never changes.
-fn seen(v: &Py) -> Vec<f32> {
+pub(crate) fn seen(v: &Py) -> Vec<f32> {
     fusion_reads::rag::viewed(faces::EMBED_MODEL_NAME, floats(v))
 }
 
@@ -732,7 +737,7 @@ pub fn regroup(st: &Store, s: &FaceSettings) -> Result<Value> {
 }
 
 /// Whether a stored print's face (its `quality` column) is good enough to compare ([`faces::good_enough`]).
-fn good(r: &pycompat::Dict) -> bool {
+pub(crate) fn good(r: &pycompat::Dict) -> bool {
     let q = serde_json::from_str::<Value>(&db::at(r, "quality").to_str()).unwrap_or(Value::Null);
     faces::good_enough(&q)
 }
@@ -1230,7 +1235,7 @@ fn scored(
 
 /// A person's examples (the faces new ones are compared with): their good named faces and the sure matches learnt
 /// from; when they have none of those, every face named for them.
-fn person_examples(st: &Store, vid: i64) -> Result<Vec<Vec<f32>>> {
+pub(crate) fn person_examples(st: &Store, vid: i64) -> Result<Vec<Vec<f32>>> {
     let rows = db::all(
         st,
         "SELECT emb, quality, example, how FROM face_prints WHERE voice_id = ? AND model = ? \

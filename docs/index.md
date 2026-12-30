@@ -5,7 +5,7 @@
 Most AI apps help you use what AI already knows. Fusion works the other way: it helps AI learn what you know, on
 machines you own. It takes in your recordings, videos, pictures, documents and email, understands them with models
 that run on your computer, connects them around the people in them, and turns your corrections into datasets and
-small models that stay yours.
+small models that stay yours. Where it's going, and how far it has got: [the vision](VISION.md).
 
 **One application. Multiple machines. One private, self-managed AI infrastructure.**
 

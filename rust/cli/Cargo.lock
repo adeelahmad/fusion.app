@@ -2211,6 +2211,7 @@ version = "0.1.0"
 dependencies = [
  "apple-native-keyring-store",
  "fusion-native-prefs",
+ "fusion-secret",
  "keyring-core",
  "listeners",
  "nix 0.29.0",
@@ -2231,15 +2232,16 @@ name = "fusion-crypt"
 version = "0.1.0"
 dependencies = [
  "crypto_secretbox",
+ "fusion-secret",
  "getrandom 0.3.4",
  "scrypt 0.11.0",
- "zeroize",
 ]
 
 [[package]]
 name = "fusion-db"
 version = "0.1.0"
 dependencies = [
+ "fusion-secret",
  "rusqlite",
 ]
 
@@ -2478,6 +2480,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "fusion-secret"
+version = "0.1.0"
+dependencies = [
+ "memmap2",
+ "nix 0.29.0",
+ "windows-sys 0.61.2",
+ "zeroize",
+]
+
+[[package]]
 name = "fusion-server"
 version = "0.1.0"
 dependencies = [
@@ -2493,6 +2505,7 @@ dependencies = [
  "fusion-resources",
  "fusion-stores",
  "fusion-watch",
+ "log",
  "nix 0.29.0",
  "process_control",
  "pycompat",
@@ -2524,6 +2537,7 @@ name = "fusion-stores"
 version = "0.1.0"
 dependencies = [
  "aes-gcm 0.10.3",
+ "argon2",
  "base64 0.22.1",
  "bytes",
  "bytesize",
@@ -2537,6 +2551,7 @@ dependencies = [
  "fusion-nodes",
  "fusion-reads",
  "fusion-resources",
+ "fusion-secret",
  "fusion-xmp",
  "getrandom 0.3.4",
  "hmac 0.12.1",
@@ -4622,6 +4637,7 @@ version = "0.6.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "aab41826031698d6ffcd9cff78ef56ef998e39dc7e5067cdfebe373842d4723b"
 dependencies = [
+ "getrandom 0.4.3",
  "phc",
 ]
 
@@ -4812,6 +4828,7 @@ checksum = "44dc769b75f93afdddd8c7fa12d685292ddeff1e66f7f0f3a234cf1818afe892"
 dependencies = [
  "base64ct",
  "ctutils",
+ "getrandom 0.4.3",
 ]
 
 [[package]]

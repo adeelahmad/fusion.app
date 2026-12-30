@@ -31,7 +31,9 @@ use crate::control::{Event, key_of};
 use crate::db;
 use crate::error::{FailureClass, FlowError, Problem, StepError};
 use crate::events::Coalescer;
-use crate::flow::{Budget, Flow, Plan, PlanNode, Trigger, parse_every, schedule_without_resource};
+use crate::flow::{
+    Budget, Flow, Plan, PlanNode, Trigger, When, parse_schedule, schedule_without_resource,
+};
 use crate::memo::MemoKey;
 use crate::predicate::{FactSource, Predicate, ResourceView, Router};
 use crate::retry::down_wait;
@@ -480,6 +482,8 @@ pub(crate) struct Sched {
     lanes: HashMap<String, usize>,
     done_buf: Vec<(i64, Result<StepOutputs, StepError>)>,
     pending: Vec<Pending>,
+    /// Resources whose file changed while a live run still worked on them: (run, resource), taken again once it's done.
+    again: Vec<(String, i64)>,
     pending_since: Option<Instant>,
     commit_wait_until: Option<Instant>,
     commit_failures: u32,
@@ -655,6 +659,7 @@ impl Sched {
             lanes: HashMap::new(),
             done_buf: Vec::new(),
             pending: Vec::new(),
+            again: Vec::new(),
             pending_since: None,
             commit_wait_until: None,
             commit_failures: 0,
@@ -1283,6 +1288,7 @@ impl Sched {
         self.timers(now)?;
         self.schedules(now)?;
         self.feeds(now)?;
+        self.take_again(now)?;
         self.claim(now)?;
         self.finish_runs(now)?;
         self.progress_events(now)?;
@@ -3275,24 +3281,30 @@ impl Sched {
     }
 
     fn schedules(&mut self, now: f64) -> Res<()> {
-        let flows: Vec<(String, String, f64)> = {
+        let flows: Vec<(String, bool, String, When)> = {
             let flows = self.sh.flows.read().unwrap_or_else(PoisonError::into_inner);
             flows
                 .values()
-                .filter(|c| c.flow.enabled)
                 .flat_map(|c| {
                     c.flow.triggers.iter().filter_map(|t| match t {
-                        Trigger::Schedule(spec) => parse_every(spec)
+                        Trigger::Schedule(spec) => parse_schedule(spec)
                             .ok()
-                            .map(|every| (c.flow.id.clone(), spec.clone(), every)),
+                            .filter(|w| c.flow.enabled || matches!(w, When::At { .. }))
+                            .map(|w| (c.flow.id.clone(), c.flow.enabled, spec.clone(), w)),
                         _ => None,
                     })
                 })
                 .collect()
         };
-        for (flow, spec, every) in flows {
-            let key = format!("schedule:{flow}");
-            let last = match self.schedule_last.get(&flow) {
+        let host = self.sh.env.host.clone();
+        let offset = |t: f64| host.utc_offset(t);
+        for (flow, enabled, spec, when) in flows {
+            // a time of day keeps its own mark, so that changing 08:00 to 09:00 at ten o'clock starts nothing
+            let key = match when {
+                When::Every(_) => format!("schedule:{flow}"),
+                When::At { .. } => format!("schedule:{flow}:{spec}"),
+            };
+            let last = match self.schedule_last.get(&key) {
                 Some(t) => *t,
                 None => {
                     let stored = db::meta_get(&self.db, &key)?.and_then(|v| v.parse().ok());
@@ -3303,15 +3315,31 @@ impl Sched {
                             now
                         }
                     };
-                    self.schedule_last.insert(flow.clone(), t);
+                    self.schedule_last.insert(key.clone(), t);
                     t
                 }
             };
-            let going = self
-                .runs
-                .values()
-                .any(|r| r.flow == flow && matches!(r.trigger, Trigger::Schedule(_)));
-            if now >= last + every && !going {
+            // one every so often waits for the one before it; a day's own run starts though yesterday's may still be
+            // waiting for an answer
+            let going = matches!(when, When::Every(_))
+                && self
+                    .runs
+                    .values()
+                    .any(|r| r.flow == flow && matches!(r.trigger, Trigger::Schedule(_)));
+            if when.due(last, now, &offset) && !going {
+                db::meta_set(&self.db, &key, &now.to_string())?;
+                self.schedule_last.insert(key, now);
+                if !enabled {
+                    // a time that passed while the flow was off is passed: turning it on starts nothing
+                    continue;
+                }
+                let whole = {
+                    let flows = self.sh.flows.read().unwrap_or_else(PoisonError::into_inner);
+                    flows.get(&flow).map(|c| c.flow.clone())
+                };
+                if whole.is_some_and(|f| !host.worth_starting(&f)) {
+                    continue;
+                }
                 // `every 5m none`: once with no resource (ADR-113), as an S3 import or a queue poll wants
                 let scope = if schedule_without_resource(&spec) {
                     Scope::None
@@ -3330,8 +3358,6 @@ impl Sched {
                 ) {
                     log::warn!("flows: the schedule of '{flow}' couldn't start a run: {p:?}");
                 }
-                db::meta_set(&self.db, &key, &now.to_string())?;
-                self.schedule_last.insert(flow, now);
             }
         }
         Ok(())
@@ -3927,6 +3953,10 @@ impl Sched {
             }
         }
         let spec = node.spec();
+        if let Some(why) = self.sh.host.off(&spec.kind) {
+            self.skip_item(run_id, &c, view, Some(why), now)?;
+            return Ok(None);
+        }
         let readiness = ready
             .entry(spec.kind.clone())
             .or_insert_with(|| node.step.ready(&self.sh.env))
@@ -4936,8 +4966,54 @@ impl Sched {
                     _ => &[],
                 };
                 self.poll_feeds(feeds, now);
+                // a file known already, with other contents now: the flows that took it take it again
+                if kind == "resource.added"
+                    && v.get("changed").and_then(Value::as_bool) == Some(true)
+                    && let Some(id) = v.get("resource_id").and_then(Value::as_i64)
+                {
+                    let runs = self.runs.values().filter(|r| {
+                        r.phase.is_active()
+                            && r.feed.as_ref().is_some_and(|f| {
+                                f.live && matches!(f.feed, Some(Feed::ResourceAdded))
+                            })
+                    });
+                    let more: Vec<(String, i64)> = runs
+                        .map(|r| (r.id.0.clone(), id))
+                        .filter(|x| !self.again.contains(x))
+                        .collect();
+                    self.again.extend(more);
+                }
             }
         }
+    }
+
+    /// Changed files enter their live runs again, each once what's left of the time before is done.
+    fn take_again(&mut self, now: f64) -> Res<()> {
+        for (run, id) in std::mem::take(&mut self.again) {
+            if !self.runs.contains_key(&run) {
+                continue;
+            }
+            let busy: bool = {
+                let mut stmt = self
+                    .db
+                    .prepare("SELECT state FROM items WHERE run_id = ?1 AND resource_id = ?2")
+                    .map_err(sq)?;
+                let states = stmt
+                    .query_map(params![run, id], |r| r.get::<_, String>(0))
+                    .map_err(sq)?
+                    .collect::<Result<Vec<_>, _>>()
+                    .map_err(sq)?;
+                states
+                    .iter()
+                    .any(|s| ItemState::parse(s).is_some_and(|s| !s.is_terminal()))
+            };
+            if busy {
+                self.again.push((run, id));
+            } else {
+                self.in_txn(|s| s.enter_ids(&run, &[id], None, true, now))?;
+            }
+        }
+        Ok(())
     }
 
     fn poll_feeds(&mut self, feeds: &[Feed], now: f64) {

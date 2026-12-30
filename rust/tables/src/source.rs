@@ -153,6 +153,20 @@ impl Source {
         Source::new(conn, Vec::new(), HashSet::new())
     }
 
+    /// A SQLite file's bytes, opened in memory: a locked one, without a readable copy on the disk.
+    pub fn bytes(mut raw: Vec<u8>) -> Result<Source> {
+        // (one that wrote ahead says so in its header, and memory can't: its last pages were never in this file)
+        if let Some(ahead) = raw.get_mut(18..20)
+            && ahead == [2, 2]
+        {
+            ahead.fill(1);
+        }
+        let mut conn = fusion_db::open_plain(":memory:")?;
+        conn.deserialize_read_exact("main", raw.as_slice(), raw.len(), true)?;
+        conn.query_row("SELECT count(*) FROM sqlite_master", [], |_| Ok(()))?;
+        Source::new(conn, Vec::new(), HashSet::new())
+    }
+
     /// The library (the catalogue at `path`) as [`library::shown`] shows it. `mask` hides what the person keeps hidden.
     pub fn library(path: &Path, mask: fn(&str) -> Option<String>) -> Result<Source> {
         let conn = fusion_db::open_with_flags(

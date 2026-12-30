@@ -11,8 +11,9 @@ import {ErrorNote, Loading} from '../components/Page';
 import {AssignPeople} from '../resources/AssignPeople';
 import {Linked} from '../mention/Linked';
 import {Line} from '../shell/icons';
-import {act, Folder, Message, nameIn, oops, short, soon, Thread} from './model';
-import {Choice, Face, Menu, Tap, When} from './bits';
+import {act, Folder, Message, nameIn, oops, Rule, short, soon, Thread, waited} from './model';
+import {Choice, Code, Face, Menu, Tap, When} from './bits';
+import {Days} from '../calendar/Days';
 import {Attachments, FileIt, Filing} from './Documents';
 import {Frame} from './Frame';
 import type {Begin} from './Compose';
@@ -104,6 +105,7 @@ export function MessageCard({m, me, open, onOpen, onBegin, onChange, alone}: {
               {!!m.reasons?.length && <div><dt>{m.ref ? 'In your library' : 'Not in your library'}</dt><dd>{m.reasons.join('; ')}</dd></div>}
             </dl>
           )}
+          {m.code && <p className="fu-mailabout"><Code code={m.code} /></p>}
           {m.important && <p className="fu-mailabout"><span className="fu-mailmark"><Line name="important" size={16} /></span><span>Important{m.important_why?.length ? `: ${m.important_why.join('; ')}` : ''}</span></p>}
           {(m.people.length > 0 || m.leave_page || m.leave_address) && (
             <p className="fu-mailabout">
@@ -124,6 +126,7 @@ export function MessageCard({m, me, open, onOpen, onBegin, onChange, alone}: {
                   {m.quoted && <button type="button" className="fu-mailquoted" aria-label="Show the older messages it quotes" title="Show the older messages" onClick={() => setOlder(true)}>•••</button>}
                 </>
               )}
+          <Days target={m.ref} label="Days in this email" />
           <Attachments id={m.id} files={m.attachments || []} people={m.people} onChange={onChange} />
           <Linked of={m.ref || `mail:${m.id}`} />
         </div>
@@ -148,9 +151,9 @@ export function MessageCard({m, me, open, onOpen, onBegin, onChange, alone}: {
 
 export type Move = 'archive' | 'trash' | 'spam' | 'inbox' | 'unread' | 'delete';
 
-export function Conversation({id, view, folders, me, onBack, onStep, onDone, onBegin, onChange, newer, older}: {
+export function Conversation({id, view, folders, me, onBack, onStep, onDone, onBegin, onChange, onRule, newer, older}: {
   id: number; view: string; folders: Folder[]; me: Set<string>; onBack: () => void; onStep: (by: 1 | -1) => void; onDone: () => void;
-  onBegin: (b: Begin) => void; onChange: () => void; newer: boolean; older: boolean;
+  onBegin: (b: Begin) => void; onChange: () => void; onRule: (r: Partial<Rule>) => void; newer: boolean; older: boolean;
 }) {
   let res = useApi<Thread>(`/api/mail/inbox/${id}/thread`);
   let [opened, setOpened] = useState<Record<number, boolean>>({});
@@ -183,11 +186,11 @@ export function Conversation({id, view, folders, me, onBack, onStep, onDone, onB
   let snoozed = messages.map(m => m.snoozed).find(s => s && s * 1000 > Date.now());
   let everyone = new Set([...(last?.to || []), ...(last?.cc || [])].map(p => (/<([^>]+)>\s*$/.exec(p)?.[1] || p).toLowerCase()).filter(a => !me.has(a)));
 
-  let go = async (what: Move | 'move' | 'snooze' | 'unsnooze', more: {to?: string; until?: number} = {}) => {
+  let go = async (what: Move | 'move' | 'snooze' | 'unsnooze' | 'mute' | 'unmute', more: {to?: string; until?: number} = {}) => {
     try {
       await act(what, [id], more);
       onChange();
-      if (what === 'unsnooze') {
+      if (what === 'unsnooze' || what === 'unmute') {
         res.reload();
       } else if (what === 'unread') {
         onBack();
@@ -205,6 +208,7 @@ export function Conversation({id, view, folders, me, onBack, onStep, onDone, onB
       e: view === 'trash' || view === 'spam' ? () => go('inbox') : () => go('archive'), '#': () => go(view === 'trash' ? 'delete' : 'trash'), Delete: () => go(view === 'trash' ? 'delete' : 'trash'), '!': () => go('spam'), U: () => go('unread'), u: onBack, Escape: onBack,
       r: last && (() => onBegin({mode: 'reply', about: last!.id})), a: last && (() => onBegin({mode: 'all', about: last!.id})), f: last && (() => onBegin({mode: 'forward', about: last!.id})),
       j: older ? () => onStep(1) : undefined, k: newer ? () => onStep(-1) : undefined, n: undefined,
+      m: () => go(muted ? 'unmute' : 'mute'),
       s: last && (() => act(starred ? 'unstar' : 'star', [last!.id], {whole: false}).then(changed, oops)),
       z: () => document.querySelector<HTMLElement>('.fu-mailconv [data-menu="Snooze"]')?.click()
     };
@@ -221,6 +225,29 @@ export function Conversation({id, view, folders, me, onBack, onStep, onDone, onB
     return () => window.removeEventListener('fu-mail-key', key);
   }, []);
 
+  let muted = messages.some(m => m.muted);
+  // (the last word is the person's own, and they asked to be told when nobody answers it)
+  let asked = messages.filter(m => !m.bulk).at(-1);
+  let nudge = asked && asked.nudge ? asked : null;
+  let them = messages.filter(m => m.from.address && !me.has(m.from.address.toLowerCase())).at(-1);
+  let block = async () => {
+    try {
+      await post('/api/mail/rules', {q: `from:${them!.from.address}`, put: 'spam'});
+      await act('spam', [id]);
+      onChange();
+      onDone();
+      ToastQueue.neutral(`What ${them!.from.address} sends goes to spam from now on.`, {timeout: 8000, actionLabel: 'Your rules', shouldCloseOnAction: true, onAction: () => onRule({})});
+    } catch (e) {
+      oops(e);
+    }
+  };
+  let more: Choice[] = [
+    {id: 'mute', label: muted ? 'Unmute' : 'Mute', note: 'm', icon: 'bell', onPick: () => { go(muted ? 'unmute' : 'mute'); }},
+    ...(them ? [
+      {id: 'rule', label: 'Make a rule for email like this', icon: 'automate' as const, onPick: () => onRule({q: `from:${them!.from.address}`})},
+      {id: 'block', label: `Block ${them.from.name || them.from.address}`, icon: 'shield' as const, line: true, onPick: () => { block(); }}
+    ] : [])
+  ];
   let own = folders.filter(f => f.account === last?.account && (!f.role || f.role === 'inbox'));
   return (
     <section className="fu-mailconv" aria-labelledby="fu-mail-subject">
@@ -234,6 +261,7 @@ export function Conversation({id, view, folders, me, onBack, onStep, onDone, onB
         <Tap icon="unread" label="Mark as unread" hint="Shift+U" onPress={() => go('unread')} />
         <When icon="clock" label="Snooze" hint="z" start onPick={at => go('snooze', {until: at.getTime() / 1000})} back={snoozed ? () => go('unsnooze') : undefined} />
         {own.length > 0 && <Menu icon="folder" label="Move to a folder" start choices={own.map(f => ({id: f.name, label: f.role === 'inbox' ? 'Inbox' : f.shown, icon: f.role === 'inbox' ? 'inbox' : 'folder', onPick: () => go('move', {to: f.name})}))} />}
+        <Menu icon="dots" label="More for this conversation" choices={more} />
         <span className="fu-mailend">
           <Tap icon="prev" label="Newer" hint="k" disabled={!newer} onPress={() => onStep(-1)} />
           <Tap icon="next" label="Older" hint="j" disabled={!older} onPress={() => onStep(1)} />
@@ -246,6 +274,9 @@ export function Conversation({id, view, folders, me, onBack, onStep, onDone, onB
             <div className="fu-mailsubject">
               <h1 id="fu-mail-subject" ref={head} tabIndex={-1}>{subject}</h1>
               {snoozed && <span className="fu-chip"><Line name="clock" size={16} />{`Back ${soon(new Date(snoozed * 1000))}`}</span>}
+              {muted && <span className="fu-chip"><Line name="bell" size={16} />Muted: answers skip your inbox</span>}
+              {nudge && <span className="fu-chip"><Line name="clock" size={16} />{nudge.nudge! * 1000 <= Date.now() ? waited(nudge.dated || nudge.nudge!) : `Back ${soon(new Date(nudge.nudge! * 1000))} if nobody answers`}
+                <button type="button" className="fu-link" onClick={() => act('unsnooze', [nudge.id], {whole: false}).then(changed, oops)}>Don’t remind me</button></span>}
               {messages.length > 3 && <button type="button" className="fu-link" onClick={() => {
                 let all = messages.every(m => opened[m.id] ?? first.current?.has(m.id));
                 setOpened(Object.fromEntries(messages.map(m => [m.id, !all])));

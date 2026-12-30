@@ -1,6 +1,7 @@
 //! Ask's conversations exported (ADR-116): one, several or all of them, each as its own file or all together,
 //! as JSON in the OpenAI chat messages shape (system, user, assistant with `tool_calls`, tool results; a
-//! dataset row as it is), JSON Lines (one `{"messages": [...]}` row per conversation), Markdown, HTML or PDF.
+//! dataset row as it is), JSON Lines (one `{"messages": [...]}` row per conversation), Markdown, HTML or PDF; and as
+//! other apps write theirs (ADR-220): ChatGPT's `conversations.json`, which many can bring in, and ShareGPT.
 //! And what the AI read in them (the recordings, documents and pictures it opened through its tools), for
 //! making a collection of them.
 //!
@@ -63,6 +64,9 @@ pub struct Chat {
     /// The instructions the model was given (the first question's), when its checkpoint is still there.
     pub system: Option<String>,
     pub turns: Vec<Turn>,
+    pub starred: bool,
+    /// Where it was brought from (`kept`); null for Fusion's own.
+    pub from: Value,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -72,6 +76,9 @@ pub enum Format {
     Markdown,
     Html,
     Pdf,
+    /// ChatGPT's export file.
+    ChatGpt,
+    ShareGpt,
 }
 
 impl Format {
@@ -82,13 +89,15 @@ impl Format {
             "md" | "markdown" => Format::Markdown,
             "html" | "htm" => Format::Html,
             "pdf" => Format::Pdf,
+            "chatgpt" => Format::ChatGpt,
+            "sharegpt" => Format::ShareGpt,
             _ => return None,
         })
     }
 
     pub fn ext(self) -> &'static str {
         match self {
-            Format::Json => "json",
+            Format::Json | Format::ChatGpt | Format::ShareGpt => "json",
             Format::Jsonl => "jsonl",
             Format::Markdown => "md",
             Format::Html => "html",
@@ -98,7 +107,7 @@ impl Format {
 
     pub fn mime(self) -> &'static str {
         match self {
-            Format::Json => "application/json",
+            Format::Json | Format::ChatGpt | Format::ShareGpt => "application/json",
             Format::Jsonl => "application/x-ndjson",
             Format::Markdown => "text/markdown; charset=utf-8",
             Format::Html => "text/html; charset=utf-8",
@@ -151,7 +160,7 @@ impl Options {
         let format = match v["format"].as_str() {
             None => d.format,
             Some(f) => Format::parse(f).ok_or_else(|| {
-                format!("{f:?} isn't a format Fusion exports: json, jsonl, md, html or pdf")
+                format!("{f:?} isn't a format Fusion exports: json, jsonl, md, html, pdf, chatgpt or sharegpt")
             })?,
         };
         Ok(Options {
@@ -187,7 +196,13 @@ pub fn build(
         collection_id: kept.collection_id,
         system: None,
         turns: Vec::new(),
+        starred: false,
+        from: Value::Null,
     };
+    if let Some(m) = kept.messages.first() {
+        chat.starred = m.meta["chat"]["star"] == true;
+        chat.from = m.meta["chat"]["from"].clone();
+    }
     for m in &kept.messages {
         match m.role.as_str() {
             "user" => chat.turns.push(Turn {
@@ -338,6 +353,14 @@ pub fn messages(chat: &Chat, system: bool) -> Vec<Value> {
     out
 }
 
+/// The app a chat was brought in from, with its id and address there.
+fn from(chat: &Chat) -> Value {
+    if chat.from.is_null() {
+        return Value::Null;
+    }
+    json!({"app": chat.from["app"], "id": chat.from["key"], "url": chat.from["url"]})
+}
+
 /// One conversation as a JSON object: `messages` (OpenAI's shape) and `metadata` (Fusion's facts about it).
 pub fn json_object(chat: &Chat, system: bool) -> Value {
     json!({
@@ -350,6 +373,8 @@ pub fn json_object(chat: &Chat, system: bool) -> Value {
             "updated": iso(chat.updated),
             "recording_id": chat.media_id,
             "collection_id": chat.collection_id,
+            "starred": chat.starred,
+            "from": from(chat),
             "turns": chat.turns.iter().map(|t| json!({
                 "asked": iso(t.asked), "answered": if t.answered > 0.0 { json!(iso(t.answered)) } else { Value::Null },
                 "status": t.status, "model": t.model, "sources": t.sources, "report": t.report,
@@ -357,6 +382,73 @@ pub fn json_object(chat: &Chat, system: bool) -> Value {
             })).collect::<Vec<_>>(),
         },
     })
+}
+
+/// One conversation as ChatGPT's export has it: a tree of messages, here with one branch.
+fn chatgpt(chat: &Chat, system: bool) -> Value {
+    let id = |n: usize| format!("fusion-{}-{n}", chat.id);
+    let mut said: Vec<(&str, &str, f64, &str)> = Vec::new();
+    if system && let Some(s) = &chat.system {
+        said.push(("system", s, chat.created, ""));
+    }
+    for t in &chat.turns {
+        if !t.question.is_empty() {
+            said.push(("user", &t.question, t.asked, ""));
+        }
+        if t.answered > 0.0 {
+            said.push(("assistant", &t.answer, t.answered, &t.model));
+        }
+    }
+    let mut map = serde_json::Map::new();
+    let kids = |n: usize| {
+        if n < said.len() {
+            json!([id(n + 1)])
+        } else {
+            json!([])
+        }
+    };
+    map.insert(
+        id(0),
+        json!({"id": id(0), "message": null, "parent": null, "children": kids(0)}),
+    );
+    for (i, (role, text, at, model)) in said.iter().enumerate() {
+        let n = i + 1;
+        map.insert(
+            id(n),
+            json!({"id": id(n), "parent": id(i), "children": kids(n), "message": {
+                "id": id(n), "author": {"role": role, "name": null, "metadata": {}}, "create_time": at, "update_time": null,
+                "content": {"content_type": "text", "parts": [text]}, "status": "finished_successfully", "end_turn": true,
+                "weight": 1.0, "metadata": if model.is_empty() { json!({}) } else { json!({"model_slug": model}) },
+                "recipient": "all"}}),
+        );
+    }
+    let model = chat
+        .turns
+        .iter()
+        .map(|t| t.model.as_str())
+        .rfind(|m| !m.is_empty());
+    json!({"title": title_of(chat), "create_time": chat.created, "update_time": chat.updated, "mapping": map,
+           "current_node": id(said.len()), "conversation_id": id(0), "id": id(0), "is_archived": false,
+           "is_starred": chat.starred, "default_model_slug": model,
+           // (so it's known when it comes back: ChatGPT and others pass over a name they don't know)
+           "fusion": {"conversation_id": chat.id, "from": from(chat)}})
+}
+
+/// One conversation in ShareGPT's shape, which trainers read: the words, without the steps.
+fn sharegpt(chat: &Chat, system: bool) -> Value {
+    let mut said = Vec::new();
+    if system && let Some(s) = &chat.system {
+        said.push(json!({"from": "system", "value": s}));
+    }
+    for t in &chat.turns {
+        if !t.question.is_empty() {
+            said.push(json!({"from": "human", "value": t.question}));
+        }
+        if t.answered > 0.0 {
+            said.push(json!({"from": "gpt", "value": t.answer}));
+        }
+    }
+    json!({"id": format!("fusion-{}", chat.id), "title": title_of(chat), "conversations": said})
 }
 
 /// A tool call in a trace: (id, name, arguments as JSON).
@@ -526,7 +618,8 @@ fn demote(md: &str, to: usize) -> String {
         .join("\n")
 }
 
-fn source_line(s: &Value) -> Option<String> {
+/// One source of an answer in a line, as it's cited: `#12 The call`, `W1 Tides <https://…>`.
+pub fn source_line(s: &Value) -> Option<String> {
     Some(match s["kind"].as_str()? {
         "recording" => format!("#{} {}", s["id"], s["name"].as_str().unwrap_or_default()),
         "web" => format!(
@@ -823,7 +916,7 @@ pub fn pdf(chats: &[Chat], o: &Options, font: Option<&str>) -> Vec<u8> {
     let txt = |t: &str| if core { latin1(t) } else { t.to_string() };
     let title = match chats {
         [one] => title_of(one),
-        _ => format!("{} Ask conversations", chats.len()),
+        _ => format!("{} chats", chats.len()),
     };
     pdf.set_title(&txt(&title));
     pdf.set_creator("Fusion");
@@ -965,7 +1058,7 @@ fn one(chats: &[Chat], o: &Options, font: Option<&str>) -> Result<Vec<u8>, Strin
         Format::Html => {
             let title = match chats {
                 [c] => title_of(c),
-                _ => format!("{} Ask conversations", chats.len()),
+                _ => format!("{} chats", chats.len()),
             };
             let level = if chats.len() > 1 { 2 } else { 1 };
             let mut body = String::new();
@@ -978,6 +1071,21 @@ fn one(chats: &[Chat], o: &Options, font: Option<&str>) -> Result<Vec<u8>, Strin
             html_page(&title, &body).into_bytes()
         }
         Format::Pdf => pdf(chats, o, font),
+        // (always a list, which is what reads them expects)
+        Format::ChatGpt => serde_json::to_vec(
+            &chats
+                .iter()
+                .map(|c| chatgpt(c, o.system))
+                .collect::<Vec<_>>(),
+        )
+        .map_err(|e| e.to_string())?,
+        Format::ShareGpt => serde_json::to_vec_pretty(
+            &chats
+                .iter()
+                .map(|c| sharegpt(c, o.system))
+                .collect::<Vec<_>>(),
+        )
+        .map_err(|e| e.to_string())?,
     })
 }
 
@@ -987,10 +1095,14 @@ pub fn export(chats: &[Chat], o: &Options, font: Option<&str>) -> Result<Exporte
         return Err("no conversation to export".into());
     }
     let ext = o.format.ext();
-    if chats.len() == 1 || o.combine {
+    // (these two are one file by definition)
+    let whole = matches!(o.format, Format::ChatGpt | Format::ShareGpt);
+    if chats.len() == 1 || o.combine || whole {
         let name = match chats {
+            // the name other apps look for
+            _ if o.format == Format::ChatGpt => "conversations.json".to_string(),
             [c] => format!("{}.{ext}", file_stem(c)),
-            _ => format!("ask-conversations-{}.{ext}", chats.len()),
+            _ => format!("chats-{}.{ext}", chats.len()),
         };
         return Ok(Exported {
             name,
@@ -1018,7 +1130,7 @@ pub fn export(chats: &[Chat], o: &Options, font: Option<&str>) -> Result<Exporte
         zip.finish().map_err(|e| e.to_string())?;
     }
     Ok(Exported {
-        name: format!("ask-conversations-{}-{ext}.zip", chats.len()),
+        name: format!("chats-{}-{ext}.zip", chats.len()),
         mime: "application/zip",
         bytes: buf.into_inner(),
     })
@@ -1199,7 +1311,7 @@ mod tests {
         assert!(zr.by_index(0).is_ok());
         let joined =
             export(&both, &Options { combine: true, ..o }, None).unwrap_or_else(|e| panic!("{e}"));
-        assert_eq!(joined.name, "ask-conversations-2.jsonl");
+        assert_eq!(joined.name, "chats-2.jsonl");
         let text = String::from_utf8(joined.bytes).unwrap_or_default();
         assert_eq!(text.lines().count(), 2);
         for l in text.lines() {

@@ -92,6 +92,9 @@ pub struct Account {
     /// Fusion's public key, which calls are locked for; "": it hasn't told one yet.
     #[serde(default)]
     pub key: String,
+    /// Its ML-KEM key, for the second lock on calls (ADR-227); "": it hasn't told one yet.
+    #[serde(default)]
+    pub lock: String,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -138,6 +141,7 @@ pub struct Client<'a> {
     token: Option<String>,
     turn: Option<String>,
     key: Option<Vec<u8>>,
+    lock: Option<Vec<u8>>,
     /// The index of the address that answered last.
     good: Mutex<usize>,
     /// Earlier answers, for when no address does.
@@ -172,6 +176,15 @@ fn part_of(range: &str) -> Option<(u64, u64)> {
     Some((part.split_once('-')?.0.parse().ok()?, of.parse().ok()?))
 }
 
+/// Fusion's ML-KEM key from its words.
+fn lock_of(words: &str) -> Option<Vec<u8>> {
+    use base64::Engine as _;
+    base64::engine::general_purpose::URL_SAFE_NO_PAD
+        .decode(words)
+        .ok()
+        .filter(|k| fusion_envelope::kem_key_ok(k))
+}
+
 fn error_in(body: &[u8]) -> Option<String> {
     let v = serde_json::from_slice::<Value>(body).ok()?;
     v["error"].as_str().map(str::to_string)
@@ -196,6 +209,7 @@ impl<'a> Client<'a> {
             token: Some(token.to_string()),
             turn: account.turn.clone(),
             key: key_of(&account.key),
+            lock: lock_of(&account.lock),
             good: Mutex::new(0),
             kept: None,
             old: Mutex::new(None),
@@ -373,7 +387,11 @@ impl<'a> Client<'a> {
             kind: body.map_or("", |(_, k)| k).into(),
             range: range.into(),
         };
-        let (waiting, sent) = fusion_envelope::ask(key, &ask, body.map_or(&[], |(b, _)| b))
+        let to = fusion_envelope::To {
+            key,
+            kem: self.lock.as_deref(),
+        };
+        let (waiting, sent) = fusion_envelope::ask(to, &ask, body.map_or(&[], |(b, _)| b))
             .ok_or_else(|| {
                 Problem::Said("This call couldn't be locked, so it wasn't sent.".into())
             })?;
@@ -426,6 +444,11 @@ impl<'a> Client<'a> {
         })
     }
 
+    /// What a call answers, all of it and never kept on this device: a piece of a video.
+    pub fn fresh(&self, path: &str) -> Result<Vec<u8>, Problem> {
+        self.told("GET", path, None, "").map(|g| g.body)
+    }
+
     pub(crate) fn json(
         &self,
         method: &'static str,
@@ -463,6 +486,17 @@ impl<'a> Client<'a> {
         })
     }
 
+    /// Fusion's ML-KEM key, the one with this hash. It's asked for with the one lock there is; None: there's another one,
+    /// or this Fusion has none.
+    fn learn(&self, hash: &str) -> Result<Option<String>, Problem> {
+        let g = self.told("GET", "lock", None, "")?;
+        let v: Value = serde_json::from_slice(&g.body).unwrap_or_default();
+        let words = v["lock"].as_str().unwrap_or_default();
+        Ok(lock_of(words)
+            .filter(|k| key_of(hash).is_some_and(|h| h == fusion_envelope::hash_of(k)))
+            .map(|_| words.to_string()))
+    }
+
     /// The account as Fusion has it now. Its addresses stay as they were when Fusion names none.
     pub fn hello(&self, account: &Account) -> Result<Account, Problem> {
         let v = self.json("GET", "hello", None)?;
@@ -498,6 +532,13 @@ impl<'a> Client<'a> {
                     .to_string()
             } else {
                 account.key.clone()
+            },
+            // (the same; and only what came through the first lock)
+            lock: match v["lock"].as_str() {
+                Some(h) if account.lock.is_empty() && self.locks() => {
+                    self.learn(h).ok().flatten().unwrap_or_default()
+                }
+                _ => account.lock.clone(),
             },
         })
     }
@@ -659,16 +700,25 @@ pub fn pair(
     name: &str,
     model: &str,
 ) -> Result<(Account, String), Problem> {
-    let c = Client {
+    let mut c = Client {
         http,
         addresses: link.addresses.clone(),
         token: None,
         turn: None,
         key: key_of(&link.key),
+        lock: None,
         good: Mutex::new(0),
         kept: None,
         old: Mutex::new(None),
     };
+    let mut lock = String::new();
+    if !link.lock.is_empty() {
+        // (before the token is told: that's what's worth keeping a call for)
+        lock = c
+            .learn(&link.lock)?
+            .ok_or_else(|| Problem::Said(NOT_IT.into()))?;
+        c.lock = lock_of(&lock);
+    }
     let v = c.json(
         "POST",
         "pair",
@@ -692,6 +742,7 @@ pub fn pair(
             },
             clips: false,
             key: link.key.clone(),
+            lock,
             // (what it may do comes with the first hello)
             ..Account::default()
         },
@@ -851,6 +902,7 @@ pub(crate) mod tests {
             code: "c".into(),
             addresses: vec!["https://old.example".into()],
             key: String::new(),
+            lock: String::new(),
         };
         let h = fake(|c| {
             assert!(c.token.is_none());
@@ -874,10 +926,28 @@ pub(crate) mod tests {
         private: Vec<u8>,
         say: impl Fn(&fusion_envelope::Ask, &[u8]) -> (fusion_envelope::Told, Vec<u8>) + Send + Sync,
     ) -> impl Fn(&Call) -> Result<Answer, String> + Send + Sync {
+        twice(private, Vec::new(), move |ask, body, _| say(ask, body))
+    }
+
+    /// The same with an ML-KEM key; the function hears whether the call had both locks.
+    fn twice(
+        private: Vec<u8>,
+        seed: Vec<u8>,
+        say: impl Fn(&fusion_envelope::Ask, &[u8], bool) -> (fusion_envelope::Told, Vec<u8>)
+        + Send
+        + Sync,
+    ) -> impl Fn(&Call) -> Result<Answer, String> + Send + Sync {
         move |c| {
             assert!(c.url.ends_with("/phone/v1/sealed") && c.token.is_none());
-            let asked = fusion_envelope::open(&private, c.body.as_deref().unwrap()).unwrap();
-            let (told, body) = say(&asked.ask, &asked.body);
+            let asked = fusion_envelope::open(
+                fusion_envelope::Own {
+                    private: &private,
+                    seed: &seed,
+                },
+                c.body.as_deref().unwrap(),
+            )
+            .unwrap();
+            let (told, body) = say(&asked.ask, &asked.body, asked.answer.twice());
             let (mut out, mut with) = asked.answer.start(&told).unwrap();
             out.extend(with.push(&body).unwrap());
             out.extend(with.finish().unwrap());
@@ -900,6 +970,7 @@ pub(crate) mod tests {
             code: "c-1".into(),
             addresses: vec!["https://a.example".into()],
             key: words_of(&k.public),
+            lock: String::new(),
         };
         let h = fake(fusion(k.private.to_vec(), |ask, body| {
             let told = |status| fusion_envelope::Told {
@@ -925,6 +996,67 @@ pub(crate) mod tests {
         assert!(c.locks());
         assert_eq!(c.hello(&a).unwrap().key, link.key, "never another's");
         assert_eq!(c.bytes("me"), Err(Problem::Unpaired));
+    }
+
+    #[test]
+    fn both_locks_from_the_pairing_on() {
+        let (k, kem) = (
+            fusion_envelope::keys().unwrap(),
+            fusion_envelope::kem_keys().unwrap(),
+        );
+        let hash = words_of(&fusion_envelope::hash_of(&kem.public));
+        let link = Pair {
+            code: "c-1".into(),
+            addresses: vec!["https://a.example".into()],
+            key: words_of(&k.public),
+            lock: hash.clone(),
+        };
+        let there = |shown: Vec<u8>| {
+            let hash = hash.clone();
+            twice(
+                k.private.to_vec(),
+                kem.seed.to_vec(),
+                move |ask, _, both| {
+                    let v = match ask.path.as_str() {
+                        "lock" => json!({"lock": words_of(&shown)}),
+                        "hello" => json!({"name": both.to_string(), "lock": hash}),
+                        // (nothing with a token goes with one lock)
+                        _ => {
+                            assert!(both, "{}", ask.path);
+                            json!({"id": "p", "token": "fph_x"})
+                        }
+                    };
+                    let told = fusion_envelope::Told {
+                        status: 200,
+                        ..fusion_envelope::Told::default()
+                    };
+                    (told, v.to_string().into_bytes())
+                },
+            )
+        };
+        let h = fake(there(kem.public.clone()));
+        let (a, token) = pair(&h, &link, "N", "m").unwrap();
+        assert_eq!(a.lock, words_of(&kem.public));
+        let after = Client::new(&h, &a, &token).hello(&a).unwrap();
+        assert_eq!((after.name.as_str(), &after.lock), ("true", &a.lock));
+        // another's key isn't taken, and nothing is told
+        let other = fusion_envelope::kem_keys().unwrap().public;
+        let h = fake(there(other.clone()));
+        assert_eq!(pair(&h, &link, "N", "m"), Err(Problem::Said(NOT_IT.into())));
+        assert_eq!(h.1.lock().unwrap().len(), 1);
+        // one paired before learns it with its next hello, and has both from then on
+        let before = Account {
+            key: words_of(&k.public),
+            ..account()
+        };
+        let h = fake(there(kem.public.clone()));
+        let after = Client::new(&h, &before, "t").hello(&before).unwrap();
+        assert_eq!((after.name.as_str(), &after.lock), ("false", &a.lock));
+        let h = fake(there(other));
+        assert_eq!(
+            Client::new(&h, &before, "t").hello(&before).unwrap().lock,
+            ""
+        );
     }
 
     #[test]

@@ -1369,6 +1369,7 @@ version = "0.1.0"
 dependencies = [
  "apple-native-keyring-store",
  "fusion-native-prefs",
+ "fusion-secret",
  "keyring-core",
  "listeners",
  "nix 0.29.0",
@@ -1389,15 +1390,16 @@ name = "fusion-crypt"
 version = "0.1.0"
 dependencies = [
  "crypto_secretbox",
+ "fusion-secret",
  "getrandom 0.3.4",
  "scrypt",
- "zeroize",
 ]
 
 [[package]]
 name = "fusion-db"
 version = "0.1.0"
 dependencies = [
+ "fusion-secret",
  "rusqlite",
 ]
 
@@ -1593,6 +1595,16 @@ dependencies = [
  "serde",
  "serde_json",
  "tokio",
+]
+
+[[package]]
+name = "fusion-secret"
+version = "0.1.0"
+dependencies = [
+ "memmap2",
+ "nix 0.29.0",
+ "windows-sys 0.61.2",
+ "zeroize",
 ]
 
 [[package]]

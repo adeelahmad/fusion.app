@@ -744,6 +744,31 @@ pub fn remove_index(st: &Store, home: &std::path::Path, model: &str) -> Result<u
     Ok(gone)
 }
 
+/// Every index thrown away, and the room it took given back: how many passages went.
+pub fn remove_all(st: &Store, home: &std::path::Path) -> Result<usize> {
+    let mut gone = 0;
+    if crate::rag::vectors_path(home).is_file() {
+        let con = open(home)?;
+        crate::rag_media::tables(&con)?;
+        for table in [
+            "chunks",
+            "text_chunks",
+            "text_index",
+            "media_chunks",
+            "media_index",
+        ] {
+            gone += con
+                .execute(&format!("DELETE FROM {table}"), [])
+                .map_err(|e| sql_error(&e))?;
+        }
+        // (a search reading now keeps the file as large as it is until the next time)
+        let _ = con.execute_batch("VACUUM; PRAGMA wal_checkpoint(TRUNCATE);");
+    }
+    crate::rag::ensure_schema(st)?;
+    db::exec(st, "DELETE FROM rag_index", &[])?;
+    Ok(gone)
+}
+
 /// Whether embedding with this model id costs nothing: the built-in local model, or one served on this computer
 /// (Ollama, LM Studio). An AI provider's embeddings may be charged for, so they're made only when the owner asks.
 pub fn free(model_id: &str) -> bool {

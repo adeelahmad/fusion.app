@@ -40,7 +40,7 @@ interface Change {
 
 const SOURCE: Record<string, [string, 'informative' | 'positive' | 'notice' | 'neutral' | 'indigo']> = {
   hand: ['by hand', 'neutral'], ai: ['AI fix', 'indigo'], revert: ['revert', 'notice'], restore: ['restore', 'notice'],
-  auto: ['kept automatically', 'neutral'], original: ['as transcribed', 'positive']
+  auto: ['kept automatically', 'neutral'], original: ['as transcribed', 'positive'], subtitles: ['made elsewhere', 'informative']
 };
 
 export function History({fileId, onChanged}: {fileId: number; onChanged: () => void}) {

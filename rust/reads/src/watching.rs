@@ -326,7 +326,7 @@ pub fn make(
 
 /// A remote recording is read over HTTP (rclone serve's): a read that stalls for a minute ends it, so
 /// the copies waiting their turn aren't held up for good.
-fn stall_limit(src: &str) -> &'static [&'static str] {
+pub(crate) fn stall_limit(src: &str) -> &'static [&'static str] {
     if src.starts_with("http://") || src.starts_with("https://") {
         &["-rw_timeout", "60000000"]
     } else {
@@ -348,7 +348,7 @@ fn out_time_us(line: &str) -> Option<f64> {
 }
 
 /// What a program writes there, read to the end in a thread of its own.
-fn drain<R: Read + Send + 'static>(r: Option<R>) -> Option<JoinHandle<Vec<u8>>> {
+pub(crate) fn drain<R: Read + Send + 'static>(r: Option<R>) -> Option<JoinHandle<Vec<u8>>> {
     r.map(|mut r| {
         std::thread::spawn(move || {
             let mut buf = Vec::new();
@@ -360,7 +360,7 @@ fn drain<R: Read + Send + 'static>(r: Option<R>) -> Option<JoinHandle<Vec<u8>>> 
 
 /// What ffmpeg said last: its last lines within about `n` characters, whole, without the "[name @ 0x...] "
 /// they start with, joined with "; " (one line longer than that: its last `n` characters).
-fn tail(bytes: &[u8], n: usize) -> String {
+pub(crate) fn tail(bytes: &[u8], n: usize) -> String {
     let text = String::from_utf8_lossy(bytes);
     let mut kept: Vec<&str> = Vec::new();
     let mut size = 0;
@@ -385,7 +385,7 @@ fn tail(bytes: &[u8], n: usize) -> String {
 }
 
 /// The command's exit, its output and its errors, when it ends within `limit` (killed past it).
-fn run_for(
+pub(crate) fn run_for(
     cmd: &mut Command,
     limit: Duration,
 ) -> std::result::Result<(bool, Vec<u8>, Vec<u8>), String> {

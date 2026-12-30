@@ -300,7 +300,7 @@ fn save(me: &Runtime, req: &Request) -> Result<Reply> {
 }
 
 /// `reveal(path)`: the file shown in the file manager (Finder, Explorer, or its folder on Linux).
-fn show(path: &Path) -> Result<()> {
+pub fn show(path: &Path) -> Result<()> {
     let mut cmd = if cfg!(target_os = "macos") {
         let mut c = std::process::Command::new("open");
         c.arg("-R").arg(path);

@@ -1,0 +1,23 @@
+[package]
+name = "fusion-chats"
+version = "0.1.0"
+license = "MIT"
+edition = "2024"
+rust-version = "1.97"
+publish = false
+description = "Chats out of other AI apps (ADR-220): ChatGPT's, Claude's and Gemini's exports, Google AI Studio, Open WebUI, and the OpenAI messages and ShareGPT shapes other tools write, read one conversation at a time out of a zip, a folder or a file"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
+sha2 = "0.10"
+scraper = "0.29"
+fusion-notes = { path = "../notes" }
+
+[dev-dependencies]
+zip = { version = "9.9.0", default-features = false, features = ["deflate"] }
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+
+[workspace]

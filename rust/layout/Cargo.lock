@@ -2312,7 +2312,9 @@ dependencies = [
  "bytes",
  "fastrand",
  "fusion-catalogue",
+ "fusion-chats",
  "fusion-config",
+ "fusion-crypt",
  "fusion-db",
  "fusion-reads",
  "fusion-sandbox",
@@ -2401,6 +2403,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "fusion-chats"
+version = "0.1.0"
+dependencies = [
+ "fusion-notes",
+ "scraper",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+]
+
+[[package]]
 name = "fusion-clips"
 version = "0.1.0"
 dependencies = [
@@ -2418,6 +2431,7 @@ version = "0.1.0"
 dependencies = [
  "apple-native-keyring-store",
  "fusion-native-prefs",
+ "fusion-secret",
  "keyring-core",
  "listeners",
  "nix 0.29.0",
@@ -2434,13 +2448,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "fusion-confirm"
+version = "0.1.0"
+dependencies = [
+ "fusion-catalogue",
+ "fusion-config",
+ "fusion-facts",
+ "fusion-reads",
+ "fusion-resources",
+ "pycompat",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "fusion-crypt"
 version = "0.1.0"
 dependencies = [
  "crypto_secretbox",
+ "fusion-secret",
  "getrandom 0.3.4",
  "scrypt 0.11.0",
- "zeroize",
 ]
 
 [[package]]
@@ -2469,6 +2497,7 @@ dependencies = [
 name = "fusion-db"
 version = "0.1.0"
 dependencies = [
+ "fusion-secret",
  "rusqlite",
 ]
 
@@ -2653,6 +2682,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "fusion-notes"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "csv",
+ "pulldown-cmark",
+ "scraper",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "zip",
+]
+
+[[package]]
 name = "fusion-papers"
 version = "0.1.0"
 dependencies = [
@@ -2784,6 +2827,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "fusion-secret"
+version = "0.1.0"
+dependencies = [
+ "memmap2",
+ "nix 0.29.0",
+ "windows-sys 0.61.2",
+ "zeroize",
+]
+
+[[package]]
 name = "fusion-server"
 version = "0.1.0"
 dependencies = [
@@ -2799,6 +2852,7 @@ dependencies = [
  "fusion-resources",
  "fusion-stores",
  "fusion-watch",
+ "log",
  "nix 0.29.0",
  "process_control",
  "pycompat",
@@ -2858,6 +2912,7 @@ dependencies = [
  "fusion-catalogue",
  "fusion-catchup",
  "fusion-config",
+ "fusion-confirm",
  "fusion-crypt",
  "fusion-datasets",
  "fusion-facts",
@@ -2880,6 +2935,7 @@ dependencies = [
  "log",
  "pycompat",
  "realfft",
+ "regex",
  "serde",
  "serde_json",
  "sha2 0.10.9",
@@ -2893,6 +2949,7 @@ name = "fusion-stores"
 version = "0.1.0"
 dependencies = [
  "aes-gcm 0.10.3",
+ "argon2",
  "base64 0.22.1",
  "bytes",
  "bytesize",
@@ -2906,6 +2963,7 @@ dependencies = [
  "fusion-nodes",
  "fusion-reads",
  "fusion-resources",
+ "fusion-secret",
  "fusion-xmp",
  "getrandom 0.3.4",
  "hmac 0.12.1",
@@ -2937,6 +2995,7 @@ dependencies = [
  "rten",
  "rten-imageproc",
  "rten-tensor",
+ "serde_json",
  "sha2 0.10.9",
  "ureq 3.5.2",
 ]
@@ -5226,6 +5285,7 @@ version = "0.6.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "aab41826031698d6ffcd9cff78ef56ef998e39dc7e5067cdfebe373842d4723b"
 dependencies = [
+ "getrandom 0.4.3",
  "phc",
 ]
 
@@ -5363,6 +5423,7 @@ checksum = "44dc769b75f93afdddd8c7fa12d685292ddeff1e66f7f0f3a234cf1818afe892"
 dependencies = [
  "base64ct",
  "ctutils",
+ "getrandom 0.4.3",
 ]
 
 [[package]]

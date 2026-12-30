@@ -407,7 +407,8 @@ impl WriteBackend for Memory {
 
 /// The repository's own key, made from the backups' key.
 pub(crate) fn master_key(master: &[u8], key_id: &str) -> MasterKey {
-    let (enc, ids) = BK::Keys::of(master, key_id, PURPOSE).raw();
+    let keys = BK::Keys::of(master, key_id, PURPOSE);
+    let (enc, ids) = keys.raw();
     let mut k = MasterKey {
         encrypt: enc.to_vec(),
         ..MasterKey::default()
@@ -419,8 +420,7 @@ pub(crate) fn master_key(master: &[u8], key_id: &str) -> MasterKey {
 
 /// The password that always opens the repository in restic itself, made from the backups' key.
 pub fn password(master: &[u8], key_id: &str) -> String {
-    let (enc, _) = BK::Keys::of(master, key_id, "restic password").raw();
-    BK::hex(&enc)
+    BK::hex(BK::Keys::of(master, key_id, "restic password").secret())
 }
 
 /// A key file that opens the repository with this password: `{who, id, file}`. It's made without the place, so the
@@ -1141,7 +1141,8 @@ fn files(h: &Here, contents: &[String]) -> Result<Found> {
         let key = key_of(&path);
         match meta_of(p) {
             Ok(mut meta) if p.is_file() => {
-                let ours = Some(p).filter(|p| p.starts_with(&made));
+                // (what has the vault's own key goes as it is)
+                let ours = Some(p).filter(|p| p.starts_with(&made) && !door::in_vault(p));
                 let src = match ours.and_then(|p| door::open(p).ok()) {
                     // (made here, and locked: it goes in as itself, so it comes back anywhere)
                     Some(c) if c.is_locked() => {
@@ -2239,7 +2240,7 @@ fn write_node<S: rustic_core::IndexedFull>(
     node: &Node,
     dest: &Path,
     label: &str,
-    lock: Option<[u8; 32]>,
+    lock: Option<&[u8; 32]>,
 ) -> Result<()> {
     if let Some(d) = dest.parent() {
         std::fs::create_dir_all(d).map_err(|e| os(&e, d))?;
@@ -2419,9 +2420,7 @@ pub fn restore(
     }
     // the key of what Fusion locks: this computer's, or the archive's own where there's none yet
     let secret = || {
-        BK::local_keys_of(h, crate::locked::FILES)
-            .or_else(|| key.old.for_use(crate::locked::FILES))
-            .map(|k| k.secret())
+        BK::local_keys_of(h, crate::locked::FILES).or_else(|| key.old.for_use(crate::locked::FILES))
     };
     let mut lock_with = door::locking().then(secret).flatten();
     let (mut put, mut skipped, mut done) = (0i64, 0i64, 0u64);
@@ -2448,7 +2447,7 @@ pub fn restore(
                 Some(rel) if *waits => crate::locked::follows(h, &h.home.join(rel)),
                 _ => !waits && crate::locked::follows(h, dest),
             };
-            let lock = lock_with.filter(|_| follows);
+            let lock = lock_with.as_ref().filter(|_| follows).map(BK::Keys::secret);
             match write_node(&place, &repo, n, dest, &dest.display().to_string(), lock) {
                 Ok(()) => {
                     if *waits && dest.extension().is_some_and(|x| x == "db") {
@@ -2776,7 +2775,7 @@ mod tests {
         assert!((200_000..300_000).contains(&sent), "{sent}");
         // on a computer that locks nothing they're ordinary files
         let what = ["settings", "email"];
-        door::use_key([1; 32], false);
+        door::use_key(&[1; 32], false);
         let plain = home(&lab.dir, "plain");
         lab.restore(&plain, &what, "").unwrap();
         BK::apply_pending(&plain, &quiet).unwrap().unwrap();
@@ -2811,8 +2810,8 @@ mod tests {
     fn a_computer_in_use_stays_itself() {
         use std::io::Write as _;
         let lab = Lab::new("other");
-        let k = BK::local_keys_of(&lab.h, "files").unwrap().secret();
-        let mut w = fusion_crypt::Writer::new(Vec::new(), &fusion_crypt::Key::new(k)).unwrap();
+        let k = *BK::local_keys_of(&lab.h, "files").unwrap().secret();
+        let mut w = fusion_crypt::Writer::new(Vec::new(), &fusion_crypt::Key::new(&k)).unwrap();
         w.write_all(b"a passport").unwrap();
         let sealed = w.finish().unwrap();
         std::fs::create_dir_all(lab.h.home.join("vault/0a")).unwrap();
@@ -2841,10 +2840,10 @@ mod tests {
         // what's in the vault is locked with this computer's own key now
         let there = other.home.join("vault/0a/file.pdf");
         let opens = |h: &Here| {
-            let k = BK::local_keys_of(h, "files").unwrap().secret();
+            let k = *BK::local_keys_of(h, "files").unwrap().secret();
             let f = std::fs::File::open(&there).unwrap();
             let mut out = Vec::new();
-            fusion_crypt::Opened::new(f, &fusion_crypt::Key::new(k))
+            fusion_crypt::Opened::new(f, &fusion_crypt::Key::new(&k))
                 .and_then(|mut o| o.read_to_end(&mut out))
                 .map(|_| out)
         };

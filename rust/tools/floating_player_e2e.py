@@ -185,7 +185,7 @@ def browser(app, env, work, plain):
                 print("     (no display or session bus: the system's own media controls aren't tried)")
 
             # elsewhere
-            page.get_by_role("link", name="Library").first.click()
+            page.get_by_role("link", name="Docs").first.click()
             wait("on another page it floats", lambda: floating.count() == 1 and st()["where"] == "fu-corner-slot")
             plays_on("playing on")
             shot("2-library")
@@ -252,7 +252,7 @@ def browser(app, env, work, plain):
             wait("a plain sound plays", lambda: st()["time"] > 0.3 and st()["title"] == "Rain on the roof")
             check(floating.count() == 0, "(its own player is in sight)")
             shot("6-plain-sound")
-            page.get_by_role("link", name="Library").first.click()
+            page.get_by_role("link", name="Docs").first.click()
             wait("and floats elsewhere", lambda: floating.count() == 1)
             plays_on("playing on")
             page.locator(".fu-ptitle").click()
@@ -261,7 +261,7 @@ def browser(app, env, work, plain):
             page.get_by_role("button", name="Play Garden tour").click()
             wait("a plain video plays on its page, with the browser's controls", lambda: st()["where"] == "fu-screen-slot" and st()["width"] and st()["controls"])
             shot("7-plain-video")
-            page.get_by_role("link", name="Library").first.click()
+            page.get_by_role("link", name="Docs").first.click()
             wait("and floats elsewhere, without them", lambda: st()["where"] == "fu-corner-slot" and not st()["controls"])
             plays_on("playing on")
 

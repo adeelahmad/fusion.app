@@ -19,6 +19,8 @@ A workflow's triggers are part of the workflow (`"triggers"` in its JSON; set th
 | Any tag is added | `tag.added` | Each file that gets any tag. |
 | On a schedule | `schedule:every <n><s/m/h/d>` | Over everything it takes, as `schedule:every 6h`. |
 | On a schedule, with no resource | `schedule:every <n><s/m/h/d> none` | Once each time, with no resource (ADR-113): for steps that fetch their own work, such as **Import from S3** or **Receive from an SQS queue**. |
+| At a time of day | `schedule:at <HH:MM>` or `schedule:at <HH:MM> on <days>` | Over everything it takes, at that time where you are, as `schedule:at 08:00 on mon,wed,fri`. A time missed while the computer slept is made up for up to twelve hours later. |
+| At a time of day, with no resource | either with ` none` at the end | Once each time, with no resource, as `schedule:at 08:00 none`. |
 | On an event | `event:<name>` | The files an event of that name names, as `event:invoice.paid` (events: [Flow control, events and waits](flow-control.md)). |
 
 ### Tag triggers

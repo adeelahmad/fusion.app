@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use rusqlite::{Connection, OpenFlags, Result, types::ValueRef};
 
-use crate::{Kind, hex, kind_of, said, set_key};
+use crate::{Kind, kind_of, said, set_key, with_key};
 
 /// Ends the name of a file being made.
 const MAKING: &str = ".changing";
@@ -129,7 +129,7 @@ fn make(old: &Connection, new: &Path, key: &[u8; 32], kind: Kind, mode: &str) ->
         c.execute_batch("PRAGMA rekey = ''")?;
     } else {
         crate::set_format(&c)?;
-        c.execute_batch(&format!("PRAGMA rekey = \"x'{}'\"", hex(key)))?;
+        c.execute_batch(&with_key("PRAGMA rekey = ", key, ""))?;
     }
     c.close().map_err(|(_, e)| e)?;
     let (c, now) = unlocked(new, key)?;
@@ -173,7 +173,7 @@ pub fn rekey(db: &Path, from: &[u8; 32], to: &[u8; 32]) -> Result<()> {
     }
     let mode = journal(&c)?;
     c.query_row("PRAGMA journal_mode = DELETE", [], |_| Ok(()))?;
-    c.execute_batch(&format!("PRAGMA rekey = \"x'{}'\"", hex(to)))?;
+    c.execute_batch(&with_key("PRAGMA rekey = ", to, ""))?;
     if mode.eq_ignore_ascii_case("wal") {
         c.query_row("PRAGMA journal_mode = WAL", [], |_| Ok(()))?;
     }

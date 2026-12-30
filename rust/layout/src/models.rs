@@ -204,11 +204,21 @@ pub fn check(size: u64, sha256: &str, pin: &Pinned) -> Result<(), String> {
     }
 }
 
+/// Whether a download may go to this place, or why not.
+pub type MayFetch = fn(&Path) -> std::result::Result<(), String>;
+
+/// Asked before a download, with where it goes: an error keeps it from starting. The app sets it to what's turned off
+/// under Storage (ADR-213).
+pub static ALLOWED: std::sync::OnceLock<MayFetch> = std::sync::OnceLock::new();
+
 /// The file at `url` put at `dest` only once it matches `pin`.
 pub fn fetch(url: &str, dest: &Path, pin: &Pinned) -> Result<(), String> {
     let failed = |e: &dyn std::fmt::Display| {
         format!("the page layout model couldn't be downloaded ({url}): {e}")
     };
+    if let Some(ask) = ALLOWED.get() {
+        ask(dest)?;
+    }
     if let Some(d) = dest.parent() {
         std::fs::create_dir_all(d).map_err(|e| failed(&e))?;
     }

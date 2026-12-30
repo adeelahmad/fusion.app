@@ -19,7 +19,7 @@
 .fu-box { position: absolute; border: 2px solid; box-sizing: border-box; }
 .fu-box span { position: absolute; left: -2px; top: -18px; font-size: 11px; color: white; padding: 0 4px; white-space: nowrap; border-radius: 2px; }
 .fu-an-nodes { display: flex; flex-direction: column; gap: 4px; }
-.fu-an-node summary { cursor: pointer; display: flex; gap: 8px; align-items: center; font-size: 13px; }
+.fu-an-node summary { cursor: pointer; min-height: 24px; display: flex; gap: 8px; align-items: center; font-size: 13px; }
 .fu-an-node ul { margin: 4px 0 8px 16px; padding: 0; list-style: none; font-size: 12px; display: flex; flex-direction: column; gap: 2px; }
 .fu-an-node li { display: flex; gap: 8px; }
 .fu-an-node li button { background: none; border: 0; padding: 0; color: var(--fu-link, #2680eb); cursor: pointer; font: inherit; }
@@ -58,3 +58,15 @@
 .fu-prop-end { display: flex; gap: 8px; align-items: center; color: var(--fu-ink-2); font-size: .75rem; }
 .fu-prop-add { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 8px 0 16px; }
 @media (max-width: 560px) { .fu-prop { grid-template-columns: minmax(0, 1fr) auto; padding: 4px 0; } .fu-prop dt { grid-column: 1 / -1; font-size: .75rem; } }
+/* the Objects tab: a picture with its boxes, a video's moments, and the other files with the same thing */
+.fu-objpic { position: relative; display: inline-block; align-self: flex-start; max-width: 100%; }
+.fu-objpic > img { display: block; max-width: 100%; max-height: 480px; border-radius: 6px; }
+.fu-objpic[data-small] > img { width: auto; height: 72px; min-width: 40px; border-radius: 4px; }
+.fu-objpic .fu-box > span { top: 0; left: 0; font-weight: 600; background-clip: padding-box; }
+.fu-objdot { width: 10px; height: 10px; border-radius: 50%; flex: none; }
+.fu-objtile { display: flex; flex-direction: column; gap: 4px; align-items: center; padding: 0; border: 0; background: none; color: inherit; font: inherit; }
+button.fu-objtile { cursor: pointer; }
+.fu-objfiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 12px; margin: 0; padding: 0; list-style: none; }
+.fu-objfiles li { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.fu-objfiles img, .fu-objnone { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 6px; background: var(--fu-fill); }
+.fu-objname { display: block; margin-top: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

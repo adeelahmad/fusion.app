@@ -90,6 +90,11 @@ def nothing_read(app, *words):
         asked, told = list(b.asked), list(b.told)
     lines = {x.split(b" HTTP", 1)[0] for x in asked}
     check(asked and lines == {b"POST /phone/v1/sealed"}, f"{len(asked)} calls went past, each locked ({lines})")
+    # (the second lock, ML-KEM, on all but the calls that fetch its key: one for each pairing)
+    marks = [x.split(b"\r\n\r\n", 1)[-1][:4] for x in asked]
+    back = [x.split(b"\r\n\r\n", 1)[-1] for x in told]
+    check(marks.count(b"FSE1") <= 3 and b"FSE2" in marks and set(marks) <= {b"FSE1", b"FSE2"} and sum(b"FSE2" in x[:20] for x in back) >= marks.count(b"FSE2") - 1,
+          f"twice over, but for the {marks.count(b'FSE1')} that fetch the second key")
     seen = [w for w in [b"fph_", b'"token"', b"Authorization", *(w.encode() for w in words)]
             for x in [*asked, *told] if w.lower() in x.lower() and w != b""]
     check(not seen, f"nothing in them can be read on the way ({seen})")
@@ -174,10 +179,12 @@ def run(app, home, word):
     # paired before calls were locked: the key comes with its next hello, and what follows is locked
     at = base.WORK / "phone/account.json"
     old = json.loads(at.read_text())
-    key = old.pop("key")
+    key, lock = old.pop("key"), old.pop("lock")
     at.write_text(json.dumps(old))
     phone(app, "sync")
-    check(json.loads(at.read_text()).get("key") == key, "a phone paired before learns the key")
+    phone(app, "sync")
+    now = json.loads(at.read_text())
+    check((now.get("key"), now.get("lock")) == (key, lock), "a phone paired before learns the key, then the second one")
     # and one with another key gets nothing, and isn't told it's unpaired
     at.write_text(json.dumps({**old, "key": "B" * 42 + "A"}))
     s = phone(app, "sync")

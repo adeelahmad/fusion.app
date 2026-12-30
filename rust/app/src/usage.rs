@@ -53,6 +53,8 @@ pub const FEATURES: &[&str] = &[
     "birthdays",
     // morning and evening briefings, and the calendar (ADR-200, ADR-201)
     "briefing",
+    // small agents for day-to-day jobs (ADR-205)
+    "agents",
     "budget",
     "calendar",
     "capture",
@@ -62,6 +64,8 @@ pub const FEATURES: &[&str] = &[
     // the clipboard history, and your words and snippets (ADR-138)
     "clips",
     "collections",
+    // how to reach people (ADR-203)
+    "contacts",
     "dataset-build",
     "datasets",
     "demo",
@@ -85,6 +89,8 @@ pub const FEATURES: &[&str] = &[
     "kinds",
     "languages",
     "learn",
+    // logins from a password manager, used where they belong (ADR-217)
+    "logins",
     // who may have a file, and packages of only that (ADR-172)
     "share",
     // the Make page and what it made (ADR-167)
@@ -94,6 +100,8 @@ pub const FEATURES: &[&str] = &[
     "makedata",
     "mcp",
     "memory",
+    // channels read in, and Fusion answering there (ADR-207)
+    "mattermost",
     "mesh",
     // your own AI models (ADR-146)
     "mine",
@@ -116,6 +124,8 @@ pub const FEATURES: &[&str] = &[
     "pictures",
     // finding and masking personal details and secrets (ADR-129)
     "pii",
+    // using the Mac's apps (ADR-218)
+    "pilot",
     "playground",
     "plugins",
     "prefer",

@@ -30,7 +30,7 @@ computer, so it's instant and free. **Save as a collection** keeps what was unde
 
 ## Search a folder where it is
 
-Notes, code and other text files don't have to be in your library to be found. Add their folder under **Settings › Ask ›
+Notes, code and other text files don't have to be in your library to be found. Add their folder under **Settings › Search and chats ›
 Folders on this computer**, then open **Home › Search a folder**. Fusion looks through the files where they are:
 
 - **By words**, the rare ones counting for more, with `"a phrase"` kept together.
@@ -92,7 +92,7 @@ everything about it**. Its title opens the file.
 Over the list you can act on everything found: **Save as a collection** (its recordings, kept up to date), **Make a
 dataset**, **Run a workflow**, **Tag them** and **Export**. Make a dataset, Run a workflow and tagging take the first 500 files.
 In **Tag files**, type tags with commas between them, or press the ones you use, then **Add** or **Take off**. The same
-is on **Library › Everything**, for one file or all of those shown.
+is on **Docs › Everything**, for one file or all of those shown.
 
 When no file has your words, Fusion shows the closest by meaning. It leaves out what has nothing to do with them, and when
 it isn't sure it says that these are only the closest.
@@ -152,5 +152,5 @@ The assistant has the actions `search_all` and `answer_search`. The API:
 
 - [Search by meaning](../search-by-meaning.md)
 - [Search, metadata and tags](../search-metadata-tags.md)
-- [Ask](ask.md)
+- [Chats](ask.md)
 - [Network connections](../network.md)

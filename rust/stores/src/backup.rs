@@ -19,6 +19,7 @@ use fusion_catalogue::clock;
 use fusion_config::{PyError, Result};
 use fusion_reads::py::{dict, float, get_or_none as at, int, list, number, py_int, s, set};
 use fusion_reads::storage as ST;
+use fusion_secret::Zeroizing;
 use hmac::{Hmac, Mac};
 use pycompat::datetime::{Moment, fromtimestamp, ord_to_ymd, ymd_to_ord};
 use pycompat::{Dict, Py};
@@ -36,7 +37,7 @@ pub const CONTENTS: [&str; 4] = ["catalogue", "settings", "transcripts", "record
 pub const MORE_CONTENTS: [&str; 1] = ["email"];
 const KEEP: [(&str, i64); 4] = [("last", 7), ("daily", 7), ("weekly", 4), ("monthly", 12)];
 const KINDS: [&str; 4] = ["hours", "daily", "weekly", "manual"];
-const SCRYPT_LOG_N: u8 = 15;
+const SCRYPT_LOG_N: u8 = 17;
 const SCRYPT_R: u32 = 8;
 const SCRYPT_P: u32 = 1;
 // (Fusion's flows.json and plugins.json, and its flows folder with each flow's history, are settings too (ADR-025,
@@ -58,18 +59,18 @@ fn sql(e: &rusqlite::Error) -> PyError {
     PyError::new("OperationalError", e.to_string())
 }
 
-fn b64(data: &[u8]) -> String {
+pub(crate) fn b64(data: &[u8]) -> String {
     base64::engine::general_purpose::STANDARD.encode(data)
 }
 
-fn unb64(text: &str) -> Result<Vec<u8>> {
+pub(crate) fn unb64(text: &str) -> Result<Vec<u8>> {
     base64::engine::general_purpose::STANDARD
         .decode(text)
         .map_err(|e| PyError::new("Error", e.to_string()))
 }
 
 /// From the system's own secure source, or an error: keys and nonces are never made from anything weaker.
-fn random_bytes(n: usize) -> Result<Vec<u8>> {
+pub(crate) fn random_bytes(n: usize) -> Result<Vec<u8>> {
     let mut b = vec![0u8; n];
     getrandom::fill(&mut b)
         .map_err(|e| err(format!("this computer gave no secure random numbers: {e}")))?;
@@ -88,12 +89,12 @@ fn hmac256(key: &[u8], data: &[u8]) -> [u8; 32] {
 }
 
 /// HKDF-SHA256 (RFC 5869) with the salt "pytts-backup", 32 bytes.
-fn hkdf(key: &[u8], info: &[u8]) -> [u8; 32] {
-    let prk = hmac256(b"pytts-backup", key);
-    hmac256(&prk, &[info, b"\x01"].concat())
+pub(crate) fn hkdf(key: &[u8], info: &[u8]) -> Zeroizing<[u8; 32]> {
+    let prk = Zeroizing::new(hmac256(b"pytts-backup", key));
+    Zeroizing::new(hmac256(&*prk, &[info, b"\x01"].concat()))
 }
 
-fn seal(key: &[u8], data: &[u8], aad: &[u8]) -> Result<Vec<u8>> {
+pub(crate) fn seal(key: &[u8], data: &[u8], aad: &[u8]) -> Result<Vec<u8>> {
     let cipher = Aes256Gcm::new_from_slice(key).map_err(|e| err(e.to_string()))?;
     let mut out = random_bytes(12)?;
     let sealed = cipher
@@ -103,7 +104,7 @@ fn seal(key: &[u8], data: &[u8], aad: &[u8]) -> Result<Vec<u8>> {
     Ok(out)
 }
 
-fn open(key: &[u8], blob: &[u8], aad: &[u8]) -> Result<Vec<u8>> {
+pub(crate) fn open(key: &[u8], blob: &[u8], aad: &[u8]) -> Result<Vec<u8>> {
     let bad =
         || err("it doesn't open with this key (a wrong passphrase or recovery key, or damaged)");
     let cipher = Aes256Gcm::new_from_slice(key).map_err(|_| bad())?;
@@ -125,10 +126,10 @@ fn open(key: &[u8], blob: &[u8], aad: &[u8]) -> Result<Vec<u8>> {
 #[derive(Clone)]
 pub struct Keys {
     pub key_id: String,
-    enc: [u8; 32],
-    ids: [u8; 32],
+    enc: Zeroizing<[u8; 32]>,
+    ids: Zeroizing<[u8; 32]>,
     /// The key it came from, and the keys.json that gave it, when it was opened from one.
-    root: Option<std::sync::Arc<(Vec<u8>, Py)>>,
+    root: Option<std::sync::Arc<(Zeroizing<Vec<u8>>, Py)>>,
 }
 
 impl Keys {
@@ -153,13 +154,13 @@ impl Keys {
     }
 
     /// The two keys themselves, for a format with its own cryptography (the backups' repository).
-    pub(crate) fn raw(&self) -> ([u8; 32], [u8; 32]) {
-        (self.enc, self.ids)
+    pub(crate) fn raw(&self) -> (&[u8; 32], &[u8; 32]) {
+        (&self.enc, &self.ids)
     }
 
     /// The key itself, for a format with a key of its own (a locked database).
-    pub fn secret(&self) -> [u8; 32] {
-        self.enc
+    pub fn secret(&self) -> &[u8; 32] {
+        &self.enc
     }
 
     /// The same archive's keys for another use; None when these weren't opened from a keys.json.
@@ -178,7 +179,7 @@ impl Keys {
     }
 
     pub fn name(&self, data: &[u8]) -> String {
-        hex(&hmac256(&self.ids, data))
+        hex(&hmac256(&*self.ids, data))
     }
 
     pub fn seal(&self, data: &[u8], aad: &str) -> Result<Vec<u8>> {
@@ -188,11 +189,11 @@ impl Keys {
             .write_all(data)
             .and_then(|()| z.finish())
             .map_err(|e| err(e.to_string()))?;
-        seal(&self.enc, &packed, aad.as_bytes())
+        seal(&*self.enc, &packed, aad.as_bytes())
     }
 
     pub fn open(&self, blob: &[u8], aad: &str) -> Result<Vec<u8>> {
-        let packed = open(&self.enc, blob, aad.as_bytes())?;
+        let packed = open(&*self.enc, blob, aad.as_bytes())?;
         let mut out = Vec::new();
         flate2::read::ZlibDecoder::new(&packed[..])
             .read_to_end(&mut out)
@@ -203,7 +204,13 @@ impl Keys {
     }
 }
 
-fn passphrase_kek(passphrase: &str, salt: &[u8], n: i64, r: i64, p: i64) -> Result<[u8; 32]> {
+fn passphrase_kek(
+    passphrase: &str,
+    salt: &[u8],
+    n: i64,
+    r: i64,
+    p: i64,
+) -> Result<Zeroizing<[u8; 32]>> {
     let bad = || {
         PyError::new(
             "ValueError",
@@ -217,8 +224,8 @@ fn passphrase_kek(passphrase: &str, salt: &[u8], n: i64, r: i64, p: i64) -> Resu
     let r = u32::try_from(r).map_err(|_| bad())?;
     let p = u32::try_from(p).map_err(|_| bad())?;
     let params = scrypt::Params::new(log_n, r, p, 32).map_err(|_| bad())?;
-    let mut out = [0u8; 32];
-    scrypt::scrypt(passphrase.as_bytes(), salt, &params, &mut out).map_err(|_| bad())?;
+    let mut out = Zeroizing::new([0u8; 32]);
+    scrypt::scrypt(passphrase.as_bytes(), salt, &params, &mut *out).map_err(|_| bad())?;
     Ok(out)
 }
 
@@ -318,7 +325,7 @@ fn lock_with_passphrase(
         i64::from(SCRYPT_R),
         i64::from(SCRYPT_P),
     )?;
-    Ok(b64(&seal(&kek, master, aad)?))
+    Ok(b64(&seal(&*kek, master, aad)?))
 }
 
 /// keys.json: the key, locked by the passphrase and by the recovery key.
@@ -341,7 +348,7 @@ pub fn key_doc(master: &[u8], key_id: &str, passphrase: &str, recovery: &[u8]) -
         (
             "recovery",
             s(b64(&seal(
-                &hkdf(recovery, b"pytts-backup recovery"),
+                &*hkdf(recovery, b"pytts-backup recovery"),
                 master,
                 aad.as_bytes(),
             )?)),
@@ -354,7 +361,7 @@ pub fn unlock(doc: &Py, passphrase: &str, recovery: &str) -> Result<Keys> {
     unlock_master(doc, passphrase, recovery).map(|master| rooted(master, doc))
 }
 
-fn rooted(master: Vec<u8>, doc: &Py) -> Keys {
+fn rooted(master: Zeroizing<Vec<u8>>, doc: &Py) -> Keys {
     let mut keys = Keys::new(&master, &text_of(doc, "key_id"));
     keys.root = Some(std::sync::Arc::new((master, doc.clone())));
     keys
@@ -363,7 +370,7 @@ fn rooted(master: Vec<u8>, doc: &Py) -> Keys {
 /// The key itself. `more` in keys.json is room for other ways in (ADR-150): each a further recovery key's copy
 /// (`{"kind": "recovery", "sealed": ..}`), such as one a person keeps encrypted to their GPG key. A kind this version
 /// doesn't know is passed over.
-pub fn unlock_master(doc: &Py, passphrase: &str, recovery: &str) -> Result<Vec<u8>> {
+pub fn unlock_master(doc: &Py, passphrase: &str, recovery: &str) -> Result<Zeroizing<Vec<u8>>> {
     if passphrase.is_empty() && recovery.is_empty() {
         return Err(err(
             "the passphrase or the recovery key is needed to open these backups",
@@ -384,9 +391,9 @@ pub fn unlock_master(doc: &Py, passphrase: &str, recovery: &str) -> Result<Vec<u
             num("r", i64::from(SCRYPT_R))?,
             num("p", i64::from(SCRYPT_P))?,
         )?;
-        match unb64(&text_of(doc, "passphrase")).and_then(|blob| open(&kek, &blob, aad.as_bytes()))
+        match unb64(&text_of(doc, "passphrase")).and_then(|blob| open(&*kek, &blob, aad.as_bytes()))
         {
-            Ok(master) => return Ok(master),
+            Ok(master) => return Ok(Zeroizing::new(master)),
             Err(_) if recovery.is_empty() => {
                 return Err(err("that passphrase doesn't open these backups"));
             }
@@ -406,7 +413,8 @@ pub fn unlock_master(doc: &Py, passphrase: &str, recovery: &str) -> Result<Vec<u
             }
             sealed
                 .iter()
-                .find_map(|t| open(&kek, &unb64(t).ok()?, aad.as_bytes()).ok())
+                .find_map(|t| open(&*kek, &unb64(t).ok()?, aad.as_bytes()).ok())
+                .map(Zeroizing::new)
                 .ok_or_else(|| err("no copy opens"))
         })
         .map_err(|_| err("that recovery key doesn't open these backups"))
@@ -438,7 +446,10 @@ pub fn local(h: &Here) -> Option<Py> {
 
 pub fn local_keys(h: &Here) -> Option<Keys> {
     let d = local(h)?;
-    let mut keys = rooted(unb64(&text_of(&d, "master")).ok()?, at(&d, "doc"));
+    let mut keys = rooted(
+        unb64(&text_of(&d, "master")).map(Zeroizing::new).ok()?,
+        at(&d, "doc"),
+    );
     keys.key_id = text_of(&d, "key_id");
     Some(keys)
 }
@@ -446,14 +457,14 @@ pub fn local_keys(h: &Here) -> Option<Keys> {
 /// What opens a computer's backups at a place: the repository's (restic's format, ADR-164) and the ones made before it.
 #[derive(Clone)]
 pub struct PlaceKey {
-    pub(crate) master: Vec<u8>,
+    pub(crate) master: Zeroizing<Vec<u8>>,
     pub old: Keys,
     /// The keys.json it was opened from, when it isn't this computer's own.
     doc: Option<Py>,
 }
 
 impl PlaceKey {
-    fn new(master: Vec<u8>, doc: &Py) -> PlaceKey {
+    fn new(master: Zeroizing<Vec<u8>>, doc: &Py) -> PlaceKey {
         PlaceKey {
             old: rooted(master.clone(), doc),
             master,
@@ -607,7 +618,7 @@ pub fn start(h: &Here) -> Result<Option<String>> {
         return Ok(None);
     }
     let key_id = hex(&random_bytes(8)?);
-    let master = random_bytes(32)?;
+    let master = Zeroizing::new(random_bytes(32)?);
     let (text, raw) = new_recovery()?;
     let mut doc = dict([("format", int(FORMAT)), ("key_id", s(key_id.as_str()))]);
     lock_with_recovery(&mut doc, &master, &text, &raw)?;
@@ -619,7 +630,7 @@ pub fn start(h: &Here) -> Result<Option<String>> {
 pub(crate) fn sealed_for(master: &[u8], raw: &[u8], key_id: &str) -> Result<String> {
     let aad = format!("pytts-backup key {key_id}");
     let kek = hkdf(raw, b"pytts-backup recovery");
-    Ok(b64(&seal(&kek, master, aad.as_bytes())?))
+    Ok(b64(&seal(&*kek, master, aad.as_bytes())?))
 }
 
 fn lock_with_recovery(doc: &mut Py, master: &[u8], text: &str, raw: &[u8]) -> Result<()> {
@@ -634,9 +645,11 @@ pub fn renew_recovery(h: &Here) -> Result<String> {
     let Some((key, mut doc)) = local_place_key(h) else {
         return Err(err("there's no key for the backups yet"));
     };
+    crate::vault_lock::can_renew(h)?;
     let (text, raw) = new_recovery()?;
     lock_with_recovery(&mut doc, &key.master, &text, &raw)?;
     keep_key(h, &key.master, doc, false)?;
+    crate::vault_lock::recovery_renewed(h, &raw)?;
     crate::locked::recovery_changed(h)?;
     Ok(text)
 }
@@ -664,13 +677,41 @@ pub fn recovery_kept(h: &Here) -> Result<()> {
     write_key(h, &dumps(&have))
 }
 
+/// The fewest characters a new passphrase has: what it locks may be tried against guesses for years (as in sync).
+pub const MIN_PASSPHRASE: usize = 12;
+
+pub(crate) fn good_enough(passphrase: &str) -> Result<()> {
+    if passphrase.chars().count() < MIN_PASSPHRASE {
+        return Err(err(format!(
+            "a passphrase is at least {MIN_PASSPHRASE} characters. Four or five words that don't go together are easy to \
+             remember and hard to guess"
+        )));
+    }
+    let kinds: std::collections::HashSet<char> =
+        passphrase.chars().flat_map(char::to_lowercase).collect();
+    if kinds.len() < 5 {
+        return Err(err(
+            "that passphrase is too easy to guess. Try four or five words that don't go together",
+        ));
+    }
+    Ok(())
+}
+
+/// Whether this computer's passphrase was set by a Fusion that made guessing it easier than it is now: setting it again
+/// is enough.
+pub fn old_passphrase(h: &Here) -> bool {
+    local(h).is_some_and(|d| {
+        let doc = at(&d, "doc");
+        at(doc, "passphrase").truthy()
+            && py_int(at(at(doc, "scrypt"), "n")).is_ok_and(|n: i64| n < 1 << SCRYPT_LOG_N)
+    })
+}
+
 /// The first time: a new key, and its recovery key (returned, shown once). Later: the passphrase set or changed (the
 /// old one, or the recovery key, says it's you; a key without a passphrase takes its first); the key and the recovery
 /// key stay.
 pub fn set_passphrase(h: &Here, passphrase: &str, old: &str, recovery: &str) -> Result<Py> {
-    if passphrase.chars().count() < 8 {
-        return Err(err("a passphrase is at least 8 characters"));
-    }
+    good_enough(passphrase)?;
     let shown = match start(h)? {
         None if unshown(h) => Some(renew_recovery(h)?),
         shown => shown,
@@ -2383,7 +2424,7 @@ mod tests {
         let mut doc = key_doc(&[9u8; 32], "k1", "a long passphrase", &raw).unwrap();
         let (second, raw) = new_recovery().unwrap();
         let sealed = seal(
-            &hkdf(&raw, b"pytts-backup recovery"),
+            &*hkdf(&raw, b"pytts-backup recovery"),
             &[9u8; 32],
             b"pytts-backup key k1",
         )
@@ -2398,10 +2439,37 @@ mod tests {
             ("", first.as_str()),
             ("", second.as_str()),
         ] {
-            assert_eq!(unlock_master(&doc, pass, recovery).unwrap(), [9u8; 32]);
+            assert_eq!(*unlock_master(&doc, pass, recovery).unwrap(), [9u8; 32]);
         }
         let (other, _) = new_recovery().unwrap();
         assert!(unlock_master(&doc, "", &other).is_err());
+    }
+
+    #[test]
+    fn a_passphrase_is_hard_to_guess() {
+        for bad in ["elevenchars", "aaaaaaaaaaaaaaaa", "ababababABAB"] {
+            assert!(good_enough(bad).is_err(), "{bad}");
+        }
+        good_enough("correct horse battery").unwrap();
+        // what a new one is made with, and one from before, which still opens
+        let raw = [3u8; 20];
+        let doc = key_doc(&[9; 32], "k1", "a long passphrase", &raw).unwrap();
+        assert_eq!(py_int(at(at(&doc, "scrypt"), "n")).unwrap(), 1 << 17);
+        let mut old = doc.clone();
+        let kek = passphrase_kek("a long passphrase", b"salt", 1 << 15, 8, 1).unwrap();
+        let sealed = seal(&*kek, &[9; 32], b"pytts-backup key k1").unwrap();
+        let how = dict([
+            ("n", int(1 << 15)),
+            ("r", int(8)),
+            ("p", int(1)),
+            ("salt", s(b64(b"salt"))),
+        ]);
+        set(&mut old, "scrypt", how);
+        set(&mut old, "passphrase", s(b64(&sealed)));
+        assert_eq!(
+            *unlock_master(&old, "a long passphrase", "").unwrap(),
+            [9u8; 32]
+        );
     }
 
     #[test]

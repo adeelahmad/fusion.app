@@ -1,0 +1,1 @@
+- **Let other apps ask your library.** A chat app or a script that takes an OpenAI-compatible address can ask Fusion as if it were an AI model, and gets answers with their sources. Each app has its own key, made in **Settings › Apps that ask**; it can ask, and change nothing. Docs: `docs/user/apps-that-ask.md`.

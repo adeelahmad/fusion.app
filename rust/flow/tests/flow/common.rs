@@ -223,6 +223,11 @@ pub struct FakeHost {
     pub events: Mutex<Vec<Value>>,
     /// (flow, resource) pairs a source keeps a flow off (ADR-060).
     pub refused: Mutex<Vec<(String, i64)>>,
+    /// How far ahead of UTC the clock on the wall is, and whether there is nothing to start a schedule for (ADR-205).
+    pub offset: std::sync::atomic::AtomicI64,
+    pub idle: AtomicBool,
+    /// A step whose feature is off (ADR-213).
+    pub off: Mutex<Option<String>>,
 }
 
 impl FakeHost {
@@ -258,6 +263,14 @@ impl Host for FakeHost {
         *self.own.lock().unwrap()
     }
 
+    fn utc_offset(&self, _at: f64) -> i64 {
+        self.offset.load(Ordering::SeqCst)
+    }
+
+    fn worth_starting(&self, _flow: &fusion_flow::Flow) -> bool {
+        !self.idle.load(Ordering::SeqCst)
+    }
+
     fn publish(&self, event: &Value) {
         self.events.lock().unwrap().push(event.clone());
     }
@@ -269,6 +282,10 @@ impl Host for FakeHost {
             .unwrap()
             .iter()
             .any(|(f, r)| f == flow && *r == resource.id)
+    }
+
+    fn off(&self, step: &str) -> Option<String> {
+        (self.off.lock().unwrap().as_deref() == Some(step)).then(|| format!("{step} is off."))
     }
 
     fn as_any(&self) -> &dyn std::any::Any {

@@ -65,6 +65,9 @@ export function AssistantCard() {
       <p className={style({font: 'body-sm', color: 'neutral-subdued', margin: 0})}>
         Whatever the mode, the assistant can’t answer approvals, change budgets, allow plugins or Python code, read secrets or change these settings: those stay yours.
       </p>
+      <p className={style({font: 'body-sm', color: 'neutral-subdued', margin: 0})}>
+        AI apps connected in Settings › MCP have the same actions if you let them. “Ask for everything” holds for them too; in the other modes they still ask before anything that deletes, sends, shares, costs money or changes settings.
+      </p>
       {tools.data && (
         <details>
           <summary className={style({font: 'ui', cursor: 'pointer'})}>{`Its tools: ${tools.data.actions.length} actions, and ${tools.data.routes} routes of the API`}</summary>

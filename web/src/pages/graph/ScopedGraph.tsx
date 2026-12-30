@@ -219,7 +219,7 @@ export function ScopedGraph({scope, refId, height: tall = 520, fill, title, hint
   let savedGroups = !compact && (hasGroups || colorBy !== 'type') ? (
     <>
       <Check checked={colorBy !== 'type'} onChange={v => setColorBy(v ? 'group:0' : 'type')}
-        title="Colour the items by the groups the graph keeps (Graph › Groups)">Saved groups</Check>
+        title="Colour the items by the groups the graph keeps (People › Graph › Groups)">Saved groups</Check>
       {colorBy !== 'type' && (
         <Pills label="Level" small value={colorBy} onChange={setColorBy}
           options={[0, 1, 2, 3].map(l => [`group:${l}`, l === 0 ? 'Top' : `Level ${l + 1}`])} />

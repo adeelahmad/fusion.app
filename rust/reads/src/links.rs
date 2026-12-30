@@ -56,7 +56,7 @@ const fn kind(
 }
 
 /// Everything that can be linked to. `web/src/mention/refs.ts` has the same table.
-const KINDS: [Kind; 15] = [
+const KINDS: [Kind; 18] = [
     kind("m", "/file/", Id::Number, &["/resource/m", "/notes/m"]),
     kind("x", "/resource/x", Id::Number, &["/notes/x"]),
     kind("v", "/graph/node/v", Id::Number, &["/notes/v"]),
@@ -70,10 +70,16 @@ const KINDS: [Kind; 15] = [
     kind("todo:", "/todos/", Id::Number, &[]),
     // someone's birthday, or another day to remember (ADR-193)
     kind("date:", "/birthdays/", Id::Number, &[]),
+    // a company in the contacts; a person's contact is the person (ADR-203)
+    kind("contact:", "/contacts/k", Id::Number, &[]),
     // an email that isn't a file of its own; one that is, is that file (ADR-196)
     kind("mail:", "/inbox?id=", Id::Number, &[]),
     // (ADR-194)
     kind("folder:", "/files?folder=", Id::Number, &[]),
+    // (ADR-220)
+    kind("chat:", "/chats/", Id::Number, &[]),
+    // an event of a calendar, by the short of its own name everywhere (ADR-202)
+    kind("event:", "/calendar?event=", Id::Words, &[]),
     // a link of the graph: a page of notes can name it, but it opens nothing
     kind("r", "", Id::Number, &[]),
 ];
@@ -217,7 +223,7 @@ struct Written {
     sql: &'static str,
 }
 
-const WRITTEN: [Written; 13] = [
+const WRITTEN: [Written; 14] = [
     // (a caption: a video's own, or what the person set on a picture)
     Written {
         what: "caption",
@@ -286,6 +292,12 @@ const WRITTEN: [Written; 13] = [
         what: "note",
         needs: &["person_dates"],
         sql: "SELECT 'date:' || id AS ref, NULL AS href, note AS text, 0 AS at FROM person_dates",
+    },
+    Written {
+        what: "event",
+        needs: &["calendar_events"],
+        sql: "SELECT 'event:' || id AS ref, '/calendar?day=' || day || '&event=' || id AS href, notes AS text, \
+              start AS at FROM calendar_events",
     },
     // (what was sent has the name alone; what was written, kept here, has the link)
     Written {
@@ -474,6 +486,21 @@ pub(crate) fn names(st: &Store, refs: &[String], out: &mut IndexMap<String, Py>)
         }
         let href = path_of(r).unwrap_or_default();
         match k.prefix {
+            "event:" => {
+                let row = if table(st, "calendar_events")? {
+                    db::one(
+                        st,
+                        "SELECT title FROM calendar_events WHERE id = ?",
+                        &[s(id)],
+                    )?
+                } else {
+                    None
+                };
+                if let Some(e) = row {
+                    let name = crate::pages::plain(&str_or_empty(at(&e, "title")));
+                    out.insert(r.clone(), named(r, "event", s(name), href));
+                }
+            }
             "tag:" | "flow:" | "day:" => {
                 let what = match k.prefix {
                     "tag:" => "tag",
@@ -513,10 +540,22 @@ pub(crate) fn names(st: &Store, refs: &[String], out: &mut IndexMap<String, Py>)
              LEFT JOIN voices v ON v.id = d.voice_id WHERE d.id",
         ),
         (
+            "contact:",
+            "contact_cards",
+            "contact",
+            "SELECT id, name FROM contact_cards WHERE gone IS NULL AND id",
+        ),
+        (
             "mail:",
             "mail_inbox",
             "mail",
             "SELECT id, COALESCE(NULLIF(subject, ''), 'Email with no subject') AS name FROM mail_inbox WHERE id",
+        ),
+        (
+            "chat:",
+            "chats",
+            "chat",
+            "SELECT id, COALESCE(NULLIF(title, ''), 'A chat') AS name FROM chats WHERE id",
         ),
         (
             "folder:",

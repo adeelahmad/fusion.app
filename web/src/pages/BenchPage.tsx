@@ -387,7 +387,7 @@ function PrepareSection({slug, x, act, busy, job}: Acts) {
       description="Real conversations are masked on the way in (names from your people, emails, numbers). Simulated customers get goals from the agent's own instructions and tools; risky cases probe what should never happen. Tools answer from your mock data only.">
       <ButtonGroup>
         <Button variant="secondary" isPending={busy === 'ask'} onPress={() => act('ask', () => post(`/api/bench/${slug}/import`, {from: 'ask', limit: 50}),
-          r => `Imported ${r.added} Ask conversations (masked)${r.skipped ? `; ${r.skipped} had no reply` : ''}`)}><Text>Import my Ask chats</Text></Button>
+          r => `Imported ${r.added} chats (masked)${r.skipped ? `; ${r.skipped} had no reply` : ''}`)}><Text>Import my chats</Text></Button>
         <Button variant="secondary" isPending={busy === 'coverage'} onPress={() => job('coverage')}><Text>Compare synthetic with real</Text></Button>
       </ButtonGroup>
       <TextArea label="Or paste conversations (one JSON a line: {&quot;turns&quot;: [{&quot;role&quot;: &quot;user&quot;, &quot;content&quot;: …}, …]})" value={jsonl} onChange={setJsonl} styles={style({width: '100%'})} />

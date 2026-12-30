@@ -122,6 +122,11 @@ CREATE INDEX IF NOT EXISTS mail_inbox_unread ON mail_inbox(seen) WHERE seen = 0;
 CREATE INDEX IF NOT EXISTS mail_inbox_words ON mail_inbox(indexed) WHERE indexed IS NULL;
 "#;
 
+const V10: &str = r#"
+CREATE INDEX IF NOT EXISTS mail_inbox_nudge ON mail_inbox(nudge) WHERE nudge IS NOT NULL;
+CREATE INDEX IF NOT EXISTS mail_inbox_muted ON mail_inbox(thread) WHERE muted = 1;
+"#;
+
 const STEPS: &[SchemaStep] = &[
     SchemaStep {
         version: 1,
@@ -165,12 +170,25 @@ const STEPS: &[SchemaStep] = &[
         sql: "",
         tolerate: false,
     },
+    // (ADR-204: columns; the index of the few that have one comes once they're there)
+    SchemaStep {
+        version: 9,
+        sql: "",
+        tolerate: false,
+    },
+    SchemaStep {
+        version: 10,
+        sql: V10,
+        tolerate: false,
+    },
 ];
 
 /// v3: when the user said to leave a held-back message out (To review stops asking about it). v4: its thread. v6: read
 /// (NULL: from before this was kept, so read), starred, back in the Inbox at, its first words, who it's to, when it
 /// left the server, and whether its words are in `mail_words`. v8: whether it's important (NULL: not looked at yet), why
 /// (a JSON list, in plain words) and who said so: `rules`, `you`, or `again` (the rules changed: to be looked at again).
+/// v9: muted (its conversation's answers skip the inbox), looked at by the rules at, back in the inbox when nobody has
+/// answered by, and the code in it to type somewhere; on a draft, how many days to wait for an answer.
 const COLUMNS: &[Column] = &[
     (3, "mail_inbox", "left_out", "REAL"),
     (4, "mail_inbox", "thread", "INTEGER"),
@@ -184,6 +202,11 @@ const COLUMNS: &[Column] = &[
     (8, "mail_inbox", "important", "INTEGER"),
     (8, "mail_inbox", "important_why", "TEXT"),
     (8, "mail_inbox", "important_by", "TEXT"),
+    (9, "mail_inbox", "muted", "INTEGER"),
+    (9, "mail_inbox", "ruled", "REAL"),
+    (9, "mail_inbox", "nudge", "REAL"),
+    (9, "mail_inbox", "code", "TEXT"),
+    (9, "mail_drafts", "remind", "INTEGER"),
 ];
 
 pub const SCHEMA: Schema = Schema {

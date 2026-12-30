@@ -74,11 +74,13 @@ stateDiagram-v2
 
 *A merge is recorded row by row, so it can always be taken back.*
 
-## What Fusion never infers
+## What Fusion guesses, and what it never does
 
-No new node reads emotion, age, gender or any other personal trait from a face or a voice. Gaze says where a face is
-looking, never who it is. The SenseVoice line tags that the original audio pipeline already had (an emotion estimate
-per transcript line, from the voice) stay as they were; see [Mood](../user/mood.md).
+Fusion guesses two things about people from their faces and voices: gender, and how they look or sound (happy, sad, angry). Each is a
+guess by a small model on this computer. It says "not confirmed yet" until you answer, and both can be
+[switched off](../user/to-review.md#gender-and-feelings).
+
+It never guesses age, origin, health, beliefs or any other personal trait. Gaze says where a face is looking, never who it is.
 
 !!! video "Video coming: Name a person from a voice and a face (90 s)"
     Shows: naming a speaker on a recording, Sounds like them on the person's page, turning on face recognition,

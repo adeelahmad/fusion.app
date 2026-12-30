@@ -46,6 +46,10 @@ fusion-facts = { path = "../facts" }
 fusion-catchup = { path = "../catchup" }
 # people.papers: whose document it is, and what it says (ADR-148)
 fusion-papers = { path = "../papers" }
+# people.look, people.sound: whether the person switched those guesses off (ADR-222)
+fusion-confirm = { path = "../confirm" }
+# text.dates: the dates a text says
+regex = "1"
 # math.expr: expressions over a node's inputs (11.3 is the last MIT release; 12 and later are AGPL)
 evalexpr = "=11.3.1"
 # today's date for math.expr and the budgets

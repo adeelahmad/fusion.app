@@ -5,7 +5,7 @@ license = "MIT"
 edition = "2024"
 rust-version = "1.97"
 publish = false
-description = "Calendars read into Fusion (ADR-201): iCalendar from an address (Google, iCloud, Outlook), a file or an invitation in email, and events of the owner's own; repeats and time zones worked out on this computer; files in the home, no tables"
+description = "The owner's calendars (ADR-201, ADR-202): kept in step over CalDAV, read from an address (Google, iCloud, Outlook), a file or an invitation in email, and events of their own; repeats and time zones worked out on this computer; files in the home, no tables"
 
 [dependencies]
 # iCalendar read, repeats worked out, Outlook's and VTIMEZONE's time zones named (Apache-2.0 OR MIT, pure Rust)
@@ -23,6 +23,8 @@ fusion-config = { path = "../config" }
 fusion-catalogue = { path = "../catalogue", features = ["bundled"] }
 fusion-reads = { path = "../reads" }
 fusion-crypt = { path = "../crypt" }
+# CalDAV, and the accounts it's signed in with
+fusion-dav = { path = "../dav" }
 
 [lints.clippy]
 all = { level = "warn", priority = -1 }

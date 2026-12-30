@@ -14,6 +14,7 @@
 
 #![deny(unsafe_code)] // (but cloudflared's job object on Windows: kernel32's C API only)
 
+pub mod actions;
 pub mod app_api;
 pub mod cloudflare_api;
 pub mod cloudflared;
@@ -42,7 +43,7 @@ use crate::quick::{QuickConnector, QuickEvent, QuickReport};
 use crate::settings::{Connector as ConnectorKind, Files, McpSettings, SecretStore, TunnelMode};
 
 /// The API's routes for the settings page, behind the app's own sign-in.
-pub const ROUTES: [&str; 12] = [
+pub const ROUTES: [&str; 13] = [
     "GET /api/remote-app",
     "PUT /api/remote-app",
     "POST /api/remote-app/signout",
@@ -54,6 +55,7 @@ pub const ROUTES: [&str; 12] = [
     "POST /api/mcp/quick/stop",
     "POST /api/mcp/named/retry",
     "POST /api/mcp/oauth/answer",
+    "POST /api/mcp/oauth/act",
     "POST /api/mcp/oauth/disconnect",
 ];
 
@@ -72,6 +74,8 @@ pub struct Setup {
     pub api_base: String,
     /// The recordings' tools (Ask's, from the app); None: only the tools that ask the app's API.
     pub recordings: Option<Arc<dyn tools::RecordingTools>>,
+    /// Fusion's named actions, done under the owner's permissions (the app's, ADR-223); None: no action tools.
+    pub actions: Option<Arc<dyn actions::AppActions>>,
     pub version: String,
     pub log: Log,
     pub find: Finder,
@@ -189,7 +193,8 @@ impl Mcp {
             app,
             links: std::sync::atomic::AtomicBool::new(false),
             files,
-            tools: tools::Tools::new(api, &setup.version, setup.recordings),
+            tools: tools::Tools::new(api, &setup.version, setup.recordings)
+                .with_actions(setup.actions),
             gate,
             log: setup.log,
             find: setup.find,
@@ -730,6 +735,16 @@ impl Mcp {
         let request = body["request"].as_str().ok_or("request: text")?;
         let allow = body["allow"].as_bool().ok_or("allow: true or false")?;
         o.answer(request, allow)?;
+        Ok(self.view().await)
+    }
+
+    /// Let an OAuth connection do things in Fusion, or only read (`{"id": grant id, "on": bool}`).
+    pub async fn oauth_act(&self, body: &Value) -> Result<Value, String> {
+        let o = self.gate.oauth().ok_or("OAuth is off")?;
+        o.let_act(
+            body["id"].as_str().ok_or("id: text")?,
+            body["on"].as_bool().ok_or("on: true or false")?,
+        )?;
         Ok(self.view().await)
     }
 

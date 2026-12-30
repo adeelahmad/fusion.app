@@ -129,7 +129,7 @@ def from_rust(routes):
     # (and search over every kind of file, which has no page yet: ADR-141)
     for f in [*files(ROOT / "rust" / "app" / "src", "*.rs"), ROOT / "rust" / "steps" / "src" / "finder" / "mod.rs",
               ROOT / "rust" / "papers" / "src" / "api.rs", ROOT / "rust" / "noticed" / "src" / "api.rs",
-              ROOT / "rust" / "todos" / "src" / "api.rs"]:
+              ROOT / "rust" / "todos" / "src" / "api.rs", ROOT / "rust" / "export" / "src" / "api.rs"]:
         text = f.read_text(encoding="utf-8", errors="replace")
         for block in re.findall(r"pub const ROUTES: \[&str; \d+\] = \[(.*?)\];", text, re.S):
             for r in re.findall(r'"([A-Z]+) (/api/[^"]+)"', block):
@@ -233,6 +233,8 @@ def pages():
             before = out.setdefault(href, {"href": href, "label": label, "also": "", "about": about, "words": words})
             if before["label"] != label and not before["also"]:  # (a place's first page has a name of its own)
                 before["also"], before["words"] = label, " ".join(x for x in [before["words"], words] if x)
+            elif before["label"] == label and words and words != before["words"]:  # (or the place's own name)
+                before["words"] = " ".join(x for x in [before["words"], words] if x)
 
     def cans(b):
         m = re.search(r"can:\s*\[(.*?)\]", b, re.S)
@@ -242,6 +244,8 @@ def pages():
     for m in re.finditer(r"\{(?:id: '\w+', )?href: '", text):
         b = block(text, m.start())
         head = b.split("groups:")[0]
+        if field(head, "opens"):  # (a line that only leads to another place, which has its own)
+            continue
         put(field(head, "href"), field(head, "label"), field(head, "about"), cans(head), "")
     text = (ROOT / "web/src/settings/topics.ts").read_text(encoding="utf-8")
     text = text[text.index("export const TOPICS"):]

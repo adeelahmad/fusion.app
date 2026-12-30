@@ -16,6 +16,7 @@ import {FieldInput, Ref} from '../fields/fields';
 import {clock, date, plural, size} from '../format';
 import {keep, kept} from '../kept';
 import {Act, Beside, CardHead, Facts} from '../place/parts';
+import {Track, usePlayer} from '../player';
 import {navigate, setParams, useLocation} from '../router';
 import {DetailsPanel} from '../search/DetailsPanel';
 import {metaOf, TYPE} from '../search/model';
@@ -28,6 +29,7 @@ import {Line} from '../shell/icons';
 import {MenuButton, Pills, PopButton} from '../ui/fusion';
 import {AddThings} from './AddThings';
 import {AddTo} from './AddTo';
+import {clipTrack, lengthOf} from './clips';
 import {ColumnForm} from './ColumnForm';
 import {asField, attempt, Column, countWords, Filter, groupWords, KINDS, Look, PLAIN, SHOWS, SORTS, Thing, Things as Data, valueWords, View} from './model';
 import '../library/library.css';
@@ -333,6 +335,7 @@ export function Things({id, name, since, onChanged}: {id: number; name: string; 
     }
   };
 
+  let player = usePlayer();
   let [picked, setPicked] = useState<Set<string>>(new Set());
   let [about, setAbout] = useState<string | null>(null);
   let [dialog, setDialog] = useState<{what: 'add'} | {what: 'column'; column: Column | null} | {what: 'collect' | 'tag' | 'run'; refs: string[]; title: string} | null>(null);
@@ -446,6 +449,10 @@ export function Things({id, name, since, onChanged}: {id: number; name: string; 
   let chips = (x: Thing) => shown.map(c => ({c, w: valueWords(c, x.values[c.name], links)})).filter(v => v.w && `field:${v.c.name}` !== group).slice(0, 4);
   let current = (x: Thing) => (x.ref === about ? true : undefined);
   let meta = (x: Thing) => (isFile(x) ? metaOf(x) : [TYPE[x.type]?.label, x.description].filter(Boolean).join(', '));
+
+  // what's shown that plays, one after the other: recordings and clips, in this order
+  let plays: Track[] = items.flatMap(x => (x.clip ? [clipTrack(x.clip)]
+    : x.ref[0] === 'm' && (x.type === 'recording' || x.type === 'video') ? [{id: Number(x.ref.slice(1)), name: x.name || x.title, duration: x.duration}] : []));
 
   let list = (l: Thing[]) => (
     <ul className="fu-things">
@@ -646,6 +653,7 @@ export function Things({id, name, since, onChanged}: {id: number; name: string; 
         </div>
         <div className="fu-kindrow">
           <Act icon="add" main onPress={() => setDialog({what: 'add'})}>Add</Act>
+          {plays.length > 0 && <Act icon="play" onPress={() => player.playAll(plays)}>Play all</Act>}
           <Act icon="note" onPress={() => void write()}>New note</Act>
           {d && Object.keys(d.counts).length > 1 && <div className="fu-kinds" role="group" aria-label="Kinds">
             {KINDS.filter(([k]) => d!.counts[k]).map(([k, label]) => (
@@ -743,6 +751,20 @@ function ColumnMenu({c, onAction}: {c: Column; onAction: (k: string) => void}) {
 /** What isn't a file: what it is, and for a collection what's inside. */
 function OtherThing({t}: {t: Thing}) {
   let inside = useApi<Data>(t.type === 'collection' ? `/api/collections/${t.ref.slice(1)}/things?per=8` : null);
+  let player = usePlayer();
+  if (t.clip) {
+    let on = player.track?.clip?.id === t.clip.id;
+    let playing = on && player.playing;
+    return (
+      <>
+        <CardHead type="Clip" title={t.title} meta={t.clip.note}>
+          <Act icon={playing ? 'pause' : 'play'} main onPress={() => (on ? player.toggle() : player.play(clipTrack(t.clip!)))}>{playing ? 'Pause' : 'Play'}</Act>
+          <Act icon="go" href={t.href}>Open the recording</Act>
+        </CardHead>
+        <Facts rows={[['Length', lengthOf(t.clip)], ['From', t.clip.recording], ['At', clock(t.clip.t0)], ['Added', t.at ? date(t.at) : '']]} />
+      </>
+    );
+  }
   return (
     <>
       <CardHead type={TYPE[t.type]?.label} title={t.title} meta={t.description || (inside.data ? countWords(inside.data.counts) || 'Nothing in it yet' : '')}>

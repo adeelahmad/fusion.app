@@ -1,0 +1,1 @@
+- **A document that changes is read again.** Fusion read a document once: edit the file afterwards and its words, names and search results stayed as they were. Now every workflow that took the file takes it again once it's been left alone for a moment.

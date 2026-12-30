@@ -1,0 +1,17 @@
+.fu-appnote { padding: 14px 18px; margin: 0 0 24px; border-radius: 14px; background: var(--fu-fill); line-height: 1.5; max-width: 70ch; }
+.fu-appnote p { margin: 0 0 12px; }
+.fu-appask { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; align-items: start; max-width: 780px; margin: 0 0 32px; }
+.fu-appask > button { margin-top: 26px; min-height: 40px; }
+.fu-apptry { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; }
+.fu-appnow { margin: 0 0 32px; padding: 18px 20px; border: 1px solid var(--fu-line); border-radius: 18px; }
+.fu-appnow header { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.fu-appnow h2 { flex: 1 1 240px; margin: 0; font: 600 1.125rem/1.4 var(--fu-font); overflow-wrap: anywhere; }
+.fu-appsteps { margin: 12px 0 0; padding-inline-start: 24px; line-height: 1.6; color: var(--fu-ink-2); overflow-wrap: anywhere; }
+.fu-appsteps li[data-failed] span { display: block; font-size: .875rem; }
+.fu-appsays { margin: 12px 0 0; line-height: 1.5; overflow-wrap: anywhere; }
+.fu-appquestion { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--fu-line); }
+.fu-appquestion p { flex: 1 1 100%; margin: 0; font-weight: 600; }
+@media (max-width: 600px) {
+  .fu-appask { grid-template-columns: minmax(0, 1fr); }
+  .fu-appask > button { margin-top: 0; }
+}

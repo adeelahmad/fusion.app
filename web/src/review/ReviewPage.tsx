@@ -6,13 +6,17 @@ import {ButtonGroup} from '@react-spectrum/s2/ButtonGroup';
 import {ComboBox, ComboBoxItem} from '@react-spectrum/s2/ComboBox';
 import {Content, Dialog, DialogContainer, Heading} from '@react-spectrum/s2/Dialog';
 import {SearchField} from '@react-spectrum/s2/SearchField';
+import {Switch} from '@react-spectrum/s2/Switch';
 import {ToastQueue} from '@react-spectrum/s2/Toast';
 import {style} from '@react-spectrum/s2/style' with {type: 'macro'};
-import {get, post, qs} from '../api';
+import {post, useApi} from '../api';
 import {plural} from '../format';
 import {Loading} from '../components/Page';
 import {fileInto} from '../pages/HomesPage';
 import {classify} from '../pages/KindsPage';
+import {Crop} from '../found/Crop';
+import '../found/found.css';
+import {FoundSettings, OLDER, settled, Settled, undo as undoFound} from '../found/model';
 import {PaperForm} from '../people/PaperCard';
 import {file as filePaper, fileAll, filedAs, whose} from '../people/paperwork';
 import {usePlayer} from '../player';
@@ -41,7 +45,9 @@ function said(text: string, undo?: () => Promise<unknown>, after?: () => void) {
 function Lead({item}: {item: Item}) {
   let player = usePlayer();
   let [gone, setGone] = useState(false);
-  let [track, setTrack] = useState<number | null>(null);
+  if (item.ask.do === 'found' && item.image && !gone) {
+    return <Crop src={item.image} box={item.box || null} size={128} alt="" onGone={() => setGone(true)} />;
+  }
   if (item.image && !gone) {
     return <img className="fu-askpic" src={item.image} alt="" loading="lazy" onError={() => setGone(true)} />;
   }
@@ -49,30 +55,12 @@ function Lead({item}: {item: Item}) {
   if (!p) {
     return <span className="fu-rowicon" aria-hidden><Line name={item.icon} size={22} /></span>;
   }
-  let id = 'id' in p ? p.id : track;
-  let on = id != null && player.track?.id === id && player.playing;
-  let listen = async () => {
+  let on = player.track?.id === p.id && player.playing;
+  let listen = () => {
     if (on) {
       player.pause();
-      return;
-    }
-    if ('id' in p!) {
-      player.play({id: p!.id, name: p!.name, duration: p!.duration}, Math.max(0, p!.at - 0.5));
-      return;
-    }
-    // where this voice talks longest
-    try {
-      let name = (p as {voice: string}).voice;
-      let [speakers, clips] = await Promise.all([get<any[]>(`/api/speakers${qs({voice: name})}`), get(`/api/voices/${encodeURIComponent(name)}/clips`)]);
-      let best = speakers.filter(s => clips.clips[s.id]).sort((a, b) => (b.seconds || 0) - (a.seconds || 0))[0];
-      if (!best) {
-        ToastQueue.info('There is no clip of this voice to play', {timeout: 4000});
-        return;
-      }
-      setTrack(best.media_id);
-      player.play({id: best.media_id, name: best.file || best.name || name}, Math.max(0, clips.clips[best.id].t0 - 0.5));
-    } catch (e) {
-      oops(e);
+    } else {
+      player.play({id: p.id, name: p.name, duration: p.duration}, Math.max(0, p.at - 0.5));
     }
   };
   return (
@@ -82,10 +70,10 @@ function Lead({item}: {item: Item}) {
   );
 }
 
-type Asking = {item: Item; what: 'name' | 'home' | 'kind' | 'paper'} | {what: 'sure'};
+type Asking = {item: Item; what: 'home' | 'kind' | 'paper' | 'other'} | {what: 'sure'};
 
 /** Picks a name, a home or a kind; a name can be a new one. */
-function Pick({title, label, options, free, onPick}: {title: string; label: string; options: {id: number; name: string}[]; free?: boolean; onPick: (o: {id: number | null; name: string}) => Promise<void>}) {
+function Pick({title, label, options, free, hint, onPick}: {title: string; label: string; hint?: string; options: {id: number; name: string}[]; free?: boolean; onPick: (o: {id: number | null; name: string}) => Promise<void>}) {
   let [text, setText] = useState('');
   let [id, setId] = useState<number | null>(null);
   let [busy, setBusy] = useState(false);
@@ -111,7 +99,7 @@ function Pick({title, label, options, free, onPick}: {title: string; label: stri
                 }
               }}>
                 <ComboBox label={label} autoFocus allowsCustomValue={free} inputValue={text} menuTrigger="focus" styles={style({width: 'full'})}
-                  description={free ? 'Pick someone you named before, or type a new name.' : undefined}
+                  description={free ? hint || 'Pick someone you named before, or type a new name.' : undefined}
                   onInputChange={v => {
                     setText(v);
                     setId(null);
@@ -177,18 +165,22 @@ function useAnswers(only?: Part) {
       setBusy(null);
     }
   };
-  let name = async (item: Item, who: string) => {
-    let a = item.ask;
-    if (a.do === 'voice') {
-      await act(item, () => post(`/api/voices/${encodeURIComponent(a.name)}/rename`, {to: who}), `That voice is ${who} now`);
-    } else if (a.do === 'face') {
-      await act(item, () => post('/api/faces/name', {group: a.group, name: who}), `That face is ${who} now`);
-    } else if (a.do === 'isVoice') {
-      let is = a.is;
-      await act(item, () => a.flow ? post(`/api/voices/${encodeURIComponent(who)}/prints`, is) : post('/api/speakers/name', {...is, name: who}), `It's ${who}`,
-        a.flow ? undefined : () => a.was ? post('/api/speakers/name', {...is, name: a.was}) : post('/api/speakers/unname', is));
-    } else if (a.do === 'isFace') {
-      await act(item, () => post('/api/faces/name', {prints: [a.print], name: who}), `It's ${who}`);
+  // one answer about what models found settles every find like it, so the message says how many
+  let tell = async (item: Item, text: string, body: {answer: string; value?: string}) => {
+    if (item.ask.do !== 'found') {
+      return;
+    }
+    let q = item.ask.q;
+    setBusy(item.key);
+    try {
+      let s = await post<Settled>(`/api/questions/${q.id}/answer`, {...body, find: q.clip.find, via: 'page'});
+      hide(item.key, true);
+      said(settled(text, s), () => undoFound(s), () => hide(item.key, false));
+      reload();
+    } catch (e) {
+      oops(e);
+    } finally {
+      setBusy(null);
     }
   };
 
@@ -198,21 +190,6 @@ function useAnswers(only?: Part) {
     let yes = (label: string, onPress: () => void) => <Btn key="y" primary disabled={off} label={`${label}: ${item.question} ${item.detail}`} onPress={onPress}>{label}</Btn>;
     let no = (label: string, onPress: () => void) => <Btn key={label} disabled={off} label={`${label}: ${item.question} ${item.detail}`} onPress={onPress}>{label}</Btn>;
     switch (a.do) {
-      case 'voice':
-      case 'face':
-        return [yes('Type a name', () => setAsking({item, what: 'name'}))];
-      case 'isVoice': {
-        let enc = encodeURIComponent(a.person);
-        return [yes('Yes', () => name(item, a.person)),
-          no('No', () => act(item, () => post(`/api/voices/${enc}/reject`, a.is), `Not ${a.person}: you won't be asked again`, () => post(`/api/voices/${enc}/unreject`, a.is))),
-          no('Someone else', () => setAsking({item, what: 'name'}))];
-      }
-      case 'isFace': {
-        let body = {prints: [a.print], name: a.person};
-        return [yes('Yes', () => name(item, a.person)),
-          no('No', () => act(item, () => post('/api/faces/reject', body), `Not ${a.person}: you won't be asked again`, () => post('/api/faces/unreject', body))),
-          no('Someone else', () => setAsking({item, what: 'name'}))];
-      }
       case 'home':
         return [yes(a.guess.name, () => file(item, a.guess)), no('Choose', () => setAsking({item, what: 'home'}))];
       case 'kind':
@@ -238,6 +215,18 @@ function useAnswers(only?: Part) {
         let undo = () => post('/api/graph/duplicates/undo');
         return [yes('Merge', () => act(item, () => post(`/api/graph/duplicates/${a.a}/${a.b}`, {action: 'same', keep: a.keep}), `Merged into ${a.name}`, undo)),
           no('Not the same', () => act(item, () => post(`/api/graph/duplicates/${a.a}/${a.b}`, {action: 'different'}), 'Kept apart: you won\'t be asked again', undo))];
+      }
+      case 'found': {
+        let {ask, guess, topic} = a.q;
+        let later = no('Not sure', () => tell(item, 'Asked again later', {answer: 'unsure'}));
+        let other = (label: string) => no(label, () => setAsking({item, what: 'other'}));
+        if (guess == null) {
+          return [yes('Type a name', () => setAsking({item, what: 'other'})), later];
+        }
+        let words = ask === 'link' || ['facts', 'questions', 'descriptions', 'dates'].includes(topic);
+        return [yes('Yes', () => tell(item, words ? 'Confirmed' : `Confirmed: ${guess}`, {answer: 'yes'})),
+          no('No', () => tell(item, words ? 'Marked as wrong' : `Not ${guess}`, {answer: 'no'})),
+          ...(words ? [] : [other(ask === 'person' ? 'Someone else' : 'Something else')]), later];
       }
       default:
         return [yes(a.label, () => navigate(item.href))];
@@ -271,9 +260,13 @@ function useAnswers(only?: Part) {
         </AlertDialog>
       )}
       {asking && asking.what === 'paper' && asking.item.ask.do === 'paper' && <PaperForm target={asking.item.ask.paper.ref} onDone={reload} />}
-      {asking && asking.what === 'name' && (
-        <Pick title={asking.item.question} label="Name" free options={(data?.people || []).map((name, id) => ({id, name}))} onPick={o => name(asking.item, o.name)} />
-      )}
+      {asking && asking.what === 'other' && asking.item.ask.do === 'found' && (asking.item.ask.q.topic === 'people' ? (
+        <Pick title={asking.item.ask.q.ask === 'voice' ? asking.item.question : 'Who is this?'} label="Name" free options={(data?.people || []).map((name, id) => ({id, name}))}
+          onPick={o => tell(asking.item, `It's ${o.name}`, {answer: 'other', value: o.name})} />
+      ) : (
+        <Pick title="What is it?" label="What it is" free hint={asking.item.ask.q.ask === 'name' ? 'Pick what it is, or type the right name.' : 'Pick one Fusion knows, or type your own.'}
+          options={asking.item.ask.q.others.map((name, id) => ({id, name}))} onPick={o => tell(asking.item, `It's ${o.name}`, {answer: 'other', value: o.name})} />
+      ))}
       {asking && (asking.what === 'home' || asking.what === 'kind') && (
         <Pick title={asking.item.question} label={asking.what === 'home' ? 'Home' : 'Kind'} options={(asking.what === 'home' ? data?.homes : data?.kinds) || []}
           onPick={o => file(asking.item, {id: o.id!, name: o.name})} />
@@ -323,6 +316,35 @@ export function Waiting({part, title, most = 3, onAnswered}: {part: Part; title:
   );
 }
 
+/** Above what models found: older files looked at too, and gender and feelings switched off. */
+function FoundHead() {
+  let {data: on, reload} = useApi<FoundSettings>('/api/questions/settings');
+  let [busy, setBusy] = useState(false);
+  let set = (change: Partial<FoundSettings>) => post('/api/questions/settings', change).then(reload, oops);
+  let older = async () => {
+    setBusy(true);
+    try {
+      for (let f of OLDER) {
+        await post(`/api/flows/${f}/runs`, {scope: {by: 'all'}, backfill: true});
+      }
+      ToastQueue.info('Looking at your older files in the background. Questions come up here as it goes.', {timeout: 6000});
+    } catch (e) {
+      setBusy(false);
+      oops(e);
+    }
+  };
+  return (
+    <section className="fu-foundhead" aria-label="What Fusion looks for">
+      <p>Models on this computer look at new files and guess. The most common guess comes first, and one answer settles the same guess in every file.</p>
+      <div>
+        <Btn disabled={busy} onPress={older}>Look at older files</Btn>
+        {on && <Switch isSelected={on.gender} onChange={gender => set({gender})}>Guess men’s and women’s faces and voices</Switch>}
+        {on && <Switch isSelected={on.feelings} onChange={feelings => set({feelings})}>Guess feelings</Switch>}
+      </div>
+    </section>
+  );
+}
+
 export default function ReviewPage() {
   let {params} = useLocation();
   let part = (PARTS.find(([p]) => p === params.get('part'))?.[0] || null) as Part | null;
@@ -350,13 +372,14 @@ export default function ReviewPage() {
         {link(null, 'Everything', total)}
         {PARTS.filter(([p]) => count(p) > 0 || p === part).map(([p, label]) => link(p, label, count(p)))}
       </nav>
+      {part === 'found' && <FoundHead />}
       <section aria-label={part ? PARTS.find(([p]) => p === part)![1] : 'Everything waiting'} className="fu-asks">
         {!data && <Loading />}
         {data && !!data.missing.length && <p className="fu-findnote">{`Couldn't read ${data.missing.join(', ')}, so what waits there isn't here.`}</p>}
         {data && !shown.length && (
           <div className="fu-findnone">
             <p><b>{q.trim() ? `Nothing waiting has “${q.trim()}” in it.` : 'Nothing is waiting for you.'}</b></p>
-            {!q.trim() && <p>Names, homes, email and approvals show up here when Fusion needs your answer.</p>}
+            {!q.trim() && <p>Names, homes, email, approvals and what Fusion found in your files show up here when Fusion needs your answer.</p>}
           </div>
         )}
         <ul>

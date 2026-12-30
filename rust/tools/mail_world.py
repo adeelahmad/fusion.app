@@ -98,6 +98,7 @@ def fill(m, plenty=False):
     if "Garden" in m.folders:
         p("Garden", mail("beds", FOO, ME, "Raised beds", "Two by one metre is the size to go for.", 24 * 20), seen=True)
     if plenty:
+        p("INBOX", mail("code", "Example Bank <no-reply@bank.example>", ME, "Your sign-in code", "Your verification code is 482 913. It works for 10 minutes.", 0.1))
         more = [("Foo Baker <foo@example.org>", "Lentils: the recipe", "Brown the onions for longer than you think.", 31, True), ("City Library <library@city.example.org>", "A book you asked for is here", "It is kept for you until 9 January.", 33, False),
                 ("Bar Miller <bar@example.org>", "Keys", "I'll leave the keys with the neighbour at number 3.", 35, True), ("Bike Works <hello@bikes.example.com>", "Your bike is ready", "New chain, new brake pads. We are open until 18:00.", 48, True),
                 ("Foo Baker <foo@example.org>", "Trains on the 3rd", "There is one at 10:15 and one at 11:45.", 55, True), ("Orchard School <office@school.example.org>", "Uniform shop", "Open on Tuesday from 15:00.", 70, True),

@@ -10,8 +10,11 @@ catalogue snapshots in your storage, are locked as soon as backups are set up.
 
 - what Fusion makes from your files: video frames, thumbnails, page images, face pictures and email attachments;
 - things you had Fusion make for you, and packages made to share;
-- the email it archives, your calendars, datasets, and models you taught;
+- the email it archives, your calendars, what your agents did, datasets, and models you taught;
 - the pictures and long texts of the clipboard history;
+- messages and files from your Mattermost channels, and the tables you send to the Data page;
+- your dictionary, the sites you follow, saved questions about your data, the list of important emails, labels, what
+  webhooks brought in, and files you attached to a chat;
 - posters, and copies of recordings and videos made for the browser;
 - logs, but for the ones being written.
 
@@ -27,12 +30,18 @@ page first: what you save is an ordinary file.
 
 - your own recordings, photos and documents, and the transcript files beside them. They stay ordinary files that open in any
   app. Move the private ones to the [vault](#the-vault);
-- copies of your own recordings that Fusion fetched from a cloud drive (`remote_cache`) or took in for you (`inbox`, `added`, `capture`, `data`);
+- your files in Fusion's own folder: what you added and your notes (`added`), what you recorded (`capture`) and what your other computers
+  sent (`inbox`). So are copies of recordings fetched from a cloud drive (`remote_cache`), and recordings somebody sent in Mattermost;
+- a SQLite file over 1 GB sent to the Data page;
 - exports you asked for (`exports`), and what's in Label Studio and OpenRefine, which are other programs;
 - a training's folder while it runs. It's locked when the training ends;
+- the articles of the sites you follow, and email and calendar settings (not their passwords, which are with the other secrets);
+- files attached to a chat, while Fusion's AI runs commands on them. They're locked again when it's done;
 - the logs Fusion writes, until it closes. After a crash they stay readable until Fusion is opened and closed again;
 - settings, flows, and models from the internet;
 - names and sizes: someone with the disk sees what the files are called, and how large they are.
+
+Passwords for sites and apps aren't kept here at all: they stay in [your own password manager](passwords.md).
 
 To protect the rest too, also when you [move Fusion to a drive you carry](home-folder.md), turn on your system's disk
 encryption (FileVault, BitLocker or LUKS).
@@ -74,6 +83,15 @@ Locked databases don't open in a version of Fusion older than this one.
 The key is made on this computer and kept in the Keychain on a Mac, Credential Manager on Windows, or the Secret Service on
 Linux. Fusion takes it from there by itself, so you don't type anything when you open Fusion. Someone using your unlocked
 computer, or a program that runs as you, can still read what you can.
+
+While Fusion runs, the key is kept in memory that isn't written to swap where the system allows it, is left out of crash
+files, and is wiped when it's no longer needed. Hibernation still writes all memory to the disk: disk encryption protects that.
+
+On a computer without a key store, the key is in Fusion's own folder, beside what it opens. Settings › Backups says so.
+With Fusion closed, `fusion secrets os` moves it to the key store once there is one.
+
+A passphrase has at least 12 characters. One set in an older Fusion goes on working. Set it again, even the same one, and it
+becomes harder to guess.
 
 If the key is lost (a new Keychain, or the home folder moved to another computer), Fusion says so and opens nothing. Give it
 your recovery key, or your passphrase if you set one:
@@ -122,12 +140,40 @@ file and its transcript files from your folder. You still find it, read it and p
 - Deleted files can sometimes be recovered from a disk. With FileVault, BitLocker or LUKS on, they can't be read.
 - The vault is in your backups, still locked. **If every key is lost, what's in the vault is lost too.**
 
+### A passphrase for the vault
+
+Without one, the vault opens with Fusion: anyone who can use Fusion on this computer sees what's in it. Give it a passphrase
+of its own under **Settings › Backups › Vault › Give it a passphrase**. You type your recovery key too, because it opens the
+vault if you forget the passphrase.
+
+- **Locked,** Fusion doesn't know what's in the vault: not the names, the words, the pictures or who's in them. Search, AI,
+  chat apps and your phone find nothing. You see how many files are in there.
+- **To open it,** press **Open the vault** and type the passphrase, or the recovery key. Everything is back as it was.
+- **It locks itself** after 10 minutes without use, when the computer has slept, and when Fusion closes. **Lock it now** does
+  it at once. If Fusion is stopped while it's open, it's locked when Fusion starts next.
+- After five wrong passphrases, each next try waits longer, up to five minutes.
+- To move a file in or out, open the vault first.
+
+The computer doesn't keep the vault's key while it's locked. **With the passphrase and the recovery key both lost, nobody can
+open the vault.**
+
+What stays outside, even while it's locked:
+
+- how many files are in the vault, how large they are, when they were moved in, and an ending such as `.pdf`;
+- what you made from a file before: datasets, exports, packages to share, other notes that quote it, and answers in Chats;
+- backups made before you gave it a passphrase, or while it was open. They're encrypted, and your backup passphrase opens them;
+- traces in the search index, until Fusion writes over them. They're locked with the other databases.
+
+### If the catalogue is lost
+
 Each file has its own folder in Fusion's home, under `vault`. If the catalogue is ever lost, Terminal still gets them out:
 
 ```sh
 fusion encryption vault                          # the folders, and what each holds
 fusion encryption vault out 3f0c9a1b2d4e5f60 ~/Desktop
 ```
+
+Both ask for the vault's passphrase, if it has one.
 
 ## Go back
 
@@ -139,3 +185,8 @@ fusion encryption unlock     # readable again when Fusion starts next
 ```
 
 What's in the vault stays there until you take it out.
+
+## A copy other apps can open
+
+[Export everything](export-everything.md) copies your library in formats other apps open. That copy is readable by anyone who gets it, even while
+the library is locked. Fusion says so before it starts.

@@ -247,26 +247,28 @@ impl Lora {
 
     /// Read from a folder in PEFT's layout.
     pub fn load(dir: &Path, device: &Device) -> Result<Lora> {
-        let at = dir.join(CONFIG);
-        let config: Value = fusion_crypt::door::read(&at)
-            .map_err(|e| Error(format!("{}: {e}", at.display())))
-            .and_then(|b| {
-                serde_json::from_slice(&b).map_err(|e| Error(format!("{}: {e}", at.display())))
-            })?;
+        let read = |name: &str| {
+            let at = dir.join(name);
+            fusion_crypt::door::read(&at).map_err(|e| Error(format!("{}: {e}", at.display())))
+        };
+        Lora::read(&read(CONFIG)?, &read(WEIGHTS)?, device)
+            .map_err(|e| Error(format!("{}: {}", dir.display(), e.0)))
+    }
+
+    /// The same from its two files, already read.
+    pub fn read(config: &[u8], weights: &[u8], device: &Device) -> Result<Lora> {
+        let config: Value =
+            serde_json::from_slice(config).map_err(|e| Error(format!("{CONFIG}: {e}")))?;
         let rank = config["r"]
             .as_u64()
             .filter(|r| *r > 0)
-            .ok_or_else(|| Error(format!("{}: no rank", at.display())))?
-            as usize;
+            .ok_or_else(|| Error(format!("{CONFIG}: no rank")))? as usize;
         let base = config["base_model_name_or_path"]
             .as_str()
             .unwrap_or(BASE_REPO)
             .to_string();
         let alpha = config["lora_alpha"].as_f64().unwrap_or(rank as f64);
-        let at = dir.join(WEIGHTS);
-        let weights =
-            fusion_crypt::door::read(&at).map_err(|e| Error(format!("{}: {e}", at.display())))?;
-        let mut tensors = candle_core::safetensors::load_buffer(&weights, device)?;
+        let mut tensors = candle_core::safetensors::load_buffer(weights, device)?;
         let mut pairs = HashMap::new();
         let names: Vec<String> = tensors
             .keys()
@@ -427,19 +429,7 @@ impl Qwen {
 
     /// Forgets all but the first `tokens` read.
     pub(crate) fn back_to(&mut self, tokens: usize) -> Result<()> {
-        for k in &mut self.kept {
-            let mut fresh = KvCache::new(2, GROW);
-            if let (Some(keys), Some(values)) = (k.k()?, k.v()?)
-                && tokens > 0
-            {
-                fresh.append(
-                    &keys.narrow(2, 0, tokens)?.contiguous()?,
-                    &values.narrow(2, 0, tokens)?.contiguous()?,
-                )?;
-            }
-            *k = fresh;
-        }
-        Ok(())
+        back_to(&mut self.kept, tokens)
     }
 
     fn part(&self, layer: usize, part: usize, x: &Tensor) -> candle_core::Result<Tensor> {
@@ -550,6 +540,26 @@ impl Qwen {
         }
         Ok(x)
     }
+}
+
+/// What was kept of a conversation, cut to its first `tokens`.
+pub(crate) fn back_to(kept: &mut [KvCache], tokens: usize) -> Result<()> {
+    for k in kept {
+        if k.current_seq_len() == tokens {
+            continue;
+        }
+        let mut fresh = KvCache::new(2, GROW);
+        if let (Some(keys), Some(values)) = (k.k()?, k.v()?)
+            && tokens > 0
+        {
+            fresh.append(
+                &keys.narrow(2, 0, tokens)?.contiguous()?,
+                &values.narrow(2, 0, tokens)?.contiguous()?,
+            )?;
+        }
+        *k = fresh;
+    }
+    Ok(())
 }
 
 /// The last dimension made to sum to one. As `softmax_last_dim`, but one that training can go back through.
@@ -696,6 +706,22 @@ mod tests {
             let w = Tensor::new(&[[w]], &dev)?;
             assert!(far(&ours.forward(&w, 5 + i)?, &theirs.forward(&w, 5 + i)?)? < 1e-4);
         }
+        Ok(())
+    }
+
+    /// Going back to where two conversations part gives what reading the second whole gives.
+    #[test]
+    fn read_on_from_where_they_part() -> Result<()> {
+        let dev = Device::Cpu;
+        let at = tiny::weights(&tiny::dir("part")?)?;
+        let mut held = Qwen::load(&at, 1024, &dev)?;
+        let mut fresh = Qwen::load(&at, 1024, &dev)?;
+        let ids = |v: &[u32]| Tensor::new(v, &dev)?.unsqueeze(0);
+        held.forward(&ids(&[3, 9, 27, 41, 5, 11])?, 0)?;
+        held.back_to(3)?;
+        let on = held.forward(&ids(&[8, 50])?, 3)?;
+        let whole = fresh.forward(&ids(&[3, 9, 27, 8, 50])?, 0)?;
+        assert!(far(&on, &whole)? < 1e-4);
         Ok(())
     }
 

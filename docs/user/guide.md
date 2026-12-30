@@ -227,10 +227,10 @@ Two services, started and kept running together by `fusion serve` (restarted if 
   a named pipe), which only your user can open; `fusion serve`'s web app then talks to the API through it (`Fusion
   ui --api unix:/path/api.sock` does too). Or give a path; empty is off.
 
-**How it looks (Fusion Attention)**: the places down the left (Home, Library, Graph, People, Capture, Teach, Automate,
-Settings; tabs at the bottom on a phone), a row on top with the search box and what Fusion is doing, and the place's
+**How it looks (Fusion Attention)**: the places down the left (Home, People, Mail, Docs, Calendar, To-dos,
+Photos & videos, Collections, Capture, Automate & agents, Teach, Settings; yours to change, and tabs at the bottom on a phone), a row on top with the search box and what Fusion is doing, and the place's
 sections beside the page (see [getting-around.md](getting-around.md)). The page scrolls; the rest stays, and the player
-sits at the foot. In the Library, your **collections** are under the sections: starred first, bold with a count when
+sits at the foot. On **Collections**, yours are beside the page: starred first, bold with a count when
 recordings came in since you last opened one; + makes one, and Alt+↑/↓ moves between them. Graph maps in a page zoom
 with Ctrl/⌘ + wheel or a pinch, so the wheel scrolls the page over them. Each page is one column, its parts 40 px apart, and
 asks for your attention in three degrees: the one main thing on it is a lifted white card (the search box, the
@@ -281,7 +281,7 @@ What's in it:
   your fields - add fields of any type (text, number, date, yes/no, one of a list, tags, link, person,
   JSON). **Mood and mentions**: tone through the conversation and by speaker, emotions and sounds
   (SenseVoice, on demand), people, family, places, money, dates and times, occasions, contacts.
-  **Speakers** (name them here), **AI notes** (workflows, with their history), **Ask** (chats about it,
+  **Speakers** (name them here), **AI notes** (workflows, with their history), **Chats** (chats about it,
   kept), **History** (every change - by hand, AI, reverts - with revert; versions to compare and
   restore), **Words**, **Activity**. Export as text, dialogue, subtitles, Markdown, PDF, JSON, a IIIF
   manifest, AI notes, WAV or the original.
@@ -297,7 +297,7 @@ What's in it:
   Naming a voice with a name someone already has merges the two, and a merge can be undone: right
   away (Undo), or later from **Voices and recordings** on their page (Take out), where you can also
   move recordings to someone else or say a voice isn't them.
-- **Ask**: a question across the archive; the steps the AI takes show as it works, the answer cites
+- **Chats**: a question across the archive; the steps the AI takes show as it works, the answer cites
   recordings and moments, deep search and reports; every conversation is kept with its steps.
 - **Dashboard**: the archive and how it's used (viewed, played, exported, added, transcribed, edited
   over 7 / 30 / 90 / 365 days), most viewed, what people search for, who speaks most, runs; every
@@ -483,7 +483,7 @@ their shape, over the shapes.
 in its place in the conversation (the words that name it marked; ← and →), a **profile** written by AI from
 those lines, its connections and the claims about it - each statement cites its line, and a citation that points
 at no line is taken out - the claims about it, and the node panel (names, type, DBpedia, notes, rename, merge,
-connect, remove). **Ask about it** starts a question in Ask; the chat's AI has graph tools too (find a name, a
+connect, remove). **Ask about it** starts a question in Chats; the chat's AI has graph tools too (find a name, a
 node in full, its neighbours, the path between two).
 
 ### Same thing?, groups, claims, snapshots
@@ -503,7 +503,7 @@ matched to the graph, who said it and when; mark one stated, denied or uncertain
 
 Editing: rename (the old name stays as another name), change the type, say a person is one of the voices,
 merge two into one (**History** undoes any merge), connect two, hide, or remove - a removed name isn't picked
-out again (History lists them). **Ask** answers from the recordings with their lines as sources, each citation a
+out again (History lists them). **Chats** answers from the recordings with their lines as sources, each citation a
 line you can play: the best matching lines (BM25, fused with a collection's own index when it has one), the
 people and things the question names and their connections, an overview from the groups, or an overview then
 follow-up questions. `fusion graph status | build [--all] | refine IDS | link | groups | pairs | ask QUESTION |
@@ -615,7 +615,7 @@ try 3"); one cut off mid-answer writes its text again from the start; cancelling
 **System > AI calls** shows what's going, waiting and trying again (cancel one, cut a wait short with Try now,
 Pause / Resume them) and its settings; a paused node holds them too, except a chat's.
 
-**Ask** gives the model tools over the catalogue: full-text search and listing recordings (filtered by
+**Chats** gives the model tools over the catalogue: full-text search and listing recordings (filtered by
 voice, language, dates, folder, length), counting them by year / month / language / speaker / folder,
 reading a transcript from any moment, and the named voices.
 It calls them until it can answer, at most `ai_tool_calls` times (8; `--max-tools`), then must answer
@@ -649,13 +649,13 @@ too long). Also: `{title}`, `{date}`, `{duration}`, `{speakers}`, `{language}`, 
 the system prompt. Answers are written in `ai_output_language` (English).
 
 What's sent to the provider you configured: the transcript lines (with times and speaker names) of the
-recordings involved, with their names and dates; for Ask, also what its searches return. Nothing goes
+recordings involved, with their names and dates; for Chats, also what its searches return. Nothing goes
 anywhere else, and with Ollama or LM Studio nothing leaves the machine.
 
 ### Search by meaning over files
 
 Documents, emails and the text read from pictures and video frames are indexed by meaning as they come in (the
-**Index text by meaning** node, with the built-in local model), and Ask's and MCP's `search_meaning` finds them beside
+**Index text by meaning** node, with the built-in local model), and Chats' and MCP's `search_meaning` finds them beside
 the recordings. See [docs/search-by-meaning.md](../search-by-meaning.md).
 
 ### Collection indexes (RAG)
@@ -664,7 +664,7 @@ A collection's **Index** tab builds a semantic index of its recordings (LanceDB 
 `~/.config/pytts/lancedb`): passages of about `rag_chunk_seconds` (45 s) of conversation with their
 times and speakers, embedded by the AI provider (`embed_provider: auto` uses its embeddings: OpenAI,
 Ollama, LM Studio, OpenRouter...) or on this computer (fastembed, multilingual). Bring it up to date after
-changes (only recordings whose lines changed are embedded again), search it by meaning, and switch Ask to
+changes (only recordings whose lines changed are embedded again), search it by meaning, and switch Chats to
 **Answer from the index**: the closest `rag_passages` (12) passages, one call, every claim cited.
 
 ```sh
@@ -819,7 +819,7 @@ recordings and copies to the default store.
 - **Resume** starts it all again where it was; a pause to finish can still be made a pause now.
 
 While it's paused, Fusion lets go of every model it had loaded, graphics memory included. Search, your chats and
-Ask still work: a model one of them needs is loaded for it, and let go again half a minute later. A backup, an
+Chats still work: a model one of them needs is loaded for it, and let go again half a minute later. A backup, an
 install or an update you start yourself goes ahead too.
 
 **Workers**: **Limit to one at a time** (in the same menu, or the desktop app's menu bar icon) has Fusion work
@@ -928,8 +928,9 @@ goes until it's shown again; Preferences: "Minimizing or closing the window keep
 
 **Quick Search** (Option+Space anywhere, or Search… in the menu bar): a small window like Spotlight that finds all
 that Cmd-K does: your [snippets](dictionary.md), [what you copied](clipboard.md), lines of the archive, files, people,
-pages and things to do. Return inserts a text into the app you were in, or opens what isn't a text in Fusion. Its footer, and Preferences ("Quick
-Search shortcut"), change the shortcut. **Set Up Keyboard…** in the menu bar adds
+pages and things to do. Return inserts a text into the app you were in, or opens what isn't a text in Fusion. **Change** in its
+footer, or **Search Shortcut…** in the Fusion menu, picks other keys, also
+[Cmd+Space in place of Spotlight](dictionary.md#choose-its-shortcut-or-replace-spotlight). **Set Up Keyboard…** in the menu bar adds
 [Fusion's keyboard](dictionary.md#fusions-keyboard-for-the-mac).
 
 Build it on a Mac (once: Xcode's command line tools, Rust, Node, the Tauri 3 CLI):
@@ -1005,7 +1006,10 @@ fusion repair 12 --tools         # which tool does each step here
 
 ## Storage: remotes, a secure store, caches
 
-**Storage** in the app (or `rclone` yourself) sets up rclone remotes - Google Drive, S3, B2, OneDrive,
+**Settings › Storage** lists what each feature takes, and removes downloads or turns features off: [Free up
+space](storage.md). **Drives and cloud stores**, at the end of that page, has everything below.
+
+**Drives and cloud stores** (or `rclone` yourself) sets up rclone remotes - Google Drive, S3, B2, OneDrive,
 Dropbox, SFTP, SMB, WebDAV and the rest - with a form built from each backend's own options; questions it
 asks on the way (an OAuth sign-in in your browser, a choice) come up one at a time. Fusion uses the rclone
 on your PATH (`rclone_path`) or fetches the official build into `~/.config/pytts/bin` (checked against the
@@ -1029,15 +1033,15 @@ release's checksums), and keeps its own config (`rclone_config`, default `~/.con
   `~/.config/pytts/storage-keys.json` (readable by you only) and offered for download: without them
   nothing in it can be read.
 - **The default store**: a remote (or a folder in one, such as `vault:pytts`) every transcribed recording is
-  copied to with its transcripts (`archive_store`; Storage > Default store), laid out by `archive_layout`
+  copied to with its transcripts (`archive_store`; Drives and cloud stores > Default store), laid out by `archive_layout`
   (`{year}/{month}/{name}`); never moved, the original stays. Copies happen every few minutes and after each
   watched run (`fusion store status|copy`); the app and other nodes play a recording from there when its
   original can't be reached.
 - **Where Fusion keeps everything**, moving it to another drive, and one limit on all of it: [Where Fusion keeps everything](home-folder.md).
-- **Leftover copies** (Storage > Local storage): when you delete something Fusion had moved to the default store to
+- **Leftover copies** (Drives and cloud stores > Local storage): when you delete something Fusion had moved to the default store to
   make room, its copy stays there. **Find leftover copies** lists them and **Delete** removes them once you confirm.
   Copies this computer has no record of making are counted and left alone, since another computer may use them.
-- **Explore** (Storage): the default store first, or any remote - folders and files; download a file, upload
+- **Explore**: the default store first, or any remote - folders and files; download a file, upload
   files into a folder (choose them, or drop them on the list), copy files and folders to another place in any
   remote (copied, not moved), make a folder.
 - **Snapshots of the catalogue and its indexes**: everything Fusion knows - the catalogue (transcripts, voices,
@@ -1046,8 +1050,9 @@ release's checksums), and keeps its own config (`rclone_config`, default `~/.con
   too, in `.pytts` inside the default store (`snapshot_store` for elsewhere). Files are cut in 1 MiB chunks
   kept once each under their SHA-256, compressed; SQLite changes a catalogue in place a page at a time, so a
   snapshot sends only the chunks that changed (the index's runs, which never change, once). The web app takes
-  one every `snapshot_minutes` (60) when something changed and keeps the newest `snapshot_keep` (14); the
-  chunks no kept snapshot uses go. Storage > Catalogue snapshots shows the last one (Take one now);
+  one every `snapshot_minutes` (60) when something changed and keeps the newest `snapshot_keep` (14). One that takes
+  long rests longer, up to a day, and isn't taken while your backups send the catalogue to a remote anyway. The
+  chunks no kept snapshot uses go. Drives and cloud stores > Catalogue snapshots shows the last one (Take one now);
   `fusion store snapshot` takes one, `fusion store snapshots [--all]` lists them, and on a new machine (or after a
   disk died) `fusion store restore [NAME] [--from MACHINE] [--force]` puts the newest (or the one named) in
   place - what was there is moved aside - and Sonic takes its index in when it next starts. The recordings
@@ -1058,12 +1063,12 @@ release's checksums), and keeps its own config (`rclone_config`, default `~/.con
   Without that, a place that has no snapshots yet gets none unless the remote itself encrypts (a secure
   store). Snapshots sent before that stay readable where they are until you run `fusion store forget-readable`:
   it checks that the newest locked snapshot is whole and opens, then deletes the readable ones for good.
-- **Your rclone config**: when rclone's own config (`~/.config/rclone/rclone.conf`) has remotes, Storage offers
+- **Your rclone config**: when rclone's own config (`~/.config/rclone/rclone.conf`) has remotes, Drives and cloud stores offers
   to use it, so remotes, their caches and their settings set up with rclone work here as they are.
 - **Caches**: the mirror keeps recently used recordings within `remote_cache_gb` (20) and drops those
   unused for `remote_cache_days` (30), transcripts staying; playing one that isn't in it streams through
   `rclone serve http` with the VFS cache (`vfs_cache_gb` 10, `vfs_cache_hours` 72). Tidy or clear both
-  from Storage.
+  there.
 
 ## Nodes: other machines, in step
 

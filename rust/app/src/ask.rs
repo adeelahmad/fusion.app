@@ -12,7 +12,7 @@ use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, Method, StatusCode, header};
 use axum::response::sse::{Event, KeepAlive, Sse};
 use axum::response::{IntoResponse, Response};
-use axum::routing::{get, post};
+use axum::routing::{get, post, put};
 use fusion_ask::{Ask, Refused};
 use futures_util::stream::Stream;
 use serde_json::{Value, json};
@@ -170,6 +170,50 @@ async fn retry(
     }
 }
 
+/// Marks an answer good or not: `{good: true|false|null, note}` (ADR-210).
+async fn rate(
+    State(s): State<AskState>,
+    m: Method,
+    h: HeaderMap,
+    Path(id): Path<String>,
+    b: Bytes,
+) -> Response {
+    guarded!(s, m, h);
+    match body(&b).map(|v| s.ask.rate(&id, &v)) {
+        Ok(Ok(v)) => ok(v),
+        Ok(Err(e)) => refused(e),
+        Err(r) => r.into_response(),
+    }
+}
+
+/// The other versions of a conversation's questions, and how its answers are marked.
+async fn versions(
+    State(s): State<AskState>,
+    m: Method,
+    h: HeaderMap,
+    Path(id): Path<i64>,
+) -> Response {
+    guarded!(s, m, h);
+    match s.ask.versions(id) {
+        Ok(v) => ok(v),
+        Err(e) => refused(e),
+    }
+}
+
+/// One of them shown; the one shown until now is kept in its place.
+async fn show_version(
+    State(s): State<AskState>,
+    m: Method,
+    h: HeaderMap,
+    Path((id, version)): Path<(i64, i64)>,
+) -> Response {
+    guarded!(s, m, h);
+    match s.ask.show_version(id, version) {
+        Ok(v) => ok(v),
+        Err(e) => refused(e),
+    }
+}
+
 async fn get_settings(State(s): State<AskState>, m: Method, h: HeaderMap) -> Response {
     guarded!(s, m, h);
     ok(s.ask.settings_view())
@@ -318,6 +362,195 @@ async fn chat_list(State(s): State<AskState>, m: Method, h: HeaderMap) -> Respon
             "couldn't list the conversations: try again",
         ),
     }
+}
+
+/// Runs `f` off the server's own threads; `what` is said when it falls over.
+async fn aside<T: Send + 'static>(
+    what: &'static str,
+    f: impl FnOnce() -> Result<T, Refused> + Send + 'static,
+) -> Result<T, Response> {
+    match tokio::task::spawn_blocking(f).await {
+        Ok(Ok(v)) => Ok(v),
+        Ok(Err(e)) => Err(refused(e)),
+        Err(_) => Err(fail(StatusCode::INTERNAL_SERVER_ERROR, what)),
+    }
+}
+
+fn said(r: Result<Value, Response>) -> Response {
+    r.map_or_else(|r| r, ok)
+}
+
+/// The Chats page's list (ADR-220): GET ?q=&source=chatgpt&starred=1&own=1&limit=&offset=.
+async fn history(
+    State(s): State<AskState>,
+    m: Method,
+    h: HeaderMap,
+    Query(q): Query<std::collections::HashMap<String, String>>,
+) -> Response {
+    guarded!(s, m, h);
+    let get = |k: &str| q.get(k).cloned().unwrap_or_default();
+    let yes = |k: &str| fusion_ask::export::flag(&json!(get(k)), false);
+    let which = fusion_ask::kept::Which {
+        q: get("q"),
+        source: get("source"),
+        starred: yes("starred"),
+        own: yes("own"),
+    };
+    let number = |k: &str, or: usize| get(k).parse().unwrap_or(or);
+    let (limit, offset) = (number("limit", 60), number("offset", 0));
+    let ask = s.ask.clone();
+    said(
+        aside("couldn't list the chats: try again", move || {
+            ask.history(&which, limit, offset)
+        })
+        .await,
+    )
+}
+
+/// Renames or stars a chat: PUT {title?, starred?}.
+async fn change_chat(
+    State(s): State<AskState>,
+    m: Method,
+    h: HeaderMap,
+    Path(id): Path<i64>,
+    b: Bytes,
+) -> Response {
+    guarded!(s, m, h);
+    let v = match body(&b) {
+        Ok(v) => v,
+        Err(r) => return r.into_response(),
+    };
+    let ask = s.ask.clone();
+    said(
+        aside("the chat wasn't changed: try again", move || {
+            ask.change_chat(id, &v)
+        })
+        .await,
+    )
+}
+
+/// Deletes chats for good: POST {chats: [1, 2]}.
+async fn remove_chats(State(s): State<AskState>, m: Method, h: HeaderMap, b: Bytes) -> Response {
+    guarded!(s, m, h);
+    let v = match body(&b) {
+        Ok(v) => v,
+        Err(r) => return r.into_response(),
+    };
+    let ids: Vec<i64> = v["chats"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_i64)
+        .collect();
+    if ids.is_empty() {
+        return fail(StatusCode::BAD_REQUEST, "which chats? Give their numbers");
+    }
+    let ask = s.ask.clone();
+    said(
+        aside("the chats weren't deleted: try again", move || {
+            for id in &ids {
+                ask.delete_chat(*id)?;
+            }
+            Ok(json!({"deleted": ids.len()}))
+        })
+        .await,
+    )
+}
+
+/// A file kept with a chat. Only what can't run anything is shown in the browser; the rest is saved.
+async fn chat_file(
+    State(s): State<AskState>,
+    m: Method,
+    h: HeaderMap,
+    Path((id, name)): Path<(i64, String)>,
+) -> Response {
+    guarded!(s, m, h);
+    let missing = || fail(StatusCode::NOT_FOUND, "that file isn't with this chat");
+    if name != fusion_ask::service::safe_name(&name) {
+        return missing();
+    }
+    let path = s.ask.attachments_dir(id).join(&name);
+    let read = tokio::task::spawn_blocking(move || fusion_crypt::door::read(path)).await;
+    let Ok(Ok(bytes)) = read else {
+        return missing();
+    };
+    let ext = name.rsplit_once('.').map(|(_, e)| e.to_lowercase());
+    let shown = match ext.as_deref().unwrap_or_default() {
+        "png" => Some("image/png"),
+        "jpg" | "jpeg" => Some("image/jpeg"),
+        "gif" => Some("image/gif"),
+        "webp" => Some("image/webp"),
+        "avif" => Some("image/avif"),
+        "pdf" => Some("application/pdf"),
+        "wav" => Some("audio/wav"),
+        "mp3" => Some("audio/mpeg"),
+        "mp4" => Some("video/mp4"),
+        // (words, whatever they'd do as a page)
+        _ if !bytes.iter().take(8192).any(|b| *b == 0) && std::str::from_utf8(&bytes).is_ok() => {
+            Some("text/plain; charset=utf-8")
+        }
+        _ => None,
+    };
+    (
+        StatusCode::OK,
+        [
+            (
+                header::CONTENT_TYPE,
+                shown.unwrap_or("application/octet-stream"),
+            ),
+            (
+                header::CONTENT_DISPOSITION,
+                if shown.is_some() {
+                    "inline"
+                } else {
+                    "attachment"
+                },
+            ),
+            (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
+            (header::CONTENT_SECURITY_POLICY, "sandbox"),
+            (header::CACHE_CONTROL, "private, max-age=3600"),
+        ],
+        bytes,
+    )
+        .into_response()
+}
+
+/// How the last import of chats went, and the one at work.
+async fn imported(State(s): State<AskState>, m: Method, h: HeaderMap) -> Response {
+    guarded!(s, m, h);
+    ok(crate::chats_in::state())
+}
+
+/// Brings chats in from another app's export: POST {uploads: [id]} (sent to /api/import/upload) or {paths: [...]}.
+async fn import(State(s): State<AskState>, m: Method, h: HeaderMap, b: Bytes) -> Response {
+    guarded!(s, m, h);
+    let v = match body(&b) {
+        Ok(v) => v,
+        Err(r) => return r.into_response(),
+    };
+    let ask = s.ask.clone();
+    said(
+        aside("the chats weren't brought in: try again", move || {
+            Ok(crate::chats_in::start(ask, &v)?)
+        })
+        .await,
+    )
+}
+
+/// Takes the last import back out: POST {batch}.
+async fn undo_import(State(s): State<AskState>, m: Method, h: HeaderMap, b: Bytes) -> Response {
+    guarded!(s, m, h);
+    let v = match body(&b) {
+        Ok(v) => v,
+        Err(r) => return r.into_response(),
+    };
+    let ask = s.ask.clone();
+    said(
+        aside("the import wasn't undone: try again", move || {
+            Ok(crate::chats_in::undo(&ask, &v)?)
+        })
+        .await,
+    )
 }
 
 /// What the AI read in these conversations: GET ?chats=1,2|all&cited=1.
@@ -639,7 +872,7 @@ pub(crate) fn sse(
 
 /// The Ask routes; every other request still goes to the original.
 /// Ask's routes (for the 405 answers' Allow when the front door runs without the original).
-pub const ROUTES: [&str; 27] = [
+pub const ROUTES: [&str; 34] = [
     "POST /api/ask",
     "GET /api/ask/options",
     "GET /api/ask/models",
@@ -660,6 +893,13 @@ pub const ROUTES: [&str; 27] = [
     "POST /api/ask/meaning/stop",
     "POST /api/ask/meaning/remove",
     "GET /api/ask/chats",
+    "GET /api/ask/history",
+    "PUT /api/ask/chats/{id}",
+    "POST /api/ask/chats/remove",
+    "GET /api/ask/chats/{id}/files/{name}",
+    "GET /api/ask/import",
+    "POST /api/ask/import",
+    "POST /api/ask/import/undo",
     "GET /api/ask/export",
     "POST /api/ask/export",
     "GET /api/ask/read",
@@ -683,6 +923,12 @@ pub fn router(state: AskState) -> Router<Original> {
         .route("/api/ask/runs/{id}/events", get(events))
         .route("/api/ask/runs/{id}/stop", post(stop))
         .route("/api/ask/runs/{id}/retry", post(retry))
+        .route("/api/ask/runs/{id}/rating", post(rate))
+        .route("/api/ask/chats/{id}/versions", get(versions))
+        .route(
+            "/api/ask/chats/{id}/versions/{version}/show",
+            post(show_version),
+        )
         .route("/api/ask/settings", get(get_settings).put(put_settings))
         .route("/api/ask/settings/test", post(test))
         .route(
@@ -699,6 +945,12 @@ pub fn router(state: AskState) -> Router<Original> {
         .route("/api/ask/meaning/stop", post(stop_meaning))
         .route("/api/ask/meaning/remove", post(remove_meaning))
         .route("/api/ask/chats", get(chat_list))
+        .route("/api/ask/history", get(history))
+        .route("/api/ask/chats/remove", post(remove_chats))
+        .route("/api/ask/chats/{id}", put(change_chat))
+        .route("/api/ask/chats/{id}/files/{name}", get(chat_file))
+        .route("/api/ask/import", get(imported).post(import))
+        .route("/api/ask/import/undo", post(undo_import))
         .route("/api/ask/export", get(export).post(export))
         .route("/api/ask/read", get(chats_read))
         .route("/api/ask/collection", post(chats_collection))

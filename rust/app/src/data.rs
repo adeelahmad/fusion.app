@@ -15,10 +15,12 @@ use axum::http::{HeaderMap, Method, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{delete, get, post};
 use fusion_config::PyError;
+use fusion_crypt::door;
 use fusion_marketplace::publish;
 use fusion_reads::api::Api;
 use fusion_reads::jobs::{Job, new_job};
 use fusion_reads::py::{dict, s as text};
+use fusion_stores::locked;
 use fusion_tables::export::{About, Format, What};
 use fusion_tables::github::{self, Came, Stop, Which};
 use fusion_tables::{Ask, Sheet, Source};
@@ -136,7 +138,7 @@ fn held<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
 }
 
 fn load(home: &Path) -> Result<Kept, String> {
-    match std::fs::read_to_string(home.join(FILE)) {
+    match door::read_to_string(home.join(FILE)) {
         Ok(s) => serde_json::from_str(&s)
             .map_err(|e| format!("{FILE} in Fusion's folder can't be read: {e}")),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Kept::default()),
@@ -154,7 +156,7 @@ fn change<T>(home: &Path, f: impl FnOnce(&mut Kept) -> Result<T, String>) -> Res
     let mut k = load(home)?;
     let out = f(&mut k)?;
     let text = serde_json::to_string_pretty(&k).map_err(|e| e.to_string())?;
-    fusion_reads::sidecars::write_atomic(&home.join(FILE), &text)
+    fusion_reads::sidecars::write_kept(&home.join(FILE), &text)
         .map_err(|e| format!("{FILE} wasn't saved: {e}"))?;
     Ok(out)
 }
@@ -177,7 +179,7 @@ fn ending(p: &Path) -> String {
 fn is_sqlite(p: &Path) -> bool {
     use std::io::Read as _;
     let mut head = [0u8; 16];
-    std::fs::File::open(p)
+    door::open(p)
         .and_then(|mut f| f.read_exact(&mut head))
         .is_ok_and(|()| &head == b"SQLite format 3\0")
 }
@@ -202,13 +204,18 @@ fn open_file(home: &Path, p: &Path) -> Result<Arc<Mutex<Source>>, String> {
             p.display()
         ));
     }
-    // (a spreadsheet is read out of the lock; a database in it isn't one SQLite can open)
-    if matches!(ending(p).as_str(), "db" | "sqlite" | "sqlite3" | "db3")
-        && fusion_reads::vault::refuse(&p.to_string_lossy()).is_err()
-    {
-        return Err("This database is locked. If it's in the vault, take it out first, and put it back after. If Fusion made it, save a copy from its page and open that.".into());
-    }
     if is_sqlite(p) {
+        if door::is_ours(p) {
+            // (read into memory: a readable copy never lies on the disk)
+            let f = door::open(p).map_err(|e| format!("{}: {e}", p.display()))?;
+            if f.len().is_ok_and(|n| n > locked::IN_MEMORY) {
+                return Err("This database is locked, and too large to open that way. If it's in the vault, take it out first, and put it back after. If Fusion made it, save a copy from its page and open that.".into());
+            }
+            let raw = door::read(p).map_err(|e| format!("{}: {e}", p.display()))?;
+            return Source::bytes(raw)
+                .map(|s| Arc::new(Mutex::new(s)))
+                .map_err(|e| e.0);
+        }
         return Source::file(p)
             .map(|s| Arc::new(Mutex::new(s)))
             .map_err(|e| e.0);
@@ -243,6 +250,10 @@ fn open_file(home: &Path, p: &Path) -> Result<Arc<Mutex<Source>>, String> {
         return Err("There are no tables in this file.".into());
     }
     let source = Arc::new(Mutex::new(Source::sheets(&sheets).map_err(|e| e.0)?));
+    // (what's in the vault isn't remembered: it can be locked at any moment)
+    if door::in_vault(p) {
+        return Ok(source);
+    }
     let mut read = held(&READ);
     if read.len() >= KEPT {
         read.remove(0);
@@ -891,6 +902,25 @@ gone!(gone_query, |home: &Path, id: &str| change(home, |k| {
     Ok(json!({"ok": true}))
 }));
 
+fn is_a_database(name: &str) -> bool {
+    matches!(
+        ending(Path::new(name)).as_str(),
+        "db" | "sqlite" | "sqlite3" | "db3"
+    )
+}
+
+/// What came, in a new file: locked from its first byte when Fusion's own files are.
+fn written(to: &Path, from: &mut impl std::io::Read, lock: bool) -> std::io::Result<()> {
+    if lock {
+        let mut f = door::create(to)?;
+        std::io::copy(from, &mut f)?;
+        f.finish()?;
+    } else {
+        std::io::copy(from, &mut std::fs::File::create(to)?)?;
+    }
+    std::fs::File::options().write(true).open(to)?.sync_all()
+}
+
 /// `POST /api/data/upload?name=`: the file is the body, written as it comes.
 async fn upload(
     State(s): State<AskState>,
@@ -903,6 +933,9 @@ async fn upload(
         return r.into_response();
     }
     let name = added::safe_name(q.get("name").map(String::as_str).unwrap_or(""));
+    let size = h
+        .get(header::CONTENT_LENGTH)
+        .and_then(|v| v.to_str().ok()?.parse::<u64>().ok());
     let mut body = crate::units::fusion_reads::Chunks::of(req.into_body());
     away(move |_, home| {
         if !ENDINGS.contains(&ending(Path::new(&name)).as_str()) {
@@ -912,15 +945,12 @@ async fn upload(
         std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
         let part = added::part_in(&dir);
         let mut to = PathBuf::new();
-        let done = std::fs::File::create(&part)
-            .and_then(|mut f| {
-                std::io::copy(&mut body, &mut f)?;
-                f.sync_all()
-            })
-            .and_then(|()| {
-                (to, _) = added::keep(&dir, &part, &name, None, Duration::ZERO)?;
-                Ok(())
-            });
+        // (a database too large to open from memory stays an ordinary file)
+        let large = is_a_database(&name) && size.is_none_or(|n| n > locked::IN_MEMORY);
+        let done = written(&part, &mut body, !large).and_then(|()| {
+            (to, _) = added::keep(&dir, &part, &name, None, Duration::ZERO)?;
+            Ok(())
+        });
         if let Err(e) = done {
             let _ = std::fs::remove_file(&part);
             return Err(format!("{name} wasn't kept: {e}"));

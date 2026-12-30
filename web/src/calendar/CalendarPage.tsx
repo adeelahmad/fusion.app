@@ -1,195 +1,33 @@
-// /calendar - every calendar on one page (ADR-201): the ones read from their address or a file, the person's own
-// events, and invitations found in email. Fusion reads other calendars and never writes to them.
-import {ReactNode, useEffect, useState} from 'react';
+// /calendar - every calendar in one place (ADR-201, ADR-202): the ones kept in step with iCloud, Google or another
+// server, the ones only read, events kept in Fusion, invitations found in email, and birthdays and to-dos beside them.
+// Day, week, month, year and schedule; `?day=`, `?view=`, `?event=` (one event, open), `?new`, `?add`.
+import {useEffect, useRef, useState} from 'react';
+import {Content, Dialog, DialogContainer, Heading} from '@react-spectrum/s2/Dialog';
 import {Button} from '@react-spectrum/s2/Button';
 import {ButtonGroup} from '@react-spectrum/s2/ButtonGroup';
-import {Content, Dialog, DialogContainer, Heading} from '@react-spectrum/s2/Dialog';
-import {Switch} from '@react-spectrum/s2/Switch';
-import {del, patch, post, put} from '../api';
+import {get, patch, post} from '../api';
 import {ErrorNote, Loading} from '../components/Page';
-import {ago, plural} from '../format';
-import {MentionArea} from '../mention/MentionArea';
-import {Said} from '../mention/Said';
+import {useEvents} from '../events';
+import {Menu} from '../mail/bits';
 import {oops, told} from '../people/paperwork';
-import {Act, CardHead, Facts, List, PlacePage, Row, State} from '../place/parts';
 import {setParams, useLocation} from '../router';
 import {Line} from '../shell/icons';
-import {go} from '../shell/Shell';
+import {PHONE, useMedia} from '../shell/Shell';
 import {Btn} from '../ui/fusion';
-import {Calendar, CalendarView, CalEvent, COLOURS, Colour, DAYS, hours, longDay, monthDays, monthName, on, Own, REPEATS, today, useCalendar} from './model';
+import {EventCard, Quick} from './Card';
+import {EventForm, Tell, Telling, telling, Which} from './EventForm';
+import {Grid, Pick, Slot} from './Grid';
+import {answer, CalendarView, CalEvent, change, daysOf, Form, FoundEvent, hours, longDay, monthName, remove, Scope, step, titleOf, today as here, useCalendar, View, VIEWS} from './model';
+import {Month, Schedule, Year} from './Month';
+import {AddCalendar, Side} from './Side';
 import '../review/review.css';
 import '../people/papers.css';
+import '../mail/mail.css';
 import './calendar.css';
 
 const isDay = (s: string | null) => (s && /^\d{4}-\d\d-\d\d$/.test(s) ? s : null);
-
-// (each form's state is outside its Dialog: a Dialog draws its children once for each of its parts)
-/** Writes an event of the person's own, or changes one. */
-function EventForm({was, day, close, onDone}: {was?: Own; day: string; close: () => void; onDone: () => void}) {
-  let [title, setTitle] = useState(was?.title || '');
-  let [allDay, setAllDay] = useState(!!was && was.start.length === 10);
-  let [first, setFirst] = useState(was?.start.slice(0, 10) || day);
-  let [from, setFrom] = useState(was?.start.slice(11) || '09:00');
-  let [last, setLast] = useState(was?.end.slice(0, 10) || day);
-  let [to, setTo] = useState(was?.end.slice(11) || '10:00');
-  let [place, setPlace] = useState(was?.place || '');
-  let [link, setLink] = useState(was?.link || '');
-  let [repeats, setRepeats] = useState(was?.repeats || '');
-  let [until, setUntil] = useState(was?.until || '');
-  let [notes, setNotes] = useState(was?.notes || '');
-  let [busy, setBusy] = useState(false);
-  let ready = !!title.trim() && !!first && (allDay || (!!from && !!to));
-  // (moved to a later day: it doesn't end before it starts)
-  let begins = (d: string) => {
-    setFirst(d);
-    if (last < d || last === first) {
-      setLast(d);
-    }
-  };
-  let save = async () => {
-    if (!ready || busy) {
-      return;
-    }
-    setBusy(true);
-    try {
-      let b = {title, start: allDay ? first : `${first}T${from}`, end: allDay ? last || first : `${last || first}T${to}`, place, link, repeats, until: repeats ? until : '', notes};
-      let r = was ? await put<{event: Own}>(`/api/calendar/events/${was.id}`, b) : await post<{event: Own}>('/api/calendar/events', b);
-      told(was ? 'Saved.' : 'It’s on your calendar.', was ? undefined : () => del(`/api/calendar/events/${r.event.id}`).then(onDone));
-      onDone();
-      close();
-    } catch (e) {
-      oops(e);
-      setBusy(false);
-    }
-  };
-  return (
-    <Dialog size="M">{() => <>
-      <Heading slot="title">{was ? 'Change the event' : 'New event'}</Heading>
-      <Content>
-        <form className="fu-paperform fu-calform" onSubmit={e => {
-          e.preventDefault();
-          void save();
-        }}>
-          <label>What it is<input value={title} autoFocus maxLength={300} autoComplete="off" onChange={e => setTitle(e.target.value)} /></label>
-          <label className="fu-calcheck"><input type="checkbox" checked={allDay} onChange={e => setAllDay(e.target.checked)} />All day</label>
-          <div className="fu-paperpair">
-            <label>{allDay ? 'First day' : 'Starts on'}<input type="date" value={first} onChange={e => begins(e.target.value)} /></label>
-            {allDay ? <label>Last day<input type="date" value={last} min={first} onChange={e => setLast(e.target.value)} /></label>
-              : <label>At<input type="time" value={from} onChange={e => {
-                setFrom(e.target.value);
-                if (last === first && to <= e.target.value) {
-                  setTo(`${String(Math.min(23, Number(e.target.value.slice(0, 2)) + 1)).padStart(2, '0')}${e.target.value.slice(2)}`);
-                }
-              }} /></label>}
-          </div>
-          {!allDay && <div className="fu-paperpair">
-            <label>Ends on<input type="date" value={last} min={first} onChange={e => setLast(e.target.value)} /></label>
-            <label>At<input type="time" value={to} onChange={e => setTo(e.target.value)} /></label>
-          </div>}
-          <label>Where, if it’s somewhere<input value={place} autoComplete="off" onChange={e => setPlace(e.target.value)} /></label>
-          <div className="fu-paperpair">
-            <label>Repeats<select value={repeats} onChange={e => setRepeats(e.target.value)}>{REPEATS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>
-            {repeats && <label>Until, if it ends<input type="date" value={until} min={first} onChange={e => setUntil(e.target.value)} /></label>}
-          </div>
-          <label>Link, such as a video call<input value={link} inputMode="url" autoComplete="off" placeholder="https://" onChange={e => setLink(e.target.value)} /></label>
-          <MentionArea label="Notes" value={notes} onChange={setNotes} description="Type @ to link a person, a file or anything else." />
-          <button type="submit" hidden />
-        </form>
-      </Content>
-      <ButtonGroup>
-        <Button variant="secondary" onPress={close}>Cancel</Button>
-        <Button variant="accent" isPending={busy} isDisabled={!ready} onPress={save}>{was ? 'Save' : 'Create'}</Button>
-      </ButtonGroup>
-    </>}</Dialog>
-  );
-}
-
-const HOW: [string, string[]][] = [
-  ['Google Calendar', ['On a computer, open calendar.google.com, then Settings.', 'Under “Settings for my calendars”, choose your calendar.', 'Under “Integrate calendar”, copy “Secret address in iCal format”.']],
-  ['Apple (iCloud)', ['In the Calendar app, press the sharing or info button beside the calendar.', 'Turn on Public Calendar, then share its link and copy it. Whoever has that link can read the calendar.', 'To keep it private instead: on a Mac, choose File, Export, and add the .ics file here.']],
-  ['Outlook.com and Microsoft 365', ['On the web, open Settings, Calendar, Shared calendars.', 'Under “Publish a calendar”, choose the calendar, let it show all details, and press Publish.', 'Copy the ICS link.']],
-  ['Any other', ['Look for “iCal”, “ICS” or “Subscribe” in its settings and copy that address, or export an .ics file.']]
-];
-
-/** Another calendar, by its address or a file. */
-function AddCalendar({close, onDone}: {close: () => void; onDone: () => void}) {
-  let [url, setUrl] = useState('');
-  let [file, setFile] = useState<File | null>(null);
-  let [name, setName] = useState('');
-  let [busy, setBusy] = useState(false);
-  let ready = !!url.trim() || !!file;
-  let save = async () => {
-    if (!ready || busy) {
-      return;
-    }
-    setBusy(true);
-    try {
-      let r = await post<{calendar: Calendar; events: number}>('/api/calendar/calendars', file ? {ics: await file.text(), name: name || file.name.replace(/\.ics$/i, '')} : {url, name});
-      told(`${r.calendar.name} is in Fusion.`);
-      onDone();
-      close();
-    } catch (e) {
-      oops(e);
-      setBusy(false);
-    }
-  };
-  return (
-    <Dialog size="M">{() => <>
-      <Heading slot="title">Add a calendar</Heading>
-      <Content>
-        <form className="fu-paperform fu-calform" onSubmit={e => {
-          e.preventDefault();
-          void save();
-        }}>
-          <label>The calendar’s address<input value={url} autoFocus inputMode="url" autoComplete="off" spellCheck={false} placeholder="https://…/basic.ics or webcal://…" disabled={!!file} onChange={e => setUrl(e.target.value)} /></label>
-          <div>
-            <p>Where to find it:</p>
-            {HOW.map(([app, steps]) => <details key={app}><summary>{app}</summary><ol className="fu-calsteps">{steps.map(s => <li key={s}>{s}</li>)}</ol></details>)}
-          </div>
-          <label>Or a file<input type="file" accept=".ics,text/calendar" onChange={e => setFile(e.target.files?.[0] || null)} /></label>
-          <label>Its name here, if you want another<input value={name} maxLength={80} autoComplete="off" onChange={e => setName(e.target.value)} /></label>
-          <p className="fu-muted">Fusion looks at an address every hour and never changes that calendar. The address stays on this computer. A file is read once.</p>
-          <button type="submit" hidden />
-        </form>
-      </Content>
-      <ButtonGroup>
-        <Button variant="secondary" onPress={close}>Cancel</Button>
-        <Button variant="accent" isPending={busy} isDisabled={!ready} onPress={save}>Add</Button>
-      </ButtonGroup>
-    </>}</Dialog>
-  );
-}
-
-function ChangeCalendar({c, close, onDone}: {c: Calendar; close: () => void; onDone: () => void}) {
-  let [name, setName] = useState(c.name);
-  let [colour, setColour] = useState<Colour>(c.colour);
-  let [every, setEvery] = useState(c.every);
-  let save = () => patch(`/api/calendar/calendars/${c.id}`, {name, colour, every: every || 1}).then(() => {
-    onDone();
-    close();
-  }, oops);
-  let lengths = [1, 3, 6, 12, 24];
-  return (
-    <Dialog size="S">{() => <>
-      <Heading slot="title">{`Change ${c.name}`}</Heading>
-      <Content>
-        <form className="fu-paperform" onSubmit={e => {
-          e.preventDefault();
-          void save();
-        }}>
-          <label>Name<input value={name} autoFocus maxLength={80} onChange={e => setName(e.target.value)} /></label>
-          <label>Colour<select value={colour} onChange={e => setColour(e.target.value as Colour)}>{COLOURS.map(k => <option key={k} value={k}>{k.replace(/^./, x => x.toUpperCase())}</option>)}</select></label>
-          {c.kind === 'address' && <label>Look for changes<select value={every} onChange={e => setEvery(Number(e.target.value))}>{[...new Set([...lengths, every])].sort((a, b) => a - b).map(n => <option key={n} value={n}>{n === 1 ? 'Every hour' : `Every ${n} hours`}</option>)}</select></label>}
-          <button type="submit" hidden />
-        </form>
-      </Content>
-      <ButtonGroup>
-        <Button variant="secondary" onPress={close}>Cancel</Button>
-        <Button variant="accent" isDisabled={!name.trim()} onPress={save}>Save</Button>
-      </ButtonGroup>
-    </>}</Dialog>
-  );
-}
+const isView = (s: string | null) => VIEWS.find(v => v[0] === s)?.[0] || null;
+const VIEW = 'calendar.view';
 
 /** Invitations from people Fusion doesn't know: on the calendar, or not. Nobody is answered. */
 function Invitations({view, reload}: {view: CalendarView; reload: () => void}) {
@@ -200,192 +38,343 @@ function Invitations({view, reload}: {view: CalendarView; reload: () => void}) {
     told(keep ? 'It’s on your calendar.' : 'You won’t be asked that again.', () => post(`/api/calendar/invitations/${id}`, {keep: !keep}).then(reload));
     reload();
   }, oops);
+  let v = view.invitations[0];
+  let more = view.invitations.length - 1;
   return (
-    <section className="fu-waitcard fu-asks" aria-label="Invitations in email">
-      <div className="fu-placelisthead"><h2>Put these on your calendar?</h2></div>
-      <ul>{view.invitations.slice(0, 4).map(v => (
-        <li className="fu-ask fu-askplain" key={v.id}>
-          <div className="fu-askbody"><h3>{v.event.title}</h3><p>{`${longDay(v.event.day)}, ${hours(v.event).toLowerCase()}. From ${v.from || 'someone'}, whom Fusion doesn’t know. They won’t be answered.`}</p></div>
-          <div className="fu-askacts">
-            <Btn primary label={`Yes: ${v.event.title}`} onPress={() => say(v.id, true)}>Yes</Btn>
-            <Btn label={`No: ${v.event.title}`} onPress={() => say(v.id, false)}>No</Btn>
-          </div>
-        </li>
-      ))}</ul>
+    <section className="fu-calinvite" aria-label="Invitations in email">
+      <Line name="mail" size={20} />
+      <p><b>{v.event.title}</b>{` ${longDay(v.event.day)}, ${hours(v.event).toLowerCase()}. From ${v.from || 'someone'}, whom Fusion doesn’t know. They won’t be answered.${more ? ` ${more} more after this one.` : ''}`}</p>
+      <Btn small primary label={`Yes: ${v.event.title}`} onPress={() => say(v.id, true)}>Put it on</Btn>
+      <Btn small label={`No: ${v.event.title}`} onPress={() => say(v.id, false)}>Leave it out</Btn>
     </section>
   );
 }
 
-function Month({day, view, events, pick}: {day: string; view: string[]; events: CalEvent[]; pick: (d: string) => void}) {
-  let now = today();
-  let weeks = view.reduce<string[][]>((w, d, i) => (i % 7 ? w[w.length - 1].push(d) : w.push([d]), w), []);
+function Results({q, onOpen}: {q: string; onOpen: (e: FoundEvent) => void}) {
+  let [found, setFound] = useState<{q: string; events: FoundEvent[]} | null>(null);
+  useEffect(() => {
+    let stop = new AbortController();
+    let soon = setTimeout(() => get<{events: FoundEvent[]}>(`/api/calendar/search?q=${encodeURIComponent(q)}`, stop.signal).then(r => setFound({q, events: r.events}), () => {}), 150);
+    return () => {
+      stop.abort();
+      clearTimeout(soon);
+    };
+  }, [q]);
   return (
-    <table className="fu-month" aria-label={monthName(day)}>
-      <thead><tr>{DAYS.map(d => <th key={d} scope="col" abbr={d}>{d.slice(0, 3)}</th>)}</tr></thead>
-      <tbody>{weeks.map(w => (
-        <tr key={w[0]}>{w.map(d => {
-          let these = on(events, d);
-          let more = these.length > 3 ? these.length - 2 : 0;
-          return (
-            <td key={d} data-other={d.slice(0, 7) !== day.slice(0, 7) || undefined} data-today={d === now || undefined}>
-              <button type="button" aria-pressed={d === day} aria-label={`${longDay(d)}${d === now ? ', today' : ''}: ${these.length ? plural(these.length, 'event') : 'nothing on'}`} onClick={() => pick(d)}>
-                <b>{Number(d.slice(8))}</b>
-                {these.slice(0, more ? 2 : 3).map(e => <span key={e.id} data-colour={e.colour}>{e.all_day || e.day !== d ? '' : `${e.start.slice(11)} `}{e.title}</span>)}
-                {more > 0 && <i>{`${more} more`}</i>}
-              </button>
-            </td>
-          );
-        })}</tr>
-      ))}</tbody>
-    </table>
-  );
-}
-
-function EventCard({e, own, onChange, reload, close}: {e: CalEvent; own?: Own; onChange: () => void; reload: () => void; close: () => void}) {
-  let [asking, setAsking] = useState(false);
-  let remove = (day?: string) => del<{was: Own}>(`/api/calendar/events/${e.own}${day ? `?day=${day}` : ''}`).then(r => {
-    // (one time of it can't be put back by itself, so the way back is only for the whole event)
-    told('It’s deleted.', day ? undefined : () => post('/api/calendar/events', r.was).then(reload));
-    setAsking(false);
-    close();
-    reload();
-  }, oops);
-  let people = e.people.map(p => `${p.name || p.email}${p.said === 'accepted' ? ' (coming)' : p.said === 'declined' ? ' (not coming)' : p.said === 'tentative' ? ' (maybe)' : ''}`);
-  return (
-    <div className="fu-papercard">
-      <CardHead type={e.calendar_name} title={e.title} meta={`${longDay(e.day)}, ${hours(e).replace(/^[A-Z]/, c => c.toLowerCase())}`}>
-        {e.link && /^https?:/.test(e.link) && <a className="fu-btn fu-sm fu-on" href={e.link} target="_blank" rel="noreferrer"><Line name="video" size={18} />Join</a>}
-        {own && <Act icon="tune" main={!e.link} onPress={onChange}>Change</Act>}
-        {own && <Act icon="close" onPress={() => (own!.repeats ? setAsking(true) : void remove())}>Delete</Act>}
-      </CardHead>
-      <Facts rows={[['Where', e.place], ['Who', people.length > 8 ? `${people.slice(0, 8).join(', ')} and ${people.length - 8} more` : people.join(', ')], ['Asked by', e.organizer], ['Repeats', own ? REPEATS.find(([v]) => v === own!.repeats && v)?.[1] : e.repeats && 'Yes']]} />
-      {e.notes && <p className="fu-papernote fu-calnotes"><Said text={e.notes} /></p>}
-      {!own && <p className="fu-muted">{e.calendar === 'email' ? 'From an invitation in your email.' : `Change it in ${e.calendar_name}; Fusion only reads that calendar.`}</p>}
-      <DialogContainer onDismiss={() => setAsking(false)}>{asking && (
-        <Dialog size="S">{({close: shut}) => <>
-          <Heading slot="title">Delete one, or all of them?</Heading>
-          <Content>{`${e.title} repeats.`}</Content>
-          <ButtonGroup>
-            <Button variant="secondary" onPress={shut}>Cancel</Button>
-            <Button variant="secondary" onPress={() => void remove(e.day)}>{`Only on ${longDay(e.day)}`}</Button>
-            <Button variant="negative" onPress={() => void remove()}>All of them</Button>
-          </ButtonGroup>
-        </>}</Dialog>
-      )}</DialogContainer>
+    <div className="fu-calschedule fu-calfound" tabIndex={0} role="region" aria-label="Events found">
+      <p className="fu-sr-only" role="status">{found ? `${found.events.length} found` : ''}</p>
+      <ul>{found?.events.map(e => (
+        <li key={e.id} data-colour={e.colour}><i aria-hidden />
+          <button type="button" onClick={() => onOpen(e)}><span>{`${longDay(e.day)} ${e.day.slice(0, 4)}${e.clock ? `, ${e.clock}` : ''}`}</span><b>{e.title}</b><span>{[e.place, e.calendar_name].filter(Boolean).join(' · ')}</span></button>
+        </li>
+      ))}</ul>
+      {found && !found.events.length && <p className="fu-calempty">{`No event says “${found.q}”.`}</p>}
     </div>
   );
 }
 
-const FROM: Record<Calendar['kind'], (c: Calendar) => string> = {
-  own: () => 'Events you add here',
-  email: () => 'From people you know, and ones you say yes to',
-  file: () => 'From a file',
-  address: c => `${c.host}${c.checked ? `, read ${ago(c.checked)}` : ''}`
-};
-
-function Calendars({view, reload, add}: {view: CalendarView; reload: () => void; add: ReactNode}) {
-  let [changing, setChanging] = useState<Calendar | null>(null);
-  let [busy, setBusy] = useState(false);
-  let set = (c: Calendar, v: object) => void patch(`/api/calendar/calendars/${c.id}`, v).then(reload, oops);
-  let read = () => {
-    setBusy(true);
-    post('/api/calendar/calendars/check').then(reload, oops).finally(() => setBusy(false));
-  };
-  let others = view.calendars.some(c => c.kind === 'address');
-  return (
-    <>
-      <List title="Your calendars" actions={<>{others && <Act disabled={busy} onPress={read}>{busy ? 'Looking' : 'Look for changes now'}</Act>}{add}</>}>
-        {view.calendars.map(c => (
-          <Row key={c.id} lead={<span className="fu-caldot" data-colour={c.colour} aria-hidden style={{display: 'block'}} />} title={c.name} meta={c.error ? <State tone="bad">{c.error}</State> : FROM[c.kind](c)}
-            end={<>
-              <Act onPress={() => setChanging(c)}>Change</Act>
-              {(c.kind === 'address' || c.kind === 'file') && <Act onPress={() => void del(`/api/calendar/calendars/${c.id}`).then(() => {
-                told(`${c.name} is removed from Fusion. The calendar itself is as it was.`);
-                reload();
-              }, oops)}>Remove</Act>}
-              <Switch aria-label={`Show ${c.name}`} isSelected={c.on} onChange={v => set(c, {on: v})} />
-            </>} />
-        ))}
-      </List>
-      {view.calendars.some(c => c.kind === 'own') && <p className="fu-muted"><a href="/api/calendar/events.ics" download>Save your own events as a file</a> any calendar app can open.</p>}
-      <DialogContainer onDismiss={() => setChanging(null)}>{changing && <ChangeCalendar key={`${changing.id}-${changing.name}-${changing.colour}-${changing.every}`} c={changing} close={() => setChanging(null)} onDone={reload} />}</DialogContainer>
-    </>
-  );
-}
+const KEYS: [string, string][] = [
+  ['c  n', 'New event'], ['t', 'Today'], ['j  k', 'Next, before'], ['d', 'Day'], ['w', 'Week'], ['m', 'Month'], ['y', 'Year'], ['a', 'Schedule'], ['/', 'Search your events'], ['Esc', 'Close what’s open'], ['?', 'These keys']
+];
 
 export default function CalendarPage() {
   let {params} = useLocation();
-  let day = isDay(params.get('day')) || today();
-  let view = monthDays(day);
-  let res = useCalendar(view[0], view[view.length - 1]);
-  let [form, setForm] = useState<{own?: Own} | null>(params.get('new') != null ? {} : null);
-  // (a dialog that closes stays until it has faded: each opening is a new form, never the last one's)
-  let [opened, setOpened] = useState(0);
-  let open = (own?: Own) => {
-    setOpened(n => n + 1);
-    setForm({own});
-  };
-  let add = () => {
-    setOpened(n => n + 1);
-    setAdding(true);
-  };
-  let [adding, setAdding] = useState(params.get('add') != null);
-  let [picked, setPicked] = useState<string | null>(null);
-  // (the next month's events come in under the one that was there)
+  let phone = useMedia(PHONE);
+  let roomy = useMedia('(min-width: 1000px)');
+  let today = here();
+  let day = isDay(params.get('day')) || today;
+  let view: View = isView(params.get('view')) || isView(localStorage.getItem(VIEW)) || (phone ? 'schedule' : 'week');
+  let [more, setMore] = useState(0);
+  let days = daysOf(view, day, phone, more);
+  let res = useCalendar(days[0], days[days.length - 1]);
+  // (the next days' events come in under the ones that were there)
   let [d, setD] = useState<CalendarView | undefined>(undefined);
+  // what was just dragged stays where it was put until it's read again (after the change, not on its way there)
+  let going = useRef(0);
+  let [put, setPut] = useState<Record<string, {start: string; end: string}>>({});
   useEffect(() => {
     if (res.data) {
       setD(res.data);
+      if (!going.current) {
+        setPut({});
+      }
     }
   }, [res.data]);
-  let pick = (to: string) => {
-    setPicked(null);
-    setParams({day: to === today() ? null : to}, {replace: true});
-  };
-  let month = (n: number) => {
-    let to = new Date(Number(day.slice(0, 4)), Number(day.slice(5, 7)) - 1 + n, 1);
-    let first = `${to.getFullYear()}-${String(to.getMonth() + 1).padStart(2, '0')}-01`;
-    pick(first.slice(0, 7) === today().slice(0, 7) ? today() : first);
-  };
-  let events = d?.events || [];
-  let these = on(events, day);
-  let e = events.find(x => x.id === picked);
-  let alone = d && !d.calendars.some(c => c.kind === 'address' || c.kind === 'file');
-  let done = () => {
-    setForm(null);
-    setAdding(false);
-    if (params.get('add') != null || params.get('new') != null) {
-      setParams({add: null, new: null}, {replace: true});
+  let reload = res.reload;
+
+  let [q, setQ] = useState<string | null>(null);
+  let [side, setSide] = useState(false);
+  let [open, setOpen] = useState<Pick | {e: CalEvent; at: null} | null>(null);
+  let [slot, setSlot] = useState<Slot | null>(null);
+  let [quick, setQuick] = useState(false);
+  let [form, setForm] = useState<{was: Partial<Form>; of?: CalEvent} | null>(null);
+  let [adding, setAdding] = useState(false);
+  let [asks, setAsks] = useState<{what: 'Change' | 'Delete' | 'Answer'; e: CalEvent; run: (s?: Scope) => void} | null>(null);
+  let [tell, setTell] = useState<Telling | null>(null);
+  let [keys, setKeys] = useState(false);
+  // (a dialog that closes stays until it has faded: each opening is a new form, never the last one's)
+  let [opened, setOpened] = useState(0);
+
+  let events = (d?.events || []).map(e => (put[e.id] ? {...e, ...put[e.id], day: put[e.id].start.slice(0, 10), last: put[e.id].end.slice(0, 10)} : e));
+  // (what's open follows what's read)
+  let shown = open && (events.find(e => e.id === open!.e.id) || open.e);
+
+  let shut = () => {
+    setOpen(null);
+    setSlot(null);
+    setQuick(false);
+    if (params.get('event') || params.get('new') != null) {
+      setParams({event: null, time: null, new: null});
     }
   };
+  let show = (v: View, to = day) => {
+    shut();
+    setMore(0);
+    localStorage.setItem(VIEW, v);
+    setParams({view: v, day: to === today ? null : to, event: null, time: null, new: null}, {replace: v === view});
+  };
+  let pick = (p: Pick) => {
+    setSlot(null);
+    setQuick(false);
+    setOpen(p);
+    setParams({event: p.e.event, time: p.e.repeats && p.e.event ? String(p.e.time) : null, new: null});
+  };
+  let make = (s: Slot | null) => {
+    if (open || quick) {
+      shut();
+      if (s) {
+        return;  // (the press that shuts a card makes nothing)
+      }
+    }
+    setSlot(s);
+    setQuick(true);
+  };
+  let whole = (was: Partial<Form>, of?: CalEvent) => {
+    shut();
+    setOpened(n => n + 1);
+    setForm({was, of});
+  };
+
+  // an event's own address: its day, and the event open on it
+  let wanted = params.get('event');
+  let at = params.get('time');
+  useEffect(() => {
+    if (!wanted || open?.e.event === wanted) {
+      return;
+    }
+    let stop = new AbortController();
+    get<{event: CalEvent}>(`/api/calendar/events/${encodeURIComponent(wanted)}${at ? `?time=${at}` : ''}`, stop.signal).then(({event}) => {
+      setParams({day: event.day === today ? null : event.day});
+      setQ(null);
+      setOpen({e: event, at: null});
+    }, e => {
+      if (e?.name !== 'AbortError') {
+        oops(e);
+        setParams({event: null, time: null});
+      }
+    });
+    return () => stop.abort();
+  }, [wanted, at]);
+  // one opened by its address: brought into sight once its days are drawn, with its card beside it
+  let find = open && !open.at ? shown?.id : null;
+  useEffect(() => {
+    let el = find && d ? document.querySelector<HTMLElement>(`.fu-calmain [data-event="${CSS.escape(find)}"]`) : null;
+    if (el && open) {
+      el.scrollIntoView({block: 'center'});
+      setOpen({e: open.e, at: el.getBoundingClientRect()});
+    }
+  }, [find, d]);
+  useEffect(() => {
+    if (params.get('new') != null) {
+      setQuick(true);
+    }
+    if (params.get('add') != null) {
+      setAdding(true);
+      setParams({add: null});
+    }
+  }, [params.get('new'), params.get('add')]);
+
+  // in step: while an account is being looked at or something waits to go, soon; else now and then, and on coming back
+  let waits = !!d && (d.busy || d.events.some(e => e.waits && !e.error));
+  let tries = useRef(0);
+  useEffect(() => {
+    tries.current = waits ? tries.current + 1 : 0;
+    let t = setTimeout(reload, waits ? Math.min(30_000, 1200 * 1.4 ** tries.current) : 180_000);
+    return () => clearTimeout(t);
+  }, [d]);
+  useEffect(() => {
+    let back = () => document.visibilityState === 'visible' && reload();
+    document.addEventListener('visibilitychange', back);
+    return () => document.removeEventListener('visibilitychange', back);
+  }, []);
+  useEvents(ev => {
+    if (['todos', 'papers'].includes(ev?.type)) {
+      reload();
+    }
+  });
+
+  /** Which of its times, when it repeats; then whether its guests may get an email. */
+  let guarded = (e: CalEvent, what: 'Change' | 'Delete', run: (s?: Scope) => void) => {
+    let go = (s?: Scope) => {
+      let t = telling(e, what === 'Delete' ? 'delete' : 'change', () => run(s));
+      t ? setTell(t) : run(s);
+    };
+    e.repeats ? setAsks({what, e, run: go}) : go();
+  };
+  let move = (e: CalEvent, to: {start: string; end: string}) => {
+    let run = (scope?: Scope) => {
+      setPut(p => ({...p, [e.id]: to}));
+      going.current++;
+      let sent = () => {
+        going.current--;
+        sent = () => {};  // (Undo reads again too)
+      };
+      change(e, e.people.length ? {...to, tell: true} : to, scope, () => {
+        sent();
+        reload();
+      }).catch(x => {
+        sent();
+        oops(x);
+        setPut({});
+      });
+    };
+    shut();
+    guarded(e, 'Change', run);
+  };
+  let drop = (e: CalEvent) => {
+    shut();
+    let run = (scope?: Scope) => void remove(e, scope, reload);
+    guarded(e, 'Delete', run);
+  };
+  let reply = (e: CalEvent, said: string) => {
+    let run = (scope?: Scope) => void answer(e, said, scope, reload);
+    e.repeats ? setAsks({what: 'Answer', e, run}) : run();
+  };
+  let edit = (e: CalEvent) => {
+    get<{form: Form | null}>(`/api/calendar/events/${e.event}?calendar=${encodeURIComponent(e.calendar)}${e.time == null ? '' : `&time=${e.time}`}`).then(r => r.form && whole(r.form, e), oops);
+  };
+  let tick = (e: CalEvent) => {
+    let say = (done: boolean) => patch(`/api/todos/found/${encodeURIComponent(e.ref!)}`, {done}).then(reload);
+    shut();
+    say(true).then(() => told('Done.', () => say(false)), oops);
+  };
+
+  let press = useRef<(e: KeyboardEvent) => void>(() => {});
+  press.current = ev => {
+    let el = ev.target as HTMLElement;
+    if (ev.metaKey || ev.ctrlKey || ev.altKey || ev.isComposing || (['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName) && (el as HTMLInputElement).type !== 'checkbox') || el.isContentEditable || el.closest('[role=menu]') || document.querySelector('dialog[open], [role=dialog]:not(.fu-calcard)')) {
+      return;
+    }
+    let to = VIEWS.find(v => v[2] === ev.key);
+    if (ev.key === 'c' || ev.key === 'n') {
+      make(null);
+    } else if (ev.key === 't') {
+      show(view, today);
+    } else if (ev.key === 'j' || ev.key === 'k') {
+      show(view, step(view, day, ev.key === 'j' ? 1 : -1, phone));
+    } else if (ev.key === '/') {
+      setQ('');
+    } else if (ev.key === '?') {
+      setKeys(true);
+    } else if (to) {
+      show(to[0]);
+    } else {
+      return;
+    }
+    ev.preventDefault();
+    ev.stopImmediatePropagation();
+  };
+  useEffect(() => {
+    let f = (e: KeyboardEvent) => press.current(e);
+    window.addEventListener('keydown', f, true);
+    return () => window.removeEventListener('keydown', f, true);
+  }, []);
+
+  let name = titleOf(view, days, day);
+  let grid = {events, days, today: d?.today || today, picked: shown?.id || null, slot: quick ? slot : null, onPick: pick, onSlot: make, onMove: move, onTick: tick, onDay: (x: string) => show('day', x)};
+  let writes = d?.calendars.filter(c => c.writes) || [];
+  let beside = roomy || side;
+  let alone = d && !d.accounts.length && !d.calendars.some(c => c.kind === 'address' || c.kind === 'file');
+  let label = (v: View) => (v === 'week' && phone ? '3 days' : VIEWS.find(x => x[0] === v)![1]);
   return (
-    <div className="fu-cal">
-      <PlacePage title="Calendar" lead="Your calendars together, your own events, and invitations from your email." about={e?.title} onClose={() => setPicked(null)}
-        actions={<><Act main icon="add" onPress={() => open()}>New event</Act><Act icon="calendar" onPress={add}>Add a calendar</Act></>}
-        details={e ? <EventCard key={e.id} e={e} own={e.own ? d?.mine[e.own] : undefined} onChange={() => open(d?.mine[e!.own!])} reload={res.reload} close={() => setPicked(null)} /> : null}>
-        <ErrorNote error={res.error} onRetry={res.reload} />
-        {d && <Invitations view={d} reload={res.reload} />}
-        {alone && <p className="fu-muted">Fusion doesn’t read any other calendar yet. Add yours once, from Google, Apple, Outlook or anywhere else, and what’s on is here and in your <a href="/briefing" onClick={x => go(x, '/briefing')}>briefings</a>.</p>}
-        <div className="fu-calhead">
-          <h2 aria-live="polite">{monthName(day)}</h2>
-          <Act onPress={() => pick(today())}>Today</Act>
-          <Btn small label="The month before" onPress={() => month(-1)}><span className="fu-calback"><Line name="go" size={18} /></span></Btn>
-          <Btn small label="The month after" onPress={() => month(1)}><Line name="go" size={18} /></Btn>
+    <div className="fu-cal" data-side={beside || undefined} data-phone={phone || undefined}>
+      <h1 className="fu-sr-only">Calendar</h1>
+      {beside && (
+        <nav className="fu-calsidebox" aria-label="Calendars" data-over={!roomy || undefined} onKeyDown={e => e.key === 'Escape' && !roomy && setSide(false)}>
+          {!roomy && <button type="button" className="fu-iconbtn fu-calsideshut" aria-label="Close" autoFocus onClick={() => setSide(false)}><Line name="close" size={20} /></button>}
+          {!phone && <button type="button" className="fu-mailnew" onClick={() => make(null)}><Line name="add" size={22} />New event</button>}
+          {d && <Side view={d} day={day} reload={reload} onAdd={() => {
+            setOpened(n => n + 1);
+            setSide(false);
+            setAdding(true);
+          }} onDay={x => {
+            setSide(false);
+            show(view === 'year' ? 'month' : view, x);
+          }} />}
+        </nav>
+      )}
+      <div className="fu-calmain">
+        <div className="fu-calbar">
+          {!roomy && <button type="button" className="fu-iconbtn" aria-label="Your calendars" title="Your calendars" onClick={() => setSide(true)}><Line name="list" size={22} /></button>}
+          {q == null ? <>
+            <button type="button" className="fu-btn" onClick={() => show(view, today)} title="Today (t)">Today</button>
+            <button type="button" className="fu-iconbtn" aria-label="Before" title="Before (k)" onClick={() => show(view, step(view, day, -1, phone))}><Line name="prev" size={24} /></button>
+            <button type="button" className="fu-iconbtn" aria-label="Next" title="Next (j)" onClick={() => show(view, step(view, day, 1, phone))}><Line name="next" size={24} /></button>
+            <h2 aria-live="polite">{phone ? <><span className="fu-sr-only">{view === 'day' ? longDay(day) : name}</span><span aria-hidden>{view === 'year' ? name : monthName(day).slice(0, 3)}{view !== 'year' && day.slice(0, 4) !== today.slice(0, 4) ? ` ${day.slice(0, 4)}` : ''}</span></> : name}</h2>
+            <button type="button" className="fu-iconbtn" aria-label="Search your events" title="Search (/)" onClick={() => setQ('')}><Line name="search" size={22} /></button>
+            {phone ? <Menu icon="calendar" label={`View: ${label(view)}`} choices={VIEWS.map(([v]) => ({id: v, label: label(v), icon: v === view ? 'check' : undefined, onPick: () => show(v)}))} />
+              : <div className="fu-calviews" role="group" aria-label="View">{VIEWS.map(([v, l, k]) => <button key={v} type="button" aria-pressed={v === view} title={`${l} (${k})`} onClick={() => show(v)}>{l}</button>)}</div>}
+          </> : (
+            <div className="fu-calsearch"><Line name="search" size={20} />
+              <input type="search" aria-label="Search your events" placeholder="What, who or where" autoFocus value={q} onChange={e => setQ(e.target.value)} onKeyDown={e => e.key === 'Escape' && setQ(null)} />
+              <button type="button" className="fu-iconbtn" aria-label="Close the search" onClick={() => setQ(null)}><Line name="close" size={20} /></button>
+            </div>
+          )}
         </div>
-        <Month day={day} view={view} events={events} pick={pick} />
+        <ErrorNote error={res.error} onRetry={reload} />
+        {d && <Invitations view={d} reload={reload} />}
+        {d?.accounts.filter(a => a.error).map(a => <p key={a.id} className="fu-calbad fu-calwide" role="status"><Line name="info" size={18} />{`${a.name}, ${a.user}: ${a.error}`}</p>)}
+        {alone && q == null && <p className="fu-calhint"><Line name="calendar" size={20} /><span>Sign in to iCloud, Google or another calendar once, and your phone’s events are here and yours are there.</span><button type="button" className="fu-btn fu-sm" onClick={() => {
+          setOpened(n => n + 1);
+          setAdding(true);
+        }}>Add your calendar</button></p>}
         {!d && !res.error && <Loading label="Reading your calendars" />}
-        {d && <List title={day === today() ? `Today, ${longDay(day)}` : longDay(day)} empty={these.length ? undefined : <p>Nothing on.</p>}
-          actions={day === today() ? undefined : <Act href={`/day/${day}`}>What happened that day</Act>}>
-          {these.map(x => <Row key={x.id} lead={<span className="fu-caldot" data-colour={x.colour} aria-hidden style={{display: 'block'}} />} title={x.title}
-            meta={[hours(x, day), x.place, x.calendar_name].filter(Boolean).join(' · ')} current={x.id === picked} onPick={() => setPicked(x.id)} />)}
-        </List>}
-        {d && <Calendars view={d} reload={res.reload} add={<Act icon="add" onPress={add}>Add a calendar</Act>} />}
-        <DialogContainer onDismiss={done}>
-          {form ? <EventForm key={opened} was={form.own} day={day} close={done} onDone={res.reload} />
-            : adding ? <AddCalendar key={opened} close={done} onDone={res.reload} /> : null}
-        </DialogContainer>
-      </PlacePage>
+        {d && (q?.trim() ? <Results q={q.trim()} onOpen={e => {
+          setQ(null);
+          setOpen(null);
+          setParams({event: e.id, time: null});
+        }} />
+          : view === 'month' ? <Month {...grid} day={day} phone={phone} />
+            : view === 'year' ? <Year year={day.slice(0, 4)} day={day} today={d.today} events={events.filter(e => !e.kind)} onDay={x => show('day', x)} />
+              : view === 'schedule' ? <Schedule {...grid} onMore={() => setMore(n => Math.min(5, n + 1))} />
+                : <Grid {...grid} zone={d.zone} key={`${view}-${phone}`} />)}
+      </div>
+      {phone && !open && !quick && <button type="button" className="fu-calfab" aria-label="New event" onClick={() => make(null)}><Line name="add" size={28} /></button>}
+      {shown && <EventCard key={shown.id} e={shown} at={open!.at} onClose={shut} onChange={() => edit(shown!)} onRemove={() => drop(shown!)} onAnswer={s => reply(shown!, s)} onTick={() => tick(shown!)} />}
+      {quick && d && <Quick key={slot?.start || 'new'} slot={slot} day={day} calendars={d.calendars} first={d.first} onClose={shut} onMore={f => whole(f)} onDone={start => {
+        reload();
+        if (!slot && !days.includes(start.slice(0, 10)) && view !== 'year') {
+          show(view, start.slice(0, 10));
+        }
+      }} />}
+      <DialogContainer onDismiss={() => setForm(null)}>
+        {form && d && <EventForm key={opened} was={form.was} of={form.of} calendars={writes} first={d.first} day={day} close={() => setForm(null)} onDone={() => reload()} />}
+      </DialogContainer>
+      <DialogContainer onDismiss={() => setAdding(false)}>
+        {adding && d && <AddCalendar key={opened} calendars={d.calendars} first={d.first} close={() => setAdding(false)} onDone={reload} />}
+      </DialogContainer>
+      {tell && <Tell telling={tell} onClose={() => setTell(null)} />}
+      {asks && <Which what={asks.what} title={asks.e.title} onClose={() => setAsks(null)} onPick={s => {
+        setAsks(null);
+        asks!.run(s);
+      }} />}
+      <DialogContainer onDismiss={() => setKeys(false)}>
+        {keys && <Dialog size="S">{({close}) => <>
+          <Heading slot="title">Keys for the calendar</Heading>
+          <Content><dl className="fu-mailkeys">{KEYS.map(([k, what]) => <div key={k}><dt>{k.split('  ').map(x => <kbd key={x}>{x}</kbd>)}</dt><dd>{what}</dd></div>)}</dl></Content>
+          <ButtonGroup><Button variant="secondary" onPress={close}>Close</Button></ButtonGroup>
+        </>}</Dialog>}
+      </DialogContainer>
     </div>
   );
 }
-

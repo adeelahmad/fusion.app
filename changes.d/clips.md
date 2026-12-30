@@ -1,0 +1,1 @@
+- **Clips.** Keep a moment of a recording under a name: select what was said and press **Clip**, or press **Keep a clip** under the player. **Docs › Clips** plays them one after the other, whichever recordings they're from, and they go in collections beside everything else. Nothing is cut or copied. Docs: `docs/user/player.md`.

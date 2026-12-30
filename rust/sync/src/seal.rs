@@ -5,6 +5,7 @@ use std::io::{Read, Write};
 use argon2::{Algorithm, Argon2, Params, Version};
 use chacha20poly1305::aead::{Aead, Payload};
 use chacha20poly1305::{KeyInit, XChaCha20Poly1305, XNonce};
+use fusion_secret::Zeroizing;
 use hmac::{Hmac, Mac};
 use serde::{Deserialize, Serialize};
 use sha2::Sha256;
@@ -76,8 +77,8 @@ fn mac(key: &[u8], parts: &[&[u8]]) -> [u8; 32] {
 /// A device's key: it seals and opens that device's files.
 #[derive(Clone)]
 pub struct Key {
-    seal: [u8; 32],
-    name: [u8; 32],
+    seal: Zeroizing<[u8; 32]>,
+    name: Zeroizing<[u8; 32]>,
 }
 
 impl std::fmt::Debug for Key {
@@ -92,19 +93,19 @@ impl Key {
         let no = |e: &dyn std::fmt::Display| format!("The key couldn't be made: {e}");
         let salt = unhex(&header.salt).ok_or("Its key.json isn't one Fusion made.")?;
         let params = Params::new(header.m, header.t, header.p, Some(32)).map_err(|e| no(&e))?;
-        let mut root = [0u8; 32];
+        let mut root = Zeroizing::new([0u8; 32]);
         Argon2::new(Algorithm::Argon2id, Version::V0x13, params)
-            .hash_password_into(passphrase.trim().as_bytes(), &salt, &mut root)
+            .hash_password_into(passphrase.trim().as_bytes(), &salt, &mut *root)
             .map_err(|e| no(&e))?;
         Ok(Key {
-            seal: mac(&root, &[b"fusion-sync seal"]),
-            name: mac(&root, &[b"fusion-sync name"]),
+            seal: Zeroizing::new(mac(&*root, &[b"fusion-sync seal"])),
+            name: Zeroizing::new(mac(&*root, &[b"fusion-sync name"])),
         })
     }
 
     /// The name of a part: the same for the same content, and saying nothing about it to anyone without the key.
     pub fn name(&self, kind: &str, key: &str, content: &[u8]) -> String {
-        hex(&mac(&self.name, &[kind.as_bytes(), key.as_bytes(), content])[..16])
+        hex(&mac(&*self.name, &[kind.as_bytes(), key.as_bytes(), content])[..16])
     }
 
     /// Seals `content` as the file `name` of `device`: it opens as no other.
@@ -115,7 +116,7 @@ impl Key {
         let small = z.finish().map_err(|e| no(&e))?;
         let mut nonce = [0u8; NONCE];
         getrandom::fill(&mut nonce).map_err(|e| no(&e))?;
-        let sealed = XChaCha20Poly1305::new((&self.seal).into())
+        let sealed = XChaCha20Poly1305::new((&*self.seal).into())
             .encrypt(
                 XNonce::from_slice(&nonce),
                 Payload {
@@ -140,7 +141,7 @@ impl Key {
             return None;
         }
         let (nonce, sealed) = rest.split_at(NONCE);
-        let small = XChaCha20Poly1305::new((&self.seal).into())
+        let small = XChaCha20Poly1305::new((&*self.seal).into())
             .decrypt(
                 XNonce::from_slice(nonce),
                 Payload {

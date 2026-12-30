@@ -1,0 +1,1 @@
+- Bring contacts in from a file, take that back, get them out as vCard and set a contact's photo, all by asking in the assistant or Ask.

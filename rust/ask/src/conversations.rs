@@ -113,7 +113,7 @@ impl Conversations {
                 name if name.is_empty() => format!("the collection #{c}"),
                 name => format!("the collection {name}"),
             },
-            _ => "Ask".into(),
+            _ => "Chats".into(),
         };
         Conv {
             id: n(r, "id").unwrap_or(0),
@@ -404,7 +404,7 @@ mod tests {
         assert_eq!(recent.len(), 2);
         assert!(recent.iter().all(|c| c.parts.len() <= 2));
         let (c, read) = all.read(ask, 4000).unwrap_or_else(|e| panic!("{e}"));
-        assert_eq!(c.about, "Ask");
+        assert_eq!(c.about, "Chats");
         assert!(read.contains("answer: The party is on the 15th"), "{read}");
         assert!(all.read(now, 4000).is_err());
         // a collection's conversation: only that collection's

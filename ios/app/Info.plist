@@ -22,12 +22,15 @@
 			<key>CFBundleURLSchemes</key><array><string>fusion-phone</string><string>fusion</string></array>
 		</dict>
 	</array>
-	<!-- plain HTTP only inside the owner's own mesh (rust/mesh), which is encrypted itself; everything else is HTTPS -->
+	<!-- plain HTTP only inside the owner's own mesh (rust/mesh), which is encrypted itself, and inside this device, where
+	     the player takes a long video's pieces from this app (rust/phone/src/stream.rs); everything else is HTTPS -->
 	<key>NSAppTransportSecurity</key>
 	<dict>
 		<key>NSExceptionDomains</key>
 		<dict>
 			<key>10.73.0.0/16</key>
+			<dict><key>NSExceptionAllowsInsecureHTTPLoads</key><true/></dict>
+			<key>127.0.0.1</key>
 			<dict><key>NSExceptionAllowsInsecureHTTPLoads</key><true/></dict>
 		</dict>
 	</dict>

@@ -6,7 +6,7 @@ import type {LineIcon} from '../shell/icons';
 
 export interface Item {
   key: string;
-  kind: 'answer' | 'page' | 'action' | 'setting' | 'person' | 'thing' | 'file' | 'collection' | 'home' | 'tag' | 'workflow' | 'dataset' | 'day' | 'entry' | 'clip' | 'note' | 'claim' | 'todo' | 'date' | 'mail' | 'folder' | 'ask' | 'agent' | 'search';
+  kind: 'answer' | 'page' | 'action' | 'setting' | 'person' | 'thing' | 'file' | 'collection' | 'home' | 'tag' | 'workflow' | 'dataset' | 'day' | 'entry' | 'clip' | 'note' | 'claim' | 'todo' | 'date' | 'contact' | 'mail' | 'folder' | 'ask' | 'agent' | 'search';
   group: string;
   title: string;
   detail?: string;

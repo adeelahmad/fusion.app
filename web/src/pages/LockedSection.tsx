@@ -16,7 +16,7 @@ import {ErrorNote, Section} from '../components/Page';
 import {size} from '../format';
 
 interface State {
-  databases: {on: boolean; locked: number; readable: string[]; waiting: 'lock' | 'open' | null; error: string | null; missing: string[]};
+  databases: {on: boolean; locked: number; readable: string[]; waiting: 'lock' | 'open' | null; error: string | null; missing: string[]; key_beside: boolean; old_passphrase: boolean};
   files: {state: string | null; looked: number; of: number; error: string | null};
   readable_copies: {count: number; bytes: number; suggested: boolean};
 }
@@ -104,6 +104,13 @@ export function LockedSection() {
           {whole
             ? <span className={quiet}>{`Locked: all ${d.locked}. The key is on this computer, and your recovery key opens them if it's lost.`}</span>
             : <span className={quiet}>{d.locked ? `${d.locked} locked, ${d.readable.length} still readable.` : 'Readable now: anyone who can read this disk can read them.'}</span>}
+          {d.key_beside && d.locked > 0 && (
+            <InlineAlert variant="notice">
+              <Heading>The key is in Fusion's own folder</Heading>
+              <Content>Whoever copies that whole folder has the key too. Quit Fusion, run "fusion secrets os" in Terminal to move the key to this computer's key store, then open Fusion again. If there's no key store here, turn on disk encryption.</Content>
+            </InlineAlert>
+          )}
+          {d.old_passphrase && <span className={style({font: 'body'})}>Your passphrase was set by an older Fusion. Change it above, even to the same one, and it becomes harder to guess.</span>}
           {!whole && next === 'passphrase' && <span className={style({font: 'body'})}>First pick where backups go, above, and keep the recovery key.</span>}
           {!whole && next === 'recovery' && (
             <>

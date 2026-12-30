@@ -38,7 +38,7 @@ it starts: notices still come, but a tap on one opens nothing until you set the 
 
 ### What's told
 
-**What they're told of** in the same place: an important email, an approval and a briefing you asked for from the start, and any other kind you
+**What they're told of** in the same place: an important email, an approval, a briefing you asked for and what an [agent](agents.md) has to say from the start, and any other kind you
 tick. A kind you turn off for Fusion itself isn't told anywhere.
 
 What a notice says is locked on your computer for that one device. Apple, Google, Mozilla or Microsoft carry it and

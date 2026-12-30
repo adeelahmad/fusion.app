@@ -16,7 +16,7 @@ fn home(name: &str) -> PathBuf {
     h
 }
 
-fn fresh(name: &str) -> Arc<Assistant> {
+pub(super) fn fresh(name: &str) -> Arc<Assistant> {
     let h = home(name);
     Arc::new(Assistant {
         home: h.clone(),
@@ -88,6 +88,7 @@ async fn permit_with(
         note: &note,
         cancel: &cancel,
         small: false,
+        wary: false,
     };
     let r = a.permit(&turn, tool, &args).await;
     (r, asked.load(Ordering::SeqCst))
@@ -182,6 +183,7 @@ async fn a_stopped_conversation_gives_up_its_question() {
         note: &note,
         cancel: &cancel,
         small: false,
+        wary: false,
     };
     cancel.cancel();
     let r = a
@@ -240,6 +242,7 @@ async fn routes_are_found_by_words() {
         note: &note,
         cancel: &cancel,
         small: false,
+        wary: false,
     };
     let out = a
         .call(&turn, "find_actions", &json!({"find": "datasets freeze"}))
@@ -324,6 +327,7 @@ async fn a_question_is_on_the_approvals_page_and_answered_there() {
         note: &note,
         cancel: &cancel,
         small: false,
+        wary: false,
     };
     let r = a
         .permit(&turn, "collection_delete", &json!({"id": 3}))

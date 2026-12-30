@@ -17,6 +17,7 @@ import {ToggleButton} from '@react-spectrum/s2/ToggleButton';
 import {Tooltip, TooltipTrigger} from '@react-spectrum/s2/Tooltip';
 import {style} from '@react-spectrum/s2/style' with {type: 'macro'};
 import {stem} from './format';
+import {load, playsPieces, srcOf, streamFor, streamOf} from './pieces';
 import {changeKeys, dropKeys, holdKeys, keysAt, keysPlaying, watchPageMedia, type Keys} from './mediakeys';
 
 export interface Track {
@@ -30,7 +31,12 @@ export interface Track {
   src?: string;
   /** The page it's on, when that isn't a recording's. */
   href?: string;
+  /** Only this moment of it (a clip, ADR-209): it starts there, and stops or goes to the next one at its end. */
+  clip?: {id: number; t0: number; t1: number; title: string};
 }
+
+/** A track in a list: two clips of one recording are two. */
+const keyOf = (t: Track) => (t.clip ? `${t.id}k${t.clip.id}` : String(t.id));
 
 /** A file that isn't a recording in the catalogue, to play: `ref` is its resource (x12). */
 export function fileTrack(ref: string, name: string, src: string, video: boolean, href = `/resource/${ref}`): Track {
@@ -44,7 +50,7 @@ export function hrefOf(t: Track, at: number) {
 }
 
 /** What a track is called (a file's name without its ending). */
-export const titleOf = (t: Track) => (t.src ? t.name : stem(t.name));
+export const titleOf = (t: Track) => (t.clip ? t.clip.title : t.src ? t.name : stem(t.name));
 
 /** What plays a video recording's picture (GET /api/files/{id}/video): the original as it is, or a copy the browser
  * plays, made once in the background (`making`, how far in `progress`); `ready` when it plays now, `error` why not. */
@@ -55,6 +61,11 @@ export interface Picture {
   making: boolean;
   progress: number | null;
   error: string | null;
+  /** Where it plays in pieces (pieces.ts), and what the original takes (kbit/s). */
+  stream?: string | null;
+  kbps?: number;
+  /** It plays in pieces here. */
+  streams?: boolean;
 }
 
 /** The app's player, to the media keys. */
@@ -135,6 +146,8 @@ interface PlayerValue {
   error: string;
   audio: HTMLVideoElement | null;
   play: (track: Track, at?: number) => void;
+  /** One after the other, from the one at `from` (the first). */
+  playAll: (tracks: Track[], from?: number) => void;
   toggle: () => void;
   pause: () => void;
   seek: (t: number) => void;
@@ -195,7 +208,7 @@ export function usePlayer() {
 /** Next and Previous (the media keys and the floating player's) go through these once one of them plays. */
 export function usePlayList(tracks: Track[]) {
   let {list} = usePlayer();
-  let key = tracks.map(t => t.id).join();
+  let key = tracks.map(keyOf).join();
   useEffect(() => list(tracks), [list, key]);
 }
 
@@ -296,13 +309,12 @@ export function PlayerProvider({children}: {children: ReactNode}) {
   /** Play from another source of the same recording (its clean copy, or back), from where it is. */
   let swap = useCallback((src: string) => {
     let a = ref.current;
-    if (!a || a.getAttribute('src') === src) {
+    if (!a || srcOf(a) === src) {
       return;
     }
     let was = !a.paused;
     pendingSeek.current = pendingSeek.current ?? a.currentTime;  // (a place asked for and not reached yet stays)
-    a.src = src;
-    a.load();
+    load(a, src, pendingSeek.current ?? 0);
     if (was) {
       a.play().catch(() => {});
     }
@@ -377,6 +389,9 @@ export function PlayerProvider({children}: {children: ReactNode}) {
     let timer: ReturnType<typeof setTimeout> | undefined;
     let check = async () => {
       let q = new URLSearchParams();
+      if (playsPieces) {
+        q.set('stream', '1');  // (no copy is made of one that plays in pieces)
+      }
       if (hevc) {
         q.set('hevc', '1');
       }
@@ -394,7 +409,7 @@ export function PlayerProvider({children}: {children: ReactNode}) {
           return;
         }
         setPicture({...r, key: pictureKey});
-        if (r.video && !r.ready && r.making) {
+        if (r.video && !r.ready && r.making && !streamFor(r)) {
           timer = setTimeout(check, 2000);
         }
       } catch (e: any) {
@@ -413,7 +428,12 @@ export function PlayerProvider({children}: {children: ReactNode}) {
   // (what its page found out before it played, until the answer comes)
   let known = pictureId != null && !forCopy ? peeked.current.get(pictureId) : undefined;
   let shown: Picture | null = pictureId == null ? null : picture?.key === pictureKey ? picture : known ?? null;
-  let pictureSrc = pictureId != null && shown?.video && shown.ready && !pictureBroken
+  let stream = shown && !forCopy ? streamFor(shown) : null;
+  if (shown && stream) {
+    shown = {...shown, streams: true};
+  }
+  let pictureSrc = pictureId != null && shown?.video && stream && !pictureBroken ? stream
+    : pictureId != null && shown?.video && shown.ready && !pictureBroken
     ? `/media/${pictureId}?video=1${hevc ? '&hevc=1' : ''}${forCopy ? '&copy=1' : ''}` : null;
   // the picture when it plays, else the sound (as before) while its copy is made, or when it can't be shown
   useEffect(() => {
@@ -561,7 +581,7 @@ export function PlayerProvider({children}: {children: ReactNode}) {
     });
   }, [place]);
   let peek = useCallback((id: number) => {
-    get<Picture>(`/api/files/${id}/video?peek=1${hevc ? '&hevc=1' : ''}`)
+    get<Picture>(`/api/files/${id}/video?peek=1${playsPieces ? '&stream=1' : ''}${hevc ? '&hevc=1' : ''}`)
       .then(r => peeked.current.set(id, r), () => {});
   }, [hevc]);
 
@@ -571,9 +591,11 @@ export function PlayerProvider({children}: {children: ReactNode}) {
       return;
     }
     setError('');
+    at ??= t.clip?.t0;
+    let queued = from.some(x => keyOf(x) === keyOf(t)) ? from : [];
     if (!track || track.id !== t.id) {
       setTrack(t);
-      setQueue(from.some(x => x.id === t.id) ? from : []);
+      setQueue(queued);
       setTime(at || 0);
       setDuration(t.duration || 0);
       setCopyFor(null);
@@ -582,14 +604,17 @@ export function PlayerProvider({children}: {children: ReactNode}) {
       pendingSeek.current = at ?? null;
       // a video whose page said its picture plays now: that from the start (else the sound, as before, until it does)
       let known = t.video ? peeked.current.get(t.id) : undefined;
-      a.src = t.src ? t.src : known?.video && known.ready ? `/media/${t.id}?video=1${hevc ? '&hevc=1' : ''}` : `/media/${t.id}`;
+      load(a, t.src ? (t.video && streamOf(t.src, false)) || t.src : (known?.video && streamFor(known))
+        || (known?.video && known.ready ? `/media/${t.id}?video=1${hevc ? '&hevc=1' : ''}` : `/media/${t.id}`), at ?? 0);
       a.playbackRate = rate;
-      a.load();
       if (boost !== 'off') {
         shape(boost);  // (a click started this: the browser lets the boost's sound start now)
       }
     } else {
-      if (t.video && !track.video) {
+      if (keyOf(t) !== keyOf(track)) {
+        setTrack({...t, video: t.video || track.video});  // (another moment of what's playing, or all of it)
+        setQueue(queued);
+      } else if (t.video && !track.video) {
         setTrack({...track, video: true});  // (its page played it: its picture too)
       }
       if (at != null) {
@@ -608,6 +633,7 @@ export function PlayerProvider({children}: {children: ReactNode}) {
     }
   }, [track, rate, boost, shape, hevc]);
   let play = useCallback((t: Track, at?: number) => playIn(t, at, listed.current), [playIn]);
+  let playAll = useCallback((tracks: Track[], from = 0) => tracks[from] && playIn(tracks[from], undefined, tracks), [playIn]);
   let list = useCallback((tracks: Track[]) => {
     listed.current = tracks;
     return () => {
@@ -635,8 +661,7 @@ export function PlayerProvider({children}: {children: ReactNode}) {
     let a = ref.current;
     if (a) {
       a.pause();
-      a.removeAttribute('src');
-      a.load();
+      load(a, '');
     }
     dropKeys(PLAYER);
     setTrack(null);
@@ -647,17 +672,25 @@ export function PlayerProvider({children}: {children: ReactNode}) {
     setPictureBroken(false);
     logged.current = null;
   };
-  let where = track ? queue.findIndex(t => t.id === track.id) : -1;
+  let where = track ? queue.findIndex(t => keyOf(t) === keyOf(track!)) : -1;
   let after = where >= 0 ? queue[where + 1] : undefined;
   let before = where > 0 ? queue[where - 1] : undefined;
   let next = after ? () => playIn(after!, undefined, queue) : null;
   // (as music players do: a few seconds in, Previous starts this one again)
-  let previous = where >= 0 && queue.length > 1 ? () => (before && (ref.current?.currentTime ?? 0) < 4 ? playIn(before, undefined, queue) : seek(0)) : null;
+  let previous = where >= 0 && queue.length > 1 ? () => (before && (ref.current?.currentTime ?? 0) - (track?.clip?.t0 ?? 0) < 4 ? playIn(before, undefined, queue) : seek(track?.clip?.t0 ?? 0)) : null;
   // what the media keys do: always as the player is now
-  let keysNow = useRef<{next: typeof next; previous: typeof previous; stop: () => void}>({next, previous, stop});
-  keysNow.current = {next, previous, stop};
+  let keysNow = useRef<{next: typeof next; previous: typeof previous; stop: () => void; clip: Track['clip']}>({next, previous, stop, clip: track?.clip});
+  keysNow.current = {next, previous, stop, clip: track?.clip};
+  let again = () => {  // (a clip that got to its end plays from its start)
+    let a = ref.current;
+    let c = keysNow.current.clip;
+    if (a && c && a.currentTime >= c.t1 - 0.05) {
+      a.currentTime = c.t0;
+    }
+    return a?.play();
+  };
   let keys = useMemo<Keys>(() => ({
-    play: () => void ref.current?.play().catch(() => setError("This recording can't be played here")),
+    play: () => void again()?.catch(() => setError("This recording can't be played here")),
     pause: () => ref.current?.pause(), stop: () => keysNow.current.stop(), seek, skip,
     next: next ? () => keysNow.current.next?.() : undefined, previous: previous ? () => keysNow.current.previous?.() : undefined
   }), [!!next, !!previous]);
@@ -691,6 +724,9 @@ export function PlayerProvider({children}: {children: ReactNode}) {
     ended: () => {
       setPlaying(false);
       keysPlaying(PLAYER, false);
+      if (track?.clip) {
+        next?.();
+      }
     },
     seeked: () => tellAt(),
     ratechange: () => tellAt(),
@@ -700,7 +736,25 @@ export function PlayerProvider({children}: {children: ReactNode}) {
       slots.current.popped = false;
       place();
     },
-    timeupdate: () => setTime(ref.current?.currentTime ?? 0),
+    timeupdate: () => {
+      let a = ref.current;
+      let at = a?.currentTime ?? 0;
+      let c = track?.clip;
+      setTime(at);
+      if (!a || !c || pendingSeek.current != null || a.seeking) {
+        return;
+      }
+      if (at > c.t1 + 1.5 || at < c.t0 - 1.5) {
+        setTrack({...track!, clip: undefined});  // (moved to somewhere else in the recording: it plays on)
+        setQueue([]);
+      } else if (at >= c.t1 && !a.paused) {
+        if (next) {
+          next();
+        } else {
+          a.pause();
+        }
+      }
+    },
     loadedmetadata: () => {
       let a = ref.current;
       if (!a) {
@@ -714,20 +768,26 @@ export function PlayerProvider({children}: {children: ReactNode}) {
         pendingSeek.current = null;
       }
       tellAt();
-      let src = a.getAttribute('src') || '';
+      let src = srcOf(a);
       if (src.includes('video=1') && a.videoWidth === 0) {
         pictureFailed(src);  // (a picture this browser doesn't decode, its sound playing alone)
       }
     },
     error: () => {
-      let src = ref.current?.getAttribute('src') || '';
+      let src = ref.current ? srcOf(ref.current) : '';
+      let pieces = track?.video && track.src === src ? streamOf(src, true) : null;
+      if (pieces) {  // a video in a format this browser doesn't play: in pieces it does
+        swap(pieces);
+        ref.current?.play().catch(() => {});
+        return;
+      }
       if (src.includes('clean=1') && trackId != null) {  // the clean copy didn't play: the recording as it is
         setCleanState('error');
         setCleanError('the clean copy did not play');
         swap(`/media/${trackId}`);
         return;
       }
-      if (src.includes('video=1')) {  // the picture didn't play: its copy, else the sound
+      if (pictureId != null && (src.includes('video=1') || src.includes('/stream/'))) {  // the picture didn't play: its copy, else the sound
         pictureFailed(src);
         return;
       }
@@ -749,14 +809,14 @@ export function PlayerProvider({children}: {children: ReactNode}) {
   }, [place]);
 
   let value = useMemo<PlayerValue>(() => ({
-    track, playing, time, duration, rate, error, audio: ref.current, play,
+    track, playing, time, duration, rate, error, audio: ref.current, play, playAll,
     toggle: () => {
       let a = ref.current;
       if (!a || !track) {
         return;
       }
       if (a.paused) {
-        a.play().catch(() => setError("This recording can't be played here"));
+        again()?.catch(() => setError("This recording can't be played here"));
       } else {
         a.pause();
       }
@@ -806,7 +866,7 @@ export function PlayerProvider({children}: {children: ReactNode}) {
     fullscreen, canPop, popped, pop, list, next, previous,
     controls: watchSight,
     inSight: !!track && sights.some(s => s.id === track!.id && s.seen)
-  }), [track, playing, time, duration, rate, error, play, boost, clean, cleanError, shape, trackId, shown, pictureBroken,
+  }), [track, playing, time, duration, rate, error, play, playAll, boost, clean, cleanError, shape, trackId, shown, pictureBroken,
     peek, screen, corner, pictureHidden, captions, fullscreen,
     canPop, popped, pop, list, queue, sights, watchSight]);
 

@@ -200,8 +200,8 @@ q.addEventListener('input', () => {
 });
 
 document.addEventListener('keydown', (e) => {
-  if (listening) return;
-  if (e.key === 'Escape') {
+  if (choosing) return;
+  if (e.key === 'Escape' || ((MAC ? e.metaKey : e.ctrlKey) && !e.altKey && !e.shiftKey && e.code === 'KeyK')) {
     e.preventDefault();
     invoke('fusion_quick_hide');
   } else if (e.key === 'ArrowDown' && hits.length) {
@@ -225,57 +225,181 @@ document.addEventListener('keydown', (e) => {
   }
 });
 
-// The shortcut: shown, and changed by pressing the new keys.
+// The keys that open this window: shown at the bottom, and chosen in a panel of their own (Change, or Search Shortcut… in
+// the menu). Cmd+Space is Spotlight's until it's turned off in System Settings: the steps say how, and it's looked at
+// every second and a half until the keys are free (src-tauri/src/hotkeys.rs).
 let listening = false;
-const keys = $('keys');
-async function showKeys() {
-  try {
-    keys.textContent = (await invoke('fusion_quick_shortcut', { keys: null })) || 'none';
-  } catch {
-    keys.textContent = '?';
+let choosing = false;
+let keys = { keys: '', said: '', works: null, waiting: null, problem: null, os: '' };
+let looking = 0;
+
+const plain = (k) => k.toLowerCase().replace('option', 'alt').replace(/cmd|command|meta/, 'super').split('+').sort().join('+');
+const same = (a, b) => plain(a) === plain(b);
+function offers() {
+  if (keys.os === 'macos') {
+    return [
+      { keys: 'Alt+Space', name: 'Option+Space' },
+      { keys: 'Cmd+Space', name: 'Cmd+Space', about: 'In place of Spotlight' },
+    ];
   }
+  return [{ keys: 'Alt+Space', name: 'Alt+Space' }];
 }
-$('change').addEventListener('click', () => {
-  listening = true;
-  keys.textContent = 'press the keys…';
-  keys.classList.add('listening');
-});
-const NAMES = { ' ': 'Space', ArrowUp: 'Up', ArrowDown: 'Down', ArrowLeft: 'Left', ArrowRight: 'Right' };
-window.addEventListener('keydown', async (e) => {
-  if (!listening) return;
-  e.preventDefault();
-  e.stopPropagation();
-  if (e.key === 'Escape') {
-    listening = false;
-    keys.classList.remove('listening');
-    showKeys();
-    return;
+
+function choice(on, name, about, press) {
+  const b = el('button', 'choice');
+  b.type = 'button';
+  b.setAttribute('role', 'radio');
+  b.setAttribute('aria-checked', String(on));
+  b.append(el('b', '', name), el('span', '', about));
+  b.addEventListener('click', press);
+  return b;
+}
+
+function showKeys() {
+  $('keys').textContent = keys.works || 'no keys';
+  document.body.classList.toggle('choosing', choosing);
+  $('shortcut').hidden = !choosing;
+  list.hidden = choosing;
+  $('now').hidden = choosing;
+  $('done').hidden = !choosing;
+  if (!choosing) return;
+  $('help').textContent = listening ? 'Esc to keep the ones you have' : 'Esc to go back';
+  const known = offers();
+  const own = keys.keys && !known.some((o) => same(o.keys, keys.keys));
+  const at = [...$('choices').children].indexOf(document.activeElement);
+  $('choices').replaceChildren(
+    ...known.map((o) => choice(!listening && same(o.keys, keys.keys), o.name, o.about || '', () => choose(o.keys))),
+    listening
+      ? choice(true, 'Press the keys…', keys.os === 'macos' ? 'With Cmd, Ctrl or Option held' : 'With Ctrl or Alt held', () => {})
+      : choice(own, own ? keys.said : 'Other keys', own ? 'Press to change' : 'Press the ones you want', listen),
+    choice(!listening && !keys.keys, 'No keys', 'Only from the menu', () => choose('')),
+  );
+  if (at >= 0) $('choices').children[at].focus();
+  $('steps').hidden = !keys.waiting || listening;
+  if (keys.waiting) {
+    const spotlight = keys.waiting === 'Spotlight';
+    $('steps-why').textContent = `macOS uses ${keys.said} for ${keys.waiting}. Turn that off once, and the keys are Fusion’s:`;
+    $('steps-where').textContent = spotlight || keys.waiting === 'Finder search' ? 'Spotlight' : 'the list that has it';
+    $('steps-what').hidden = !spotlight;
+    $('steps-until').textContent = keys.works ? `Until then, ${keys.works} opens search.` : '';
   }
-  if (['Shift', 'Control', 'Alt', 'Meta'].includes(e.key)) return;
-  const mods = [e.metaKey && 'Cmd', e.ctrlKey && 'Ctrl', e.altKey && 'Alt', e.shiftKey && 'Shift'].filter(Boolean);
-  if (!mods.length) {
-    note.textContent = 'Hold Cmd, Ctrl or Alt with it.';
-    return;
-  }
-  const key = NAMES[e.key] || (e.code.startsWith('Key') ? e.code.slice(3) : e.code.startsWith('Digit') ? e.code.slice(5) : e.key.length === 1 ? e.key.toUpperCase() : e.key);
-  const combo = [...mods, key].join('+');
-  listening = false;
-  keys.classList.remove('listening');
+  clearInterval(looking);
+  looking = keys.waiting ? setInterval(readKeys, 1500) : 0;
+}
+
+async function readKeys() {
+  const waited = keys.waiting && keys.said;
   try {
-    keys.textContent = await invoke('fusion_quick_shortcut', { keys: combo });
-    note.textContent = `Quick Search opens with ${combo} now.`;
-  } catch (err) {
-    note.textContent = String((err && err.message) || err);
-    showKeys();
+    keys = await invoke('fusion_quick_shortcut', { keys: null });
+  } catch (e) {
+    say(e);
   }
-}, true);
+  if (waited && !keys.waiting && keys.works) {
+    note.textContent = `Done. ${keys.works} opens search from any app now.`;
+    // (you're in System Settings: this window has nothing left to say there)
+    if (!document.hasFocus()) setTimeout(() => document.hasFocus() || invoke('fusion_quick_hide', { stay: true }), 5000);
+  } else if (keys.problem) {
+    note.textContent = keys.problem;
+  }
+  showKeys();
+}
+
+async function choose(combo) {
+  await stopListening();
+  try {
+    keys = await invoke('fusion_quick_shortcut', { keys: combo });
+    note.textContent = keys.problem || (keys.waiting ? '' : keys.works ? `${keys.works} opens search from any app now.` : 'Search opens only from the menu now.');
+  } catch (err) {
+    say(err);
+  }
+  showKeys();
+}
+
+function listen() {
+  listening = true;
+  note.textContent = '';
+  invoke('fusion_quick_listen', { on: true });
+  showKeys();
+}
+async function stopListening() {
+  if (!listening) return;
+  listening = false;
+  await invoke('fusion_quick_listen', { on: false });
+}
+
+function openKeys() {
+  choosing = true;
+  note.textContent = '';
+  readKeys().then(() => ($('choices').querySelector('[aria-checked="true"]') || $('choices').firstChild).focus());
+}
+async function closeKeys() {
+  await stopListening();
+  choosing = false;
+  clearInterval(looking);
+  note.textContent = '';
+  showKeys();
+  mark();
+  q.focus();
+}
+$('change').addEventListener('click', openKeys);
+$('done').addEventListener('click', closeKeys);
+$('system').addEventListener('click', () => invoke('fusion_quick_system').catch(say));
+window.addEventListener('blur', () => stopListening().then(showKeys));
+
+// A key by its place on the keyboard: with Option held, or in another script, it types something else.
+const PLACES = { Escape: 'Escape', Comma: ',', Period: '.', Minus: '-', Equal: '=', Semicolon: ';', Quote: "'", Slash: '/', Backslash: '\\', Backquote: '`', BracketLeft: '[', BracketRight: ']' };
+const named = (code) => PLACES[code] || (/^(Key[A-Z]|Digit\d)$/.test(code) ? code.slice(-1) : /^(F\d+|Space|Enter|Tab|Backspace|Delete|Insert|Home|End|PageUp|PageDown|Arrow\w+)$/.test(code) ? code : null);
+window.addEventListener(
+  'keydown',
+  async (e) => {
+    if (!choosing) return;
+    if (!listening) {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        closeKeys();
+      } else if (e.key.startsWith('Arrow') && document.activeElement.parentElement === $('choices')) {
+        e.preventDefault();
+        const all = [...$('choices').children];
+        const by = e.key === 'ArrowDown' || e.key === 'ArrowRight' ? 1 : -1;
+        all[(all.indexOf(document.activeElement) + by + all.length) % all.length].focus();
+      }
+      if (e.key !== 'Tab') e.stopPropagation();
+      return;
+    }
+    e.preventDefault();
+    e.stopPropagation();
+    if (['Shift', 'Control', 'Alt', 'Meta', 'AltGraph'].includes(e.key)) return;
+    const mods = [e.metaKey && (keys.os === 'macos' ? 'Cmd' : 'Super'), e.ctrlKey && 'Ctrl', e.altKey && 'Alt', e.shiftKey && 'Shift'].filter(Boolean);
+    if (e.key === 'Escape' && !mods.length) {
+      await stopListening();
+      showKeys();
+      return;
+    }
+    const key = named(e.code);
+    if (!key) {
+      note.textContent = 'That key can’t be used. Press another.';
+      return;
+    }
+    if (!/^F\d+$/.test(key) && !mods.some((m) => m !== 'Shift')) {
+      note.textContent = keys.os === 'macos' ? 'Hold Cmd, Ctrl or Option with it.' : 'Hold Ctrl or Alt with it.';
+      return;
+    }
+    choose([...mods, key].join('+'));
+  },
+  true,
+);
 
 T.event.listen('quick-open', () => {
+  if (choosing) closeKeys();
   q.focus();
   q.select();
   moved = null;
   search();
+  readKeys();
 });
+T.event.listen('quick-keys', openKeys);
 search();
-showKeys();
+if (location.hash === '#keys') openKeys();
+else readKeys();
 q.focus();

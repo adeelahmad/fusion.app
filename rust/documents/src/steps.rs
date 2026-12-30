@@ -44,6 +44,7 @@ pub fn steps(
         crate::archives::step(recordings, notes),
         Arc::new(crate::records::Records::new()),
         Arc::new(crate::records::Embedded::new()),
+        Arc::new(ChatPeople::new()),
     ]
 }
 
@@ -196,6 +197,91 @@ impl Step for Meta {
             ..StepOutputs::default()
         }
         .value("facts", facts))
+    }
+}
+
+// ------------------------------------------------------------------------------------------------ chat.people
+
+/// `chat.people`.
+pub struct ChatPeople {
+    spec: StepSpec,
+}
+
+impl ChatPeople {
+    pub fn new() -> ChatPeople {
+        ChatPeople {
+            spec: StepSpec::new("chat.people", 1, Class::Io)
+                .title("Who wrote in a chat")
+                .doc(
+                    "Links the people who wrote in a chat (from Mattermost, WhatsApp or Telegram) to the people Fusion \
+                     knows: by an email address you've linked to someone, or a name that's exactly theirs. The chat is \
+                     then on their page, and is found by who wrote in it. Other documents pass by.",
+                )
+                .group("take-in/people")
+                .role(Role::Meta)
+                .output(Port::new("facts", PortType::Facts).doc("people: the people's names"))
+                .memo(false)
+                .accepts(documents()),
+        }
+    }
+}
+
+impl Default for ChatPeople {
+    fn default() -> ChatPeople {
+        ChatPeople::new()
+    }
+}
+
+#[async_trait::async_trait]
+impl Step for ChatPeople {
+    fn spec(&self) -> &StepSpec {
+        &self.spec
+    }
+
+    async fn run(&self, ctx: StepCtx<'_>, _inputs: Inputs) -> Result<StepOutputs, StepError> {
+        let none = || StepOutputs::default().value("facts", json!({"people": []}));
+        // (asked of every document: one that isn't a chat isn't read again for it)
+        let path = the_file(&ctx)?;
+        let ext = path.extension().map(|e| e.to_ascii_lowercase());
+        if ext.is_none_or(|e| e != "json" && e != "txt") {
+            return Ok(none());
+        }
+        let (_, doc) = read_doc(&ctx).await?;
+        let Some(chat) = doc.meta.extra.get("chat") else {
+            return Ok(none());
+        };
+        let who: Vec<(String, Option<String>)> = chat["people"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+            .map(|n| {
+                let address = chat["addresses"][n].as_str().map(str::to_string);
+                (n.to_string(), address)
+            })
+            .collect();
+        let app = app_of(ctx.env)
+            .ok_or_else(|| StepError::permanent("chat.people runs only in the app"))?;
+        let st = app
+            .api
+            .store()
+            .map_err(|e| StepError::transient(format!("the catalogue: {}", e.message)))?;
+        let id = ctx.resource.id;
+        let people = blocking(&ctx, move || {
+            fusion_resources::people::wrote(&st, id, &who)
+                .map_err(|e| StepError::transient(format!("the catalogue: {}", e.message)))
+        })
+        .await?;
+        let facts = json!({"people": people});
+        let mut out = StepOutputs::default();
+        if !people.is_empty() {
+            out.facts.push(NewFacts {
+                source: FactSource::Derived,
+                data: facts.clone(),
+                confidence: None,
+            });
+        }
+        Ok(out.value("facts", facts))
     }
 }
 
@@ -487,11 +573,12 @@ impl ReadPages {
                                    "description": "ocrs (printed text), or Apple's (on a Mac: nothing to download, \
                                                    handwriting too; another computer reads with ocrs)."},
                         "scripts": {"type": "string", "default": "auto", "title": "Scripts",
-                                    "description": "Besides Latin letters, the scripts lines are also read in: auto \
-                                                    (Arabic script, such as Urdu, and the script of the document's \
-                                                    language), latin (Latin only), all, or names separated by commas: \
-                                                    arabic, devanagari, cyrillic, greek, korean, thai, tamil, telugu, \
-                                                    chinese. Each is a model of 8 to 17 MB, downloaded once."}
+                                    "description": "Besides Latin letters, the scripts lines are also read in: \
+                                                    auto (Arabic script, such as Urdu, the script of the document's \
+                                                    language, and Gurmukhi Punjabi where a few lines tried have \
+                                                    it), latin (Latin only), all, or names separated by commas: \
+                                                    arabic, gurmukhi, devanagari, cyrillic, greek, korean, thai, \
+                                                    tamil, telugu, chinese. Each is a model of 8 to 22 MB, downloaded once."}
                     }
                 })),
         }

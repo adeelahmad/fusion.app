@@ -77,6 +77,28 @@ pub fn time_of(v: &serde_json::Value) -> Option<f64> {
     }
 }
 
+/// A message of a conversation as it's kept, `meta` still as text.
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub(crate) struct Said {
+    #[serde(skip)]
+    pub id: i64,
+    pub role: String,
+    pub content: String,
+    pub meta: String,
+    pub at: f64,
+}
+
+impl Said {
+    /// Whether it's the answer of this run. The number alone won't do: the catalogue gives a removed message's to
+    /// the next one.
+    pub(crate) fn is_from(&self, run: &str, message: i64) -> bool {
+        let meta: serde_json::Value = serde_json::from_str(&self.meta).unwrap_or_default();
+        meta["run_id"]
+            .as_str()
+            .map_or(self.id == message, |r| r == run)
+    }
+}
+
 impl Recordings {
     pub fn open(db: &str) -> Result<Recordings, String> {
         let store = Store::new(db)
@@ -95,6 +117,25 @@ impl Recordings {
     pub(crate) fn rows(&self, sql: &str, args: &[Py]) -> Result<Vec<Dict>, String> {
         self.store
             .with(|db| db.dicts(sql, args))
+            .map_err(|e| e.message)
+    }
+
+    /// Writes, all or nothing.
+    pub(crate) fn write<T>(
+        &self,
+        f: impl FnOnce(&mut fusion_catalogue::store::Db) -> Result<T, fusion_config::PyError>,
+    ) -> Result<T, String> {
+        self.store
+            .with(|db| match f(db) {
+                Ok(v) => {
+                    db.commit()?;
+                    Ok(v)
+                }
+                Err(e) => {
+                    let _ = db.rollback();
+                    Err(e)
+                }
+            })
             .map_err(|e| e.message)
     }
 
@@ -735,6 +776,60 @@ impl Recordings {
             .collect())
     }
 
+    /// A conversation's messages as they're kept.
+    pub(crate) fn said(&self, chat: i64) -> Result<Vec<Said>, String> {
+        Ok(self
+            .rows(
+                "SELECT id, role, content, meta, at FROM chat_messages WHERE chat_id = ? ORDER BY id",
+                &[int(chat)],
+            )?
+            .iter()
+            .map(|r| Said {
+                id: fusion_catalogue::store::as_i64(at(r, "id")).unwrap_or_default(),
+                role: opt_str(r, "role"),
+                content: opt_str(r, "content"),
+                meta: opt_str(r, "meta"),
+                at: seconds(at(r, "at")),
+            })
+            .collect())
+    }
+
+    /// The conversation's messages from `from` on give way to these, in one go. Which question's run each answer is
+    /// from, with the number its message has now.
+    pub(crate) fn replace_said(
+        &self,
+        chat: i64,
+        from: i64,
+        with: &[Said],
+    ) -> Result<Vec<(String, i64)>, String> {
+        self.store
+            .with(|db| {
+                db.execute(
+                    "DELETE FROM chat_messages WHERE chat_id = ? AND id >= ?",
+                    &[int(chat), int(from)],
+                )?;
+                let mut runs = Vec::new();
+                for m in with {
+                    let id = db
+                        .execute(
+                            "INSERT INTO chat_messages(chat_id, role, content, meta, at) VALUES (?, ?, ?, ?, ?)",
+                            &[int(chat), text(&m.role), text(&m.content), text(&m.meta), Py::Float(m.at)],
+                        )?
+                        .lastrowid;
+                    let meta: serde_json::Value = serde_json::from_str(&m.meta).unwrap_or_default();
+                    if m.role == "assistant"
+                        && let Some(run) = meta["run_id"].as_str()
+                    {
+                        runs.push((run.to_string(), id));
+                    }
+                }
+                db.execute("UPDATE chats SET updated = ? WHERE id = ?", &[Py::Float(now()), int(chat)])?;
+                db.commit()?;
+                Ok(runs)
+            })
+            .map_err(|e| e.message)
+    }
+
     /// Add a message (None) or replace one; its id.
     pub fn put_message(
         &self,
@@ -807,7 +902,7 @@ impl Recordings {
             .take(72)
             .collect();
         let base = if base.trim().is_empty() {
-            "Found by Ask".to_string()
+            "Found by the AI".to_string()
         } else {
             base.trim().to_string()
         };
@@ -883,27 +978,6 @@ impl Recordings {
             )?
             .iter()
             .filter_map(|r| fusion_catalogue::store::as_i64(at(r, "id")))
-            .collect())
-    }
-
-    /// Every conversation that has a message, newest first: id, title, last added to, questions.
-    pub fn chat_summaries(&self) -> Result<Vec<(i64, String, f64, i64)>, String> {
-        Ok(self
-            .rows(
-                "SELECT c.id, c.title, c.updated, (SELECT COUNT(*) FROM chat_messages x WHERE x.chat_id = c.id \
-                 AND x.role = 'user') AS n FROM chats c WHERE EXISTS (SELECT 1 FROM chat_messages x WHERE \
-                 x.chat_id = c.id) ORDER BY c.updated DESC, c.id DESC",
-                &[],
-            )?
-            .iter()
-            .filter_map(|r| {
-                Some((
-                    fusion_catalogue::store::as_i64(at(r, "id"))?,
-                    opt_str(r, "title"),
-                    seconds(at(r, "updated")),
-                    fusion_catalogue::store::as_i64(at(r, "n")).unwrap_or(0),
-                ))
-            })
             .collect())
     }
 

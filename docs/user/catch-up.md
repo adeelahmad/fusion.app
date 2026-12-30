@@ -41,7 +41,7 @@ script or in Latin letters.
 
 After 90 days a promise with no newer day leaves the front, and news after 45. **Show older ones** has them.
 
-What you said you'd do is suggested for your [to-do list](todos.md) too, on Home and in **Library › To-dos**.
+What you said you'd do is suggested for your [to-do list](todos.md) too, on Home and in **To-dos**.
 
 A person's own page shows the first few under **Catch up**.
 

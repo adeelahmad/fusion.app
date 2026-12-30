@@ -128,6 +128,13 @@ def modes(app, chat):
     mode(app, "everything")
     back, asked = chat.ask(act("collection_delete", id="Our launch"))
     check(asked == [] and "Our launch" not in names(app), f"Allow everything deletes it without asking ({asked} {back})")
+    out = fe.WORK / "drive"
+    out.mkdir(exist_ok=True)
+    api = ("fusion_api", {"method": "POST", "path": "/api/everything", "body": {"to": str(out), "readable": True}})
+    back, asked = chat.ask(act("export_everything", to=str(out), readable=True), api, answer="no")
+    check(asked == ["export_everything", "fusion_api"] and not list(out.iterdir()), f"but it asks before exporting everything, by either way, and a no is kept to ({asked})")
+    back, asked = chat.ask(act("export_everything", to=str(out), readable=True), answer="once")
+    check(asked == ["export_everything"] and len(list(out.iterdir())) == 1, f"a yes exports it ({back})")
     back, _ = chat.ask(act("todo_add", text="Buy milk"), act("todo_done", id="buy milk"))
     left = app.api("GET", "/api/todos")[1]
     check(left["open"] == 0 and app.api("GET", "/api/todos?done=1")[1]["todos"][0]["text"] == "Buy milk", f"a to-do is added, and ticked off by its words ({back})")

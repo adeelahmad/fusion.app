@@ -70,7 +70,7 @@ Agents use `GET /api/resources/{id}/metadata` and `PATCH /api/resources/{id}/met
 |---|---|
 | **Search the graph** (`search.graph`) | People, places and things by name. Match `fuzzy` (default: also names spelled otherwise, at least Min similarity 0.85 alike), `contains` or `exact`. Type narrows it (Person, Location...). Puts out `nodes` (with how alike each is), `entities` and `count`. |
 | **Search everything** (`search.content`) | Words anywhere: transcripts, what nodes found (labels, OCR text, facts) and file names and details. Fuzzy (on by default) also finds words one or two letters off, once the search index is built. Puts out `hits` (each with its `source`), `resources` and `count`. |
-| **Index text by meaning** (`text.embed`) | Keeps a file's text (pages, emails, OCR, captions) for search by meaning with the model Settings › Ask uses; last in the Documents, Email and Video frames flows. See [Search by meaning](search-by-meaning.md). |
+| **Index text by meaning** (`text.embed`) | Keeps a file's text (pages, emails, OCR, captions) for search by meaning with the model Settings › Search and chats uses; last in the Documents, Email and Video frames flows. See [Search by meaning](search-by-meaning.md). |
 
 ## Voices
 

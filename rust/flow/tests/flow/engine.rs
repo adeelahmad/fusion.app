@@ -184,6 +184,37 @@ async fn routing() {
     rig.runner.stop(Duration::from_secs(1)).await;
 }
 
+/// A step whose feature is off (ADR-213) is skipped with the reason, whichever flow it's in; the others run, and once
+/// it's on again the next run runs it.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_feature_that_is_off() {
+    let a = Fake::new(Fake::spec("a", Class::Cpu), Behave::Echo);
+    let b = Fake::new(Fake::chain("b", Class::Cpu), Behave::Echo);
+    let c = Fake::new(Fake::spec("c", Class::Cpu), Behave::Echo);
+    let rig = Rig::start("feature-off", &[a.clone(), b.clone(), c.clone()], |_| {});
+    rig.put(json!({
+        "format": 1, "id": "three", "triggers": ["manual"],
+        "nodes": [{"id": "a", "step": "a"}, {"id": "b", "step": "b"}, {"id": "c", "step": "c"}],
+        "edges": [{"from": "a.out", "to": "b.in"}]
+    }));
+    rig.res.add(view(1, "image", Some("i1")));
+    *rig.host.off.lock().unwrap() = Some("a".into());
+    let run = rig.run("three", ids(1..=1));
+    until(10.0, "the run to end", || rig.info(&run).state == "done").await;
+    assert_eq!((a.calls(), b.calls(), c.calls()), (0, 0, 1));
+    let items = items_of(&rig.runner, &run);
+    let skipped = of_node(&items, "a");
+    assert_eq!(skipped[0].state, "skipped");
+    assert_eq!(skipped[0].error.as_deref(), Some("a is off."));
+    *rig.host.off.lock().unwrap() = None;
+    let run = rig.run("three", ids(1..=1));
+    until(10.0, "the next run to end", || {
+        rig.info(&run).state == "done"
+    })
+    .await;
+    assert_eq!((a.calls(), b.calls()), (1, 1));
+}
+
 /// The run dialog's toggles (P16): a node switched off for one run is skipped, and so is what depends on it; the
 /// flow itself is unchanged, the next run runs it, and an unknown node is refused.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -1356,6 +1387,34 @@ async fn sources_keep_flows_off_their_files() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_changed_file_goes_through_its_live_flows_again() {
+    let echo = Fake::new(Fake::spec("echo", Class::Cpu), Behave::Echo);
+    let dir = dir("changed");
+    let res = FakeResources::new();
+    let runner = Runner::start(
+        config(&dir, &res, &FakeStore::new()),
+        catalog(std::slice::from_ref(&echo)),
+        FakeHost::new(),
+    )
+    .unwrap();
+    let live = json!({"format": 1, "id": "live", "triggers": ["resource.added"], "nodes": [{"id": "a", "step": "echo"}]});
+    runner
+        .put_flow(serde_json::from_value(live).unwrap())
+        .unwrap();
+    res.arrive(view(1, "document", Some("before")));
+    runner.observe(&json!({"type": "resource.added", "resource_id": 1, "changed": false}));
+    until(5.0, "the first time", || echo.calls() == 1).await;
+    // told again without a change: nothing to do
+    runner.observe(&json!({"type": "resource.added", "resource_id": 1, "changed": false}));
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    assert_eq!(echo.calls(), 1);
+    res.add(view(1, "document", Some("after")));
+    runner.observe(&json!({"type": "resource.added", "resource_id": 1, "changed": true}));
+    until(5.0, "the file as it is now", || echo.calls() == 2).await;
+    runner.stop(Duration::from_secs(1)).await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn cursors_feed_live_runs() {
     let echo = Fake::new(Fake::spec("echo", Class::Cpu), Behave::Echo);
     let after = Fake::new(Fake::spec("after", Class::Cpu), Behave::Echo);
@@ -2192,6 +2251,66 @@ async fn a_schedule_with_no_resource() {
         seen.iter().all(|s| s.0 == fusion_flow::NO_RESOURCE),
         "only the no-resource item: {seen:?}"
     );
+    rig.runner.stop(Duration::from_secs(1)).await;
+}
+
+/// A schedule at a time of day goes by the clock on the wall, starts once a day, isn't started by being turned on
+/// after its time, and starts nothing while the app says there's nothing to do (ADR-205).
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_schedule_at_a_time_of_day() {
+    // Thursday 1 January 1970, 05:00 UTC, which is 07:00 two hours east
+    let clock = ManualClock::new(5.0 * 3600.0);
+    let a = Fake::new(Fake::spec("a", Class::Io), Behave::Echo);
+    let rig = Rig::start("schedule-at", std::slice::from_ref(&a), |c| {
+        c.clock = Arc::new(clock.clone());
+    });
+    rig.host.offset.store(7200, Ordering::SeqCst);
+    let flow = |id: &str, spec: &str, on: bool| {
+        let mut f = one_node(id, "a", json!({}));
+        f["triggers"] = json!([spec]);
+        f["enabled"] = json!(on);
+        f
+    };
+    rig.put(flow("day", "schedule:at 08:00 none", true));
+    rig.put(flow("friday", "schedule:at 08:00 on fri none", true));
+    rig.put(flow("off", "schedule:at 08:00 none", false));
+    let runs = |id: &str| {
+        rig.runner
+            .runs(100)
+            .unwrap()
+            .iter()
+            .filter(|r| r.flow == id)
+            .count()
+    };
+    let settle = || async {
+        rig.runner.wake();
+        tokio::time::sleep(Duration::from_millis(1500)).await;
+    };
+    settle().await;
+    assert_eq!(runs("day"), 0, "seven isn't eight");
+    clock.advance(3700.0);
+    rig.runner.wake();
+    until(10.0, "the day's run", || runs("day") == 1).await;
+    settle().await;
+    assert_eq!((runs("day"), runs("friday"), runs("off")), (1, 0, 0));
+    // turned on at eleven: today's time is gone
+    clock.advance(3.0 * 3600.0);
+    rig.put(flow("off", "schedule:at 08:00 none", true));
+    settle().await;
+    assert_eq!((runs("day"), runs("off")), (1, 0));
+    clock.advance(21.0 * 3600.0);
+    rig.runner.wake();
+    until(10.0, "Friday's runs", || {
+        (runs("day"), runs("friday"), runs("off")) == (2, 1, 1)
+    })
+    .await;
+    // nothing to do: no run, and the time is over
+    rig.host.idle.store(true, Ordering::SeqCst);
+    clock.advance(86_400.0);
+    settle().await;
+    rig.host.idle.store(false, Ordering::SeqCst);
+    settle().await;
+    assert_eq!(runs("day"), 2);
     rig.runner.stop(Duration::from_secs(1)).await;
 }
 

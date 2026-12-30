@@ -13,6 +13,7 @@ import {Text} from '@react-spectrum/s2/Text';
 import {TextField} from '@react-spectrum/s2/TextField';
 import Add from '@react-spectrum/s2/icons/Add';
 import More from '@react-spectrum/s2/icons/More';
+import {ToastQueue} from '@react-spectrum/s2/Toast';
 import {AddTo} from '../collections/AddTo';
 import {useApi} from '../api';
 import {ErrorNote} from '../components/Page';
@@ -23,6 +24,7 @@ import {navigate, useLocation} from '../router';
 import {go} from '../shell/Shell';
 import {Line} from '../shell/icons';
 import {countsChanged} from '../shell/counts';
+import {openBeside} from './openBeside';
 import {IconPicker} from './IconPicker';
 import {change, duplicate, newNote, type Note, type Notes, toTrash, UNTITLED} from './model';
 import './notes.css';
@@ -51,6 +53,8 @@ export function useNoteDoing(after?: (n: Note, what: string) => void) {
   let act = async (n: Note, k: string) => {
     if (k === 'open') {
       navigate(n.href);
+    } else if (k === 'aside') {
+      openBeside(n.href);
     } else if (k === 'inside') {
       await newNote({parent: n.ref});
     } else if (k === 'star') {
@@ -75,19 +79,20 @@ export function useNoteDoing(after?: (n: Note, what: string) => void) {
   };
   let dialogs = (
     <DialogContainer onDismiss={() => setAsked(null)}>
-      {asked?.what === 'move' ? <MoveNote n={asked.n} /> : asked?.what === 'icon' ? <IconPicker value={asked.n.icon} onPick={icon => void change(asked!.n.ref, {icon})} />
+      {asked?.what === 'move' ? <MoveNotes notes={[asked.n.ref]} title={`Move “${asked.n.title}”`} /> : asked?.what === 'icon' ? <IconPicker value={asked.n.icon} onPick={icon => void change(asked!.n.ref, {icon})} />
         : asked?.what === 'rename' ? <RenameNote n={asked.n} /> : asked?.what === 'collect' ? <AddTo refs={async () => [asked!.n.ref]} title={asked.n.title} onDone={() => after?.(asked!.n, 'collect')} /> : null}
     </DialogContainer>
   );
   return {act, dialogs};
 }
 
-export function NoteMenu({n, act, size = 'XS', extra}: {n: Note; act: (n: Note, k: string) => void; size?: 'XS' | 'S' | 'M'; extra?: ReactNode}) {
+export function NoteMenu({n, act, size = 'XS', extra, aside}: {n: Note; act: (n: Note, k: string) => void; size?: 'XS' | 'S' | 'M'; extra?: ReactNode; /** Another note is open, and this one can go beside it. */ aside?: boolean}) {
   return (
     <MenuTrigger>
       <ActionButton isQuiet size={size} aria-label={`More for ${n.title}`}><More /></ActionButton>
       <Menu onAction={k => act(n, String(k))}>
         <MenuSection>
+          {aside && !n.folder ? <MenuItem id="aside" textValue="Open beside this note"><Text>Open beside this note</Text></MenuItem> : null}
           <MenuItem id="inside" textValue="New page inside"><Text>New page inside</Text></MenuItem>
           <MenuItem id="star" textValue={n.starred ? 'Unstar' : 'Star'}><Text>{n.starred ? 'Unstar' : 'Star'}</Text></MenuItem>
           <MenuItem id="rename" textValue="Rename"><Text>Rename…</Text></MenuItem>
@@ -141,36 +146,48 @@ function RenameNote({n}: {n: Note}) {
   );
 }
 
-function MoveNote({n}: {n: Note}) {
+/** One of the notes, found by its name; `top` offers the place above them all (null). */
+export function PickNote({title, label, not, top, onPick}: {title: string; label: string; not: string[]; top?: string; onPick: (n: Note | null, close: () => void) => void}) {
   let [q, setQ] = useState('');
   let found = useApi<{items: (Note & {where: string})[]}>(`/api/my-notes/find?q=${encodeURIComponent(q)}`);
-  let to = (found.data?.items || []).filter(x => x.ref !== n.ref);
+  let to = (found.data?.items || []).filter(x => !not.includes(x.ref));
   return (
     <Dialog size="M">
-      {({close}) => {
-        let put = async (parent: string, name: string) => {
-          if (await change(n.ref, {parent}, name ? `Moved into “${name}”` : 'Moved to the top')) {
-            close();
-          }
-        };
-        return (
-          <>
-            <Heading slot="title">{`Move “${n.title}”`}</Heading>
-            <Content>
-              <input type="search" className="fu-input fu-notefind" aria-label="Find the note to put it in" placeholder="Find the note to put it in" value={q} onChange={e => setQ(e.target.value)} autoFocus />
-              <ErrorNote error={found.error} />
-              <ul className="fu-notepick">
-                {!q && <li><button type="button" onClick={() => void put('', '')}><Line name="home" size={18} /><span>The top, in nothing</span></button></li>}
-                {to.map(x => <li key={x.ref}><button type="button" onClick={() => void put(x.ref, x.title)}><Face n={x} /><span>{x.title}</span><i>{x.where}</i></button></li>)}
-              </ul>
-              {found.data && !to.length && <p className="fu-muted">No note is called that.</p>}
-            </Content>
-            <ButtonGroup><Button variant="secondary" onPress={close}>Cancel</Button></ButtonGroup>
-          </>
-        );
-      }}
+      {({close}) => (
+        <>
+          <Heading slot="title">{title}</Heading>
+          <Content>
+            <input type="search" className="fu-input fu-notefind" aria-label={label} placeholder={label} value={q} onChange={e => setQ(e.target.value)} autoFocus />
+            <ErrorNote error={found.error} />
+            <ul className="fu-notepick">
+              {!q && top && <li><button type="button" onClick={() => onPick(null, close)}><Line name="home" size={18} /><span>{top}</span></button></li>}
+              {to.map(x => <li key={x.ref}><button type="button" onClick={() => onPick(x, close)}><Face n={x} /><span>{x.title}</span><i>{x.where}</i></button></li>)}
+            </ul>
+            {found.data && !to.length && <p className="fu-muted">No note is called that.</p>}
+          </Content>
+          <ButtonGroup><Button variant="secondary" onPress={close}>Cancel</Button></ButtonGroup>
+        </>
+      )}
     </Dialog>
   );
+}
+
+/** Notes put in another, or at the top. */
+export function MoveNotes({notes, title, onDone}: {notes: string[]; title: string; onDone?: () => void}) {
+  return <PickNote title={title} label="Find the note to put it in" not={notes} top="The top, in nothing" onPick={async (to, close) => {
+    let done = 0;
+    for (let ref of notes) {
+      if (!await change(ref, {parent: to?.ref || ''})) {
+        break;
+      }
+      done++;
+    }
+    if (done === notes.length) {
+      close();
+      ToastQueue.positive(to ? `Moved into “${to.title}”` : 'Moved to the top', {timeout: 3000});
+    }
+    onDone?.();
+  }} />;
 }
 
 /** Which are open, kept between visits. */
@@ -241,7 +258,7 @@ function Branch({n, way, deep, up}: {n: Note; way: Way; deep: number; up: string
             way.toggle(n.ref, true);
             way.act(n, 'inside');
           }}><Add /></ActionButton>
-          <NoteMenu n={n} act={way.act} />
+          <NoteMenu n={n} act={way.act} aside={!!way.current && way.current !== n.ref} />
         </span>
       </div>
       {open && <Under id={id} n={n} way={way} deep={deep + 1} />}
@@ -291,7 +308,7 @@ export function NoteTree({whole}: {whole?: boolean}) {
   let d = res.data;
   let flat = (l: Note[]) => <ul>{l.map(n => (
     <li key={n.ref}><div className="fu-noterow" data-current={n.ref === current || undefined}>
-      <a href={n.href} title={n.title} onClick={e => go(e, n.href)}><Face n={n} /><span>{n.title}</span></a><span className="fu-noteacts"><NoteMenu n={n} act={act} /></span></div></li>
+      <a href={n.href} title={n.title} onClick={e => go(e, n.href)}><Face n={n} /><span>{n.title}</span></a><span className="fu-noteacts"><NoteMenu n={n} act={act} aside={!!current && current !== n.ref} /></span></div></li>
   ))}</ul>;
   return (
     <nav className="fu-notetree" aria-label="Your notes">

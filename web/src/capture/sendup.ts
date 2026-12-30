@@ -3,7 +3,9 @@
 import {useSyncExternalStore} from 'react';
 import {get} from '../api';
 
-export interface Sending {id: number; file: File; sent: number; upload: string; state: 'waiting' | 'sending' | 'offline' | 'done' | 'failed'; error: string}
+/** What the files are for: each page sees only its own. */
+export type For = 'notes' | 'chats';
+export interface Sending {id: number; what: For; file: File; sent: number; upload: string; state: 'waiting' | 'sending' | 'offline' | 'done' | 'failed'; error: string}
 
 const PIECE = 3 << 20;
 let list: Sending[] = [];
@@ -17,10 +19,14 @@ const set = (l: Sending[]) => {
 const change = (id: number, to: Partial<Sending>) => set(list.map(s => (s.id === id ? {...s, ...to} : s)));
 const here = (id: number) => list.some(s => s.id === id);
 
-export const useSending = () => useSyncExternalStore(f => {
+const watch = (f: () => void) => {
   watchers.add(f);
-  return () => watchers.delete(f);
-}, () => list);
+  return () => {
+    watchers.delete(f);
+  };
+};
+
+export const useSending = (what: For = 'notes') => useSyncExternalStore(watch, () => list).filter(s => s.what === what);
 
 const rest = (ms: number) => new Promise(ok => setTimeout(ok, ms));
 
@@ -81,13 +87,26 @@ async function run() {
   going = false;
 }
 
-export function sendUp(files: File[]) {
-  let same = (f: File) => list.some(s => s.file.name === f.name && s.file.size === f.size && s.state !== 'failed');
-  set([...list.filter(s => s.state !== 'failed'), ...files.filter(f => !same(f)).map(file => ({id: next++, file, sent: 0, upload: '', state: 'waiting' as const, error: ''}))]);
+export function sendUp(files: File[], what: For = 'notes') {
+  let same = (f: File) => list.some(s => s.what === what && s.file.name === f.name && s.file.size === f.size && s.state !== 'failed');
+  set([...list.filter(s => s.what !== what || s.state !== 'failed'), ...files.filter(f => !same(f)).map(file => ({id: next++, what, file, sent: 0, upload: '', state: 'waiting' as const, error: ''}))]);
   void run();
 }
 
-export const dropSent = (id?: number) => set(id == null ? [] : list.filter(s => s.id !== id));
+export const dropSent = (id?: number, what: For = 'notes') => set(list.filter(s => (id == null ? s.what !== what : s.id !== id)));
+
+/** The uploads' ids once every file sent for `what` is whole; null when they were all left out, or one can't be sent. */
+export const allSent = (what: For) => new Promise<string[] | null>(ok => {
+  let look = () => {
+    let mine = list.filter(s => s.what === what);
+    if (!mine.length || (mine.every(s => s.state === 'done' || s.state === 'failed'))) {
+      watchers.delete(look);
+      ok(mine.length && mine.every(s => s.state === 'done') ? mine.map(s => s.upload) : null);
+    }
+  };
+  watchers.add(look);
+  look();
+});
 
 window.addEventListener('beforeunload', e => {
   if (going) {

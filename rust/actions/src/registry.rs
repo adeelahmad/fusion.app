@@ -636,7 +636,7 @@ pub static ACTIONS: &[Action] = &[
         "/api/todos/{id}",
         "done:boolean text home home_id:integer due deleted:boolean",
         Change,
-        "Tick a to-do off, or change its words, home or day.",
+        "Tick a to-do off, rename it, or change its home or day.",
     )
     .say("change the day of a to-do | rename a to-do")
     .named("id=todos"),

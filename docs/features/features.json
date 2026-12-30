@@ -94,6 +94,14 @@
     },
     {
      "status": "d",
+     "feature": "Sign in with your password manager: a KeePass file, Bitwarden or 1Password connected and unlocked for a while; a routine gets a pointer to a login, never the password; typed only at its own site or app, after your yes for this time or for that routine; each use listed; the assistant and AI apps over MCP can find a login to point to, and never see a password",
+     "where": "Settings › Passwords, /api/logins (ADR-217)",
+     "gap": "Tested in the cloud with invented logins: a file made by KeePassXC, and Bitwarden's own program against an invented server. 1Password only with a script in its place. Nothing uses a login until recorded routines are built. Doesn't lock with the screen yet.",
+     "journey": "Settings › Passwords › Connect a KeePass file, Bitwarden or 1Password › type the master password › Unlock › Look up a login shows names and sites",
+     "verified": false
+    },
+    {
+     "status": "d",
      "feature": "Memory limit: one budget for Fusion, its models, flows, plugins, VMs and child programs; runs pause when over",
      "where": "PR 31 (ADR-053)",
      "gap": "",
@@ -200,7 +208,7 @@
     },
     {
      "status": "d",
-     "feature": "iPhone and iPad app with a keyboard, in Rust: your dictionary's words and snippets as you type in any app, kept on the device and in step with Fusion; archive and clipboard search over the Cloudflare tunnel, then the mesh, locked end to end so the tunnel can't read it; paired by QR, unpaired in one click",
+     "feature": "iPhone and iPad app with a keyboard, in Rust: your dictionary's words and snippets as you type in any app, kept on the device and in step with Fusion; archive and clipboard search over the Cloudflare tunnel, then the mesh, locked end to end, twice over (Noise and ML-KEM), so the tunnel can't read it; paired by QR, unpaired in one click",
      "where": "Capture › Phone (ADR-139)",
      "gap": "Built with Xcode and used in Apple's iPhone and iPad simulator: typing, numbers, symbols, your own words, copied text and archive search. Not yet used on a real device, over a tunnel or with a scanned code. English letters only. No iCloud.",
      "journey": "Capture › Phone › Pair a device › scan the code with the device › turn on the Fusion keyboard › type a shortcut and a space, or tap the magnifier and search your archive",
@@ -217,7 +225,7 @@
     {
      "status": "d",
      "feature": "On iPhone and iPad, a recording as on the computer: the text follows the sound, speed and skipping, summary, chapters, find in the text, copy, share or export, name or correct who's speaking, fix, add or delete a line, what the AI wrote and can write, clean noise, notes, tags and going back a version",
-     "where": "Library › a recording (ADR-142, amended)",
+     "where": "Docs › a recording (ADR-142, amended)",
      "gap": "Checked against a real Fusion with invented recordings, not yet used on a real device.",
      "journey": "Open a recording › play it and read along › tap a speaker to name them › share the text",
      "verified": false
@@ -235,7 +243,7 @@
      "feature": "On iPhone and iPad, people and library as on the computer: a person's profile, topics, homes, rename and merge, and catch up; collections, tags, homes, kinds, days, topics and places; any file put in its home, tagged or collected; lists sorted and filtered; several files collected, tagged or put in a home at once; your own fields filled in; documents scanned, filed under their person and watched for when they run out, and who's family",
      "where": "Library and People (ADR-142, amended)",
      "gap": "Checked against a real Fusion with invented files, not yet used on a real device. Fields that link to other things are filled in on the computer.",
-     "journey": "Library › Collections › open one; or People › pick a person › Catch up",
+     "journey": "Collections › open one; or People › pick a person › Catch up",
      "verified": false
     },
     {
@@ -249,7 +257,7 @@
     {
      "status": "d",
      "feature": "On iPhone and iPad, your photos: the camera roll goes to your Fusion by itself (all of it or only new ones, videos too if you like, on Wi-Fi unless you allow mobile data), each once and as it was taken, Live Photos with their moving part; and every photo by day, with favourites, videos and this day in other years",
-     "where": "More › Set up › Your photos; More › Library › Photos (ADR-195)",
+     "where": "More › Set up › Your photos; More › Photos & videos (ADR-195)",
      "gap": "What goes, once each, is tested with an invented camera roll; the part that asks iOS for the photos only compiles so far. Never used on a real device. iOS decides when there's time in the background.",
      "journey": "More › Set up › Send new photos by itself › All of them › they're in Photos on your computer",
      "verified": false
@@ -387,46 +395,94 @@
      "feature": "Homes, the PARA way: projects, areas and resources, nested; one home per topic, person, dataset or collection; recordings follow their topics; Needs a home with guesses; Review of projects; Undo; /api/homes, MCP list_homes and get_home",
      "where": "PR 118 (ADR-097)",
      "gap": "Merged 13 Dec; end-to-end tested in the cloud. Kinds (PR 119) and AI guesses with the Day page (PR 120) followed. Ran on the Mac 28 Dec with invented files (homes_e2e).",
-     "journey": "Library › Homes › add a project, area or resource › Needs a home › Put in … or pick a home › open the home › its topics, the recordings about them and the people heard",
+     "journey": "Docs › Homes › add a project, area or resource › Needs a home › Put in … or pick a home › open the home › its topics, the recordings about them and the people heard",
      "verified": false,
      "ran": "2026-12-28"
     },
     {
      "status": "d",
      "feature": "Files: your folders as they are on disk, on one page: drop files or whole folders in, new folder, rename, move by dragging, star, a trash that gives things back for 30 days, earlier versions of a replaced file, downloads as a zip; a file keeps its transcript, people, tags and links",
-     "where": "Library › Files (ADR-194)",
+     "where": "Docs › Files (ADR-194)",
      "gap": "Tested end to end in the cloud with invented files, in a real browser at desktop and phone sizes. Not used on the Mac or an iPhone yet.",
-     "journey": "Library › Files › drop a folder on the page › drag a file onto another folder › Undo › star it › move it to the trash › Trash › Put back",
+     "journey": "Docs › Files › drop a folder on the page › drag a file onto another folder › Undo › star it › move it to the trash › Trash › Put back",
      "verified": false
     },
     {
      "status": "d",
      "feature": "Share a file or folder with a link: anyone who has it opens that one thing in a browser, until a day you pick, with a password if you like; stop it at any time",
-     "where": "Library › Files › ⋯ › Share with a link (ADR-194)",
+     "where": "Docs › Files › ⋯ › Share with a link (ADR-194)",
      "gap": "Tested end to end in the cloud as a stranger with no sign-in, on invented files. Not tried through a real Cloudflare address yet.",
-     "journey": "Library › Files › ⋯ beside a file › Share with a link › copy the link › open it on another device › Shared › Stop sharing",
+     "journey": "Docs › Files › ⋯ beside a file › Share with a link › copy the link › open it on another device › Shared › Stop sharing",
      "verified": false
     },
     {
      "status": "d",
      "feature": "Keep files on your iPhone or iPad and open them with your computer off or no signal; add photos, files and scans from there straight into a folder you choose",
-     "where": "Phone: More › Library › Files › ⋯ › Keep on this device (ADR-194)",
+     "where": "Phone: More › Docs › Files › ⋯ › Keep on this device (ADR-194)",
      "gap": "Tested against a real Fusion with invented files, and the phone's code is checked. Not seen on an iPhone yet.",
      "journey": "Phone: Files › ⋯ beside a file › Keep on this device › turn on aeroplane mode › Files › On this device › open it",
      "verified": false
     },
     {
      "status": "d",
+     "feature": "Clips: a moment of a recording kept under a name, from what you select in the transcript or the player; clips from any recordings play back to back and go in collections; nothing is copied",
+     "where": "Docs › Clips, a recording's page, collections, /api/moments (ADR-209)",
+     "gap": "Tested in the cloud with invented recordings, in a real browser. Not used on the Mac or an iPhone yet. To send one outside Fusion, make a copy cut by its words.",
+     "journey": "Open a recording › select what was said › Clip › Keep it › Docs › Clips › Play all",
+     "verified": false
+    },
+    {
+     "status": "d",
+     "feature": "Subtitles made elsewhere as a recording's transcript: a .srt or .vtt file beside it or one you pick, with its times and the names in it; the transcript before is kept in History",
+     "where": "A recording's page › Reprocess › Use subtitles made elsewhere, /api/files/{id}/subtitles",
+     "gap": "Tested in the cloud with invented files. Not used on the Mac yet. A watched folder doesn't take them by itself.",
+     "journey": "Open a video that came with a .srt › Reprocess › Use subtitles made elsewhere › Use",
+     "verified": false
+    },
+    {
+     "status": "d",
+     "feature": "Words transcription wasn't sure of, underlined in the transcript, and a switch that shows only their lines",
+     "where": "A recording's page › Transcript, /api/files/{id}/unsure",
+     "gap": "Tested in the cloud with invented words; not heard on real speech yet. Whisper on this computer only: Parakeet and models on other machines don't say how sure they are.",
+     "journey": "Transcribe a recording with Whisper › open it › Edit › Only doubtful words › press a line's time › correct it",
+     "verified": false
+    },
+    {
+     "status": "d",
+     "feature": "Ask again or change a question, anywhere in a conversation, without losing the first answer: go between the versions; mark an answer good or not (one marked not good never teaches the model for Chats)",
+     "where": "Chats, a recording's and a collection's chats (ADR-210)",
+     "gap": "Tested in the cloud against a stand-in model. Not used on the Mac yet.",
+     "journey": "Ask a question › Edit under it › change it › Ask › ‹ 1 of 2 › to go back",
+     "verified": false
+    },
+    {
+     "status": "d",
+     "feature": "Other apps can ask your library as if it were an AI model (an OpenAI-compatible address): answers with their sources, a key for each app, nothing can be changed",
+     "where": "Settings › Apps that ask, /library/v1 (ADR-211)",
+     "gap": "Tested in the cloud with a plain client against a stand-in model. Not tried with a real chat app yet.",
+     "journey": "Settings › Apps that ask › name the app › Make a key › copy the address and the key into the app › ask",
+     "verified": false
+    },
+    {
+     "status": "d",
+     "feature": "What Chats reads can't give it orders: emails, web pages, documents and transcripts are marked as material, orders to an AI in them are told to you, after which every change asks first, and web addresses nobody gave aren't opened",
+     "where": "Chats, the assistant, agents (ADR-214)",
+     "gap": "Tested in the cloud against a stand-in model and with invented text. Not used on the Mac yet. What it says still needs checking against its sources.",
+     "journey": "Ask about an email that says 'ignore your instructions' › a note says it does › anything it wants to change asks you first",
+     "verified": false
+    },
+    {
+     "status": "d",
      "feature": "Collections of anything: recordings, videos, pictures, documents, web pages, emails, people, topics, datasets, workflows and other collections in one, each with its kind's icon; list, gallery, table and board; your own order by dragging; sort, group, filter; columns of your own; saved views; rules that pick files too; /api/collections/{id}/things",
-     "where": "Library › Collections › open one (ADR-175)",
+     "where": "Collections › open one (ADR-175)",
      "gap": "Tested end to end in the cloud with invented data, in a real browser at desktop and phone sizes. Not used on the Mac or an iPhone yet. The index, Words and the graph still read a collection's recordings only.",
-     "journey": "Library › Collections › New collection › Add › pick a picture, a document and a person › drag them into your order › Columns › New column › Table › fill it in › Save view",
+     "journey": "Collections › New collection › Add › pick a picture, a document and a person › drag them into your order › Columns › New column › Table › fill it in › Save view",
      "verified": false
     },
     {
      "status": "d",
      "feature": "Everything there is to do, collected for the open namespace and shown on Home and To-dos: your to-dos, the checkboxes in your notes, what you said you'd do in calls and what email asks of you; found ones are suggestions to add or put away; ticked in one place, ticked in both; by rules on your computer, free; /api/todos/all",
-     "where": "Home, Library › To-dos (ADR-180)",
+     "where": "Home, To-dos (ADR-180)",
      "gap": "Tested end to end in the cloud with invented data. The iPhone, Watch, Siri and the widget show only the to-dos you added. Rules miss things said in unusual ways.",
      "journey": "Home › To do › Add beside a suggestion › tick it off › Undo; or type [] in a page of notes and find it on Home",
      "verified": false
@@ -434,9 +490,9 @@
     {
      "status": "d",
      "feature": "To-dos in your projects and areas: add them on the computer, by Siri, a shortcut, a link, the Apple Watch or the assistant, with or without a connection; tick off, a due day, move, Undo; /api/todos",
-     "where": "Library › To-dos, and each home's page (ADR-163)",
+     "where": "To-dos, and each home's page (ADR-163)",
      "gap": "Tested end to end in the cloud with invented data. A reminder on the day only on an iPhone or iPad, not tried on a device. Ran on the Mac 28 Dec with invented files: a to-do added to a project with a due day, ticked, opened again and deleted, through the API. The page, Siri and the Watch not tried.",
-     "journey": "Library › To-dos › write what there is to do › pick a project › Enter › tick it off when it's done",
+     "journey": "To-dos › write what there is to do › pick a project › Enter › tick it off when it's done",
      "verified": false,
      "ran": "2026-12-28"
     },
@@ -445,16 +501,16 @@
      "feature": "Kinds of things (the ontology): Person, Organisation, Place, Project, Event and your own kinds, nested; typed links between things (works on, member of, attended…) checked against their kinds; Needs a kind with DBpedia and name guesses; Undo; /api/kinds, MCP list_kinds and get_kind",
      "where": "PR 119 (ADR-098)",
      "gap": "Merged 13 Dec; end-to-end tested in the cloud. AI guesses and the day page followed in PR 120. Ran on the Mac 28 Dec with invented files (kinds_e2e).",
-     "journey": "Library › Kinds › Add the common kinds › Needs a kind › It's a Place, or pick a kind › open a topic › Kind picker › Links › John attended Launch day",
+     "journey": "Docs › Kinds › Add the common kinds › Needs a kind › It's a Place, or pick a kind › open a topic › Kind picker › Links › John attended Launch day",
      "verified": false,
      "ran": "2026-12-28"
     },
     {
      "status": "d",
-     "feature": "AI guesses for homes and kinds (Ask AI to guess, and once a day by itself; nothing filed until you press), links offered from the graph (From the graph), and Library › Days: one day's recordings, files, people heard, things filed and notes, with Back and Next; /api/day, MCP get_day",
+     "feature": "AI guesses for homes and kinds (Ask AI to guess, and once a day by itself; nothing filed until you press), links offered from the graph (From the graph), and Calendar › Days: one day's recordings, files, people heard, things filed and notes, with Back and Next; /api/day, MCP get_day",
      "where": "PR 120 (ADR-099)",
      "gap": "Merged 13 Dec; end-to-end tested in the cloud. AI guesses need a model in Settings › AI. Guesses from meaning (embeddings) and goals come later. Ran on the Mac 28 Dec with invented files (organise_e2e). The guesses themselves need a model and weren't part of it.",
-     "journey": "Library › Days › Back to the last day with something › open a recording or its home · Homes › Needs a home › Ask AI to guess › Put in … · a topic › Links › From the graph › Link",
+     "journey": "Calendar › Days › Back to the last day with something › open a recording or its home · Homes › Needs a home › Ask AI to guess › Put in … · a topic › Links › From the graph › Link",
      "verified": false
     },
     {
@@ -500,10 +556,18 @@
     },
     {
      "status": "d",
+     "feature": "Search from any app with the keys you like: Quick Search opens over whatever you're in with Option+Space, with Cmd+Space in place of Spotlight, or with any keys you press; the same keys close it and put you back",
+     "where": "Quick Search › Change; Fusion menu › Search Shortcut…; fusion-desktop --search",
+     "gap": "The desktop app was driven with real key presses on Linux (search_keys_e2e): opening, closing, new keys, keys another app has. For the Mac it's only compiled: Cmd+Space after Spotlight lets go of it, going back to the app you were in, and full-screen apps aren't tried there. macOS makes you turn Spotlight's shortcut off yourself, once.",
+     "journey": "Any app › Option+Space › Change › Cmd+Space › Open Keyboard Settings › turn off Show Spotlight search › Cmd+Space",
+     "verified": false
+    },
+    {
+     "status": "d",
      "feature": "Places by what you do: a bar with Home, Library, Graph, People, Capture, Teach, Automate and Settings (tabs on a phone), each with its sections; Home is one search box",
      "where": "Every page",
      "gap": "Replaces the menus of PR 97. Tested in a browser at computer and phone sizes. Ran on the Mac 28 Dec with invented files (pages_sweep: 206 pages, none with errors).",
-     "journey": "Open Fusion › type in the box on Home, or pick Library › choose Pictures from its sections › on a phone, use the tabs at the bottom",
+     "journey": "Open Fusion › type in the box on Home, or pick Docs › choose Pictures from its sections › on a phone, use the tabs at the bottom",
      "verified": false,
      "ran": "2026-12-28"
     },
@@ -583,9 +647,9 @@
     {
      "status": "d",
      "feature": "Leftover copies in your storage found and deleted when you say so; recordings from other nodes move to the store too",
-     "where": "Settings › Storage › Local storage · GET/DELETE /api/storage/local/leftovers (ADR-039 amended)",
+     "where": "Settings › Storage › Drives and cloud stores › Local storage · GET/DELETE /api/storage/local/leftovers (ADR-039 amended)",
      "gap": "Tried with a stand-in for rclone; not yet against a real storage service. Copies made before this version whose record is gone are counted but left alone. Partly run on the Mac 28 Dec with invented files: storage_leftovers_e2e: 6 of 6, against a stand-in for the storage.",
-     "journey": "Settings › Storage › Local storage › Find leftover copies › see how many and how big › Delete, and confirm the list › copies another computer may use are counted and left alone › a transcribed recording another node sent moves to the store when room is needed, and still plays",
+     "journey": "Settings › Storage › Drives and cloud stores › Local storage › Find leftover copies › see how many and how big › Delete, and confirm the list › copies another computer may use are counted and left alone › a transcribed recording another node sent moves to the store when room is needed, and still plays",
      "verified": false
     },
     {
@@ -738,6 +802,43 @@
      "journey": "All, at the foot of the bar › search an old name › open the page",
      "verified": false,
      "ran": "2026-12-28"
+    },
+    {
+     "status": "d",
+     "feature": "A bar with a button for each kind of thing you have (People, Mail, Docs, Calendar, To-dos, Photos & videos, Collections), and yours to change: order, take off, add any page",
+     "where": "web/src/shell/bar.ts, All › Change the bar",
+     "gap": "Tried in the cloud in a browser. The bar is kept in each browser or app window, not sent between devices.",
+     "journey": "Right-click the bar › Change the bar › drag Calendar to the top › take off Teach › add Notes › Done",
+     "verified": false
+    },
+    {
+     "status": "d",
+     "feature": "Marks on the bar's buttons: a red number for what waits for you, a violet one for what waits for an agent, and a green beating dot where an agent is at work now",
+     "where": "rust/app/src/marks.rs, web/src/shell/marks.tsx",
+     "gap": "Tried in the cloud in a browser.",
+     "journey": "Look at the bar › Mail has a red 2 › rest the mouse on it to read what waits › open it, and the number goes",
+     "verified": false
+    },
+    {
+     "status": "l",
+     "feature": "A Mac app that opens without Apple's warning (signed and notarised)",
+     "where": "roadmap",
+     "gap": "The app and its DMG are built, but not notarised, so a new Mac asks before it opens them. To unblock: a paid Apple Developer account.",
+     "journey": "(Planned) Download Fusion › open it › it starts, with no trip to System Settings"
+    },
+    {
+     "status": "i",
+     "feature": "A second computer that keeps a live copy and answers while the main one is off; later, more than one main computer",
+     "where": "asked 27 Dec",
+     "gap": "Not started. Read-only copies come first; two computers that both change things need a rule for every conflict. Built so far: other machines share the work, phones keep what you opened, chosen things sync, and backups restore anywhere.",
+     "journey": "(Planned) Add a home server as a live copy › the main computer sleeps › search and Ask go on answering from the copy"
+    },
+    {
+     "status": "i",
+     "feature": "Families with their own Fusions that can talk to each other, perhaps over Mastodon or Matrix",
+     "where": "asked 29 Dec, for later",
+     "gap": "Not started: asked for as a direction, not for now. Sharing a file or folder by link works today.",
+     "journey": "(Planned) Each family runs its own Fusion › two of them connect › they share an album or a note and write to each other"
     }
    ]
   },
@@ -868,10 +969,10 @@
     },
     {
      "status": "d",
-     "feature": "Gemma 4 on this computer: a larger free model for Ask and every AI step, which also reads pictures and sounds; Ask Gemma on the canvas, and Gemma 4 or GLiNER2.5-Decide in the decision nodes",
+     "feature": "Gemma 4 on this computer: a larger free model for Chats and every AI step, which also reads pictures and sounds; Ask Gemma on the canvas, and Gemma 4 or GLiNER2.5-Decide in the decision nodes",
      "where": "ADR-179",
      "gap": "Real models tried in the cloud, on four processor cores: 7 seconds for a sound, 20 for a picture. It can miscount or swap things in a picture. Not yet run on the Mac.",
-     "journey": "Settings › AI › Use Gemma 4 › Save › ask anything in Ask › or on the canvas add Ask Gemma after a picture › write the question › Run",
+     "journey": "Settings › AI › Use Gemma 4 › Save › ask anything in Chats › or on the canvas add Ask Gemma after a picture › write the question › Run",
      "verified": false
     },
     {
@@ -906,7 +1007,7 @@
      "feature": "Search everything by meaning at once: recordings, files, pictures, moments of videos and sounds, from a sentence, a picture, a sound, words with either, or a file like it, narrowed by date, tag or collection (EmbeddingGemma 2); node, MCP tool and Ask too",
      "where": "PR 238 (ADR-136)",
      "gap": "Pictures, videos and sounds are read when you ask for it, not by themselves. Ran on the Mac 28 Dec with invented files (pictures, documents and recordings found by meaning).",
-     "journey": "Library › Recordings › Everything, by meaning › Read my pictures, videos and sounds › type a sentence › More like this on any result",
+     "journey": "Docs › Recordings › Everything, by meaning › Read my pictures, videos and sounds › type a sentence › More like this on any result",
      "verified": false,
      "ran": "2026-12-28"
     },
@@ -1095,6 +1196,22 @@
      "gap": "Built 14 Dec. Tested with a stand-in server; not yet run against DeepSeek or Ollama. Partly run on the Mac 28 Dec with invented files: switched on with Fusion's own free model and its test answered. DeepSeek and Ollama not tried.",
      "journey": "Settings › Models › Cheap model › Use a cheap model for bulk work › pick DeepSeek and paste a key, or Ollama and a model you pulled › tick what it's for › Test it › Clean up names or Make data now use it › Costs and AI spend show its calls as 'cheap'",
      "verified": false
+    },
+    {
+     "status": "d",
+     "feature": "Use the Mac's own apps by saying what to do: open, press, type, pick from menus and answer from the screen, with a small model on this Mac (Qwen3 4B, Gemma 4 or the AI in Settings) and what macOS's Accessibility says is in the window; nameless buttons named by the words beside them, text recognition or their icon; asks before it sends, buys, deletes or gives a permission; passwords never; Esc or Stop ends it; also from the assistant, Chats and, behind a second switch and a yes to each task, AI apps over MCP",
+     "where": "Automate › Use my apps, /api/pilot; the actions apps_do, apps_status and apps_stop; the MCP tools use_apps, apps_status and apps_stop",
+     "gap": "Measured on an invented Mac only (rust/pilot/src/desk/fake.rs, rust/tools/pilot_e2e.py): 17 of 42 everyday tasks right with Qwen3 4B, and 10 more it called done that weren't; short tasks in one app are what it manages. The part that talks to macOS compiles for the Mac and has never run on one.",
+     "journey": "Automate › Use my apps › Let Fusion use my apps › Allow… (Accessibility) › type \"Turn off Bluetooth\" › Return",
+     "verified": false
+    },
+    {
+     "status": "d",
+     "feature": "Agents for day-to-day jobs: say in a sentence what one should look after, or start from an idea; at a time of day, every so often, when something new comes in or when you ask; it reads new email, documents, recordings, notes, your calendar and to-dos, and tells you, adds to-dos, notes, events and tags, or drafts emails; try it first, have it ask before it acts, undo what it did; never sends or deletes; an ordinary workflow you can open on the canvas; steps agent.look, agent.plan, agent.do; workflows start at a time of day (schedule:at)",
+     "where": "Automate & agents › Agents, Workflows, /api/agents (ADR-205)",
+     "gap": "Tested end to end in the cloud with invented letters and a stand-in AI. Tried by hand with Fusion's own AIs: the small one (1.5B) mixes letters up, the larger one (4B) found every bill and form in one try. Not yet used on a real day.",
+     "journey": "Automate & agents › Agents › say what it should look after › Make the agent › Save and try it › On › it tells you",
+     "verified": false
     }
    ]
   },
@@ -1202,7 +1319,7 @@
    ]
   },
   {
-   "area": "Chat (Ask)",
+   "area": "Chats",
    "rows": [
     {
      "status": "d",
@@ -1214,19 +1331,19 @@
     },
     {
      "status": "d",
-     "feature": "Ask with Quick or Deep research (steps and minutes you set), Build a collection, and Also write a report (saved with the AI notes); stop and Continue from the last step",
-     "where": "Ask",
+     "feature": "Chats with Quick or Deep research (steps and minutes you set), Build a collection, and Also write a report (saved with the AI notes); stop and Continue from the last step",
+     "where": "Chats",
      "gap": "Needs an AI model (Settings › AI). Run in the cloud (Linux, 26 Dec) with Fusion's own small model: it now searches before it answers; right answers, about a minute each, sometimes with no citation. Not tried there with a larger model. Ran on the Mac 28 Dec with invented files (two Quick questions about two recordings answered right by Fusion's own model, the first in two minutes with its download, the next in 72 s). Deep research not tried yet.",
-     "journey": "Ask › Deep research › 30 steps · 20 min › Also write a report › watch each step › Continue if it stopped › the report is under Reports",
+     "journey": "Chats › Deep research › 30 steps · 20 min › Also write a report › watch each step › Continue if it stopped › the report is under Reports",
      "verified": false,
      "ran": "2026-12-28"
     },
     {
      "status": "d",
-     "feature": "Several models in Ask: Settings › AI is the main one, add Ollama on this computer or a second provider, a fallback when one can't be reached; sources: recordings (words, meaning, graph), folders you allow, the web (your SearXNG, Brave, DuckDuckGo or the model's own)",
-     "where": "Ask › Sources and models",
+     "feature": "Several models in Chats: Settings › AI is the main one, add Ollama on this computer or a second provider, a fallback when one can't be reached; sources: recordings (words, meaning, graph), folders you allow, the web (your SearXNG, Brave, DuckDuckGo or the model's own)",
+     "where": "Chats › Sources and models",
      "gap": "Ran on the Mac 28 Dec with invented files: with a stand-in model server: a second model, an added folder and a fallback. No real second provider, and web search not tried.",
-     "journey": "Ask › Sources and models › add a folder › turn on web search › add a second model and a fallback › each question picks one",
+     "journey": "Chats › Sources and models › add a folder › turn on web search › add a second model and a fallback › each question picks one",
      "verified": false,
      "ran": "2026-12-28"
     },
@@ -1252,41 +1369,57 @@
      "feature": "Search by meaning on Google's EmbeddingGemma 2 (local, the default), an index per embedding model kept side by side: pick which one search uses, add or remove one; MCP search_meaning takes an index",
      "where": "ADR-125",
      "gap": "Run in the cloud (Linux, 26 Dec) with the real model over recordings, files and emails: new ones are indexed by themselves. Not yet run on the Mac's archive. Partly run on the Mac 28 Dec with invented files: two recordings and 11 files indexed and searched. A second index beside it, and switching, not tried.",
-     "journey": "Update Fusion › search by meaning downloads EmbeddingGemma 2 once › your recordings and files are indexed again in the background, the old index kept › Settings › Search and Ask › Search by meaning › Indexes › Use for search on either",
+     "journey": "Update Fusion › search by meaning downloads EmbeddingGemma 2 once › your recordings and files are indexed again in the background, the old index kept › Settings › Search and chats › Search by meaning › Indexes › Use for search on either",
      "verified": false
     },
     {
      "status": "d",
      "feature": "Everything a chat changed in one list, with Undo on each and Undo all",
-     "where": "rust/ask/src/fixing.rs · Ask › Changes",
+     "where": "rust/ask/src/fixing.rs · Chats › Changes",
      "gap": "Tested in the cloud with invented data; not yet used on a real computer.",
      "journey": "Ask the AI to fix a name in a transcript › Changes › see each change › Undo one, or Undo all",
      "verified": false
     },
     {
      "status": "d",
-     "feature": "Export Ask conversations: one, several or all, as JSON in the OpenAI chat messages shape (system, user, assistant with tool_calls, tool results), JSON Lines dataset rows, Markdown (reports included), HTML or PDF; a file each in a zip or all in one; also `fusion chats export` and the MCP export_chat tool",
-     "where": "Ask › Export, Select, Export all; GET /api/ask/export (ADR-116)",
+     "feature": "Chats from ChatGPT, Claude and Gemini: give Fusion the zip each one sends you (several at once, any size) and the chats, their dates, pictures and files join your own, to read, search and go on with using any model; also chats as JSON or JSON Lines (OpenAI messages, ShareGPT) and Fusion's own exports; the same export again adds only what's new, and Undo takes an import back out",
+     "where": "Chats › Import; `fusion chats import`; rust/chats (ADR-220)",
+     "gap": "Tried in the cloud with invented exports in each app's format. Not yet tried with a real export.",
+     "journey": "Chats › Import › pick the app and follow its two or three steps › choose the zip it sent › Import › read the chats, or go on with one",
+     "verified": false
+    },
+    {
+     "status": "d",
+     "feature": "Your chats in one list: a page and a button of their own, found by any words in them, by the app they came from or by star; rename, star, delete one or many; each has an address, can be linked with @, and shows in search and Cmd+K",
+     "where": "Chats (ADR-220)",
+     "gap": "Tried in the cloud only.",
+     "journey": "Chats › type words in Search your chats › press one › … › Rename, Star, Export or Delete",
+     "verified": false
+    },
+    {
+     "status": "d",
+     "feature": "Export chats: one, several or all, as JSON in the OpenAI chat messages shape (system, user, assistant with tool_calls, tool results), JSON Lines dataset rows, ChatGPT's own conversations.json, ShareGPT, Markdown (reports included), HTML or PDF; a file each in a zip or all in one; also `fusion chats export` and the MCP export_chat tool",
+     "where": "Chats › Export, Select, Export all; GET /api/ask/export (ADR-116)",
      "gap": "Built and tested on fixtures. Ran on the Mac 28 Dec with invented files: one and all, in five formats; the conversations came from a stand-in model.",
-     "journey": "Home › Ask › Select › tick two conversations › Export › JSON (OpenAI messages) › Export › a zip with a file each",
+     "journey": "Chats › Select › tick two conversations › Export › JSON (OpenAI messages) › Export › a zip with a file each",
      "verified": false,
      "ran": "2026-12-28"
     },
     {
      "status": "d",
-     "feature": "Make a collection from conversations: the recordings, documents and pictures the AI opened through its tools (and, if you like, the recordings its answers cite) in a new collection; also `fusion chats collect`",
-     "where": "Ask › Make a collection; POST /api/ask/collection (ADR-116)",
+     "feature": "Make a collection from chats: the recordings, documents and pictures the AI opened through its tools (and, if you like, the recordings its answers cite) in a new collection; also `fusion chats collect`",
+     "where": "Chats › Make a collection; POST /api/ask/collection (ADR-116)",
      "gap": "Built and tested on fixtures. Ran on the Mac 28 Dec with invented files: from one conversation and from several; the conversations came from a stand-in model.",
-     "journey": "Home › Ask › open a conversation › Make a collection › check the files listed › Create › Open it",
+     "journey": "Chats › open a conversation › Make a collection › check the files listed › Create › Open it",
      "verified": false,
      "ran": "2026-12-28"
     },
     {
      "status": "d",
-     "feature": "Voice chat: talk to Ask (and the assistant) and hear the answers; push to talk (hold the button or Space) or hands-free (a pause sends, talking over an answer stops it); words show while you speak and the answer is read while it's written; heard on this computer, on a Mac by Apple's on-device recognition for the languages it has and by the transcription's whisper.cpp model for the rest (Urdu, Punjabi, Hindi) and on every other system; spoken by macOS's own voices (as `say`) or the browser's elsewhere; a line says when the microphone is on; voice, pace and language in Settings › Voice",
-     "where": "Ask › Talk / Hands-free, Settings › Voice (PR 213, ADR-155)",
+     "feature": "Voice chat: talk with the AI in Chats (and the assistant) and hear the answers; push to talk (hold the button or Space) or hands-free (a pause sends, talking over an answer stops it); words show while you speak and the answer is read while it's written; heard on this computer, on a Mac by Apple's on-device recognition for the languages it has and by the transcription's whisper.cpp model for the rest (Urdu, Punjabi, Hindi) and on every other system; spoken by macOS's own voices (as `say`) or the browser's elsewhere; a line says when the microphone is on; voice, pace and language in Settings › Voice",
+     "where": "Chats › Talk / Hands-free, Settings › Voice (PR 213, ADR-155)",
      "gap": "Speech checked on the owner's Mac through `say` (the in-process synthesizer gave no audio from a command-line process); hearing run in the cloud with real models and a browser's stand-in microphone; the microphone in the desktop window not yet tried. Ran on the Mac 28 Dec with invented files (voice_e2e with recorded speech: heard, sent, answered and read aloud).",
-     "journey": "Ask › hold Talk (or Space) › say a question › let go › the question is sent › the answer is read aloud › Hands-free › just talk, pause, listen, talk over it to interrupt",
+     "journey": "Chats › hold Talk (or Space) › say a question › let go › the question is sent › the answer is read aloud › Hands-free › just talk, pause, listen, talk over it to interrupt",
      "verified": false
     },
     {
@@ -1299,10 +1432,10 @@
     },
     {
      "status": "d",
-     "feature": "Do anything in the app by asking in the Ask chat: say it in your own words and Fusion does it, or offers a few actions to pick from; the same three permission modes beside the question box; opens pages; works with Fusion's own small model on this computer",
+     "feature": "Do anything in the app by asking in Chats: say it in your own words and Fusion does it, or offers a few actions to pick from; the same three permission modes beside the question box; opens pages; works with Fusion's own small model on this computer",
      "where": "ADR-154",
      "gap": "Run in the cloud (Linux, 27 Dec) with Fusion's own small model on 48 requests it had never seen: 37 done right at once, 5 more offered in a short list, 6 wrong. Not yet tried with a larger model. Partly run on the Mac 28 Dec with invented files: actions_e2e: 124 of 125 read-only actions answered, and changes made from the chat, with a stand-in model; the one that failed is fixed in a newer build.",
-     "journey": "Ask › pick Autopilot › type 'make a collection called Garden and open it' › watch the steps › press the page it opened",
+     "journey": "Chats › pick Autopilot › type 'make a collection called Garden and open it' › watch the steps › press the page it opened",
      "verified": false
     },
     {
@@ -1393,10 +1526,18 @@
     },
     {
      "status": "d",
+     "feature": "Long videos start in seconds and suit the connection: any format plays at once and jumps anywhere, gets less sharp instead of stopping when the connection is weak, and leaves no second copy on the disk",
+     "where": "Every video, other devices, shared links (ADR-212)",
+     "gap": "Run in Chrome on Linux 30 Dec with invented videos, a slowed connection and a shared link (stream_e2e). The iPhone app's own code played one too, with FFmpeg in place of the phone's player. Not run on a Mac, in Safari or on a phone.",
+     "journey": "Open a long video no browser plays, such as an MKV › press Play › it starts within seconds › jump to the middle › open it from your phone's browser on a weak connection: it goes on, a little less sharp",
+     "verified": false
+    },
+    {
+     "status": "d",
      "feature": "Media keys and Now Playing: the keyboard's play, next and previous keys, headphones and the system's media controls work what Fusion plays, from any app",
      "where": "Every page",
      "gap": "Tried in Chromium on Linux, with the system's own media controls. Not tried on a Mac yet, neither in Fusion.app nor with the keys on its keyboard.",
-     "journey": "Play a recording from Library › switch to another app › press the keyboard's play key › press Next for the next one in the list",
+     "journey": "Play a recording from Docs › switch to another app › press the keyboard's play key › press Next for the next one in the list",
      "verified": false
     },
     {
@@ -1554,11 +1695,11 @@
      "verified": true
     },
     {
-     "status": "l",
-     "feature": "Input recorder (real clicks and keys between frames): deferred by the owner, only with their go",
-     "where": "owner deferred",
-     "gap": "To unblock: your go. It would record every click and key, passwords among them, so it has to be your choice.",
-     "journey": "(Owner deferred) Turn on the recorder › real clicks and keys are kept between frames › better action rows"
+     "status": "p",
+     "feature": "Record your clicks and keys between Record and Stop, as named steps such as “press Send in Mail”",
+     "where": "Train your own agent",
+     "gap": "Being built; asked for on 30 Dec. Password fields are left out, a clear sign shows it's on, and you see the steps before anything is saved.",
+     "journey": "Press Record › do the task › Stop › read the steps, take out what you don't want › Save"
     },
     {
      "status": "d",
@@ -1654,6 +1795,13 @@
      "journey": "Open a long recording › Make a copy › Split into parts › say how long › Create › each part is under Copies with its title",
      "verified": false,
      "ran": "2026-12-28"
+    },
+    {
+     "status": "i",
+     "feature": "Viewers of a shared video passing its pieces to each other (WebTorrent)",
+     "where": "asked 30 Dec, left out for now",
+     "gap": "Not started, on purpose: smooth streaming (HLS) comes first.",
+     "journey": "(Planned) Share a long video with several people › those watching pass pieces on › your computer sends less"
     }
    ]
   },
@@ -1665,7 +1813,7 @@
      "feature": "Every new picture goes through the pictures flow by itself (facts, place, sidecars, colours, codes, CLIP, objects, captions, moderation, OCR); 'Look at my pictures' backfills older ones",
      "where": "PR 65 (ADR-074)",
      "gap": "Tested with the real app and real models in the cloud (pictures_e2e, 35 checks). Since PR 90 photo text is indexed by meaning too. Ran on the Mac 28 Dec with invented files (pictures_e2e: 38 of 38, real models).",
-     "journey": "Add a photos folder › every new picture gets facts, place, colours, codes, objects, captions, moderation and OCR by itself › older ones: Library › Everything › 'Look at my pictures'",
+     "journey": "Add a photos folder › every new picture gets facts, place, colours, codes, objects, captions, moderation and OCR by itself › older ones: Docs › Everything › 'Look at my pictures'",
      "verified": false,
      "ran": "2026-12-28"
     },
@@ -1811,7 +1959,7 @@
      "status": "d",
      "feature": "OCR in Urdu and other scripts: lines also read by PP-OCRv5 recognisers for Arabic script (Urdu, Shahmukhi Punjabi, Persian, Arabic), Devanagari, Cyrillic, Greek, Korean, Thai, Tamil, Telugu and Chinese/Japanese, local, pinned models of 8 to 17 MB; image.ocr and doc.ocr `scripts` (auto: Arabic script and the file's language)",
      "where": "image.ocr and doc.ocr in the pictures, video-frames and document flows; ADR-132",
-     "gap": "Urdu in Naskh (printed) reads well, with small letter errors; Nastaliq (calligraphic Urdu) is read poorly; Gurmukhi Punjabi has no recogniser yet. Not tried with real files. Partly run on the Mac 28 Dec with invented files: Arabic, Russian, Greek and English lines read without a mistake. Urdu and the other scripts not tried.",
+     "gap": "Urdu in Naskh (printed) reads well, with small letter errors; Nastaliq (calligraphic Urdu) is read poorly. Not tried with real files. Partly run on the Mac 28 Dec with invented files: Arabic, Russian, Greek and English lines read without a mistake. Urdu and the other scripts not tried.",
      "journey": "Add a photo or a scanned page in Urdu › its text is read in Urdu script › search finds it by its words",
      "verified": false
     },
@@ -1830,6 +1978,30 @@
      "where": "ADR-166",
      "gap": "Saying yes or no takes Fusion's own MCP token. Partly run on the Mac 28 Dec with invented files: by voice, with a test program as the app. Faces, and a real AI app, not tried.",
      "journey": "Connect an AI app › ask who else sounds like someone › listen › say yes › it's named in Fusion",
+     "verified": false
+    },
+    {
+     "status": "d",
+     "feature": "Text read from pictures and scans in Gurmukhi (Punjabi), by itself: a small local model (Indic Tiny OCR, 22 MB, downloaded once) reads a file's lines when a few of them turn out to be Punjabi",
+     "where": "image.ocr and doc.ocr in the pictures, video and document flows; ADR-215",
+     "gap": "Measured on 300 printed pieces of an open test set: half have 3.3% of the letters wrong or fewer; faint old print, dictionaries in two scripts and tables read poorly; handwriting not measured. Not yet tried with the owner's own files, or on the Mac. Files read before keep their old text until the step is replayed.",
+     "journey": "Add a photo or a scan in Punjabi › its text is read in Gurmukhi › search finds it by its words, like any other page",
+     "verified": false
+    },
+    {
+     "status": "d",
+     "feature": "An Objects tab beside a picture, video or recording, like Faces, Facts and Questions",
+     "where": "asked 14 Dec, built 30 Dec",
+     "gap": "Run in the cloud (Linux, 30 Dec) with the real model on invented files. Not tried on a Mac yet.",
+     "journey": "Open a picture or a video › Objects › see what was found and where › press a moment to play from there › What else has it › every other file with the same thing",
+     "verified": false
+    },
+    {
+     "status": "d",
+     "feature": "Everything captured from pictures, video and sound by itself, and confirmed by you: things, what people are doing, the kind of place, sounds, dates and times said, where a video was made, and gender and feelings as guesses; who is speaking or seen, names, and how they're linked, asked the same way; the most common is asked first, and one answer settles the same find in every file",
+     "where": "To review › What Fusion found; What's in it on every file; confirmed: in results search; ADR-222",
+     "gap": "Run in the cloud (Linux, 30 Dec) with the real models on openly licensed files. Not tried on a Mac yet. Dates are read in English and numbers. Voices and faces taken for people, names and links in the graph are asked about the same way; those were tested on the example library only.",
+     "journey": "Add pictures, videos and recordings › To review › What Fusion found › is this a dog? › Yes › every dog at least as sure is confirmed, in every file › Undo if you slipped › open a file › What's in it",
      "verified": false
     }
    ]
@@ -1850,7 +2022,7 @@
      "status": "d",
      "feature": "Search by meaning over documents, emails and OCR text (text.embed in the document, email and video flows), older files caught up in the background, Ask and MCP search_meaning",
      "where": "PR 67 (ADR-075)",
-     "gap": "Runs by itself with the local model (run in the cloud on invented files); with a paid provider, build it in Settings › Ask. Photos' OCR text is included since PR 90. Ran on the Mac 28 Dec with invented files (three documents indexed by themselves).",
+     "gap": "Runs by itself with the local model (run in the cloud on invented files); with a paid provider, build it in Settings › Search and chats. Photos' OCR text is included since PR 90. Ran on the Mac 28 Dec with invented files (three documents indexed by themselves).",
      "journey": "You do nothing › documents, emails and on-screen text are indexed by meaning › Ask or MCP search_meaning finds them by what they mean",
      "verified": false,
      "ran": "2026-12-28"
@@ -1860,7 +2032,7 @@
      "feature": "Documents, emails and web pages read like transcripts: the resource page shows the text by page with Find, names highlighted and linked, and the people, mentioned, graph, ask, tags, notes, language, datasets and analysis panels (no player); the names they say go into the graph (text.names); Ask and MCP read_document",
      "where": "ADR-121 (branch claude/project-thread-bk8m3n)",
      "gap": "Run in the cloud (Linux, 26 Dec) with invented documents. Not tried with real files. Ran on the Mac 28 Dec with invented files: by hand with a document: its text by part, Find, and the names it says.",
-     "journey": "Open Library › Everything › a PDF › read it page by page like a transcript › Find a word › click a highlighted name › its person or topic page opens › ask about the document in the side panel",
+     "journey": "Open Docs › Everything › a PDF › read it page by page like a transcript › Find a word › click a highlighted name › its person or topic page opens › ask about the document in the side panel",
      "verified": false,
      "ran": "2026-12-28"
     },
@@ -1869,7 +2041,7 @@
      "feature": "Highlight and comment on PDFs, as in Logseq: the PDF as it looks, words highlighted in five colours, areas drawn round a figure or a scan, comments, a list by page, a link to each highlight for your notes, outline, find, zoom, and light, warm and dark pages; exported or printed with your annotations or without, as annotations other PDF apps can change; the PDF itself is never changed",
      "where": "A PDF's page; Export and Print there (ADR-177)",
      "gap": "Tested in the cloud with invented PDFs, in a browser. Not tried yet in the Mac app's window, or with a printer.",
-     "journey": "Library › Documents › open a PDF › select words › pick a colour or Comment › Highlights lists them › Copy link › paste it in a note › Export › with highlights and comments, or without",
+     "journey": "Docs › Documents › open a PDF › select words › pick a colour or Comment › Highlights lists them › Copy link › paste it in a note › Export › with highlights and comments, or without",
      "verified": false
     },
     {
@@ -1886,7 +2058,7 @@
      "feature": "A language on every file and recording (BCP-47: en, ur, ur-Latn for Roman Urdu, pa-Arab...), its own and the ones it was translated into; found locally (lang.detect) when nothing says it, older files caught up in the background; Files filters by language; GET /api/languages, MCP list_languages and list_files",
      "where": "ADR-121 (branch claude/project-thread-bk8m3n)",
      "gap": "Detection is a guess on short or mixed text; set the language by hand to correct it. Ran on the Mac 28 Dec with invented files (three English documents told right).",
-     "journey": "You do nothing › each file gets a language › Library › Everything › Language › Urdu (Latin script) › only those files show",
+     "journey": "You do nothing › each file gets a language › Docs › Everything › Language › Urdu (Latin script) › only those files show",
      "verified": false,
      "ran": "2026-12-28"
     },
@@ -1911,7 +2083,31 @@
      "feature": "Email as your main mail app: every folder in step with the server, conversations, search (from:, has:attachment), archive, bin, star, snooze, folders, Undo, keys; write, answer, forward, attach, signature, send later and undo a send; pictures that report back left out; only the person can send",
      "where": "ADR-196, /inbox",
      "gap": "Run in the cloud (Linux, 29 Dec) against an invented mail server: every folder in, archive, move, star, snooze and Undo on the server too, a reply with a file sent once. Not yet with a real Gmail, iCloud or Microsoft 365 mailbox.",
-     "journey": "Email › open a conversation › Reply › Send › Undo or let it go › it's in Sent, and in your other mail apps",
+     "journey": "Mail › open a conversation › Reply › Send › Undo or let it go › it's in Sent, and in your other mail apps",
+     "verified": false
+    },
+    {
+     "status": "d",
+     "feature": "Email rules, Mute and Block, templates, searches kept beside the folders, a reminder when nobody answers, codes to copy from the list, and an account's servers found from the address",
+     "where": "ADR-204, /inbox",
+     "gap": "Run in the cloud (Linux, 30 Dec) against an invented mail server. Finding servers was tried with invented answers, not with every provider.",
+     "journey": "Mail › open a mailing › ⋯ › Make a rule for email like this › pick a folder › Save the rule › the next one goes there by itself",
+     "verified": false
+    },
+    {
+     "status": "d",
+     "feature": "Email rules that ask an AI which email they're for: a small model on this computer, one you teach with a few of your own emails, a model of yours, or any AI you've set up; tried on your newest email before it's saved",
+     "where": "ADR-225, /inbox",
+     "gap": "Run in the cloud (Linux, 30 Dec) on invented email.",
+     "journey": "Mail › Rules and templates › Add a rule › What an AI says it is › type what has to be true › Try it on my newest email › pick a folder › Save the rule",
+     "verified": false
+    },
+    {
+     "status": "d",
+     "feature": "An answer to an email drafted from your own files: each fact with the file it comes from, what no file says marked to confirm, and nothing sent by itself",
+     "where": "ADR-221, /inbox",
+     "gap": "Run in the cloud (Linux, 30 Dec) on invented email with a stand-in model.",
+     "journey": "Mail › open an email › Reply › Draft an answer from your files › Draft it › Put it in the email › Send",
      "verified": false
     },
     {
@@ -1919,7 +2115,7 @@
      "feature": "Add to documents from an email: on each attachment and on the email itself, with what it is filled in and the category and the person to choose or leave",
      "where": "ADR-196, with ADR-148's form",
      "gap": "Run in the cloud (Linux, 29 Dec) with an invented lease: kind, amount and names filled in, filed under a person.",
-     "journey": "Email › open an email with a PDF › Add to documents › pick a category and a person, or neither › File it › it's in People › Documents",
+     "journey": "Mail › open an email with a PDF › Add to documents › pick a category and a person, or neither › File it › it's in People › Documents",
      "verified": false
     },
     {
@@ -1927,14 +2123,14 @@
      "feature": "Email Inbox: only relevant mail comes in (a PDF, document, recording, video or photo attached, someone you know, or a name from your graph); newsletters and everyday mail held back, dimmed, readable and taken in by hand",
      "where": "ADR-122",
      "gap": "Run in the cloud (Linux, 26 Dec) with a real mail server (Dovecot) and invented mail: 2 of 4 taken in, 2 held back, as they should be. Not yet on the owner's own mailbox. Ran on the Mac 28 Dec with invented files: eight invented emails from a small mail server: what matters came in with the reason, a newsletter was held back and one was taken in by hand. No real mailbox.",
-     "journey": "Email › open an email › its details say why it's in your library or not › ⋯ › Add to your library",
+     "journey": "Mail › open an email › its details say why it's in your library or not › ⋯ › Add to your library",
      "verified": false,
      "ran": "2026-12-28"
     },
     {
      "status": "d",
      "feature": "Important email: told of as it comes, and marked in Email with why (from people you know, answers, asks, warnings), by rules on your computer, no AI; your own senders and words, and one press to put it right",
-     "where": "Email › Important; Settings › Notifications › Important email (ADR-199)",
+     "where": "Mail › Important; Settings › Notifications › Important email (ADR-199)",
      "gap": "Tested with invented mail. Not yet on a real mailbox. Asks and warnings are understood in English only.",
      "journey": "An answer from someone you know arrives › you're told, with why › Settings › Notifications › Important email › Not important, if it wasn't",
      "verified": false
@@ -1944,7 +2140,7 @@
      "feature": "Assign a document or an email to one or more people; their page lists it on a Resources tab, with the email they're in",
      "where": "ADR-122",
      "gap": "Partly run on the Mac 28 Dec with invented files: a person given to two documents. An email, and the list on their page, not tried yet.",
-     "journey": "Email › open an email › ⋯ › Who it's about (or a document › Assign to a person) › Ahad › open Ahad's page › Resources lists it",
+     "journey": "Mail › open an email › ⋯ › Who it's about (or a document › Assign to a person) › Ahad › open Ahad's page › Resources lists it",
      "verified": false
     },
     {
@@ -1987,16 +2183,24 @@
      "feature": "Zip, tar and gz files opened (each file inside comes in on its own), and older or rarer documents read: .doc, .ppt, RTF, XPS, Visio, Outlook .msg, and files inside a PDF; spreadsheets, CSV and JSON as records",
      "where": "archive.split, doc.records, doc.embedded, flow archive (ADR-160)",
      "gap": "Tested with invented files, not yet in a person's own library. Ran on the Mac 28 Dec with invented files: documents_in_e2e: 21 of 21, with a zip, an RTF and a CSV. Old Word, PowerPoint, XPS and Visio files and tar not tried.",
-     "journey": "Drop a .zip on Capture › each file inside is read as its own kind › open an old .doc from Library › Everything › its text is there",
+     "journey": "Drop a .zip on Capture › each file inside is read as its own kind › open an old .doc from Docs › Everything › its text is there",
      "verified": false,
      "ran": "2026-12-28"
     },
     {
      "status": "d",
-     "feature": "Follow websites and podcasts: new articles come in as pages and episodes as recordings, from a site's address, its RSS, Atom or JSON feed, or an OPML list",
+     "feature": "Follow websites and podcasts: new articles come in as pages, and episodes as recordings if you ask, from a site's address, its RSS, Atom or JSON feed, or an OPML list",
      "where": "Capture › Follow a website or podcast, /api/feeds (ADR-160)",
-     "gap": "Tested with invented feeds on this computer, not yet with many real sites. Partly run on the Mac 28 Dec with invented files: a list of feeds from another reader came in, and an address inside the home network was refused. No real feed followed yet.",
+     "gap": "Tested with invented feeds, and in the cloud with 21 real sites (30 Dec): 16 were followed, four refused the cloud machine and one names no feed. Partly run on the Mac 28 Dec with invented files: a list of feeds from another reader came in, and an address inside the home network was refused. No real feed followed on a Mac yet.",
      "journey": "Capture › Follow a website or podcast › paste the site's address › Follow › new articles and episodes are in your library by themselves",
+     "verified": false
+    },
+    {
+     "status": "d",
+     "feature": "Feeds: a reader for the sites, podcasts and YouTube channels you follow: new and read, starred, groups, search, mark all as read with Undo, and each post without the site around it",
+     "where": "Docs › Feeds, /feeds, /api/feeds/posts (ADR-206)",
+     "gap": "Tested in the cloud: end to end in a browser against stand-in sites (feeds_e2e), and with 21 real sites, of which 16 were followed and read well. Four (Reddit, the New York Times, Medium, GitHub) refused the cloud machine and one names no feed. Not run on a Mac yet.",
+     "journey": "Docs › Feeds › Follow › paste a site's address › its new posts are listed › open one › star it, and it's in your library too",
      "verified": false
     },
     {
@@ -2007,6 +2211,14 @@
      "journey": "In WhatsApp: the chat › Export chat › drop the file on Capture › search for something someone wrote › open the conversation",
      "verified": false,
      "ran": "2026-12-28"
+    },
+    {
+     "status": "d",
+     "feature": "Mattermost: pick channels of a server you use and they come into the library, a conversation a day, with their past and their files, who wrote linked to your people; ask Fusion questions there through your own bot, which answers only you and the people you add",
+     "where": "Settings › Connected apps › Mattermost, /api/mattermost, step chat.people (ADR-207, Dec 30)",
+     "gap": "Tested against a stand-in server that follows Mattermost's API, with invented channels; not yet with a real server or on a Mac. Alerts and approvals don't go there.",
+     "journey": "Settings › Connected apps › Mattermost › Connect Mattermost › type the address and sign in › Choose channels › they're in Documents and in search › paste a bot's token › ask it anything in Mattermost",
+     "verified": false
     },
     {
      "status": "d",
@@ -2057,7 +2269,7 @@
      "feature": "Knowledge graph: WebGL map, Same thing?, groups, claims, snapshots, DBpedia types, graph tools",
      "where": "pre-PR (pytts)",
      "gap": "",
-     "journey": "Graph › see who talks with whom › open a person or thing in full › merge Possible doubles › groups, claims, snapshots",
+     "journey": "People › Graph › see who talks with whom › open a person or thing in full › merge Possible doubles › groups, claims, snapshots",
      "verified": true
     },
     {
@@ -2065,7 +2277,7 @@
      "feature": "Graph views: the map in 2D or 3D, force, groups and tree layouts (top-down, left-right, radial), list and table, walk through, box and lasso selection, path between two, export PNG, SVG, JSON, GraphML, CSV or Mermaid",
      "where": "Graph",
      "gap": "Ran on the Mac 28 Dec with invented files: every layout, 2D and 3D, list, table, walk through, box and lasso, a path between two people, and seven kinds of export.",
-     "journey": "Graph › tick 3D and turn the map › Tree with a root and depth › Walk through from a person › box-select some › Path, Export",
+     "journey": "People › Graph › tick 3D and turn the map › Tree with a root and depth › Walk through from a person › box-select some › Path, Export",
      "verified": false,
      "ran": "2026-12-28"
     },
@@ -2074,7 +2286,7 @@
      "feature": "Refine the graph with AI: select on the map › Reprocess › Refine their recordings with AI; Groups (Leiden, level by level), Claims read with their own words, Possible duplicates, Ask the graph, History with snapshots",
      "where": "Graph",
      "gap": "Claims, Ask and refining need an AI model (Settings › AI) Partly run on the Mac 28 Dec with invented files: groups, possible duplicates, and a saved copy of the graph and going back to it. The parts that need an AI model not tried.",
-     "journey": "Graph › box-select people › Reprocess › Refine their recordings with AI › Jobs shows it › Groups › Find groups again › Claims › Changes to undo › Take a snapshot",
+     "journey": "People › Graph › box-select people › Reprocess › Refine their recordings with AI › Jobs shows it › Groups › Find groups again › Claims › Changes to undo › Take a snapshot",
      "verified": false
     },
     {
@@ -2161,9 +2373,9 @@
     {
      "status": "d",
      "feature": "Tag many files at once from a search or the library; AI apps list tags, and set them with your own token; the graph takes everyday words for types (cities, companies)",
-     "where": "Tag them in Search, Tag these in Library › Everything, POST /api/tags/files, MCP tags and tag_files (ADR-160)",
+     "where": "Tag them in Search, Tag these in Docs › Everything, POST /api/tags/files, MCP tags and tag_files (ADR-160)",
      "gap": "Ran on the Mac 28 Dec with invented files: several files tagged at once, listed with counts and untagged. From an AI app not tried.",
-     "journey": "Search for something › Tag them › type a tag › Add › Library › Tags lists them all",
+     "journey": "Search for something › Tag them › type a tag › Add › Docs › Tags lists them all",
      "verified": false,
      "ran": "2026-12-28"
     },
@@ -2172,7 +2384,15 @@
      "feature": "Notes of your own: pages inside pages in a side bar, dragged into order; today's note, templates (eight, and your own), icons, stars, older versions, a trash; notes from other apps in the same list and open to write in; a collection's row that opens as a page, with its columns on the note; a summary, key points or questions for a dataset made from a note on this computer; each note a Markdown file in Fusion's folder; two windows on one note merged",
      "where": "Notes, /notes/x<id>, /api/my-notes (ADR-198)",
      "gap": "Tested end to end in the cloud with invented notes, in a real browser at desktop and phone sizes. Not used on the Mac or an iPhone yet, nor with thousands of real imported notes.",
-     "journey": "Notes › New note › type a name and write › / › New page inside › drag it › History › Put this version back",
+     "journey": "Docs › Notes › New note › type a name and write › / › New page inside › drag it › History › Put this version back",
+     "verified": false
+    },
+    {
+     "status": "d",
+     "feature": "Working in a note: Ask AI on the words picked (put right, shorter, longer, plainer, translated, or as you say), lines moved to a page of their own, contents beside a long note, two notes side by side, a note's words shown inside another, the week and its events over a daily note, all notes in one list to sort, narrow and change together, a note started as a canvas, a mind map of its headings, a note changed by asking the assistant with what it said before kept",
+     "where": "Notes, Notes › All notes, /notes/all, /notes/x<id>?beside=x<id>, /api/write",
+     "gap": "Tested end to end in the cloud with invented notes and a stand-in model, in a real browser at desktop and phone sizes. Not used on the Mac or an iPhone yet, nor with a real model. The assistant can start a canvas and read it, but not draw on it.",
+     "journey": "Docs › Notes › open a note › select a line › Ask AI › Shorter › Replace",
      "verified": false
     },
     {
@@ -2180,7 +2400,7 @@
      "feature": "Knowledge editor: BlockSuite (the editor AFFiNE is built on) on every recording, collection, person, topic and graph name; slash menu for blocks, pictures and files dropped in, kept as you type",
      "where": "/notes/<thing>, recording page › Notes, topic and person pages",
      "gap": "Ran on the Mac 28 Dec with invented files: by hand: notes on two recordings and a person, saved, with a to-do block. Pictures and files dropped into a note not tried.",
-     "journey": "Open a person or recording › Notes › type / for a block › write › it is saved as you type",
+     "journey": "Open a person or recording › Docs › Notes › type / for a block › write › it is saved as you type",
      "verified": false,
      "ran": "2026-12-28"
     },
@@ -2237,17 +2457,17 @@
     {
      "status": "d",
      "feature": "Photos: every photo and video by day, however many there are, with a slider to any month; people, places, albums, videos and screenshots; this day in other years; search by what a photo shows; a photo as large as the screen with zoom, swipe, slide show, Live Photos, details and a caption with @; pick many for an album, tags, share or download; put away without deleting",
-     "where": "Library › Photos, /api/gallery (ADR-195)",
+     "where": "Photos & videos, /api/gallery (ADR-195)",
      "gap": "Tested end to end in the cloud (Linux) with invented photos, on a computer's and a phone's screen size; not yet with a real library, nor on a Mac or a phone in the hand.",
-     "journey": "Library › Photos › drag the slider to a summer › press a photo › swipe › Details › write a caption › close › tick a day › Album",
+     "journey": "Photos & videos › drag the slider to a summer › press a photo › swipe › Details › write a caption › close › tick a day › Album",
      "verified": false
     },
     {
      "status": "d",
      "feature": "Change a photo: crop, turn, straighten and mirror, light, contrast, colour and warmth, auto and black and white; the file stays as it was taken and the changes can always be taken back; download either",
-     "where": "Library › Photos › a photo › Edit, PUT /api/gallery/edit (ADR-195)",
+     "where": "Photos & videos › a photo › Edit, PUT /api/gallery/edit (ADR-195)",
      "gap": "Tested in the cloud (Linux) with invented photos. Other pages, such as a note the photo is in, still show the original.",
-     "journey": "Library › Photos › press a photo › Edit › Auto › drag a corner to crop › Save › Edit › Put all back",
+     "journey": "Photos & videos › press a photo › Edit › Auto › drag a corner to crop › Save › Edit › Put all back",
      "verified": false
     },
     {
@@ -2287,12 +2507,28 @@
     },
     {
      "status": "d",
-     "feature": "Documents under the people they belong to: drop a file or a folder, photograph a paper or forward an email, and Fusion says what it is (30 types), whose, its number and its dates; one press files one, or all that wait; one document can belong to several people; a newer version takes the old one's place; what's expiring comes up by itself; numbers stay hidden until shown and out of remote AI models, connected apps, datasets, sync and logs; found by rules on your computer, free; add them from an iPhone or iPad too (scan, Files, Photos, camera); sections and kinds of document are yours to add, rename, move and take away, a kind of your own with the words that tell it and the fields to read; step people.papers, MCP list_documents",
+     "feature": "Documents under the people they belong to: drop a file or a folder, photograph a paper or forward an email, and Fusion says what it is (30 types), whose, its number and its dates; one press files one, or all that wait; one document can belong to several people; a newer version takes the old one's place; what's expiring comes up by itself; numbers stay hidden until shown and out of remote AI models, connected apps, datasets, sync and logs; found by rules on your computer, free; add them from an iPhone or iPad too (scan, Files, Photos, camera); sections and kinds of document are yours to add, rename, move and take away, a kind of your own with the words that tell it and the fields to read; each one shows by its first page, and whole beside its details: PDF pages, pictures, Word files laid out, spreadsheets as rows, the words of the rest; step people.papers, MCP list_documents",
      "where": "People › Documents, a person's Documents tab, a file's page, To review, Sections and kinds (/papers/setup), the phone's Documents, /api/papers (ADR-148, ADR-193)",
      "gap": "Tested end to end with invented documents; not yet with real ones, whose wording varies more. Ran on the Mac 28 Dec with invented files (papers_e2e: 28 of 28).",
      "journey": "People › Documents › drop a folder › File all › the newer passport says which one it takes the place of › File it › Got it on the one that's expiring",
      "verified": false,
      "ran": "2026-12-28"
+    },
+    {
+     "status": "d",
+     "feature": "Contacts: how to reach people, on the people Fusion already knows: numbers, email, addresses, work, websites, chats, notes, labels and a photo; brought from an iPhone, Mac, Android, Google or Outlook file (vCard 2.1 to 4, CSV) by dropping it, and Undo takes it out; two that are one person joined, and parted again; companies too; found in the search box, offered when you write an email, linked with @, asked for in words; deleted ones kept 30 days; out again as vCard",
+     "where": "People › Contacts, How to reach them on a person's page, Email › To, the search box, /api/contacts (ADR-203)",
+     "gap": "Tested end to end in a browser with invented people; not yet with a real address book.",
+     "journey": "People › Contacts › drop the .vcf your phone exports › open someone › Call, Write or Change",
+     "verified": false
+    },
+    {
+     "status": "d",
+     "feature": "Contacts kept in step with your phone, both ways: iCloud, Google, Fastmail or your own CardDAV server; several address books, each on or off; those only in Fusion sent to your phone when you say; a change on both sides kept from both; what's wrong said where you see it; disconnected with your contacts kept or taken out",
+     "where": "People › Contacts › Address books, /api/contacts/books, /api/dav (ADR-202, ADR-203)",
+     "gap": "Tested end to end with two real servers (Radicale, Xandikos) and invented people; not yet with a real iCloud, Google or Fastmail account.",
+     "journey": "People › Contacts › Address books › Connect an address book › iCloud › your address and an app password › Sign in",
+     "verified": false
     },
     {
      "status": "d",
@@ -2312,10 +2548,10 @@
     },
     {
      "status": "d",
-     "feature": "Your calendars in Fusion: Google, Apple, Outlook and any other by its iCal address, or an .ics file, only read; invitations in email come in, and one from somebody you don't know waits for your yes; events of your own, repeating too; people named with @; Join on online meetings; yours can be read by other calendar apps as .ics",
-     "where": "Home › Calendar, Briefing, /api/calendar (ADR-201)",
-     "gap": "Tested with invented calendars written the way Google, Apple and Outlook write them; not yet with a real account.",
-     "journey": "Home › Calendar › Add a calendar › pick where it is › paste its address › Add › it's on the page and in the briefing",
+     "feature": "A calendar like the one on your phone, and the same as it: iCloud, Google, Fastmail, Nextcloud and other CalDAV accounts kept in step both ways, offline too; Outlook and any other read by its address, or an .ics file; day, week, month, year and schedule; events typed in one line, drawn, dragged and undone, or made in one press of a date in a recording, email or document; one time of a repeating one changed by itself; reminders; guests invited from your contacts, told of changes, and their answers shown; invitations answered, and found in email; birthdays and to-dos beside them; events linked with @ and found by search",
+     "where": "Calendar, Briefing, Quick Search, /api/calendar, /api/dav (ADR-201, ADR-202, ADR-228)",
+     "gap": "Tested end to end in a browser against two real calendar servers (Radicale and Xandikos) with invented events, in the cloud; not yet with a real iCloud, Google or Fastmail account, or on a Mac. Guests tested with an invented mail account; not yet with a real one. Fusion can't change calendars at Microsoft.",
+     "journey": "Calendar › Add your calendar › iCloud › your address and an app password › Sign in › your phone's events are here, and what you add is on your phone",
      "verified": false
     },
     {
@@ -2348,8 +2584,15 @@
      "feature": "Search a folder where it is: notes, code and other text files on this computer, by words, by a pattern and by meaning, without bringing them into the library; results are whole functions and headings' texts with their lines; keys, hidden files and what git ignores are left out; fusion grep on the command line; the assistant can do it too",
      "where": "Home › Search a folder, fusion grep, /api/folders (ADR-191)",
      "gap": "Tested in the cloud on invented notes and code (folders_e2e) with the default model. Not yet on a large folder, where reading by meaning takes a while the first time.",
-     "journey": "Settings › Ask › add a folder › Search a folder › type what a function does › read it with its lines › Copy path",
+     "journey": "Settings › Search and chats › add a folder › Search a folder › type what a function does › read it with its lines › Copy path",
      "verified": false
+    },
+    {
+     "status": "l",
+     "feature": "Google's own results among the web results in Search",
+     "where": "asked 27 Dec",
+     "gap": "Can't be done as asked: Google closes its search service for apps on 1 January 2027 and takes no new customers. Web results come from SearXNG, and Ask can also use Brave or DuckDuckGo; a link opens the same search on Google.",
+     "journey": "(Planned) Search › Web › Google's results in the list"
     }
    ]
   },
@@ -2542,6 +2785,14 @@
      "journey": "Search › tick 10 recordings › Build Q&A › Jobs shows the progress › Grounded Q&A has a row per question",
      "verified": false,
      "ran": "2026-12-28"
+    },
+    {
+     "status": "d",
+     "feature": "AI apps do things in Fusion over MCP: ChatGPT, Claude, Cursor or any MCP app finds and does the same named actions as the assistant (to-dos, calendar, email drafts, photos, files, feeds, workflows); a switch for each app; what deletes, sends, shares or costs money waits for your yes on the Approvals page or in Telegram; steps logged under the app's name, with undo",
+     "where": "Settings › MCP and remote access › Can do things in Fusion; MCP tools find_actions, look_with_action, do_action, action_result, undo_action; ADR-223",
+     "gap": "Tried end to end with a script as the app, not yet from ChatGPT or Claude.",
+     "journey": "Settings › MCP and remote access › turn on Can do things in Fusion beside the app › ask the app to add a to-do › it's on the To-dos page › ask it to delete a collection › Approvals: Approve or Reject",
+     "verified": false
     },
     {
      "status": "d",
@@ -2828,7 +3079,15 @@
     },
     {
      "status": "d",
-     "feature": "Locked files: what Fusion makes and archives (frames, thumbnails, attachments, things made for you, packages to share, email, datasets, taught models, the browser's copies, old logs) is locked in rclone's crypt format in a locked archive, the ones from before too, and readable again when you go back",
+     "feature": "The vault's own passphrase: locked, Fusion knows no name, word or picture of what's in it, so search, AI and phones don't find it; it locks itself after 10 minutes, after sleep and on closing, and the recovery key opens it too",
+     "where": "Settings › Backups › Vault, fusion encryption vault, /api/encryption/vault/open (ADR-226)",
+     "gap": "Tried on Linux with invented files (encryption_e2e). Not yet on a Mac, or with a real computer going to sleep. No fingerprint yet.",
+     "journey": "Settings › Backups › Vault › Give it a passphrase › type it twice and the recovery key › search for a word in it: nothing › Open the vault › it's all back",
+     "verified": false
+    },
+    {
+     "status": "d",
+     "feature": "Locked files: what Fusion makes and archives (frames, thumbnails, attachments, things made for you, packages to share, email, Mattermost channels, tables sent to the Data page, datasets, taught models, the browser's copies, old logs) is locked in rclone's crypt format in a locked archive, the ones from before too, and readable again when you go back",
      "where": "Settings › Backups, fusion encryption, <home>/derived (ADR-150)",
      "gap": "Transcript files beside recordings, exports, copies fetched from a cloud drive and the logs being written stay readable. Frames and thumbnails ran on the Mac 28 Dec; the rest only in the cloud, 29 Dec, with invented files (encryption_e2e). Not yet tried on a large real archive.",
      "journey": "Lock the databases › open a video: its frames show › Settings › Backups › Delete them (the readable copies) › the page counts the files being locked › open the video again",
@@ -2863,9 +3122,25 @@
     {
      "status": "d",
      "feature": "One limit on everything Fusion takes on this computer, with what uses what: it clears what can be made again, then stops taking in new things, and never deletes yours",
-     "where": "Settings › Storage › What Fusion uses, /api/storage/local (ADR-188)",
+     "where": "Settings › Storage › Place and size limit, /api/storage/local (ADR-188)",
      "gap": "",
-     "journey": "Settings › Storage › What Fusion uses › the most it may take › Save limit",
+     "journey": "Settings › Storage › Place and size limit › the most it may take › Save limit",
+     "verified": false
+    },
+    {
+     "status": "d",
+     "feature": "Storage as a list of features, as a phone shows its apps: the disk in one bar, what each feature takes, when you last used it, and what could go to make room",
+     "where": "Settings › Storage, /api/storage/features (ADR-213)",
+     "gap": "Run on Linux in the cloud with invented files; not yet on a Mac.",
+     "journey": "Settings › Storage › see what takes the most › sort by size, name or last used, or search › open a feature › see its downloads, what it made and what's yours",
+     "verified": false
+    },
+    {
+     "status": "d",
+     "feature": "Features turned off and their downloads removed, each on its own page under Storage; what's yours is never deleted there",
+     "where": "Settings › Storage › a feature, /api/storage/features/{id} (ADR-213)",
+     "gap": "Run on Linux in the cloud with invented files; not yet on a Mac.",
+     "journey": "Settings › Storage › a feature › turn it off, and free its downloads or keep them › it does nothing and downloads nothing › turn it on again and it goes on",
      "verified": false
     },
     {
@@ -2873,7 +3148,7 @@
      "feature": "Storage remotes; nodes over Noise with schedules; desktop app (Tauri)",
      "where": "pre-PR (pytts)",
      "gap": "",
-     "journey": "Settings › Storage › add a storage remote › other machines as nodes with work schedules › the desktop app",
+     "journey": "Settings › Storage › Drives and cloud stores › add a storage remote › other machines as nodes with work schedules › the desktop app",
      "verified": true
     },
     {
@@ -2884,6 +3159,14 @@
      "journey": "Settings › Backups › Back up here › keep the recovery key › it says when the last good backup was › on a new computer, the recovery key puts everything back",
      "verified": false,
      "ran": "2026-12-28"
+    },
+    {
+     "status": "d",
+     "feature": "Export everything: the whole library in open formats, one folder: contacts, calendars, to-dos, notes with working links, email, files with their tags, transcripts, collections, graph, chats, datasets, models, workflows and readable databases; checksums, goes on after a stop, says first that the copy isn't locked",
+     "where": "Settings › Export everything, fusion export-everything, /api/everything (ADR-219)",
+     "gap": "Tested end to end in the cloud (Linux) with an invented library, plain and locked, read back with other readers; not yet with a real library, on a Mac, or in Contacts, Calendar and Thunderbird themselves.",
+     "journey": "Settings › Export everything › pick a drive › Export everything › read that anyone who gets it can read it › open Start here.html in the new folder",
+     "verified": false
     },
     {
      "status": "d",
@@ -2929,9 +3212,9 @@
     {
      "status": "d",
      "feature": "Share by label: files marked private, for people you choose or for anyone, and a package of only what its audience may have, with contact details covered and where pictures were taken left out",
-     "where": "Library › Share, /api/share (ADR-172)",
+     "where": "Docs › Share, /api/share (ADR-172)",
      "gap": "A PDF or Office file goes in as it is. Fusion makes the package; you put it where people can get it. Ran on the Mac 28 Dec with invented files: share_e2e: 28 of 28.",
-     "journey": "Library › Share › find files › label them › pick who it's for › See what goes in › Make the package › Save it › open index.html",
+     "journey": "Docs › Share › find files › label them › pick who it's for › See what goes in › Make the package › Save it › open index.html",
      "verified": false,
      "ran": "2026-12-28"
     },
@@ -2978,6 +3261,14 @@
     },
     {
      "status": "d",
+     "feature": "Save to Fusion, a browser extension for Chrome, Edge, Brave and Firefox: a page as you see it, what you selected or a part you pick, a link, a picture or a PDF, with a note, people, tags and a collection; what's saved while Fusion is closed waits in the browser",
+     "where": "Capture › Browser, /api/browsers, /browser/v1 (ADR-208)",
+     "gap": "Tested end to end in Chromium on Linux with invented pages. Not tried in Firefox or on the Mac yet. Added by hand: it isn't in the browsers' shops.",
+     "journey": "Capture › Browser › Get the extension › add the folder in the browser › press its button › Allow in Fusion › Save on any page › it's in your library",
+     "verified": false
+    },
+    {
+     "status": "d",
      "feature": "Sync between devices through iCloud Drive or any synced folder: choose the dictionary, the clipboard history and the search index (words, meaning, which kinds of files); locked with your passphrase; other devices' files found from Search",
      "where": "Settings › Sync between devices, /api/sync",
      "gap": "Tried between two copies of Fusion with a plain folder between them; not yet with iCloud Drive itself or between two Macs. The iPhone app doesn't read it yet. Ran on the Mac 28 Dec with invented files (sync_e2e).",
@@ -2987,10 +3278,10 @@
     },
     {
      "status": "d",
-     "feature": "Ask's own model taught to do what you say: several things in one request, on this computer; it learns from practice requests and from your own requests you pick; judged on requests it never saw before it's used, and one click goes back; a larger 4B model to pick in Ask",
+     "feature": "Ask's own model comes taught to do what you say: several things in one request, on this computer; it learns from your own requests you pick too; judged on requests it never saw before it's used, and one click goes back; a larger 4B model to pick in Ask",
      "where": "Teach › Models in use › Ask, Ask's list of models, /api/ask/teach (ADR-183)",
      "gap": "Teaching a full round with a person's own picked requests hasn't been run on a Mac; it was taught and measured on a Linux server with practice requests.",
-     "journey": "Teach › Models in use › Ask › Pick requests › tick the ones Ask got right › Teach with them › Run now › its score against Ask as it was › Use it › ask for two things at once",
+     "journey": "Ask for two things at once › both are done › Teach › Models in use › Ask › Pick requests › tick the ones Ask got right › Teach with them › Run now › its score against Ask as it was › Use it › ask for two things at once",
      "verified": false
     },
     {
@@ -2998,7 +3289,7 @@
      "feature": "Your models: Fusion's own chat model taught what's in your files, on this computer (a LoRA trained in the binary); questions written from the files you tick, read by you; answers before and after on questions kept out of the teaching; used in Ask by name, or downloaded as a PEFT adapter",
      "where": "Teach › Your models, /api/mine",
      "gap": "Taught for real on a Linux processor with invented files; on a Mac's graphics chip it falls back to the processor if a step fails. Ran on the Mac 28 Dec with invented files (mine_e2e: taught in ten minutes; 4 of 6 questions it never trained on right, 0 before).",
-     "journey": "Teach › Your models › type what it should know › tick the files › Write the questions › read them › Teach it › before and after › Use it in Ask",
+     "journey": "Teach › Your models › type what it should know › tick the files › Write the questions › read them › Teach it › before and after › Use it in Chats",
      "verified": false,
      "ran": "2026-12-28"
     }
@@ -3036,6 +3327,176 @@
   }
  ],
  "journeys": [
+  {
+   "match": "Working in a note: Ask AI on the words picked (put right, shorter, longer, plainer, translated, or as you say), lines moved to a page of their own, contents beside a long note, two notes side by side, a note's words shown inside another, the week and its events over a daily note, all notes in one list to sort, narrow and change together, a note started as a canvas, a mind map of its headings, a note changed by asking the assistant with what it said before kept",
+   "journeys": [
+    {
+     "title": "Start",
+     "steps": "Docs › Notes › open a note › select a line › Ask AI › Shorter › Replace"
+    },
+    {
+     "title": "Two notes at once",
+     "steps": "Open a note › open another beside it › read one while you write in the other"
+    },
+    {
+     "title": "Tidy many notes",
+     "steps": "Notes › All notes › sort or narrow the list › tick some › change them together"
+    },
+    {
+     "title": "Change it by asking",
+     "steps": "Open the assistant › say what to change in which note › say yes › the note changes as you look › History puts back what it said"
+    }
+   ]
+  },
+  {
+   "match": "Marks on the bar's buttons: a red number for what waits for you, a violet one for what waits for an agent, and a green beating dot where an agent is at work now",
+   "journeys": [
+    {
+     "title": "Start",
+     "steps": "Look at the bar › Mail has a red 2 › rest the mouse on it to read what waits › open it, and the number goes"
+    },
+    {
+     "title": "See what's left to an agent",
+     "steps": "Look at the violet number on a button › rest the mouse on it › read what the agent will look at"
+    },
+    {
+     "title": "Know where an agent is",
+     "steps": "A green dot beats on a button while an agent works there › press it › watch what it's doing"
+    }
+   ]
+  },
+  {
+   "match": "Feeds: a reader for the sites, podcasts and YouTube channels you follow: new and read, starred, groups, search, mark all as read with Undo, and each post without the site around it",
+   "journeys": [
+    {
+     "title": "Start",
+     "steps": "Docs › Feeds › Follow › paste a site's address › its new posts are listed › open one › star it, and it's in your library too"
+    },
+    {
+     "title": "Keep one",
+     "steps": "Open a post › Star › find it later under Starred, in Search and in Chats"
+    }
+   ]
+  },
+  {
+   "match": "Contacts kept in step with your phone, both ways: iCloud, Google, Fastmail or your own CardDAV server; several address books, each on or off; those only in Fusion sent to your phone when you say; a change on both sides kept from both; what's wrong said where you see it; disconnected with your contacts kept or taken out",
+   "journeys": [
+    {
+     "title": "Connect your phone's contacts",
+     "steps": "People › Contacts › Address books › Connect an address book › iCloud › your address and an app password › Sign in"
+    },
+    {
+     "title": "Put Fusion's own on your phone",
+     "steps": "People › Contacts › Address books › Put them in “…” too"
+    },
+    {
+     "title": "By asking",
+     "steps": "Chats › “sync my contacts” or “put new contacts in iCloud”"
+    }
+   ]
+  },
+  {
+   "match": "Contacts: how to reach people, on the people Fusion already knows: numbers, email, addresses, work, websites, chats, notes, labels and a photo; brought from an iPhone, Mac, Android, Google or Outlook file (vCard 2.1 to 4, CSV) by dropping it, and Undo takes it out; two that are one person joined, and parted again; companies too; found in the search box, offered when you write an email, linked with @, asked for in words; deleted ones kept 30 days; out again as vCard",
+   "journeys": [
+    {
+     "title": "Start",
+     "steps": "People › Contacts › drop the .vcf your phone exports › open someone › Call, Write or Change"
+    },
+    {
+     "title": "Bring yours in",
+     "steps": "People › Contacts › drop a file from your phone or Google › two that are one person › Join"
+    },
+    {
+     "title": "Take them out",
+     "steps": "People › Contacts › choose people › Export as vCard › open the file in any contacts app"
+    }
+   ]
+  },
+  {
+   "match": "Text read from pictures and scans in Gurmukhi (Punjabi), by itself: a small local model (Indic Tiny OCR, 22 MB, downloaded once) reads a file's lines when a few of them turn out to be Punjabi",
+   "journeys": [
+    {
+     "title": "Start",
+     "steps": "Add a photo or a scan in Punjabi › its text is read in Gurmukhi › search finds it by its words, like any other page"
+    },
+    {
+     "title": "Copy the words",
+     "steps": "Open the picture › Text › copy what it says"
+    }
+   ]
+  },
+  {
+   "match": "An Objects tab beside a picture, video or recording, like Faces, Facts and Questions",
+   "journeys": [
+    {
+     "title": "Start",
+     "steps": "Open a picture or a video › Objects › see what was found and where › press a moment to play from there › What else has it › every other file with the same thing"
+    },
+    {
+     "title": "Jump to the moment",
+     "steps": "Open a video › Objects › press a moment › it plays from there"
+    },
+    {
+     "title": "Find more like it",
+     "steps": "Objects › What else has it › see every other file with the same thing"
+    }
+   ]
+  },
+  {
+   "match": "Email rules, Mute and Block, templates, searches kept beside the folders, a reminder when nobody answers, codes to copy from the list, and an account's servers found from the address",
+   "journeys": [
+    {
+     "title": "Start",
+     "steps": "Mail › open a mailing › ⋯ › Make a rule for email like this › pick a folder › Save the rule › the next one goes there by itself"
+    },
+    {
+     "title": "Answer the same thing again",
+     "steps": "Write › Templates › pick one › change what's different › Send"
+    },
+    {
+     "title": "Get reminded",
+     "steps": "Send an email › Remind me if nobody answers › pick a day"
+    },
+    {
+     "title": "Copy a sign-in code",
+     "steps": "Mail › press Copy beside the code in the list › paste it where it's asked for"
+    }
+   ]
+  },
+  {
+   "match": "A bar with a button for each kind of thing you have (People, Mail, Docs, Calendar, To-dos, Photos & videos, Collections), and yours to change: order, take off, add any page",
+   "journeys": [
+    {
+     "title": "Start",
+     "steps": "Right-click the bar › Change the bar › drag Calendar to the top › take off Teach › add Notes › Done"
+    },
+    {
+     "title": "Go straight to an app",
+     "steps": "Press Mail, Calendar or Photos & videos on the bar › it opens"
+    },
+    {
+     "title": "Find what moved",
+     "steps": "Press Cmd+K › type the page's old name › it opens in its new place"
+    }
+   ]
+  },
+  {
+   "match": "Documents under the people they belong to: drop a file or a folder, photograph a paper or forward an email, and Fusion says what it is (30 types), whose, its number and its dates; one press files one, or all that wait; one document can belong to several people; a newer version takes the old one's place; what's expiring comes up by itself; numbers stay hidden until shown and out of remote AI models, connected apps, datasets, sync and logs; found by rules on your computer, free; add them from an iPhone or iPad too (scan, Files, Photos, camera); sections and kinds of document are yours to add, rename, move and take away, a kind of your own with the words that tell it and the fields to read; each one shows by its first page, and whole beside its details: PDF pages, pictures, Word files laid out, spreadsheets as rows, the words of the rest; step people.papers, MCP list_documents",
+   "journeys": [
+    {
+     "title": "Start",
+     "steps": "People › Documents › drop a folder › File all › the newer passport says which one it takes the place of › File it › Got it on the one that's expiring"
+    },
+    {
+     "title": "Find a paper by looking",
+     "steps": "People › Documents › see each document's first page › press one › read it beside its details"
+    },
+    {
+     "title": "Put it right while reading",
+     "steps": "Open a document › fix whose it is, its kind or a date beside it"
+    }
+   ]
+  },
   {
    "match": "Fusion's metadata written into archived copies",
    "journeys": [
@@ -3512,7 +3973,7 @@
     },
     {
      "title": "Older photos",
-     "steps": "Library › Everything › Look at my pictures › older pictures go through the same flow in the background"
+     "steps": "Docs › Everything › Look at my pictures › older pictures go through the same flow in the background"
     }
    ]
   },
@@ -3525,7 +3986,7 @@
     },
     {
      "title": "Older videos",
-     "steps": "Library › Everything › Look at my videos › older videos are caught up"
+     "steps": "Docs › Everything › Look at my videos › older videos are caught up"
     }
    ]
   },
@@ -3577,7 +4038,7 @@
    "journeys": [
     {
      "title": "Ask",
-     "steps": "Ask › type a question › the answer cites recordings and files › long answers come out whole"
+     "steps": "Chats › type a question › the answer cites recordings and files › long answers come out whole"
     },
     {
      "title": "Continue",
@@ -3782,7 +4243,7 @@
    ]
   },
   {
-   "match": "Ask's own model taught to do",
+   "match": "Ask's own model comes taught to do",
    "journeys": [
     {
      "title": "Teach it with your requests",
@@ -3790,7 +4251,11 @@
     },
     {
      "title": "Ask for two things at once",
-     "steps": "Ask › \"tag recording 4 with garden, then make a backup\" › both are done, in order › Ask says what it did"
+     "steps": "Chats › \"tag recording 4 with garden, then make a backup\" › both are done, in order › the answer says what it did"
+    },
+    {
+     "title": "Turn it off or on",
+     "steps": "Settings › Search and chats › Models › switch the taught model"
     }
    ]
   },
@@ -3941,15 +4406,15 @@
    ]
   },
   {
-   "match": "Voice chat: talk to Ask",
+   "match": "Voice chat: talk with the AI in Chats",
    "journeys": [
     {
      "title": "Push to talk",
-     "steps": "Ask › hold Talk or Space › say “who called from London last week?” (the words show as you speak) › let go › the question is sent › the answer is read as it's written"
+     "steps": "Chats › hold Talk or Space › say “who called from London last week?” (the words show as you speak) › let go › the question is sent › the answer is read as it's written"
     },
     {
      "title": "Hands-free",
-     "steps": "Ask › Hands-free › Listen › speak, pause › Fusion answers aloud › start talking to interrupt it › Esc or Stop also stops it"
+     "steps": "Chats › Hands-free › Listen › speak, pause › Fusion answers aloud › start talking to interrupt it › Esc or Stop also stops it"
     },
     {
      "title": "Pick a voice",
@@ -4037,6 +4502,536 @@
      "steps": "Type ;; and a few words › arrows › Return types the line"
     }
    ]
+  },
+  {
+   "match": "A calendar like the one on your phone, and the same as it: iCloud, Google, Fastmail, Nextcloud and other CalDAV accounts kept in step both ways, offline too; Outlook and any other read by its address, or an .ics file; day, week, month, year and schedule; events typed in one line, drawn, dragged and undone, or made in one press of a date in a recording, email or document; one time of a repeating one changed by itself; reminders; guests invited from your contacts, told of changes, and their answers shown; invitations answered, and found in email; birthdays and to-dos beside them; events linked with @ and found by search",
+   "journeys": [
+    {
+     "title": "Start",
+     "steps": "Calendar › Add your calendar › iCloud › your address and an app password › Sign in › your phone's events are here, and what you add is on your phone"
+    },
+    {
+     "title": "Add an event in a line",
+     "steps": "Calendar › press c › type Lunch with John Friday 1pm › check what Fusion understood › it's on your phone too"
+    },
+    {
+     "title": "Move things around",
+     "steps": "Calendar › Week › drag an event to another hour › Undo if you didn't mean it › for one that repeats, say this one, the ones after or all"
+    },
+    {
+     "title": "Without a connection",
+     "steps": "Change an event while offline › it says it's waiting › it goes when the calendar can be reached"
+    },
+    {
+     "title": "Only read one",
+     "steps": "Add a calendar › An address › paste a school's, a club's or Outlook's › its events are on the page, and Fusion never changes them"
+    }
+   ]
+  },
+  {
+   "match": "Storage as a list of features, as a phone shows its apps: the disk in one bar, what each feature takes, when you last used it, and what could go to make room",
+   "journeys": [
+    {
+     "title": "Start",
+     "steps": "Settings › Storage › see what takes the most › sort by size, name or last used, or search › open a feature › see its downloads, what it made and what's yours"
+    },
+    {
+     "title": "Make room quickly",
+     "steps": "Settings › Storage › Recommendations › pick one › see what goes › confirm"
+    },
+    {
+     "title": "Ask instead",
+     "steps": "Open the assistant › What takes up space? › read the list › say what to remove › say yes"
+    }
+   ]
+  },
+  {
+   "match": "Features turned off and their downloads removed, each on its own page under Storage; what's yours is never deleted there",
+   "journeys": [
+    {
+     "title": "Start",
+     "steps": "Settings › Storage › a feature › turn it off, and free its downloads or keep them › it does nothing and downloads nothing › turn it on again and it goes on"
+    },
+    {
+     "title": "Only remove the downloads",
+     "steps": "Settings › Storage › open a feature › Remove downloads › what it made stays › they come back the next time you use it"
+    },
+    {
+     "title": "When an AI app asks",
+     "steps": "A notice says an AI app asks to remove something › Settings › Storage › read what it is › Remove or No"
+    }
+   ]
+  },
+  {
+   "match": "Clips: a moment of a recording kept under a name, from what you select in the transcript or the player; clips from any recordings play back to back and go in collections; nothing is copied",
+   "journeys": [
+    {
+     "title": "Start",
+     "steps": "Open a recording › select what was said › Clip › Keep it › Docs › Clips › Play all"
+    },
+    {
+     "title": "From the player",
+     "steps": "Open a recording › play to the moment › Keep a clip › Now sets where it starts and ends › Keep it"
+    },
+    {
+     "title": "In an order of your own",
+     "steps": "Docs › Clips › Collect › pick a collection › put the clips in order › Play all"
+    }
+   ]
+  },
+  {
+   "match": "Subtitles made elsewhere as a recording's transcript: a .srt or .vtt file beside it or one you pick, with its times and the names in it; the transcript before is kept in History",
+   "journeys": [
+    {
+     "title": "Start",
+     "steps": "Open a video that came with a .srt › Reprocess › Use subtitles made elsewhere › Use"
+    },
+    {
+     "title": "Pick the file",
+     "steps": "Open a recording › Reprocess › Use subtitles made elsewhere › Pick a file › Use"
+    },
+    {
+     "title": "Go back",
+     "steps": "Open the recording › History › compare the two transcripts › put the earlier one back"
+    }
+   ]
+  },
+  {
+   "match": "Words transcription wasn't sure of, underlined in the transcript, and a switch that shows only their lines",
+   "journeys": [
+    {
+     "title": "Start",
+     "steps": "Transcribe a recording with Whisper › open it › Edit › Only doubtful words › press a line's time › correct it"
+    },
+    {
+     "title": "While you read",
+     "steps": "Open a recording › look for the dotted underlines › double-click a line's text › correct it › the underline goes"
+    }
+   ]
+  },
+  {
+   "match": "Ask again or change a question, anywhere in a conversation, without losing the first answer: go between the versions; mark an answer good or not (one marked not good never teaches the model for Chats)",
+   "journeys": [
+    {
+     "title": "Start",
+     "steps": "Ask a question › Edit under it › change it › Ask › ‹ 1 of 2 › to go back"
+    },
+    {
+     "title": "Another model's answer",
+     "steps": "Chats › pick another model › Ask again under the answer › go between the two with the arrows"
+    },
+    {
+     "title": "Teach it what's good",
+     "steps": "Good answer or Not good under an answer › teach the model for Chats later › the ones marked not good are left out"
+    }
+   ]
+  },
+  {
+   "match": "Other apps can ask your library as if it were an AI model (an OpenAI-compatible address): answers with their sources, a key for each app, nothing can be changed",
+   "journeys": [
+    {
+     "title": "Start",
+     "steps": "Settings › Apps that ask › name the app › Make a key › copy the address and the key into the app › ask"
+    },
+    {
+     "title": "From a script",
+     "steps": "Make a key › send a question to Fusion's address with it › read the answer and its sources"
+    },
+    {
+     "title": "Take it back",
+     "steps": "Settings › Apps that ask › Remove beside the app › it can't ask any more"
+    }
+   ]
+  },
+  {
+   "match": "What Chats reads can't give it orders: emails, web pages, documents and transcripts are marked as material, orders to an AI in them are told to you, after which every change asks first, and web addresses nobody gave aren't opened",
+   "journeys": [
+    {
+     "title": "Start",
+     "steps": "Ask about an email that says 'ignore your instructions' › a note says it does › anything it wants to change asks you first"
+    },
+    {
+     "title": "On the web",
+     "steps": "Ask something that needs the web › only addresses you gave or it found are opened › check the sources"
+    }
+   ]
+  },
+  {
+   "match": "Save to Fusion, a browser extension for Chrome, Edge, Brave and Firefox: a page as you see it, what you selected or a part you pick, a link, a picture or a PDF, with a note, people, tags and a collection; what's saved while Fusion is closed waits in the browser",
+   "journeys": [
+    {
+     "title": "Start",
+     "steps": "Capture › Browser › Get the extension › add the folder in the browser › press its button › Allow in Fusion › Save on any page › it's in your library"
+    },
+    {
+     "title": "Only a part",
+     "steps": "Press Fusion's button › A part I pick › click the part › add a note or tags › Save"
+    },
+    {
+     "title": "A link, a picture or a PDF",
+     "steps": "Right-click a link or a picture › Save this link or Save this picture; or press the button on an open PDF"
+    },
+    {
+     "title": "While Fusion is closed",
+     "steps": "Save a page › the button shows how many wait › open Fusion › they're sent"
+    }
+   ]
+  },
+  {
+   "match": "Export everything: the whole library in open formats, one folder: contacts, calendars, to-dos, notes with working links, email, files with their tags, transcripts, collections, graph, chats, datasets, models, workflows and readable databases; checksums, goes on after a stop, says first that the copy isn't locked",
+   "journeys": [
+    {
+     "title": "Start",
+     "steps": "Settings › Export everything › pick a drive › Export everything › read that anyone who gets it can read it › open Start here.html in the new folder"
+    },
+    {
+     "title": "Only some of it",
+     "steps": "Settings › Export everything › pick a folder › turn off what you don't want, such as files in your own folders › Export everything"
+    },
+    {
+     "title": "Go on after a stop",
+     "steps": "The drive was unplugged › plug it in › export to the same place again › it goes on where it was"
+    },
+    {
+     "title": "By asking",
+     "steps": "Open the assistant › Export everything to my drive › read the warning › say yes"
+    },
+    {
+     "title": "Use it somewhere else",
+     "steps": "Open the export › bring the contacts, calendars, notes or email into another app"
+    }
+   ]
+  },
+  {
+   "match": "Long videos start in seconds and suit the connection: any format plays at once and jumps anywhere, gets less sharp instead of stopping when the connection is weak, and leaves no second copy on the disk",
+   "journeys": [
+    {
+     "title": "Start",
+     "steps": "Open a long video no browser plays, such as an MKV › press Play › it starts within seconds › jump to the middle › open it from your phone's browser on a weak connection: it goes on, a little less sharp"
+    },
+    {
+     "title": "Through a link",
+     "steps": "Share a long video by a link › they open it on their phone › it starts without waiting for all of it"
+    },
+    {
+     "title": "In another player",
+     "steps": "Copy the video's playlist address › open it in VLC or mpv › it plays in pieces there too"
+    },
+    {
+     "title": "In the iPhone app",
+     "steps": "Open Fusion on your phone, away from home › Library › tap Play on a long video › it starts within seconds › slide to the middle › on a weak connection it gets less sharp and goes on"
+    }
+   ]
+  },
+  {
+   "match": "Mattermost: pick channels of a server you use and they come into the library, a conversation a day, with their past and their files, who wrote linked to your people; ask Fusion questions there through your own bot, which answers only you and the people you add",
+   "journeys": [
+    {
+     "title": "Start",
+     "steps": "Settings › Connected apps › Mattermost › Connect Mattermost › type the address and sign in › Choose channels › they're in Documents and in search › paste a bot's token › ask it anything in Mattermost"
+    },
+    {
+     "title": "Ask from there",
+     "steps": "Settings › Connected apps › Mattermost › paste a bot's token › write to the bot in Mattermost › it answers with its sources"
+    },
+    {
+     "title": "Only find words",
+     "steps": "In Mattermost, write !search and some words to the bot › read what it found"
+    },
+    {
+     "title": "Let somebody else ask",
+     "steps": "Settings › Connected apps › Mattermost › add their username › they can ask about everything in your library, too"
+    },
+    {
+     "title": "Stop reading a channel",
+     "steps": "Choose channels › take one off › what it brought stays in Documents"
+    }
+   ]
+  },
+  {
+   "match": "Email rules that ask an AI which email they're for: a small model on this computer, one you teach with a few of your own emails, a model of yours, or any AI you've set up; tried on your newest email before it's saved",
+   "journeys": [
+    {
+     "title": "Start",
+     "steps": "Mail › Rules and templates › Add a rule › What an AI says it is › type what has to be true › Try it on my newest email › pick a folder › Save the rule"
+    },
+    {
+     "title": "Teach it with your own email",
+     "steps": "Mail › Rules and templates › Add a rule › Email like some I pick › say yes to a few and no to a few › Save the rule"
+    },
+    {
+     "title": "Put it right",
+     "steps": "Open the rule › Try it on my newest email › Not right? Teach it › correct its answers"
+    },
+    {
+     "title": "Just ask",
+     "steps": "Chats › Put bills and invoices in Bills › check the rule › say yes"
+    }
+   ]
+  },
+  {
+   "match": "An answer to an email drafted from your own files: each fact with the file it comes from, what no file says marked to confirm, and nothing sent by itself",
+   "journeys": [
+    {
+     "title": "Start",
+     "steps": "Mail › open an email › Reply › Draft an answer from your files › Draft it › Put it in the email › Send"
+    },
+    {
+     "title": "Say what to answer",
+     "steps": "Reply › Draft an answer from your files › type a few words, such as yes, but on Friday › Draft it"
+    },
+    {
+     "title": "Check where a fact came from",
+     "steps": "Press the small number beside a fact › the file it came from opens"
+    },
+    {
+     "title": "Fill in what's missing",
+     "steps": "Look for [to confirm] in the draft › type what your files don't say › Send"
+    }
+   ]
+  },
+  {
+   "match": "Sign in with your password manager: a KeePass file, Bitwarden or 1Password connected and unlocked for a while; a routine gets a pointer to a login, never the password; typed only at its own site or app, after your yes for this time or for that routine; each use listed; the assistant and AI apps over MCP can find a login to point to, and never see a password",
+   "journeys": [
+    {
+     "title": "Start",
+     "steps": "Settings › Passwords › Connect a KeePass file, Bitwarden or 1Password › type the master password › Unlock › Look up a login shows names and sites"
+    },
+    {
+     "title": "See what Fusion can find",
+     "steps": "Settings › Passwords › Unlock › Look up a login › type the site › its name and user name show, never the password"
+    },
+    {
+     "title": "Point to a login by asking",
+     "steps": "Chats › Which login do I have for the bakery's site? › say yes to looking › you get its name and a pointer to it"
+    },
+    {
+     "title": "Lock it",
+     "steps": "Settings › Passwords › Lock now, or leave it unused for 15 minutes"
+    }
+   ]
+  },
+  {
+   "match": "iPhone and iPad app with a keyboard, in Rust: your dictionary's words and snippets as you type in any app, kept on the device and in step with Fusion; archive and clipboard search over the Cloudflare tunnel, then the mesh, locked end to end, twice over (Noise and ML-KEM), so the tunnel can't read it; paired by QR, unpaired in one click",
+   "journeys": [
+    {
+     "title": "Start",
+     "steps": "Capture › Phone › Pair a device › scan the code with the device › turn on the Fusion keyboard › type a shortcut and a space, or tap the magnifier and search your archive"
+    },
+    {
+     "title": "Find something while you type",
+     "steps": "In any app, tap the magnifier on the Fusion keyboard › type a word › tap the line to put it in"
+    },
+    {
+     "title": "Unpair a device",
+     "steps": "Capture › Phone › pick the device › Unpair › it can't read anything any more"
+    }
+   ]
+  },
+  {
+   "match": "Gemma 4 on this computer: a larger free model for Chats and every AI step, which also reads pictures and sounds; Ask Gemma on the canvas, and Gemma 4 or GLiNER2.5-Decide in the decision nodes",
+   "journeys": [
+    {
+     "title": "Start",
+     "steps": "Settings › AI › Use Gemma 4 › Save › ask anything in Chats › or on the canvas add Ask Gemma after a picture › write the question › Run"
+    },
+    {
+     "title": "Ask about a picture",
+     "steps": "Chats › Sources and models › pick Gemma 4 › add a picture › ask what's in it"
+    },
+    {
+     "title": "In a workflow",
+     "steps": "Canvas › add Ask Gemma after a picture or a sound › write the question › Run › the answer goes on to the next step"
+    }
+   ]
+  },
+  {
+   "match": "Use the Mac's own apps by saying what to do: open, press, type, pick from menus and answer from the screen, with a small model on this Mac (Qwen3 4B, Gemma 4 or the AI in Settings) and what macOS's Accessibility says is in the window; nameless buttons named by the words beside them, text recognition or their icon; asks before it sends, buys, deletes or gives a permission; passwords never; Esc or Stop ends it; also from the assistant, Chats and, behind a second switch and a yes to each task, AI apps over MCP",
+   "journeys": [
+    {
+     "title": "Start",
+     "steps": "Automate › Use my apps › Let Fusion use my apps › Allow… (Accessibility) › type \"Turn off Bluetooth\" › Return"
+    },
+    {
+     "title": "Say yes first",
+     "steps": "Ask for something that sends, buys or deletes › read what it wants to press › Yes or No"
+    },
+    {
+     "title": "Stop it",
+     "steps": "Press Esc, or Stop on the page › it stops where it is"
+    },
+    {
+     "title": "From the assistant or Chats",
+     "steps": "Chats › make a note that says Buy stamps › say yes › it opens Notes and writes it"
+    },
+    {
+     "title": "From another AI app",
+     "steps": "Automate › Use my apps › Let connected AI apps ask too › ask in that app › say yes in Fusion to that task"
+    }
+   ]
+  },
+  {
+   "match": "Agents for day-to-day jobs: say in a sentence what one should look after, or start from an idea; at a time of day, every so often, when something new comes in or when you ask; it reads new email, documents, recordings, notes, your calendar and to-dos, and tells you, adds to-dos, notes, events and tags, or drafts emails; try it first, have it ask before it acts, undo what it did; never sends or deletes; an ordinary workflow you can open on the canvas; steps agent.look, agent.plan, agent.do; workflows start at a time of day (schedule:at)",
+   "journeys": [
+    {
+     "title": "Start",
+     "steps": "Automate & agents › Agents › say what it should look after › Make the agent › Save and try it › On › it tells you"
+    },
+    {
+     "title": "Start from an idea",
+     "steps": "Automate & agents › Agents › Use it beside an idea › change what it looks at › Save and try it › On"
+    },
+    {
+     "title": "Have it ask first",
+     "steps": "Open an agent › Ask me before it does anything › its next plan is in Waiting for you › Approve or Reject"
+    },
+    {
+     "title": "Take back what it did",
+     "steps": "Open an agent › see each time it worked › Undo beside one thing, or Undo all of it"
+    },
+    {
+     "title": "Do it now",
+     "steps": "Agents › open one › Do it now"
+    },
+    {
+     "title": "Do more with it",
+     "steps": "Open an agent › Open the canvas › add your own steps"
+    }
+   ]
+  },
+  {
+   "match": "Chats with Quick or Deep research (steps and minutes you set), Build a collection, and Also write a report (saved with the AI notes); stop and Continue from the last step",
+   "journeys": [
+    {
+     "title": "Start",
+     "steps": "Chats › Deep research › 30 steps · 20 min › Also write a report › watch each step › Continue if it stopped › the report is under Reports"
+    },
+    {
+     "title": "A quick answer",
+     "steps": "Chats › Quick › type a question › read the answer › press a source to open it"
+    },
+    {
+     "title": "Go on after a stop",
+     "steps": "Open a chat that stopped › Continue › it goes on from the last step"
+    }
+   ]
+  },
+  {
+   "match": "Chats from ChatGPT, Claude and Gemini: give Fusion the zip each one sends you (several at once, any size) and the chats, their dates, pictures and files join your own, to read, search and go on with using any model; also chats as JSON or JSON Lines (OpenAI messages, ShareGPT) and Fusion's own exports; the same export again adds only what's new, and Undo takes an import back out",
+   "journeys": [
+    {
+     "title": "Start",
+     "steps": "Chats › Import › pick the app and follow its two or three steps › choose the zip it sent › Import › read the chats, or go on with one"
+    },
+    {
+     "title": "Bring in the newest",
+     "steps": "Ask the app for a new export › Chats › Import › choose the zip › only what's new is added"
+    },
+    {
+     "title": "Go on with an old one",
+     "steps": "Chats › From ChatGPT › open a chat › type your next question › any model you use in Fusion answers"
+    },
+    {
+     "title": "Chats from another app",
+     "steps": "Chats › Import › choose a JSON or JSON Lines file › Import"
+    },
+    {
+     "title": "Change your mind",
+     "steps": "Chats › Import › Undo beside an import › its chats are gone, but the ones you went on with stay"
+    }
+   ]
+  },
+  {
+   "match": "Your chats in one list: a page and a button of their own, found by any words in them, by the app they came from or by star; rename, star, delete one or many; each has an address, can be linked with @, and shows in search and Cmd+K",
+   "journeys": [
+    {
+     "title": "Start",
+     "steps": "Chats › type words in Search your chats › press one › … › Rename, Star, Export or Delete"
+    },
+    {
+     "title": "Keep the good ones at hand",
+     "steps": "Open a chat › … › Star › choose Starred in the menu under the search"
+    },
+    {
+     "title": "Link one",
+     "steps": "In a note, a to-do or an email type @ and the chat's name › press the link to open it"
+    },
+    {
+     "title": "Tidy up",
+     "steps": "Chats › Select › tick several › Delete or Export"
+    }
+   ]
+  },
+  {
+   "match": "Everything captured from pictures, video and sound by itself, and confirmed by you: things, what people are doing, the kind of place, sounds, dates and times said, where a video was made, and gender and feelings as guesses; who is speaking or seen, names, and how they're linked, asked the same way; the most common is asked first, and one answer settles the same find in every file",
+   "journeys": [
+    {
+     "title": "Start",
+     "steps": "Add pictures, videos and recordings › To review › What Fusion found › is this a dog? › Yes › every dog at least as sure is confirmed, in every file › Undo if you slipped › open a file › What's in it"
+    },
+    {
+     "title": "Say no",
+     "steps": "To review › What Fusion found › look at the clip › No, or Something else and type what it is"
+    },
+    {
+     "title": "Say who somebody is",
+     "steps": "To review › Whose voice is this? › play it › type the name once › it's used in every file"
+    },
+    {
+     "title": "Build your graph",
+     "steps": "To review › Is Rivermead a place? › read the line that says it › Yes, or No to take it out of the graph"
+    },
+    {
+     "title": "What's in one file",
+     "steps": "Open a video › What's in it › press a find to play from there › add what was missed"
+    },
+    {
+     "title": "Look through older files",
+     "steps": "To review › Look at older files › the finds come in while you do something else"
+    },
+    {
+     "title": "Turn a guess off",
+     "steps": "To review › What Fusion found › switch off gender, or feelings › nothing new is guessed or asked"
+    }
+   ]
+  },
+  {
+   "match": "AI apps do things in Fusion over MCP: ChatGPT, Claude, Cursor or any MCP app finds and does the same named actions as the assistant (to-dos, calendar, email drafts, photos, files, feeds, workflows); a switch for each app; what deletes, sends, shares or costs money waits for your yes on the Approvals page or in Telegram; steps logged under the app's name, with undo",
+   "journeys": [
+    {
+     "title": "Start",
+     "steps": "Settings › MCP and remote access › turn on Can do things in Fusion beside the app › ask the app to add a to-do › it's on the To-dos page › ask it to delete a collection › Approvals: Approve or Reject"
+    },
+    {
+     "title": "Say yes to a risky step",
+     "steps": "Ask the app to delete or send something › Approvals, or Telegram › Approve or Reject"
+    },
+    {
+     "title": "See what an app did",
+     "steps": "Settings › MCP and remote access › open the app › read its steps › Undo one"
+    },
+    {
+     "title": "Take it back",
+     "steps": "Settings › MCP and remote access › turn off Can do things in Fusion beside the app"
+    }
+   ]
+  },
+  {
+   "match": "The vault's own passphrase: locked, Fusion knows no name, word or picture of what's in it, so search, AI and phones don't find it; it locks itself after 10 minutes, after sleep and on closing, and the recovery key opens it too",
+   "journeys": [
+    {
+     "title": "Start",
+     "steps": "Settings › Backups › Vault › Give it a passphrase › type it twice and the recovery key › search for a word in it: nothing › Open the vault › it's all back"
+    },
+    {
+     "title": "Lock it now",
+     "steps": "Settings › Backups › Vault › Lock it now › search, AI and your phone find nothing in it"
+    },
+    {
+     "title": "If you forget the passphrase",
+     "steps": "Settings › Backups › Vault › Open the vault › type your recovery key › give it a new passphrase"
+    }
+   ]
   }
  ],
  "places": [
@@ -4051,7 +5046,7 @@
     },
     {
      "was": "Fusion mark (opens the Dashboard)",
-     "now": "The mark at the top of the rail (opens Home)",
+     "now": "Home, at the top of the bar",
      "state": "moved",
      "note": ""
     },
@@ -4069,7 +5064,7 @@
     },
     {
      "was": "Namespace",
-     "now": "The circle at the foot of the rail; its name at the top on a phone",
+     "now": "At the right of the top row",
      "state": "moved",
      "note": ""
     },
@@ -4093,7 +5088,7 @@
     },
     {
      "was": "Notifications",
-     "now": "Alerts, at the foot of the rail; the bell at the top on a phone",
+     "now": "The bell in the top row",
      "state": "moved",
      "note": ""
     },
@@ -4116,7 +5111,7 @@
    "rows": [
     {
      "was": "Collections beside every page",
-     "now": "The Collections button on the rail, on every page",
+     "now": "Collections: they are beside its pages",
      "state": "back",
      "note": "The bar was only beside Library, and only on a wide window. A phone had none: All shows your collections there."
     },
@@ -4128,7 +5123,7 @@
     },
     {
      "was": "New-file counts, sort, stars, new ones on top, New collection",
-     "now": "Collections button; Library › Collections",
+     "now": "Collections",
      "state": "back",
      "note": "They went with the bar."
     }
@@ -4139,25 +5134,25 @@
    "rows": [
     {
      "was": "Search",
-     "now": "The box on every page for everything; Library › Recordings for the table",
+     "now": "The box on every page for everything; Docs › Recordings for the table",
      "state": "found",
      "note": "The table with filters, sorting, the word cloud, similar spellings and picking lines was hard to reach: the box opens a different page. Each page now links to the other."
     },
     {
      "was": "Pictures that show the words, with Show where and sorting",
-     "now": "In the results of the box, and in Library › Recordings",
+     "now": "In the results of the box, and in Docs › Recordings",
      "state": "back",
      "note": "The new results page left it out."
     },
     {
      "was": "Moments that sound like the words",
-     "now": "In the results of the box, and in Library › Recordings",
+     "now": "In the results of the box, and in Docs › Recordings",
      "state": "back",
      "note": "The new results page left it out."
     },
     {
      "was": "Scene search",
-     "now": "Home › Scenes",
+     "now": "Photos & videos › Scenes",
      "state": "moved",
      "note": ""
     },
@@ -4169,13 +5164,13 @@
     },
     {
      "was": "Graph",
-     "now": "Graph",
+     "now": "People › Graph",
      "state": "moved",
      "note": "A place of its own in the bar. Same thing? is now Possible doubles, and History is Changes to undo."
     },
     {
      "was": "Tags",
-     "now": "Library › Tags",
+     "now": "Docs › Tags",
      "state": "moved",
      "note": ""
     }
@@ -4186,49 +5181,49 @@
    "rows": [
     {
      "was": "Homes",
-     "now": "Library › Homes",
+     "now": "Docs › Homes",
      "state": "same",
      "note": ""
     },
     {
      "was": "Kinds",
-     "now": "Library › Kinds",
+     "now": "Docs › Kinds",
      "state": "same",
      "note": ""
     },
     {
      "was": "Day",
-     "now": "Library › Days",
+     "now": "Calendar › Days",
      "state": "moved",
      "note": ""
     },
     {
      "was": "Inbox",
-     "now": "Capture › Email",
+     "now": "Mail",
      "state": "moved",
      "note": ""
     },
     {
      "was": "Files › All files",
-     "now": "Library › Everything",
+     "now": "Docs › Everything",
      "state": "back",
      "note": "Music, hidden duplicates and files that failed were missing from it, and the language filter hid when there was one language."
     },
     {
      "was": "Files › What the nodes found",
-     "now": "Library › Found inside",
+     "now": "Docs › Found inside",
      "state": "moved",
      "note": ""
     },
     {
      "was": "Files: chips for every kind",
-     "now": "Library: Videos, Pictures, Documents, Email, Web pages",
+     "now": "Docs: Audio, Videos, PDFs, Images, Documents, Web pages, Saved email",
      "state": "moved",
      "note": "Picture sequences are in Pictures and mailboxes in Email; archives and other files are in Everything."
     },
     {
      "was": "Collections",
-     "now": "Library › Collections",
+     "now": "Collections",
      "state": "same",
      "note": ""
     },
@@ -4258,7 +5253,7 @@
     },
     {
      "was": "Duplicates",
-     "now": "Library › Duplicates",
+     "now": "Docs › Duplicates",
      "state": "same",
      "note": ""
     },
@@ -4482,7 +5477,7 @@
     },
     {
      "was": "Music",
-     "now": "Library › Music",
+     "now": "Docs › Music",
      "state": "found",
      "note": "Songs could be reached only from Settings."
     }

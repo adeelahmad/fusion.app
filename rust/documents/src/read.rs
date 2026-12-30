@@ -99,7 +99,7 @@ pub fn format_of(path: &Path) -> Result<Format, ReadError> {
         "rtf" => Format::Rtf,
         "xps" | "oxps" => Format::Xps,
         "vsdx" | "vsdm" => Format::Visio,
-        "json" if crate::chats::is_telegram(&head) => Format::Chat,
+        "json" if fusion_resources::model::is_chat(&head) => Format::Chat,
         other => {
             if looks_like_text(&head) {
                 Format::Text
@@ -364,53 +364,57 @@ pub fn read(path: &Path) -> Result<Doc, ReadError> {
 /// Reads a document file within limits.
 pub fn read_with(path: &Path, limits: &Limits) -> Result<Doc, ReadError> {
     let format = format_of(path)?;
-    let mut doc = match format {
-        Format::Pdf => crate::pdf::read(path)?,
-        Format::Docx => crate::office::docx(path, limits)?,
-        Format::Pptx => crate::office::pptx(path, limits)?,
-        Format::Odt => crate::office::odf(path, limits, Format::Odt)?,
-        Format::Odp => crate::office::odf(path, limits, Format::Odp)?,
-        Format::Xlsx | Format::Ods => crate::sheet::read(path, limits, format)?,
-        Format::Epub => crate::epub::read(path, limits)?,
-        Format::Markdown => {
-            let text = crate::plain::decode(&bytes(path)?).0;
-            crate::markup::markdown(&text)
-        }
-        Format::Html => {
-            let ext = path
-                .extension()
-                .map(|e| e.to_string_lossy().to_ascii_lowercase())
-                .unwrap_or_default();
-            crate::markup::html(&crate::webpages::html_of(&bytes(path)?, &ext)?)
-        }
-        Format::Text => {
-            let raw = bytes(path)?;
-            match crate::chats::whatsapp(&crate::plain::decode(&raw).0) {
-                Some(chat) => crate::chats::doc(&[chat.named(path)]),
-                None => crate::plain::read(&raw, format),
+    let mut doc =
+        match format {
+            Format::Pdf => crate::pdf::read(path)?,
+            Format::Docx => crate::office::docx(path, limits)?,
+            Format::Pptx => crate::office::pptx(path, limits)?,
+            Format::Odt => crate::office::odf(path, limits, Format::Odt)?,
+            Format::Odp => crate::office::odf(path, limits, Format::Odp)?,
+            Format::Xlsx | Format::Ods => crate::sheet::read(path, limits, format)?,
+            Format::Epub => crate::epub::read(path, limits)?,
+            Format::Markdown => {
+                let text = crate::plain::decode(&bytes(path)?).0;
+                crate::markup::markdown(&text)
             }
-        }
-        Format::Csv => crate::plain::read(&bytes(path)?, format),
-        Format::Doc => crate::older::word(&bytes(path)?)?,
-        Format::Ppt => crate::older::slides(&bytes(path)?)?,
-        Format::Xps => crate::pages::xps(path, limits)?,
-        Format::Visio => crate::pages::visio(path, limits)?,
-        Format::Rtf => {
-            let raw = bytes(path)?;
-            if !raw.trim_ascii_start().starts_with(b"{\\rtf") {
-                return Err(ReadError::broken(
-                    "this isn't an RTF file, whatever its name says",
-                ));
+            Format::Html => {
+                let ext = path
+                    .extension()
+                    .map(|e| e.to_string_lossy().to_ascii_lowercase())
+                    .unwrap_or_default();
+                crate::markup::html(&crate::webpages::html_of(&bytes(path)?, &ext)?)
             }
-            crate::older::rtf(&raw)
-        }
-        Format::Chat => {
-            let text = crate::plain::decode(&bytes(path)?).0;
-            crate::chats::doc(&crate::chats::telegram(&text).ok_or_else(|| {
-                ReadError::broken("this Telegram export has no messages Fusion can read")
-            })?)
-        }
-    };
+            Format::Text => {
+                let raw = bytes(path)?;
+                match crate::chats::whatsapp(&crate::plain::decode(&raw).0) {
+                    Some(chat) => crate::chats::doc(&[chat.named(path)]),
+                    None => crate::plain::read(&raw, format),
+                }
+            }
+            Format::Csv => crate::plain::read(&bytes(path)?, format),
+            Format::Doc => crate::older::word(&bytes(path)?)?,
+            Format::Ppt => crate::older::slides(&bytes(path)?)?,
+            Format::Xps => crate::pages::xps(path, limits)?,
+            Format::Visio => crate::pages::visio(path, limits)?,
+            Format::Rtf => {
+                let raw = bytes(path)?;
+                if !raw.trim_ascii_start().starts_with(b"{\\rtf") {
+                    return Err(ReadError::broken(
+                        "this isn't an RTF file, whatever its name says",
+                    ));
+                }
+                crate::older::rtf(&raw)
+            }
+            Format::Chat => {
+                let text = crate::plain::decode(&bytes(path)?).0;
+                let chats = crate::chats::kept(&text)
+                    .map(|c| vec![c])
+                    .or_else(|| crate::chats::telegram(&text));
+                crate::chats::doc(&chats.ok_or_else(|| {
+                    ReadError::broken("this chat has no messages Fusion can read")
+                })?)
+            }
+        };
     cap(&mut doc, limits.text_chars);
     if doc.meta.title.is_none() {
         doc.meta.title = path

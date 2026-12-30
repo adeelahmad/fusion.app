@@ -846,8 +846,39 @@ export function retryable(t: Tally): number {
 
 const EVERY_UNITS: Record<string, [string, string]> = {s: ['second', 'seconds'], m: ['minute', 'minutes'], h: ['hour', 'hours'], d: ['day', 'days']};
 
-/** `every 6h` → "Every 6 hours". */
+export const DAYS: [string, string][] = [['mon', 'Monday'], ['tue', 'Tuesday'], ['wed', 'Wednesday'], ['thu', 'Thursday'], ['fri', 'Friday'], ['sat', 'Saturday'], ['sun', 'Sunday']];
+
+/** The days in `at 08:00 on mon,fri`: every day when it names none. */
+export function atParts(spec: string): {time: string; days: string[]; none: boolean} | null {
+  let m = /^\s*at\s+(\d\d:\d\d)(?:\s+on\s+([a-z,\s]+?))?(\s+none)?\s*$/.exec(spec);
+  return m && {time: m[1], days: m[2] ? m[2].split(',').map(d => d.trim()) : DAYS.map(([k]) => k), none: !!m[3]};
+}
+
+export function atSpec(time: string, days: string[], none: boolean): string {
+  let on = DAYS.map(([k]) => k).filter(k => days.includes(k));
+  return `at ${time}${on.length && on.length < 7 ? ` on ${on.join(',')}` : ''}${none ? ' none' : ''}`;
+}
+
+/** Days in words: "every day", "on weekdays", "on Monday and Friday". */
+export function daysWords(days: string[]): string {
+  let on = DAYS.filter(([k]) => days.includes(k));
+  if (!on.length || on.length === 7) {
+    return 'every day';
+  }
+  let keys = on.map(([k]) => k).join();
+  if (keys === 'mon,tue,wed,thu,fri') {
+    return 'on weekdays';
+  }
+  let names = on.map(([, l]) => l);
+  return `on ${names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`}`;
+}
+
+/** `every 6h` → "Every 6 hours"; `at 08:00 on mon` → "At 08:00 on Monday". */
 export function everyWords(spec: string): string {
+  let at = atParts(spec);
+  if (at) {
+    return `At ${at.time} ${daysWords(at.days)}${at.none ? ', with no item' : ''}`;
+  }
   let m = /^\s*every\s*(\d+)\s*([smhd])\s*(none)?\s*$/.exec(spec);
   if (!m) {
     return spec;
@@ -980,7 +1011,7 @@ export function serverWords(server: string): {name: string; where: string} {
       return {name: `the ${rest.slice(0, at)} server at ${rest.slice(at + 1)}`, where: 'the step’s settings'};
     }
     return MODEL_PROVIDERS.includes(rest) ? {name: `the ${rest} server`, where: 'the step’s settings'}
-      : {name: `the model endpoint “${rest}”`, where: 'Settings › Search and Ask › Models'};
+      : {name: `the model endpoint “${rest}”`, where: 'Settings › Search and chats › Models'};
   }
   return {name: `the service ${server}`, where: ''};
 }
@@ -1038,7 +1069,7 @@ export function problemTodo(p: Problem): string {
     case 'duplicate_node': return 'Rename one of the steps.';
     case 'duplicate_edge': return 'Remove one of the two connections.';
     case 'predicate': return 'Fix the rule in “Only when” (or the JSON).';
-    case 'trigger': return 'Fix the schedule: every and a number with s, m, h or d (every 6h).';
+    case 'trigger': return 'Fix the schedule: every and a number with s, m, h or d (every 6h), or at and a time (at 08:00 on mon,fri).';
     case 'json': case 'format': return 'Fix the JSON.';
     default: return '';
   }

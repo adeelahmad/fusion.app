@@ -52,14 +52,16 @@ export function Beside({about, onClose, children}: {about?: string; onClose?: ()
 }
 
 /** A place's page: its heading, what it's for, its list, and the card about what's picked. */
-export function PlacePage({title, lead, actions, children, details, about, onClose}: {
+export function PlacePage({title, lead, actions, children, details, about, onClose, roomy}: {
   title: ReactNode; lead?: ReactNode; actions?: ReactNode; children: ReactNode;
   /** The card, and what it's about (its name to a screen reader). */
   details?: ReactNode; about?: string; onClose?: () => void;
+  /** Half the page for the card: it holds something to read. */
+  roomy?: boolean;
 }) {
   let wide = useMedia(WIDE);
   return (
-    <div className="fu-place" data-side={wide && !!details || undefined}>
+    <div className="fu-place" data-side={wide && !!details || undefined} data-roomy={roomy || undefined}>
       <div className="fu-placemain">
         <header className="fu-placehead">
           <div><h1>{title}</h1>{lead && <p>{lead}</p>}</div>

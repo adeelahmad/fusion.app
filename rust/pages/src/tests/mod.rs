@@ -507,6 +507,26 @@ fn templates_copies_and_today() {
     crate::api::write(&h.api, true);
     assert!(written(&h, r).contains("What went well?"));
 
+    // another day has its own
+    let day = |d: &str| call(&h, "POST /api/my-notes/today", &[], &json!({"day": d}));
+    let (_, old) = day("2024-02-29");
+    assert_eq!(old["title"], "29 February 2024");
+    assert_eq!(day("2024-02-29").1["ref"], old["ref"]);
+    for wrong in ["2023-02-29", "2024-13-01", "tomorrow", "2024-2-1"] {
+        assert_eq!(day(wrong).0, 400, "{wrong}");
+    }
+    let days = |from: &str, to: &str| {
+        good(
+            &h,
+            "GET /api/my-notes/days",
+            &[("from", from), ("to", to)],
+            &json!({}),
+        )["notes"]
+            .clone()
+    };
+    assert_eq!(days("2024-02-26", "2024-03-03")[0]["day"], "2024-02-29");
+    assert_eq!(days("2024-03-01", "2024-03-03"), json!([]));
+
     // a new one left empty goes; one with words doesn't
     let e = new(&h, &json!({}));
     let leave = |r: &str| {
@@ -521,6 +541,56 @@ fn templates_copies_and_today() {
     assert_eq!(leave(&m), false);
     assert_eq!(leave(&e), true);
     assert!(tree::find(&st(&h), &e).unwrap().is_none());
+}
+
+#[test]
+fn all_of_them_in_one_list() {
+    let h = home();
+    let a = new(&h, &json!({"title": "Boat trip"}));
+    let b = new(&h, &json!({"title": "50% off", "parent": a}));
+    let c = new(&h, &json!({"title": "apples"}));
+    let all = |p: &[(&str, &str)]| good(&h, "GET /api/my-notes/all", p, &json!({}));
+    let v = all(&[("sort", "title")]);
+    assert_eq!(titles(&v["notes"]), ["50% off", "apples", "Boat trip"]);
+    assert_eq!(v["notes"][0]["where"], "Boat trip");
+    assert_eq!(v["total"], 3);
+    let v = all(&[
+        ("sort", "title"),
+        ("back", "1"),
+        ("limit", "1"),
+        ("offset", "1"),
+    ]);
+    assert_eq!(titles(&v["notes"]), ["apples"]);
+    assert_eq!(v["total"], 3);
+    assert_eq!(titles(&all(&[("q", "0%")])["notes"]), ["50% off"]);
+    assert_eq!(all(&[("q", "_")])["total"], 0);
+
+    // narrowed by a tag, a star, where it came from; not one in the trash
+    let id = |r: &str| r[1..].parse::<i64>().unwrap();
+    let change = fusion_flow::MetaChange {
+        tag: vec!["Summer".into()],
+        ..Default::default()
+    };
+    fusion_resources::metadata::change(&st(&h), id(&a), &change, "user").unwrap();
+    good(
+        &h,
+        "PATCH /api/my-notes/{ref}",
+        &[("ref", &c)],
+        &json!({"starred": true}),
+    );
+    let v = all(&[("tag", "summer")]);
+    assert_eq!(titles(&v["notes"]), ["Boat trip"]);
+    assert_eq!(v["kinds"]["tags"][0]["notes"], 1);
+    assert_eq!(v["kinds"]["apps"][0]["id"], "own");
+    assert_eq!(titles(&all(&[("starred", "1")])["notes"]), ["apples"]);
+    assert_eq!(all(&[("app", "own")])["total"], 3);
+    assert_eq!(all(&[("app", "notion")])["total"], 0);
+    good(&h, "DELETE /api/my-notes/{ref}", &[("ref", &b)], &json!({}));
+    assert_eq!(all(&[])["total"], 2);
+    assert_eq!(
+        call(&h, "GET /api/my-notes/all", &[("sort", "x")], &json!({})).0,
+        400
+    );
 }
 
 #[test]
@@ -718,4 +788,149 @@ fn a_page_as_markdown() {
         "## Plan\n\n- [x] Book\n\n```rust\nlet a = 1;\n```"
     );
     let _ = Py::None;
+}
+
+/// What an assistant or an AI app does: some words for others, or all of them, with what was there kept.
+#[test]
+fn words_changed_from_outside() {
+    const WORDS: &str = "POST /api/my-notes/{ref}/words";
+    const READ: &str = "GET /api/my-notes/{ref}/markdown";
+    let h = home();
+    let bold: &[(&str, Any)] = &[(
+        "text",
+        Any::from("The budget is 40 dollars for café tables."),
+    )];
+    let again: &[(&str, Any)] = &[
+        ("text", Any::from("Ask Nora about the budget")),
+        ("type", Any::from("todo")),
+    ];
+    let r = new(&h, &json!({"title": "The budget", "text": "Begun"}));
+    let sha = open(&h, &r)["sha"].clone();
+    let state = page(
+        "The budget",
+        &[("a", "affine:paragraph", bold), ("b", "affine:list", again)],
+    );
+    keep(
+        &h,
+        &r,
+        "The budget",
+        &state,
+        &json!({"text": "The budget is 40 dollars for café tables.\nAsk Nora about the budget", "sha": sha}),
+    );
+    good(
+        &h,
+        "POST /api/my-notes/{ref}/add",
+        &[("ref", &r)],
+        &json!({"text": "Paid by June"}),
+    );
+
+    // once, with marks from the Markdown left out
+    let v = good(
+        &h,
+        WORDS,
+        &[("ref", &r)],
+        &json!({"find": "**40 dollars** for café", "with": "**55 dollars** for garden"}),
+    );
+    assert_eq!((&v["changed"], &v["earlier"]), (&json!(1), &json!("page")));
+    // what was added from outside, too
+    good(
+        &h,
+        WORDS,
+        &[("ref", &r)],
+        &json!({"find": "June", "with": "July"}),
+    );
+    let said = || {
+        good(&h, READ, &[("ref", &r)], &json!({}))["markdown"]
+            .as_str()
+            .unwrap()
+            .to_string()
+    };
+    assert_eq!(
+        said(),
+        "The budget is 55 dollars for garden tables.\n\n- [ ] Ask Nora about the budget\n\nPaid by July\n"
+    );
+    // twice: which one isn't said, so nothing changes
+    let (code, v) = call(
+        &h,
+        WORDS,
+        &[("ref", &r)],
+        &json!({"find": "budget", "with": "plan"}),
+    );
+    assert_eq!(code, 400);
+    assert!(v["error"].as_str().unwrap().contains("2 times"), "{v}");
+    let v = good(
+        &h,
+        WORDS,
+        &[("ref", &r)],
+        &json!({"find": "budget", "with": "plan", "every": true}),
+    );
+    assert_eq!(
+        (&v["changed"], &v["title"]),
+        (&json!(2), &json!("The budget"))
+    );
+    assert!(said().contains("Ask Nora about the plan"), "{}", said());
+    let (code, _) = call(
+        &h,
+        WORDS,
+        &[("ref", &r)],
+        &json!({"find": "nowhere", "with": ""}),
+    );
+    assert_eq!(code, 400);
+    // an open window's own typing goes on beside it
+    let (_, back) = keep(&h, &r, "The budget", &typed(&state, "b", "!"), &json!({}));
+    assert!(back["state"].is_string(), "{back}");
+    assert!(said().contains("55 dollars"), "{}", said());
+
+    // all of it, and back
+    let v = good(
+        &h,
+        WORDS,
+        &[("ref", &r)],
+        &json!({"text": "# Costs\n\n- Tables"}),
+    );
+    assert_eq!(v["earlier"], "page");
+    assert_eq!(said().trim(), "# Costs\n\n- Tables");
+    assert!(open(&h, &r)["markdown"].as_str().unwrap().contains("Costs"));
+    let kept = good(
+        &h,
+        "GET /api/pages/{target}/versions",
+        &[("target", &r)],
+        &json!({}),
+    );
+    let id = kept["versions"][0]["id"].to_string();
+    good(
+        &h,
+        "POST /api/pages/{target}/versions/{id}/restore",
+        &[("target", &r), ("id", &id)],
+        &json!({}),
+    );
+    assert!(said().contains("55 dollars"), "{}", said());
+
+    // a note nobody has opened yet is only a file, which keeps its own versions
+    let f = new(
+        &h,
+        &json!({"title": "Trip", "text": "Leave at 7_30 on Friday"}),
+    );
+    let v = good(
+        &h,
+        WORDS,
+        &[("ref", &f)],
+        &json!({"find": "Friday", "with": "Saturday"}),
+    );
+    assert_eq!(v["earlier"], "file");
+    good(
+        &h,
+        WORDS,
+        &[("ref", &f)],
+        &json!({"text": "Leave on Sunday"}),
+    );
+    let v = good(&h, READ, &[("ref", &f)], &json!({}));
+    assert_eq!(v["markdown"].as_str().unwrap().trim(), "Leave on Sunday");
+    let path = note(&h, &f).path;
+    let kept = fusion_files::versions::list(&st(&h), Path::new(&path)).unwrap();
+    assert_eq!(kept.len(), 2, "{kept:?}");
+
+    // a canvas is one from the start
+    let c = new(&h, &json!({"title": "Ideas", "canvas": true}));
+    assert_eq!(open(&h, &c)["mode"], "edgeless");
 }

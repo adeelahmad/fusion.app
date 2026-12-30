@@ -2,21 +2,18 @@
 // thing belongs, which email to keep, what a workflow asks, two names that may be one, examples to check. Each is
 // answered where it is; the parts it comes from keep their own pages.
 import {useCallback, useEffect, useRef, useState} from 'react';
-import {get, qs} from '../api';
+import {get} from '../api';
 import {useEvents} from '../events';
 import {expiry, Paper, Papers, sayWaiting} from '../people/paperwork';
+import {covers, href as clipHref, Question, Questions} from '../found/model';
 import type {LineIcon} from '../shell/icons';
 
-export type Part = 'names' | 'homes' | 'kinds' | 'email' | 'approvals' | 'doubles' | 'answers' | 'papers';
-export const PARTS: [Part, string][] = [['approvals', 'Approvals'], ['papers', 'Documents'], ['names', 'Names'], ['homes', 'Homes'], ['kinds', 'Kinds'],
+export type Part = 'names' | 'homes' | 'kinds' | 'email' | 'approvals' | 'doubles' | 'answers' | 'papers' | 'found';
+export const PARTS: [Part, string][] = [['approvals', 'Approvals'], ['papers', 'Documents'], ['names', 'Names'], ['found', 'What Fusion found'], ['homes', 'Homes'], ['kinds', 'Kinds'],
   ['email', 'Email'], ['doubles', 'Doubles'], ['answers', 'Answers to check']];
 
 /** What answering does; the page knows how (answers.ts). */
 export type Ask =
-  | {do: 'voice'; name: string}
-  | {do: 'face'; group: number}
-  | {do: 'isVoice'; person: string; is: {ids?: number[]; prints?: number[]}; flow: boolean; was: string | null}
-  | {do: 'isFace'; person: string; print: number}
   | {do: 'home'; target: string; guess: {id: number; name: string}}
   | {do: 'kind'; target: string; guess: {id: number; name: string}}
   | {do: 'email'; id: number}
@@ -24,6 +21,7 @@ export type Ask =
   | {do: 'paper'; paper: Paper}
   | {do: 'expiry'; paper: Paper}
   | {do: 'double'; a: number; b: number; keep: number; name: string}
+  | {do: 'found'; q: Question}
   | {do: 'open'; label: string};
 
 export interface Item {
@@ -35,8 +33,10 @@ export interface Item {
   ask: Ask;
   icon: LineIcon;
   image?: string | null;
-  /** A voice to listen to: from here in this recording, or (a name) wherever they talk longest. */
-  play?: {id: number; name: string; at: number; duration?: number | null} | {voice: string};
+  /** The part of the picture it's about. */
+  box?: [number, number, number, number] | null;
+  /** A voice to listen to: from here in this recording. */
+  play?: {id: number; name: string; at: number; duration?: number | null};
 }
 
 export interface Review {
@@ -52,42 +52,14 @@ export interface Review {
 }
 
 const PER = 30;
-const pct = (n: number | null | undefined) => (n == null ? '' : `${Math.round(n * 100)}% alike`);
+/** The questions about people: voices and faces taken for somebody, those nobody named, and names picked out of text. */
+const WHO = 'person,voice,face,name';
+const ICONS: Record<Question['clip']['kind'], LineIcon> = {picture: 'picture', video: 'video', sound: 'mic', text: 'doc'};
 const say = (...parts: (string | null | undefined | false)[]) => parts.filter(Boolean).join(', ');
 const n = (k: number, one: string, many = one + 's') => `${k.toLocaleString()} ${k === 1 ? one : many}`;
 const an = (word: string) => `${/^[aeiou]/i.test(word) ? 'an' : 'a'} ${word}`;
 
-interface Voice {id: number; name: string; auto: number; files: number; minutes: number}
-
-async function names(voices: Voice[]): Promise<Item[]> {
-  // what sounds or looks like the people heard most: the ones whose answers teach the most
-  let known = voices.filter(v => !v.auto).sort((a, b) => b.minutes - a.minutes).slice(0, 4);
-  let found = await Promise.all(known.map(async v => {
-    let [heard, seen] = await Promise.all([
-      get(`/api/voices/${encodeURIComponent(v.name)}/suggestions${qs({limit: 2})}`).catch(() => null),
-      get(`/api/faces/suggestions${qs({person: v.name, limit: 2})}`).catch(() => null)
-    ]);
-    let out: Item[] = [];
-    for (let s of heard?.suggestions || []) {
-      let flow = s.print != null;
-      let file = String(s.file || s.ref || '').replace(/\.[^.]+$/, '');
-      out.push({
-        key: `v${v.id}-${flow ? 'p' + s.print : s.id}`, part: 'names', question: `Is this ${v.name}?`, icon: 'people',
-        detail: say(file, pct(s.similarity), s.named && s.person && `now ${s.person}`), href: flow ? `/resource/${s.ref}` : `/file/${s.media_id}`,
-        play: !flow && s.clip ? {id: s.media_id, name: s.file, at: s.clip.t0, duration: s.duration} : undefined,
-        ask: {do: 'isVoice', person: v.name, is: flow ? {prints: [s.print]} : {ids: [s.id]}, flow, was: s.person || null}
-      });
-    }
-    for (let s of seen?.suggestions || []) {
-      out.push({key: `f${v.id}-${s.id}`, part: 'names', question: `Is this ${v.name}?`, icon: 'people', image: s.image,
-        detail: say('A face in a picture', pct(s.similarity)), href: `/resource/${s.resource}`, ask: {do: 'isFace', person: v.name, print: s.id}});
-    }
-    return out;
-  }));
-  return found.flat();
-}
-
-const OF: Record<string, Part> = {Approvals: 'approvals', Voices: 'names', Faces: 'names', Homes: 'homes', Kinds: 'kinds', Email: 'email', Doubles: 'doubles', Datasets: 'answers', Documents: 'papers', 'Same or not?': 'answers'};
+const OF: Record<string, Part> = {Approvals: 'approvals', People: 'names', Names: 'names', Homes: 'homes', Kinds: 'kinds', Email: 'email', Doubles: 'doubles', Datasets: 'answers', Documents: 'papers', 'Same or not?': 'answers', 'What Fusion found': 'found'};
 
 /** What's waiting: all of it, or only some parts (a place shows its own). */
 export async function load(only?: Part[]): Promise<Review> {
@@ -99,15 +71,16 @@ export async function load(only?: Part[]): Promise<Review> {
     }
     return null;
   });
-  let [approvals, voices, faces, homes, homeNeeds, kinds, kindNeeds, mail, people, other, sets, same, papers, due] = await Promise.all([
-    ask('Approvals', `/api/approvals?state=pending&limit=${PER}`), ask('Voices', '/api/voices'), ask('Faces', '/api/faces'),
+  let [approvals, voices, who, homes, homeNeeds, kinds, kindNeeds, mail, people, other, sets, same, papers, due, found] = await Promise.all([
+    ask('Approvals', `/api/approvals?state=pending&limit=${PER}`), ask('People', '/api/voices'), ask<Questions>('Names', `/api/questions?ask=${WHO}&n=${PER}`),
     ask('Homes', '/api/homes'), ask('Homes', '/api/homes/needs?limit=200'), ask('Kinds', '/api/kinds'), ask('Kinds', '/api/kinds/needs?limit=200'),
     ask('Email', `/api/mail/inbox?show=waiting&limit=${PER}`), ask('Doubles', `/api/graph/duplicates?section=people&state=open&per=${PER}`),
     ask('Doubles', `/api/graph/duplicates?section=other&state=open&per=${PER}`), ask('Datasets', '/api/datasets'), ask('Same or not?', '/api/same'),
-    ask<Papers>('Documents', '/api/papers?state=waiting'), ask<Papers>('Documents', '/api/papers?due=1')
+    ask<Papers>('Documents', '/api/papers?state=waiting'), ask<Papers>('Documents', '/api/papers?due=1'),
+    ask<Questions>('What Fusion found', `/api/questions?ask=is,link&n=${PER}`)
   ]);
   let items: Item[] = [];
-  let counts: Record<Part, number> = {names: 0, homes: 0, kinds: 0, email: 0, approvals: 0, doubles: 0, answers: 0, papers: 0};
+  let counts: Record<Part, number> = {names: 0, homes: 0, kinds: 0, email: 0, approvals: 0, doubles: 0, answers: 0, papers: 0, found: 0};
 
   for (let a of approvals?.approvals || []) {
     items.push({key: `a${a.id}`, part: 'approvals', question: a.title, icon: 'check', href: `/approvals?id=${a.id}`,
@@ -125,20 +98,17 @@ export async function load(only?: Part[]): Promise<Review> {
   }
   counts.papers = (papers?.items.length || 0) + (due?.items.length || 0);
 
-  let all: Voice[] = voices?.voices || [];
-  let guesses = await names(all);
-  let unnamed = all.filter(v => v.auto);
-  let groups: any[] = faces?.groups || [];
-  items.push(...guesses);
-  for (let g of groups.slice(0, PER)) {
-    items.push({key: `g${g.group}`, part: 'names', question: 'Who is this?', icon: 'people', image: g.cover?.image ?? null,
-      detail: `In ${n(g.pictures, 'picture')}`, href: '/faces', ask: {do: 'face', group: g.group}});
+  // what models found and who they took people for, the most common first: one answer settles every find like it
+  for (let [part, qs] of [['names', who], ['found', found]] as [Part, Questions | null][]) {
+    for (let q of qs?.questions || []) {
+      let c = q.clip;
+      let sound = c.kind === 'sound' && c.ref.startsWith('m') && c.t0 != null;
+      items.push({key: `q${q.id}-${c.find}`, part, question: q.question, icon: ICONS[c.kind], image: c.image, box: c.box, href: clipHref(c),
+        detail: [c.text ? `“${c.text}”` : null, `${covers(q)}.`, q.why].filter(Boolean).join(' '),
+        play: sound ? {id: Number(c.ref.slice(1)), name: c.name || c.ref, at: c.t0!} : undefined, ask: {do: 'found', q}});
+    }
+    counts[part] = qs?.total ?? 0;
   }
-  for (let v of unnamed.slice(0, PER)) {
-    items.push({key: `u${v.id}`, part: 'names', question: 'Whose voice is this?', icon: 'people', play: {voice: v.name},
-      detail: say(v.name, `in ${n(v.files, 'recording')}`), href: `/people/${encodeURIComponent(v.name)}`, ask: {do: 'voice', name: v.name}});
-  }
-  counts.names = guesses.length + groups.length + unnamed.length;
 
   // what Fusion has no guess for is one line, however much there is: that's sorting, on its own page
   let rest = (part: Part, left: number, what: string, detail: string, href: string) => {
@@ -200,7 +170,7 @@ export async function load(only?: Part[]): Promise<Review> {
   }
   counts.answers = items.filter(i => i.part === 'answers').length;
   return {items, counts, total: Object.values(counts).reduce((a, b) => a + b, 0), homes: places, kinds: classes,
-    people: all.filter(v => !v.auto).map(v => v.name), missing: [...new Set(missing)]};
+    people: ((voices?.voices || []) as {name: string; auto: number}[]).filter(v => !v.auto).map(v => v.name), missing: [...new Set(missing)]};
 }
 
 /** The list, read again when something in the app changes what's waiting. */
@@ -218,7 +188,7 @@ export function useReview(only?: Part) {
     };
   }, [reload]);
   useEvents(ev => {
-    if (ev?.type === 'homes' || ev?.type === 'approvals' || ev?.type === 'papers') {
+    if (ev?.type === 'homes' || ev?.type === 'approvals' || ev?.type === 'papers' || ev?.type === 'questions') {
       reload();
     }
   });

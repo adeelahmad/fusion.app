@@ -297,6 +297,9 @@ pub struct Sample {
     /// The most tokens the reply may have.
     pub max_tokens: usize,
     pub seed: u64,
+    /// Keep the prompt in memory after the reply, so that the next one that starts the same is read from where they
+    /// part: for asks that come one after another. The next reply without it gives the memory back.
+    pub hold: bool,
 }
 
 impl Default for Sample {
@@ -306,6 +309,7 @@ impl Default for Sample {
             top_p: 0.8,
             max_tokens: 1024,
             seed: 299_792_458,
+            hold: false,
         }
     }
 }
@@ -336,6 +340,7 @@ pub struct ChatModel {
     tokenizer: Tokenizer,
     device: Device,
     stops: Vec<u32>,
+    held: Held,
 }
 
 impl ChatModel {
@@ -358,17 +363,24 @@ impl ChatModel {
             tokenizer,
             device: device.clone(),
             stops,
+            held: Held::default(),
         })
     }
 
     /// Answers with what a taught model adds from now on (None: as it came).
     pub fn set_lora(&mut self, lora: Option<Lora>) -> Result<()> {
+        self.held.ids.clear();
         self.model.set_lora(lora)
     }
 
     /// What a taught model adds, read from its folder onto this model's device.
     pub fn read_lora(&self, dir: &Path) -> Result<Lora> {
         Lora::load(dir, &self.device)
+    }
+
+    /// The same from its two files' bytes: its configuration and its weights.
+    pub fn read_lora_of(&self, (config, weights): (&[u8], &[u8])) -> Result<Lora> {
+        Lora::read(config, weights, &self.device)
     }
 
     /// The number of tokens `text` takes.
@@ -408,10 +420,16 @@ impl ChatModel {
                 temperature: sample.temperature,
             }
         };
-        self.model.clear();
+        let same = self.held.same(&ids);
+        self.model.back_to(same)?;
         let (model, tokenizer, device) = (&mut self.model, &self.tokenizer, &self.device);
-        let mut read =
-            |ids: &[u32], pos: usize| model.forward(&Tensor::new(ids, device)?.unsqueeze(0)?, pos);
+        let mut read = |ids: &[u32], pos: usize| {
+            let from = if pos == 0 { same } else { 0 };
+            model.forward(
+                &Tensor::new(&ids[from..], device)?.unsqueeze(0)?,
+                pos + from,
+            )
+        };
         let decode = |out: &[u32]| {
             tokenizer
                 .decode(out, true)
@@ -420,7 +438,7 @@ impl ChatModel {
         let reply = write(
             &mut read,
             &decode,
-            ids,
+            ids.clone(),
             CONTEXT,
             &self.stops,
             sampling,
@@ -428,8 +446,31 @@ impl ChatModel {
             sample,
             piece,
         );
-        self.model.clear();
+        if sample.hold && reply.is_ok() {
+            self.held.ids = ids;
+        } else {
+            self.model.clear();
+        }
         reply
+    }
+}
+
+/// The prompt a model still has in memory, when it was told to keep it.
+#[derive(Default)]
+pub(crate) struct Held {
+    pub ids: Vec<u32>,
+}
+
+impl Held {
+    /// How many tokens `ids` starts with that are still in memory. The last is always read: its scores are what
+    /// the reply starts from. What was held is forgotten until the caller says so again.
+    pub fn same(&mut self, ids: &[u32]) -> usize {
+        std::mem::take(&mut self.ids)
+            .iter()
+            .zip(ids)
+            .take_while(|(a, b)| a == b)
+            .count()
+            .min(ids.len().saturating_sub(1))
     }
 }
 
@@ -509,6 +550,19 @@ pub(crate) fn write(
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn what_is_still_in_memory() {
+        let mut h = Held {
+            ids: vec![1, 2, 3, 4],
+        };
+        assert_eq!(h.same(&[1, 2, 9]), 2);
+        // forgotten until it's held again
+        assert_eq!(h.same(&[1, 2, 9]), 0);
+        h.ids = vec![1, 2, 3];
+        assert_eq!(h.same(&[1, 2, 3]), 2);
+        assert_eq!(h.same(&[]), 0);
+    }
 
     #[test]
     fn a_conversation_in_the_models_template() {

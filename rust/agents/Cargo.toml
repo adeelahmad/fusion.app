@@ -1,0 +1,37 @@
+[package]
+name = "fusion-agents"
+version = "0.1.0"
+license = "MIT"
+edition = "2024"
+rust-version = "1.97"
+publish = false
+description = "Agents (ADR-205): a day-to-day job in the person's own words, kept as an ordinary workflow: what it looks at is gathered by rules, one call to a model says what's worth doing, and rules check that before any of it is done"
+
+[dependencies]
+pycompat = { path = "../pycompat" }
+fusion-config = { path = "../config" }
+fusion-catalogue = { path = "../catalogue", features = ["bundled"] }
+fusion-reads = { path = "../reads" }
+fusion-datasets = { path = "../datasets" }
+fusion-calendar = { path = "../calendar" }
+fusion-catchup = { path = "../catchup" }
+fusion-todos = { path = "../todos" }
+fusion-papers = { path = "../papers" }
+fusion-mail = { path = "../mail" }
+fusion-pages = { path = "../pages" }
+fusion-crypt = { path = "../crypt" }
+chrono = { version = "0.4", default-features = false, features = ["std", "clock"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
+
+[dev-dependencies]
+fusion-flow = { path = "../flow" }
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+
+[workspace]
+
+[patch.crates-io]
+# SQLite that can open locked databases (rust/sqlite/README.md)
+libsqlite3-sys = { path = "../sqlite" }

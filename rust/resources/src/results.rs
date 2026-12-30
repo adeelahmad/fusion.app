@@ -13,7 +13,8 @@
 //! words and field filters: `node:image.ocr` (the producer's step kind, or its start), `label:car`,
 //! `confidence:>0.8` (`>=`, `<`, `<=`, `=`; `80%` is 0.8), `kind:faces` (the derivative's or text's kind, `facts`
 //! for facts), `role:extract` (ADR-033's roles; known while the flow runner runs) and `is:image` (the resource's
-//! kind). Values with spaces go in quotes: `label:"red car"`.
+//! kind), `confirmed:yes` (`no`, `waiting`: what the person said about it, ADR-222; what they said isn't there is left
+//! out unless `confirmed:no` asks for it). Values with spaces go in quotes: `label:"red car"`.
 
 use std::collections::BTreeMap;
 
@@ -31,7 +32,17 @@ pub const DEFAULT_THRESHOLD: f64 = 0.5;
 /// The most items an analysis view holds (the rest: `more`).
 pub const MAX_ANALYSIS: i64 = 5000;
 /// The filters a query takes, as they're written.
-pub const FIELDS: [&str; 6] = ["node", "label", "confidence", "kind", "role", "is"];
+pub const FIELDS: [&str; 7] = [
+    "node",
+    "label",
+    "confidence",
+    "kind",
+    "role",
+    "is",
+    "confirmed",
+];
+/// What the person can have said about a find.
+const CONFIRMED: [&str; 3] = ["yes", "no", "waiting"];
 
 fn s(x: impl Into<String>) -> Py {
     Py::Str(x.into())
@@ -77,6 +88,7 @@ pub struct Query {
     pub roles: Vec<String>,
     pub is: Vec<Kind>,
     pub confidence: Vec<(Cmp, f64)>,
+    pub confirmed: Vec<String>,
 }
 
 /// Words, and `"quoted words"` as one.
@@ -173,6 +185,15 @@ pub fn parse(q: &str) -> Result<Query> {
                             .join(", ")
                     ))
                 })?),
+            "confirmed" => {
+                let v = pycompat::lower(&value);
+                if !CONFIRMED.contains(&v.as_str()) {
+                    return Err(value_error(format!(
+                        "confirmed: yes, no or waiting, not {value:?}"
+                    )));
+                }
+                out.confirmed.push(v);
+            }
             _ => out.confidence.push(confidence_of(&value)?),
         }
     }
@@ -196,7 +217,7 @@ fn like(text: &str) -> String {
     format!("%{}%", escaped(text))
 }
 
-fn escaped(text: &str) -> String {
+pub(crate) fn escaped(text: &str) -> String {
     let mut out = String::new();
     for c in text.chars() {
         if matches!(c, '%' | '_' | '\\') {
@@ -284,10 +305,15 @@ fn words_sql(cols: &[&str], words: &[String], params: &mut Vec<Py>) -> String {
     words
         .iter()
         .map(|w| {
+            // (a dotted letter of Punjabi or Hindi is written two ways)
+            let spellings: Vec<String> = std::iter::once(w.clone())
+                .chain(pycompat::other_spelling(w))
+                .collect();
             let ors: Vec<String> = cols
                 .iter()
-                .map(|c| {
-                    params.push(s(like(w)));
+                .flat_map(|c| spellings.iter().map(move |t| (c, t)))
+                .map(|(c, t)| {
+                    params.push(s(like(t)));
                     format!("{c} LIKE ? ESCAPE '\\'")
                 })
                 .collect();
@@ -378,6 +404,20 @@ fn hit_head(d: &mut Dict, row: &Dict, threshold: f64) {
 const HEAD: &str =
     "r.id AS rid, r.media_id, r.kind AS rkind, r.name, r.title, m.name AS mname, m.title AS mtitle";
 
+/// What the person said about an item of a derivative (`fusion_confirm`'s finds).
+const SAID: &str =
+    "(SELECT c.state FROM confirm_finds c WHERE c.derivative_id = d.id AND c.item = j.key LIMIT 1)";
+
+/// Whether anything was ever asked about: a catalogue from before has no such table.
+fn asked(st: &Store) -> Result<bool> {
+    Ok(db::one(
+        st,
+        "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'confirm_finds'",
+        &[],
+    )?
+    .is_some())
+}
+
 fn derivative_hits(
     st: &Store,
     q: &Query,
@@ -406,6 +446,16 @@ fn derivative_hits(
     }
     wheres.push(confidence_sql(CONF, q, &mut params));
     wheres.push(words_sql(&[LABEL], &q.words, &mut params));
+    let said = if asked(st)? { SAID } else { "NULL" };
+    if q.confirmed.is_empty() {
+        // (a file's own analysis shows everything its nodes said)
+        if narrow.resource.is_none() {
+            wheres.push(format!("{said} IS NOT 'no'"));
+        }
+    } else {
+        let want: Vec<&str> = q.confirmed.iter().map(String::as_str).collect();
+        wheres.push(in_list(said, &want, &mut params));
+    }
     params.push(int(limit));
     let rows = db::all(
         st,
@@ -413,7 +463,7 @@ fn derivative_hits(
             "SELECT {HEAD}, d.id AS did, d.kind AS dkind, d.producer, d.parent_id, d.file, d.mime, \
              COALESCE(json_extract(j.value, '$.t0'), d.t0) AS t0, COALESCE(json_extract(j.value, '$.t1'), d.t1) AS t1, \
              COALESCE(json_extract(j.value, '$.page'), d.page) AS page, \
-             COALESCE(json_extract(j.value, '$.box'), d.box) AS box, j.key AS ikey, {LABEL} AS label, {CONF} AS conf \
+             COALESCE(json_extract(j.value, '$.box'), d.box) AS box, j.key AS ikey, {LABEL} AS label, {CONF} AS conf, {said} AS said \
              FROM derivatives d JOIN resources r ON r.id = d.resource_id LEFT JOIN media m ON m.id = r.media_id, {ITEMS} \
              WHERE r.state != 'trashed' AND {} ORDER BY ({CONF}) IS NULL, ({CONF}) DESC, d.resource_id, d.t0, d.id, j.key LIMIT ?",
             wheres.join(" AND ")
@@ -434,6 +484,7 @@ fn derivative_hits(
                 db::set(&mut d, k, db::at(row, k).clone());
             }
             db::set(&mut d, "box", stored(db::at(row, "box")));
+            db::set(&mut d, "confirmed", db::at(row, "said").clone());
             let rref = db::at(&d, "ref").to_str();
             let url = match db::at(row, "file") {
                 Py::None => Py::None,
@@ -456,8 +507,11 @@ fn text_hits(
     threshold: f64,
     limit: i64,
 ) -> Result<Vec<Py>> {
-    // text has no confidence of its own, nor facts' kind
-    if !q.confidence.is_empty() || (!q.kinds.is_empty() && q.kinds.iter().all(|k| k == "facts")) {
+    // text has no confidence of its own, nor facts' kind, and is never asked about
+    if !q.confirmed.is_empty()
+        || !q.confidence.is_empty()
+        || (!q.kinds.is_empty() && q.kinds.iter().all(|k| k == "facts"))
+    {
         return Ok(Vec::new());
     }
     let mut params = Vec::new();
@@ -531,7 +585,10 @@ fn fact_hits(
     threshold: f64,
     limit: i64,
 ) -> Result<Vec<Py>> {
-    if !q.labels.is_empty() || (!q.kinds.is_empty() && !q.kinds.iter().any(|k| k == "facts")) {
+    if !q.labels.is_empty()
+        || !q.confirmed.is_empty()
+        || (!q.kinds.is_empty() && !q.kinds.iter().any(|k| k == "facts"))
+    {
         return Ok(Vec::new());
     }
     let mut params = Vec::new();
@@ -634,6 +691,50 @@ pub fn search(st: &Store, q: &str, of: Option<Ref>, threshold: f64, limit: i64) 
     Ok(Py::Dict(out))
 }
 
+/// One resource's items of these kinds of derivative, the surest first.
+pub(crate) fn of_kinds(st: &Store, rid: i64, kinds: &[&str], limit: i64) -> Result<Vec<Py>> {
+    let q = Query {
+        kinds: kinds.iter().map(|k| (*k).to_string()).collect(),
+        ..Query::default()
+    };
+    let narrow = Narrow {
+        resource: Some(rid),
+    };
+    derivative_hits(st, &q, None, narrow, DEFAULT_THRESHOLD, limit)
+}
+
+/// The pictures boxes are drawn on (a video's keyframes), in the order they were made: each with its time, page and
+/// file.
+pub(crate) fn frames(st: &Store, r: Ref, rid: i64, ids: &[i64]) -> Result<Vec<Py>> {
+    if ids.is_empty() {
+        return Ok(Vec::new());
+    }
+    let rows = db::all(
+        st,
+        "SELECT id, kind, t0, page, file, mime FROM derivatives WHERE resource_id = ? AND id IN \
+         (SELECT value FROM json_each(?)) ORDER BY id",
+        &[int(rid), s(db::ids_json(ids))],
+    )?;
+    Ok(rows
+        .iter()
+        .map(|row| {
+            let mut d = Dict::new();
+            for k in ["id", "kind", "t0", "page", "mime"] {
+                db::set(&mut d, k, db::at(row, k).clone());
+            }
+            let url = match db::at(row, "file") {
+                Py::None => Py::None,
+                _ => s(format!(
+                    "/api/resources/{r}/derivatives/{}/file",
+                    db::at(row, "id").to_str()
+                )),
+            };
+            db::set(&mut d, "url", url);
+            Py::Dict(d)
+        })
+        .collect())
+}
+
 /// `GET /api/resources/{id}/analysis`: a resource's results as the analysis view draws them: a lane per node (its
 /// items with times, pages, boxes, labels and confidence), the frames boxes sit on, each node's facts, and for a
 /// recording its sound events (the transcript's line tags).
@@ -643,7 +744,7 @@ pub fn analysis(st: &Store, r: Ref, threshold: f64) -> Result<Py> {
     let mut lanes: BTreeMap<String, (Vec<Py>, Vec<String>)> = BTreeMap::new();
     let mut facts: BTreeMap<String, Vec<Py>> = BTreeMap::new();
     let mut more = false;
-    let mut frames: BTreeMap<i64, Py> = BTreeMap::new();
+    let mut drawn_on = Vec::new();
     if let Some(rid) = found.resource_id {
         let narrow = Narrow {
             resource: Some(rid),
@@ -668,26 +769,7 @@ pub fn analysis(st: &Store, r: Ref, threshold: f64) -> Result<Py> {
             .filter(|it| !matches!(fusion_reads::py::get_or_none(it, "box"), Py::None))
             .filter_map(|it| db::i(fusion_reads::py::get_or_none(it, "parent_id")))
             .collect();
-        if !parents.is_empty() {
-            for row in db::all(
-                st,
-                "SELECT id, kind, t0, page, file, mime FROM derivatives WHERE resource_id = ? AND id IN \
-                 (SELECT value FROM json_each(?))",
-                &[int(rid), s(db::ids_json(&parents))],
-            )? {
-                let id = db::i(db::at(&row, "id")).unwrap_or(0);
-                let mut d = Dict::new();
-                for k in ["id", "kind", "t0", "page", "mime"] {
-                    db::set(&mut d, k, db::at(&row, k).clone());
-                }
-                let url = match db::at(&row, "file") {
-                    Py::None => Py::None,
-                    _ => s(format!("/api/resources/{r}/derivatives/{id}/file")),
-                };
-                db::set(&mut d, "url", url);
-                frames.insert(id, Py::Dict(d));
-            }
-        }
+        drawn_on = frames(st, r, rid, &parents)?;
         for f in crate::model::facts(st, rid)? {
             facts.entry(field(&f, "producer")).or_default().push(f);
         }
@@ -735,7 +817,7 @@ pub fn analysis(st: &Store, r: Ref, threshold: f64) -> Result<Py> {
     db::set(&mut out, "duration", duration);
     db::set(&mut out, "threshold", Py::Float(threshold));
     db::set(&mut out, "lanes", Py::List(out_lanes));
-    db::set(&mut out, "frames", Py::List(frames.into_values().collect()));
+    db::set(&mut out, "frames", Py::List(drawn_on));
     let facts: Vec<Py> = facts
         .into_iter()
         .map(|(producer, list)| {

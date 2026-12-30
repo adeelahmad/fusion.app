@@ -5,8 +5,15 @@
    "href": "/",
    "label": "Home",
    "also": "",
-   "about": "Search and ask",
+   "about": "Search, and what needs you",
    "words": ""
+  },
+  {
+   "href": "/agents",
+   "label": "Agents",
+   "also": "",
+   "about": "Small helpers for day-to-day jobs",
+   "words": "Say a job in a sentence, Try it before it does anything, Undo what it did"
   },
   {
    "href": "/approvals",
@@ -16,11 +23,11 @@
    "words": ""
   },
   {
-   "href": "/ask",
-   "label": "Ask",
+   "href": "/apps",
+   "label": "Use my apps",
    "also": "",
-   "about": "A conversation about your files",
-   "words": "Quick or deep research, Write a report, Build a collection, Talk by voice, hands-free, Talk about one file or person, Attach files, Export a chat"
+   "about": "Say it, and Fusion does it on your Mac",
+   "words": "Turn on dark mode, Press buttons and type in other apps, Stop it"
   },
   {
    "href": "/benchmarks",
@@ -47,8 +54,8 @@
    "href": "/calendar",
    "label": "Calendar",
    "also": "",
-   "about": "Your calendars together, your own events, and invitations from email",
-   "words": "Add a Google, Apple or Outlook calendar by its address, Add an .ics file, Write an event of your own, Say yes or no to an invitation"
+   "about": "Events, invitations and what happened on a day",
+   "words": "Day, week, month, year and schedule, Keep iCloud, Google, Fastmail or any CalDAV calendar in step, both ways, Add an event by typing “Lunch with Grace Friday 1pm”, Drag an event to another time, Be reminded before it starts, Say yes, maybe or no to an invitation, Link an event to anything with @, Read an Outlook calendar, or an .ics file"
   },
   {
    "href": "/capture",
@@ -56,6 +63,13 @@
    "also": "Bring things in",
    "about": "Bring things in",
    "words": ""
+  },
+  {
+   "href": "/capture/browser",
+   "label": "Browser",
+   "also": "",
+   "about": "Save pages from Chrome, Edge or Firefox",
+   "words": "Save a page, what you selected or one part of it, Add a note, people, tags and a collection as you save, Save a link or a picture with a right-click, Remove a browser"
   },
   {
    "href": "/capture/email",
@@ -128,6 +142,13 @@
    "words": ""
   },
   {
+   "href": "/chats",
+   "label": "Chats",
+   "also": "",
+   "about": "Talk with the AI about everything you have, with your chats from ChatGPT, Claude and Gemini",
+   "words": "Ask about your files, Import chats from ChatGPT, Claude and Gemini, Export chats, in ChatGPT’s own format too, Search, star, rename and delete chats, Quick or deep research, Write a report, Build a collection, Talk by voice, hands-free, Talk about one file or person, Attach files"
+  },
+  {
    "href": "/check",
    "label": "Check",
    "also": "",
@@ -142,11 +163,25 @@
    "words": ""
   },
   {
+   "href": "/clips",
+   "label": "Clips",
+   "also": "",
+   "about": "Moments of your recordings, kept under a name",
+   "words": "Keep what was said as a clip, from its words or the player, Play clips from any recordings back to back, Put clips in a collection"
+  },
+  {
    "href": "/collections",
    "label": "Collections",
-   "also": "",
-   "about": "",
+   "also": "All collections",
+   "about": "Things that go together, as a list, a gallery, a table or a board",
    "words": "Anything in one collection: recordings, videos, pictures, documents, emails, people, List, gallery, table and board, Your own order, columns and saved views, Rules that keep a collection up to date, Voice rules, Star and sort"
+  },
+  {
+   "href": "/contacts",
+   "label": "Contacts",
+   "also": "",
+   "about": "How to reach people",
+   "words": "Bring contacts from a phone, Google or Outlook, Keep in step with iCloud, Google or your own server, Join two that are one person, Export as vCard"
   },
   {
    "href": "/dashboard",
@@ -231,6 +266,13 @@
    "also": "",
    "about": "Who is what to whom",
    "words": "Say who is whose mother, brother or friend, Accept what seems to follow"
+  },
+  {
+   "href": "/feeds",
+   "label": "Feeds",
+   "also": "",
+   "about": "What’s new on the sites and podcasts you follow (RSS)",
+   "words": "Follow a blog, news site, podcast or YouTube channel by its address, Read posts without the site around them, Star a post to keep it, Put sites in groups, Bring your list from another reader, or save it (OPML), Mark all as read"
   },
   {
    "href": "/files",
@@ -325,7 +367,7 @@
   },
   {
    "href": "/inbox",
-   "label": "Email",
+   "label": "Mail",
    "also": "Inbox",
    "about": "Read, write and file your email",
    "words": "Write, reply and forward, Take back what you just sent, Send later, Snooze, Archive, star, move, spam and bin, Search your email, Add an attachment or an email to documents, Tag anything with @ in an email, People a message is about, Unsubscribe"
@@ -438,9 +480,16 @@
   {
    "href": "/notes",
    "label": "Notes",
-   "also": "All notes",
+   "also": "",
    "about": "Pages of your own, one inside another",
-   "words": "Pages inside pages, Today’s note, Type @ to link a person, a file or an email, Go back to an older version, Summarise or proofread a note, Download as Markdown, Make examples for a dataset from a note"
+   "words": "Ask AI about the words you picked, Two notes side by side, A canvas to draw on, and a mind map of a note, Pages inside pages, Today’s note, Type @ to link a person, a file or an email, Go back to an older version, Summarise or proofread a note, Download as Markdown, Make examples for a dataset from a note"
+  },
+  {
+   "href": "/notes/all",
+   "label": "All notes",
+   "also": "",
+   "about": "Every note in one list, to sort, narrow and tidy",
+   "words": "Sort by name, or by when it changed or was made, Only those with a tag, in a collection or from another app, Star, tag, move or throw away several at once"
   },
   {
    "href": "/notes/templates",
@@ -507,7 +556,7 @@
   },
   {
    "href": "/photos",
-   "label": "Photos",
+   "label": "Photos & videos",
    "also": "",
    "about": "Every photo and video by day, with people, places and albums",
    "words": "Go to any month with the slider, On this day, in other years, Favourites, albums, share and download, Crop, turn, straighten, light and colour, with the original kept, Search by what a photo shows, Bring them from Google Photos or Apple Photos"
@@ -549,31 +598,45 @@
   },
   {
    "href": "/resources?tab=all",
-   "label": "Library",
+   "label": "Docs",
    "also": "Everything",
-   "about": "All your files",
+   "about": "Notes, audio, videos, PDFs, images and every other file",
    "words": "List, grid, table or timeline, Look at my pictures, Look at my videos, Run a workflow on many files"
+  },
+  {
+   "href": "/resources?tab=all&kind=audio",
+   "label": "Audio",
+   "also": "",
+   "about": "Calls, meetings, voice notes and anything else to listen to",
+   "words": ""
   },
   {
    "href": "/resources?tab=all&kind=document",
    "label": "Documents",
    "also": "",
-   "about": "",
-   "words": "Highlight and comment on a PDF, Export or print it with your annotations or without"
+   "about": "PDFs, Word files, slides, sheets and text",
+   "words": ""
   },
   {
    "href": "/resources?tab=all&kind=email",
-   "label": "Email",
+   "label": "Saved email",
    "also": "",
-   "about": "",
+   "about": "The email that’s kept with your files",
    "words": ""
   },
   {
    "href": "/resources?tab=all&kind=image",
-   "label": "Pictures",
+   "label": "Images",
+   "also": "",
+   "about": "Photos, scans, screenshots and other pictures",
+   "words": ""
+  },
+  {
+   "href": "/resources?tab=all&kind=pdf",
+   "label": "PDFs",
    "also": "",
    "about": "",
-   "words": ""
+   "words": "Highlight and comment on a PDF, Export or print it with your annotations or without"
   },
   {
    "href": "/resources?tab=all&kind=video",
@@ -594,7 +657,7 @@
    "label": "To review",
    "also": "",
    "about": "Names, homes, email and approvals waiting on you",
-   "words": "Name voices and faces, File things into homes and kinds, Keep or leave out email, s step, Merge doubles"
+   "words": "Confirm what Fusion found in your files, Name voices and faces, File things into homes and kinds, Keep or leave out email, s step, Merge doubles"
   },
   {
    "href": "/same",
@@ -621,7 +684,7 @@
    "href": "/search",
    "label": "Recordings",
    "also": "",
-   "about": "Every recording, as a table with filters",
+   "about": "Everything with speech in it, as a table with filters",
    "words": "Filter by speaker, language, year, type, namespace and more, Sort by any column, Word cloud, Save a search as a collection, Tick lines for a speech dataset, Edit, re-process, export or forget many at once, Transcribe the rest, Build a similarity set or Q&A"
   },
   {
@@ -653,6 +716,13 @@
    "words": "account password tunnel cloudflare token chatgpt claude cursor"
   },
   {
+   "href": "/settings/apps",
+   "label": "Apps that ask",
+   "also": "",
+   "about": "Let a chat app or a program ask your library, as if it were an AI model",
+   "words": "Make a key for an app, Take a key away"
+  },
+  {
    "href": "/settings/assistant",
    "label": "Assistant",
    "also": "",
@@ -670,8 +740,8 @@
    "href": "/settings/connected",
    "label": "Connected apps",
    "also": "",
-   "about": "Email accounts, Telegram and screen capture",
-   "words": "imap gmail bot record screen"
+   "about": "Email accounts, Mattermost, Telegram and screen capture",
+   "words": "imap gmail bot record screen mattermost chat channels"
   },
   {
    "href": "/settings/costs",
@@ -679,6 +749,13 @@
    "also": "",
    "about": "Budgets, and what was spent",
    "words": "ai spend price"
+  },
+  {
+   "href": "/settings/export",
+   "label": "Export everything",
+   "also": "",
+   "about": "All of it in one folder, in formats other apps open",
+   "words": "Take everything with you, Go on with one that stopped"
   },
   {
    "href": "/settings/files",
@@ -730,6 +807,13 @@
    "words": ""
   },
   {
+   "href": "/settings/passwords",
+   "label": "Passwords",
+   "also": "",
+   "about": "Sign in with KeePass, Bitwarden or 1Password, and what may",
+   "words": "Connect a password manager, Unlock and lock it, What may sign in without asking"
+  },
+  {
    "href": "/settings/phones",
    "label": "iPhone and iPad",
    "also": "",
@@ -752,10 +836,10 @@
   },
   {
    "href": "/settings/search",
-   "label": "Search and Ask",
+   "label": "Search and chats",
    "also": "",
    "about": "Answers, web results, words left out",
-   "words": "stop words searxng folders sources"
+   "words": "ask stop words searxng folders sources"
   },
   {
    "href": "/settings/speech",
@@ -789,8 +873,8 @@
    "href": "/storage",
    "label": "Storage",
    "also": "",
-   "about": "Where files are kept, and limits",
-   "words": "Default store, Free up space, Biggest items, Upload to the cloud"
+   "about": "What each feature takes, and turning them off",
+   "words": "Free up space, Remove downloads, Turn a feature off, Size limit, Default store, Biggest items, Upload to the cloud"
   },
   {
    "href": "/system",
@@ -824,7 +908,7 @@
    "href": "/todos",
    "label": "To-dos",
    "also": "",
-   "about": "What there is to do, in your projects and areas",
+   "about": "Everything there is to do, in one list",
    "words": "Checkboxes from your notes, promises from calls and asks from email, in one list, Add one by Siri, phone or Apple Watch, Tick off, with a due day, Link one to anything with @"
   },
   {
@@ -843,9 +927,9 @@
   },
   {
    "href": "/workflows",
-   "label": "Automate",
+   "label": "Automate & agents",
    "also": "Workflows",
-   "about": "Workflows and what they run",
+   "about": "What Fusion does by itself",
    "words": "New workflow, Engine settings, Make a copy, Turn on or off, The canvas"
   },
   {

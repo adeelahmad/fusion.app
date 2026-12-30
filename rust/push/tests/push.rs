@@ -166,14 +166,16 @@ fn a_notice_reaches_the_device_and_only_it_can_read_it() {
         )
     };
     assert_eq!(
-        [on(0), on(1), on(2)],
+        [on(0), on(1), on(2), on(3), on(4)],
         [
             (Some("email"), Some(true)),
             (Some("approval"), Some(true)),
-            (Some("briefing"), Some(true))
+            (Some("event"), Some(true)),
+            (Some("briefing"), Some(true)),
+            (Some("agent"), Some(true))
         ]
     );
-    assert_eq!(on(3).1, Some(false));
+    assert_eq!(on(5).1, Some(false));
     // only the makers' own services are sent to
     let here = json!({"subscription": phone.subscription("https://evil.example/x"), "origin": "https://fusion.example.org"});
     let (status, no) = call(&api, "POST /api/push/devices", "", here);

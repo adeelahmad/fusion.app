@@ -98,6 +98,9 @@ pub mod error;
 #[cfg(all(desktop, feature = "web-wrapper"))]
 pub mod fusion;
 mod guard;
+/// The keys that open Quick Search from any app.
+#[cfg(all(desktop, feature = "web-wrapper", feature = "tray-menu"))]
+pub mod hotkeys;
 /// Fusion's keyboard: put in ~/Library/Input Methods and kept up to date from the copy inside this app.
 #[cfg(all(desktop, feature = "web-wrapper"))]
 pub mod keyboard;
@@ -1137,6 +1140,12 @@ pub fn run() {
             app.manage(single::Held(lock));
             let handle = app.handle().clone();
             single::listen_args(listener, move |_args| {
+                // `--search`: Quick Search alone, for a desktop's own keyboard settings (Linux on Wayland).
+                #[cfg(feature = "web-wrapper")]
+                if _args.iter().any(|a| a == fusion::SEARCH_ARG) {
+                    fusion::toggle_quick(&handle);
+                    return;
+                }
                 if let Some(w) = handle.get_webview_window("main").or_else(|| handle.get_webview_window("web-app")) {
                     let _ = w.unminimize();
                     let _ = w.show();
@@ -1170,10 +1179,13 @@ pub fn run() {
             #[cfg(feature = "tray-menu")]
             {
                 let handle = app.handle().clone();
-                if let Err(e) = fusion::bind_quick(&handle, &wrapper::effective(&handle).quick_shortcut) {
-                    log::warn!("quick search shortcut: {e}");
-                }
-                wrapper::presence::on_quick_shortcut_change(move |keys| fusion::bind_quick(&handle, keys));
+                let shown = handle.clone();
+                wrapper::presence::on_choose_keys(move || fusion::open_quick_keys(&shown));
+                hotkeys::start(&handle, &wrapper::effective(&handle).quick_shortcut);
+                wrapper::presence::on_quick_shortcut_change(move |keys| hotkeys::bind(&handle, keys));
+            }
+            if std::env::args().skip(1).any(|a| a == fusion::SEARCH_ARG) {
+                fusion::open_quick(app.handle());
             }
             use tauri_plugin_deep_link::DeepLinkExt;
             let handle = app.handle().clone();
@@ -1203,7 +1215,12 @@ pub fn run() {
             fusion::fusion_quick_insert,
             fusion::fusion_quick_keep,
             fusion::fusion_quick_hide,
+            #[cfg(feature = "tray-menu")]
             fusion::fusion_quick_shortcut,
+            #[cfg(feature = "tray-menu")]
+            fusion::fusion_quick_listen,
+            #[cfg(feature = "tray-menu")]
+            fusion::fusion_quick_system,
             app_info,
             run_setup,
             ingest_text,

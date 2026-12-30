@@ -42,7 +42,7 @@ pub const SCHEMA: Schema = Schema {
 
 /// Every table whose rows point at a person, with the column that does. A table a catalogue doesn't have yet is
 /// skipped.
-pub const LINKS: [(&str, &str); 14] = [
+pub const LINKS: [(&str, &str); 15] = [
     ("face_prints", "voice_id"),
     ("face_rejects", "voice_id"),
     ("tagged_people", "voice_id"),
@@ -59,6 +59,8 @@ pub const LINKS: [(&str, &str); 14] = [
     // their birthday and other days, and the ones said no to (ADR-193)
     ("person_dates", "voice_id"),
     ("person_date_answers", "voice_id"),
+    // how to reach them (ADR-203)
+    ("contact_cards", "voice_id"),
 ];
 
 /// Tables that point at a person another way: from two columns, or as text (`v12`, as homes and links name things).
@@ -190,6 +192,11 @@ pub(crate) fn held(db: &Db, id: &Py) -> Result<bool> {
             vec![id.clone()],
         ),
         (
+            "contact_cards",
+            "SELECT 1 AS x FROM contact_cards WHERE voice_id = ? AND gone IS NULL LIMIT 1",
+            vec![id.clone()],
+        ),
+        (
             "onto_links",
             "SELECT 1 AS x FROM onto_links WHERE src = ? OR dst = ? LIMIT 1",
             vec![v.clone(), v.clone()],
@@ -210,6 +217,59 @@ pub(crate) fn held(db: &Db, id: &Py) -> Result<bool> {
         }
     }
     Ok(false)
+}
+
+/// For a query on `voices`: ` AND ...` that leaves out people Fusion has only a contact of, under one word (Mum, Sam).
+/// Their name in a text says too little to be them. Empty where there are no contacts.
+pub fn told_apart(st: &Store) -> Result<&'static str> {
+    Ok(if st.with(|db| has_table(db, "contact_cards"))? {
+        " AND NOT (instr(trim(name), ' ') = 0 AND id IN (SELECT voice_id FROM contact_cards WHERE made = 1 \
+         AND voice_id IS NOT NULL) AND id NOT IN (SELECT voice_id FROM speakers WHERE voice_id IS NOT NULL))"
+    } else {
+        ""
+    })
+}
+
+/// A person that was made for something that's gone, forgotten when nothing else is known of them: no recording, face,
+/// document, day or link. Whether they were. (An address Fusion matched by their name isn't something known.)
+pub fn forget_empty(st: &Store, id: i64) -> Result<bool> {
+    st.with(|db| {
+        let v = int(id);
+        if held(db, &v)?
+            || db
+                .one(
+                    "SELECT 1 AS x FROM speakers WHERE voice_id = ? LIMIT 1",
+                    std::slice::from_ref(&v),
+                )?
+                .is_some()
+        {
+            return Ok(false);
+        }
+        for l in links() {
+            let (tbl, col) = (l.tbl, l.col);
+            if !has_table(db, tbl)? {
+                continue;
+            }
+            let but = match tbl {
+                "mail_addresses" => " AND COALESCE(how, '') = 'named'",
+                "contact_cards" => " AND gone IS NULL",
+                _ => "",
+            };
+            if db
+                .one(
+                    &format!("SELECT 1 AS x FROM {tbl} WHERE {col} = ?{but} LIMIT 1"),
+                    &[l.value(&v)],
+                )?
+                .is_some()
+            {
+                return Ok(false);
+            }
+        }
+        db.execute("DELETE FROM voices WHERE id = ?", &[v])?;
+        forget_gone(db)?;
+        db.commit()?;
+        Ok(true)
+    })
 }
 
 /// After people are deleted: what names them as text goes too, so a person made later with the same number doesn't

@@ -10,6 +10,7 @@
 //! - [`pages`] reads XPS and Visio; [`records`] a table's rows (`doc.records`) and a PDF's own files (`doc.embedded`);
 //!   [`webpages`] pages saved by Chrome and Safari.
 //! - [`excerpt`] draws a highlighted part of a PDF; [`annotated`] makes a copy of a PDF with its highlights in it.
+//! - [`show`] is a document to look at on a page: a PDF's pages as pictures, a sheet's rows, the parts of the rest.
 //! - [`split`] cuts a document into pages, sections or chunks of a size.
 //! - [`topdf`] makes any document (or a scanned PDF with its OCR) into a searchable PDF/A-3a with anytopdf-pdf.
 //! - [`steps`] holds the nodes `doc.meta`, `doc.text`, `doc.render`, `doc.ocr`, `doc.split`, `doc.to_pdf`;
@@ -42,6 +43,7 @@ pub mod plain;
 pub mod read;
 pub mod records;
 pub mod sheet;
+pub mod show;
 pub mod split;
 pub mod steps;
 pub mod topdf;

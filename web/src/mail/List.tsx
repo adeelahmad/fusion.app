@@ -3,8 +3,8 @@
 import {Fragment, memo} from 'react';
 import {dateTime} from '../format';
 import {Line} from '../shell/icons';
-import {Draft, FileOf, names, people, nameIn, Row, short, soon, View} from './model';
-import {Tap, When} from './bits';
+import {Draft, FileOf, names, people, nameIn, Row, short, soon, View, waited} from './model';
+import {Code, Tap, When} from './bits';
 import {fileHref, iconOf} from './Documents';
 
 export type RowAct = 'star' | 'unstar' | 'archive' | 'trash' | 'read' | 'unread' | 'inbox' | 'delete';
@@ -40,13 +40,13 @@ export const Conversations = memo(function Conversations({rows, view, picked, at
                 {from.map((f, n) => <Fragment key={n}>{n > 0 && ', '}<span data-new={f.unread || undefined} data-draft={f.name === 'Draft' || undefined}>{f.name}</span></Fragment>)}
                 {r.count > 1 && <small aria-label={`${r.count} messages`}>{r.count}</small>}
               </span>
-              <span className="fu-mailline"><b>{r.important && <span className="fu-mailmark" title={(r.important_why || []).join('; ') || 'Important'}><Line name="important" size={16} /><span className="fu-sr-only">Important. </span></span>}{subject}</b>{r.snippet && <span className="fu-mailsnip">{r.snippet}</span>}</span>
+              <span className="fu-mailline">{r.unanswered && <span className="fu-maillabel">{waited(r.unanswered)}</span>}{r.muted && <span className="fu-maillabel" data-quiet>Muted</span>}<b>{r.important && <span className="fu-mailmark" title={(r.important_why || []).join('; ') || 'Important'}><Line name="important" size={16} /><span className="fu-sr-only">Important. </span></span>}{subject}</b>{r.snippet && <span className="fu-mailsnip">{r.snippet}</span>}</span>
               <span className="fu-maildate" title={r.dated ? dateTime(r.dated) : ''}>
                 {r.attachments.length > 0 && <Line name="attach" size={16} />}
                 {r.snoozed ? <span className="fu-mailback">{soon(new Date(r.snoozed * 1000))}</span> : short(r.dated)}
               </span>
             </a>
-            {r.attachments.length > 0 && <Files files={r.attachments} />}
+            {(r.attachments.length > 0 || r.code) && <Files files={r.attachments} code={r.code} />}
             <span className="fu-mailhover">
               {away ? <Tap icon="inbox" label="Move to the inbox" onPress={() => onAct(r, 'inbox')} /> : view === 'archive' || view === 'sent' ? null : <Tap icon="archive" label="Archive" onPress={() => onAct(r, 'archive')} />}
               <Tap icon="bin" label={view === 'trash' ? 'Delete for good' : 'Move to the bin'} onPress={() => onAct(r, view === 'trash' ? 'delete' : 'trash')} />
@@ -60,9 +60,10 @@ export const Conversations = memo(function Conversations({rows, view, picked, at
   );
 });
 
-function Files({files}: {files: FileOf[]}) {
+function Files({files, code}: {files: FileOf[]; code: string | null}) {
   return (
     <span className="fu-mailclips">
+      {code && <Code code={code} />}
       {files.slice(0, FILES).map(f => (
         <a key={`${f.id}-${f.n}`} href={fileHref(f.id, f.n)} target="_blank" rel="noreferrer" title={f.name}><Line name={iconOf(f.mime)} size={16} /><span>{f.name}</span></a>
       ))}

@@ -1,0 +1,1 @@
+- **Contacts in step with your phone.** People › Contacts › Address books connects iCloud, Google, Fastmail or your own CardDAV server: changes go both ways. A contact put back right after a join was undone is the person it was. Docs: `docs/user/contacts.md`.

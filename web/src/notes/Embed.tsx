@@ -2,9 +2,10 @@
 // picture is seen, a document shows its first page and opens to be read, an email and a web page show how they start, and
 // a collection shows what's in it (a person or a tag, its files). It's what the thing is now: a new title shows here too.
 // The page keeps only the link (embedBlock.ts).
-import {ReactNode, useCallback, useState} from 'react';
+import {ReactNode, useCallback, useEffect, useRef, useState} from 'react';
 import {useApi} from '../api';
 import {countWords, type Things} from '../collections/model';
+import {Markdown} from '../components/Markdown';
 import {clock, plural} from '../format';
 import {MentionLink} from '../mention/Said';
 import {useEvents} from '../events';
@@ -68,10 +69,41 @@ function NoteEmbed({b}: {b: EmbedBox}) {
   if (res.error || res.data?.trashed) {
     return res.data?.trashed ? <section className="fu-embed" data-fixed={b.fixed} role="note"><p className="fu-embednote">{`“${res.data.title}” is in the trash of your notes.`}</p></section> : <Gone b={b} />;
   }
-  return (
-    <a className="fu-embednoteline" data-fixed={b.fixed} href={`/notes/${b.ref}`}>
+  let line = (
+    <a className="fu-embednoteline" data-fixed={b.fixed} href={`/notes/${b.ref}`} title="Press with ⌥ (Alt) to open it beside this note">
       {res.data?.icon ? <span aria-hidden>{res.data.icon}</span> : <Line name="doc" size={20} />}<b>{res.data?.title || b.title || 'Loading'}</b>
     </a>
+  );
+  let url = new URL(b.url, window.location.origin);
+  let shown = url.searchParams.get('show') === 'words';
+  let turn = () => {
+    shown ? url.searchParams.delete('show') : url.searchParams.set('show', 'words');
+    b.set?.(url.href);
+  };
+  return (
+    <div className="fu-embednote2" data-shown={shown || undefined} data-fixed={b.fixed}>
+      <div>{line}{b.set && <button type="button" className="fu-noteshow" aria-expanded={shown} onClick={turn}>{shown ? 'Only its name' : 'Show it here'}</button>}</div>
+      {shown && <NoteWords of={b.ref} />}
+    </div>
+  );
+}
+
+/** What another note says now, read here and written there. */
+function NoteWords({of}: {of: string}) {
+  let res = useApi<{markdown: string}>(`/api/my-notes/${of}/markdown`);
+  let later = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEvents(ev => {
+    if (ev?.type === 'page' && ev.target === of) {
+      clearTimeout(later.current);
+      later.current = setTimeout(res.reload, 500);
+    }
+  });
+  useEffect(() => () => clearTimeout(later.current), []);
+  let t = res.data?.markdown.trim();
+  return (
+    <div className="fu-embedwords">
+      {res.error ? <p className="fu-embednote">{`It can’t be shown: ${res.error.message}`}</p> : t ? <Markdown text={t} /> : res.data ? <p className="fu-embednote">Nothing is written in it yet.</p> : null}
+    </div>
   );
 }
 

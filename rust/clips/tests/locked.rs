@@ -26,7 +26,7 @@ fn files_are_locked_once_the_databases_are() -> Result<(), String> {
     let before = c.add(&picture, 1)?.id;
     assert!(files(&home).iter().all(|f| !door::is_ours(f)));
 
-    door::use_key([7; 32], true);
+    door::use_key(&[7; 32], true);
     let id = c
         .add(&new(Kind::Text, long.as_bytes(), "text/plain"), 2)?
         .id;

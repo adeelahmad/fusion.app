@@ -19,7 +19,7 @@ interface Link {
 const KINDS: Record<string, [LineIcon, string]> = {
   recording: ['mic', 'Recording'], file: ['doc', 'File'], person: ['people', 'Person'], entity: ['graph', 'In the graph'], collection: ['folder', 'Collection'],
   home: ['home', 'Home'], dataset: ['data', 'Dataset'], tag: ['tag', 'Tag'], workflow: ['bolt', 'Workflow'], day: ['calendar', 'Day'], todo: ['check', 'To-do'],
-  date: ['calendar', 'Day to remember'], mail: ['mail', 'Email'], folder: ['folder', 'Folder']
+  date: ['calendar', 'Day to remember'], event: ['calendar', 'Event'], contact: ['people', 'Contact'], mail: ['mail', 'Email'], folder: ['folder', 'Folder'], chat: ['chats', 'Chat']
 };
 /** What was written there. */
 const WHERE: Record<string, string> = {comment: 'Comment', note: 'Note', description: 'Description', promise: 'Catch up', notes: 'Notes'};

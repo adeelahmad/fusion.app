@@ -5,10 +5,14 @@ client to it and that assistant can search and read your own knowledge: conversa
 video frames, sounds, and even your machines' status. It is the same knowledge Fusion builds for you, offered to the
 assistant you already use, on your terms.
 
-- **Reads, and makes datasets only if you let it.** Every tool reads (`readOnlyHint: true`, the OAuth scope
-  `fusion.read`), except the six that make datasets. Those need the scope `fusion.datasets`: the MCP token has it,
-  and an OAuth app has it only when it asks and you allow it. Everything an app adds to a dataset waits for your
-  review, and nothing can delete, send or change your recordings.
+- **Reads, and does things only if you let it.** An app that signs in reads (the OAuth scope `fusion.read`). To do
+  things in Fusion it needs `fusion.actions`, and to make datasets `fusion.datasets`: it has them when it asks and you
+  allow it, or when you turn on **Can do things in Fusion** beside it. The MCP token has all three.
+- **Risky steps wait for your yes.** What deletes, sends, shares, costs money or changes settings is asked on the
+  Approvals page and in Telegram first, whatever the permission mode. What an app adds to a dataset waits for your
+  review.
+- **Your Mac's apps are apart.** Only Fusion's own MCP token can use them, and only once you
+  [let it](apps.md#from-an-app-connected-over-mcp).
 - **Yours to switch off.** The server is off until you turn it on in **Settings › MCP and remote access**, and you
   can disconnect any app there at once.
 - **Private by default.** On this computer it needs no tunnel. For assistants on the web, turn on **Remote access**
@@ -17,8 +21,8 @@ assistant you already use, on your terms.
 
 ## The tools
 
-58 tools: 50 built into the server, and 8 for your recordings that come from Ask (they appear once you have
-recordings). With several namespaces (Work, Home), the recordings' tools take a `namespace` argument: an id or `all`.
+76 tools: 63 built into the server, 5 that do what Fusion's pages do, and 8 for your recordings that come from Chats
+(they appear once you have recordings). With several namespaces (Work, Home), the recordings' tools take a `namespace` argument: an id or `all`.
 
 | Capability | Tools |
 |---|---|
@@ -32,13 +36,42 @@ recordings). With several namespaces (Work, Home), the recordings' tools take a 
 | Recordings | `list_recordings`, `read_recording`, `recording_info`, `find_duplicates`, `partial_recordings` (transcribed only in part; with Fusion's own token, `transcribe_rest` does the rest) |
 | Documents, email and files | `read_document` (a file's text by page, its language and the names it says), `list_files` (by kind or language), `list_languages`, `read_conversation` (a whole email conversation) |
 | How things are organised | `tags` (with Fusion's own token, `tag_files`), `list_collections`, `list_namespaces`, `list_kinds`, `get_kind`, `list_homes`, `get_home`, `resource_info` |
-| Your Ask conversations | `list_chats`, `export_chat` (as OpenAI chat messages, JSON Lines rows or Markdown) |
+| Your chats | `list_chats` (found by any word in them; those from ChatGPT, Claude and Gemini too), `export_chat` (as Markdown, OpenAI chat messages, JSON Lines rows, ChatGPT's or ShareGPT's shape). With Fusion's own token: `ask_chat` (asks Fusion's AI, in a new chat or one that's there), `change_chat` (rename, star), `import_chats`, `undo_chat_import` and `delete_chats` (these two only when your permission mode is **Allow everything**, since deleting asks you first otherwise) |
+| Your password manager (with Fusion's own token only) | `find_login` (a pointer to a login by its name or site, never a password or a user name), `lock_logins` |
 | Datasets (read) | `list_datasets`, `get_dataset` (versions, counts, export formats), `read_examples` (a page of examples, by state, split, kind or words) |
 | Datasets (make, with `fusion.datasets`) | `create_dataset`, `add_examples` (up to 500 at once), `edit_example`, `new_dataset_version`, `freeze_dataset_version`, `export_dataset_version` |
+| Do things in Fusion (with `fusion.actions`) | `find_actions` (what can be done, by what you want or by area), `look_with_action` (an action that only reads), `do_action`, `action_result` (how a step that waited for you ended), `undo_action` |
+| Storage | `storage_features` (what each feature takes, when it was last used, whether it's on; with Fusion's own token, `turn_feature` turns one off or on, and `ask_to_remove_from_storage` asks you to let its downloads go: nothing goes until you say yes under Settings › Storage) |
 | Infrastructure and learning | `mesh_status` (your private network), `job_status` (a background job), `learning_status` (the learning loops) |
 
 Answers cite their sources as `[#id @ hh:mm:ss]` for recordings and `[x12 p.3]` for files, so the assistant can
 point you to the moment it quotes.
+
+## Letting an assistant do things
+
+A connected assistant can do what you do on Fusion's pages: add a to-do or an event, look through your inbox, write
+an email draft, tidy photos and files, follow a feed, start a workflow. They are the same several hundred named actions
+[Fusion's own assistant](assistant.md) has, so a new feature is there for both at once.
+
+1. The app looks for an action (`find_actions`: "add a to-do"), then does it (`do_action`) or reads with it
+   (`look_with_action`).
+2. What can be undone happens at once and is kept in the list of steps under the app's name. The app can take back its
+   own steps (`undo_action`), and no one else's.
+3. What deletes, sends, shares, starts something heavy, costs money, or changes settings, an agent or a workflow waits for your
+   yes on the **Approvals** page (and in Telegram): "ChatGPT asks: Delete a collection". Nothing happens until you
+   answer. With no answer in 30 minutes it's a no.
+
+Which steps ask depends on the permission mode in **Settings › Assistant**: with **Ask for everything**, every change
+does. **Allow everything** doesn't hold for connected apps: they still ask before the steps above. And when an app has
+read something in Fusion that gives orders to an AI (a trick in an email, say), each change it makes in the next hour asks.
+
+Some things no app can do, whatever you allow: answer approvals, send an email to other people, read passwords and
+keys, change budgets, sign-in or permissions, allow code to run. Hidden numbers of your documents are taken out of
+every answer.
+
+To let an app do things: turn on **Can do things in Fusion** beside it in **Settings › MCP and remote access**. It
+doesn't have to connect again, though it may have to list its tools again. An app that asks for it when it connects
+says so before you press **Allow**. An app with the MCP token always can.
 
 ## Letting an assistant make datasets
 
@@ -75,8 +108,10 @@ PKCE): press **Allow** in Fusion when it asks. Full steps, what an app gets and 
 - "Find photos of receipts from last month and anything taken near them."
 - "Is my GPU machine online on the mesh, and is the faces model waiting for my OK?"
 
+- "Add milk to my to-dos, and move Thursday's dentist to Friday at 10:00."
+- "Draft an answer to Sara's last email. I'll send it myself."
+
 ## Not yet
 
-- Other changes (adding notes, naming a voice, starting a workflow) are not built: only datasets can be made.
-- An app can't delete a dataset or drop examples: those stay yours, on the Datasets page.
+- An app can't approve examples of a dataset or freeze one with examples waiting: those stay yours.
 - ChatGPT's mTLS client certificate isn't checked (see [the OAuth page](mcp-oauth.md)).

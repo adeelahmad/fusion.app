@@ -18,6 +18,8 @@ export interface EmbedBox {
   url: string;
   /** What it was called when it was put in: said when it's gone. */
   title: string;
+  /** Changes the link the page keeps (how the thing is shown is said in it). */
+  set?: (url: string) => void;
   /** On the canvas it has the size it's given. */
   fixed: boolean;
 }
@@ -63,7 +65,8 @@ function drawn(Base: Bookmark, fixed: boolean): CustomElementConstructor {
         return;
       }
       this.dispatchEvent(new CustomEvent(EMBED, {bubbles: true, composed: true, detail: {
-        box: {box: this.box, id: this.model.id, ref: r, url: this.model.url, title: this.model.title || '', fixed},
+        box: {box: this.box, id: this.model.id, ref: r, url: this.model.url, title: this.model.title || '', fixed,
+          set: this.doc.readonly ? undefined : (url: string) => this.doc.updateBlock(this.model, {url})},
         gone: (f: () => void) => this.left.push(f)
       }}));
     }

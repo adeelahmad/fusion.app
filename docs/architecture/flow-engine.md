@@ -66,7 +66,7 @@ At start the app registers the built-in steps, the plugin steps and the Python n
 <details markdown="1">
 <summary>Triggers and live runs (1 minute)</summary>
 
-- **Triggers** are strings: `resource.added`, `media.added`, `media.transcribed`, `step.done:<kind>`, `tag.added[:<tag>]`, `event:<name>`, `manual`, `schedule:every <n><s|m|h|d>`.
+- **Triggers** are strings: `resource.added`, `media.added`, `media.transcribed`, `step.done:<kind>`, `tag.added[:<tag>]`, `event:<name>`, `manual`, `schedule:every <n><s|m|h|d>`, `schedule:at <HH:MM> [on mon,…]`.
 - **Live runs.** Each enabled flow has one live run per live trigger. It pages its feed after a cursor every 5 seconds and at once when the app's events say something changed. Events are lossy; the cursors are the truth.
 - **Re-fed resources.** A resource fed again (re-transcribed, changed) starts over once its items have finished; unchanged steps are memo hits.
 - **`step.done` runs** are fed only when a step really ran (not a memo hit) in another flow, so flows can't loop on each other.

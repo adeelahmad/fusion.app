@@ -86,7 +86,7 @@ export function AssistantDock() {
         <h2 className={style({font: 'title-sm', margin: 0})}>Assistant</h2>
         {mode && <ModePicker mode={mode} />}
         <div className={style({marginStart: 'auto', display: 'flex', gap: 4})}>
-          <ActionButton size="S" isQuiet onPress={() => navigate(chat ? `/ask?chat=${chat}` : '/ask')}><Text>Full page</Text></ActionButton>
+          <ActionButton size="S" isQuiet onPress={() => navigate(chat ? `/chats/${chat}` : '/chats')}><Text>Full page</Text></ActionButton>
           <ActionButton size="S" isQuiet aria-label="Close the assistant" onPress={() => openAssistant(false)}><Close /></ActionButton>
         </div>
       </header>

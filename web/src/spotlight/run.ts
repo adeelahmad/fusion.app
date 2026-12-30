@@ -95,6 +95,8 @@ declare global {
   interface Window {
     /** Quick Search (the Mac app's window) opens and does things here with this; a page of another site can't call it. */
     fusionDo?: (href: string, text?: string) => void;
+    /** Find Anything… in the desktop app's menu opens the box with this. */
+    fusionFind?: () => void;
   }
 }
 window.fusionDo = follow;

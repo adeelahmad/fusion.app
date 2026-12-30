@@ -29,7 +29,7 @@ pub const FILE: &str = "notifications.db";
 pub const SETTINGS: &str = "notify.json";
 pub const LEVELS: [&str; 4] = ["off", "app", "popup", "both"];
 /// kind: what it is (for Settings), what more it says, and its level unless you set one.
-pub const KINDS: [(&str, &str, &str, &str); 18] = [
+pub const KINDS: [(&str, &str, &str, &str); 20] = [
     (
         "transcribed",
         "A recording is transcribed",
@@ -63,7 +63,7 @@ pub const KINDS: [(&str, &str, &str, &str); 18] = [
     (
         "ai_done",
         "AI work is done",
-        "Summaries, workflows, fixes, graph work and Ask's research.",
+        "Summaries, workflows, fixes, graph work and research in Chats.",
         "app",
     ),
     ("ai_failed", "AI work fails", "With why.", "both"),
@@ -118,9 +118,21 @@ pub const KINDS: [(&str, &str, &str, &str); 18] = [
         "both",
     ),
     (
+        "event",
+        "An event is about to start",
+        "At the times the event itself says, for the calendars you choose on the Calendar page.",
+        "both",
+    ),
+    (
         "briefing",
         "Your briefing is ready to hear",
         "Once you've asked for a morning or evening one on the Briefing page.",
+        "both",
+    ),
+    (
+        "agent",
+        "An agent has something to tell you",
+        "What the agents you made say.",
         "both",
     ),
 ];
@@ -1801,10 +1813,10 @@ impl Notifier {
             let q = pycompat::strip(question);
             let short: String = q.chars().take(80).collect();
             let title = format!(
-                "Ask: {short}{}",
+                "Chats: {short}{}",
                 if q.chars().count() > 80 { "…" } else { "" }
             );
-            self.job("research", &title, status, error, Some("/ask".into()));
+            self.job("research", &title, status, error, Some("/chats".into()));
         }
         if !rows.is_empty() {
             self.set_state("ask_t", &float(top));

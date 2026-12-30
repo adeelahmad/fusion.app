@@ -37,7 +37,7 @@ root, start from it, or ask about it.
 - **Groups**: people, things and recordings that hang together, found from who talks with whom and what they
   mention (Leiden, level by level). **Find groups again** after new recordings.
 - **Claims**: what the recordings say is so, read by AI, each with the words that say it.
-- **Ask**: a question about the people, places and things in your recordings.
+- **Chats**: a question about the people, places and things in your recordings.
 - **Changes to undo**: snapshots of the whole graph to go back to, merges and what was removed.
 
 Claims, Ask and refining with AI need a model in **Settings › AI**.

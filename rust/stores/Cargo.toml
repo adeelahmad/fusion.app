@@ -10,6 +10,7 @@ description = "Fusion's default store, snapshots of the catalogue and its indexe
 [dependencies]
 # files Fusion keeps locked (ADR-150)
 fusion-crypt = { path = "../crypt" }
+fusion-secret = { path = "../secret" }
 # the clipboard history's files are locked with the ones Fusion makes (ADR-150)
 fusion-clips = { path = "../clips" }
 fusion-resources = { path = "../resources" }
@@ -27,6 +28,8 @@ sha1 = "0.10"
 sha2 = "0.10"
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "sync", "time"] }
 aes-gcm = "0.10"
+# the vault's own passphrase (ADR-226)
+argon2 = "0.6"
 scrypt = { version = "0.11", default-features = false }
 hmac = "0.12"
 base64 = "0.22"

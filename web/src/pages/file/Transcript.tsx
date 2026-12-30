@@ -22,6 +22,7 @@ import Undo from '@react-spectrum/s2/icons/Undo';
 import Close from '@react-spectrum/s2/icons/Close';
 import NoteIcon from '@react-spectrum/s2/icons/CommentText';
 import {del, patch, post, FileDoc, Segment} from '../../api';
+import {doubtTitle, useDoubts, type Piece} from './doubts';
 import {clock, plural} from '../../format';
 import {usePalette} from '../../theme';
 import {SpeakerKey} from '../../components/bits';
@@ -72,14 +73,20 @@ export function Transcript({doc, slots, names, time, playing, onPlay, onChanged,
   let edited = useMemo(() => new Set(doc.edited_lines || []), [doc.edited_lines]);
   let hasTranslation = segments.some(s => s.translation);
   let active = activeIndex(segments, time);
+  let [doubtful, setDoubtful] = useState(false);
+  let unsure = useDoubts(doc.media.id, segments);
+  let only = doubtful && unsure.size > 0;
   let shown = useMemo(() => {
     let f = filter.trim().toLowerCase();
+    if (only) {
+      return segments.filter(s => unsure.has(s.idx) && s.text.toLowerCase().includes(f));
+    }
     if (!f) {
       return segments;
     }
     return segments.filter(s => s.text.toLowerCase().includes(f) || (s.translation || '').toLowerCase().includes(f) ||
       (names.get(s.speaker || '') || '').toLowerCase().includes(f));
-  }, [segments, filter, names]);
+  }, [segments, filter, names, only, unsure]);
 
   // following the playing line, but never against you: a wheel, touch or key scroll of your own holds it for 4 s
   let userScrolled = useRef(0);
@@ -172,6 +179,7 @@ export function Transcript({doc, slots, names, time, playing, onPlay, onChanged,
         <SearchField aria-label="Find in this transcript" placeholder="Find in this transcript" value={filter} onChange={setFilter} styles={style({width: 280})} />
         <Switch isSelected={follow} onChange={setFollow}>Follow the audio</Switch>
         {hasTranslation && <Switch isSelected={translation} onChange={setTranslation}>Translation</Switch>}
+        {unsure.size > 0 && <Switch isSelected={doubtful} onChange={setDoubtful}>{`Only doubtful words (${plural(unsure.size, 'line')})`}</Switch>}
         <span className={style({flexGrow: 1})} />
         <TooltipTrigger>
           <ActionButton onPress={undo}><Undo /><Text>Undo last edit</Text></ActionButton>
@@ -222,6 +230,7 @@ export function Transcript({doc, slots, names, time, playing, onPlay, onChanged,
             onSave={text => save(s.idx, text)}
             onSpeaker={label => setSpeaker([s.idx], label)}
             marks={marks?.get(s.idx)}
+            unsure={unsure.get(s.idx)}
             onNote={() => onNote(s.idx)} />
         ))}
         {!shown.length && <p className={style({font: 'body', color: 'neutral-subdued'})}>{filter ? 'No line has that.' : 'This recording has no transcript yet.'}</p>}
@@ -248,6 +257,7 @@ interface LineProps {
   onSave: (text: string) => void;
   onSpeaker: (label: string) => void;
   marks?: LineMarks;
+  unsure?: Piece[];
   onNote: () => void;
 }
 
@@ -265,7 +275,7 @@ const lineStyle = style({
   backgroundColor: {default: 'transparent', isActive: 'gray-100', isSelected: 'informative-subtle'}
 });
 
-const Line = memo(function Line({s, name, slot, active, selected, edited, translation, editing, labels, names, onSelect, onPlay, onEdit, onCancel, onSave, onSpeaker, marks, onNote}: LineProps) {
+const Line = memo(function Line({s, name, slot, active, selected, edited, translation, editing, labels, names, onSelect, onPlay, onEdit, onCancel, onSave, onSpeaker, marks, unsure, onNote}: LineProps) {
   let [text, setText] = useState(s.text);
   let pal = usePalette();
   useEffect(() => setText(s.text), [s.text, editing]);
@@ -273,7 +283,7 @@ const Line = memo(function Line({s, name, slot, active, selected, edited, transl
     <div role="listitem" data-idx={s.idx} className={lineStyle({isActive: active, isSelected: selected})}
       style={{borderInlineStartColor: active ? pal.slot(slot ?? 99) : 'transparent', contentVisibility: 'auto', containIntrinsicSize: 'auto 52px'} as any}>
       <Checkbox aria-label={`Select the line at ${clock(s.t0)}`} isSelected={selected} onChange={onSelect} size="S" />
-      <button type="button" onClick={onPlay} className={timeButton} aria-label={`Play from ${clock(s.t0)}`} title="Play from here">
+      <button type="button" onClick={onPlay} className={timeButton} aria-label={`${clock(s.t0)}–${clock(s.t1)}, play from here`} title="Play from here">
         {clock(s.t0)}–{clock(s.t1)}
       </button>
       <MenuTrigger>
@@ -303,7 +313,11 @@ const Line = memo(function Line({s, name, slot, active, selected, edited, transl
             </div>
           </div>
         ) : (
-          <span className={style({font: 'body', overflowWrap: 'anywhere', cursor: 'text'})} onDoubleClick={onEdit}>{s.text}</span>
+          <span className={style({font: 'body', overflowWrap: 'anywhere', cursor: 'text'})} onDoubleClick={onEdit}>
+            {unsure ? unsure.map((p, i) => p.p === undefined ? p.text : (
+              <span key={i} data-unsure className="fu-unsure" title={doubtTitle(p.p)}>{p.text}</span>
+            )) : s.text}
+          </span>
         )}
         {translation && s.translation && !editing && <span className={style({font: 'body-sm', color: 'neutral-subdued'})}>{s.translation}</span>}
         {!!marks?.notes.length && (

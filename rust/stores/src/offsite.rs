@@ -24,7 +24,7 @@ use std::time::Duration;
 use fusion_catalogue::clock;
 use fusion_config::settings::Settings;
 use fusion_config::{Env, PyError, Result};
-use fusion_reads::py::{int, s, str_or_empty};
+use fusion_reads::py::{get_or_none, int, s, str_or_empty};
 use fusion_reads::storage as ST;
 use pycompat::{Dict, Py};
 use rusqlite::{Connection, params};
@@ -54,6 +54,10 @@ const PURPOSE: &str = "snapshot";
 pub const STATE: &str = "offsite.db";
 /// Chunks no snapshot names: looked for this often (and after a prune).
 pub const GC_EVERY: f64 = 7.0 * 86400.0;
+/// One that takes long rests this many times as long before the next, a day at most: with a large catalogue and a slow
+/// place, one every hour would never stop copying and sending.
+const REST: f64 = 20.0;
+const DAY: f64 = 86400.0;
 /// The prints' run files.
 const PRINT_FILES: [&str; 3] = ["keys.u32", "posts.u64", "bloom.u64"];
 
@@ -1358,7 +1362,32 @@ pub fn status(h: &Here) -> Result<Dict> {
     Ok(out)
 }
 
-/// Time for a snapshot (snapshot_minutes since the last one) and something changed.
+/// When the catalogue last went to a remote in a backup, or a backup taking it there began (0: never).
+fn backed_up(h: &Here) -> f64 {
+    let Ok(con) = backup::state(h) else {
+        return 0.0;
+    };
+    let number = |v: &Py| fusion_reads::py::number(v).unwrap_or(0.0);
+    backup::destinations(h)
+        .iter()
+        .filter(|x| {
+            backup::is_remote(&backup::text_of(x, "target"))
+                && get_or_none(x, "enabled").truthy()
+                && matches!(get_or_none(x, "contents"), Py::List(v) if v.contains(&s("catalogue")))
+        })
+        .flat_map(|x| {
+            let id = backup::text_of(x, "id");
+            let of = |k: &str| backup::meta_get(&con, &id, k);
+            [
+                number(get_or_none(&of("last"), "at")),
+                number(get_or_none(&of("partial"), "at")),
+                number(&of("going")),
+            ]
+        })
+        .fold(0.0, f64::max)
+}
+
+/// Time for a snapshot (snapshot_minutes since the last one, longer when they take long) and something changed.
 pub fn due(h: &Here) -> Result<bool> {
     let every = match h.cfg.get("snapshot_minutes") {
         v if v.truthy() => fusion_reads::py::number(v).unwrap_or(0.0),
@@ -1384,8 +1413,14 @@ pub fn due(h: &Here) -> Result<bool> {
     if now - field(&err, "at") < (every * 60.0).min(3600.0) {
         return Ok(false); // failed lately: not again at once
     }
-    Ok(now - field(&last, "at") >= every * 60.0
-        && get(&con, &place, "signature")? != Some(s(signature(h))))
+    let every = every * 60.0;
+    let rest = (field(&last, "seconds") * REST).min(DAY).max(every);
+    let mut since = field(&last, "at");
+    if rest > every {
+        // (one that costs much isn't taken as well as a backup that has the catalogue too)
+        since = since.max(backed_up(h));
+    }
+    Ok(now - since >= rest && get(&con, &place, "signature")? != Some(s(signature(h))))
 }
 
 /// Whether one may go; when not, why is noted in the status, once an hour.
@@ -2072,6 +2107,79 @@ mod tests {
             let has = |b: &[u8]| b.windows(words.len()).any(|w| w == words.as_bytes());
             has(&raw) || unpack(&raw).is_some_and(|b| has(&b))
         })
+    }
+
+    /// A quick one is taken every hour. One that takes hours rests a day, and isn't taken while backups have the catalogue.
+    #[test]
+    fn one_that_takes_long_is_taken_less_often() -> Result<()> {
+        let root = std::env::temp_dir().join(format!("snapshots-rest-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let store = root.join("store").to_string_lossy().to_string();
+        let a = home(&root, "a", &store, "no-such-rclone")?;
+        write(&a, "blue heron on the roof")?;
+        let con = state(&a)?;
+        let hours = |n: f64| clock::time() - n * 3600.0;
+        let took = |ago: f64, seconds: f64| {
+            let last = d(vec![
+                ("at", Py::Float(hours(ago))),
+                ("seconds", Py::Float(seconds)),
+            ]);
+            put(&con, &mine(&a), "last", &Py::Dict(last))
+        };
+        assert!(due(&a)?, "the first");
+        took(1.1, 30.0)?;
+        assert!(due(&a)?, "a quick one, an hour later");
+        took(1.1, 1800.0)?;
+        assert!(!due(&a)?, "one that took half an hour");
+        took(10.1, 1800.0)?;
+        assert!(due(&a)?);
+        took(23.0, 75_000.0)?;
+        assert!(!due(&a)?, "one that took most of a day");
+        took(50.0, 75_000.0)?;
+        assert!(due(&a)?);
+        // a backup that has the catalogue, at a remote
+        let place = |target: &str, contents: &str| {
+            backup::save_destinations(
+                &a,
+                vec![Py::Dict(d(vec![
+                    ("id", s("b1")),
+                    ("name", s("Drive")),
+                    ("target", s(target)),
+                    ("contents", Py::List(vec![s(contents)])),
+                ]))],
+            )
+        };
+        let backups = backup::state(&a)?;
+        let note = |k: &str, v: Py| backup::meta_put(&backups, "b1", k, &v);
+        let at = |n: f64| Py::Dict(d(vec![("at", Py::Float(hours(n)))]));
+        place("drive:Backups", "catalogue")?;
+        assert_eq!(backup::destinations(&a).len(), 1);
+        assert!(due(&a)?, "none made yet");
+        note("last", at(20.0))?;
+        assert!(!due(&a)?, "a backup had it");
+        note("last", at(30.0))?;
+        assert!(due(&a)?, "backups stopped: snapshots go on");
+        for k in ["partial", "going"] {
+            let v = if k == "going" {
+                Py::Float(hours(2.0))
+            } else {
+                at(2.0)
+            };
+            note(k, v)?;
+            assert!(!due(&a)?, "{k}");
+            note(k, Py::None)?;
+        }
+        note("last", at(2.0))?;
+        for (target, contents) in [("drive:Backups", "recordings"), ("/backups", "catalogue")] {
+            place(target, contents)?;
+            assert!(due(&a)?, "{target} {contents}");
+        }
+        // a quick one goes every hour all the same
+        place("drive:Backups", "catalogue")?;
+        took(1.1, 30.0)?;
+        assert!(due(&a)?);
+        let _ = std::fs::remove_dir_all(&root);
+        Ok(())
     }
 
     /// One taken by itself stands still in a pause, before it reads anything, and makes way for one that's asked for.

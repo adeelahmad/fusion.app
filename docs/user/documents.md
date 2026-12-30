@@ -1,6 +1,6 @@
 # A document's page, and languages
 
-Open a PDF, a scan, a Word or PowerPoint file, an email or a saved web page (from **Library › Everything**, Search or a
+Open a PDF, a scan, a Word or PowerPoint file, an email or a saved web page (from **Docs › Everything**, Search or a
 person's page) and it reads like a recording's transcript, without the player. A PDF
 shows its pages first: see [Highlight and comment on a PDF](#highlight-and-comment-on-a-pdf).
 
@@ -9,7 +9,7 @@ shows its pages first: see [Highlight and comment on a PDF](#highlight-and-comme
   through it with the arrows. **Names** turns the highlighting of the names it says on or off; click a highlighted
   name to open that person's or that topic's page. **Open the file** opens the original.
 - **On the right**, the same panels as a recording: **People** in it, **Mentioned** (people, places and things it
-  says, with how often), its **Graph**, **Ask** about it, **Tags**, **Notes**, **Language**, the **Datasets** made from
+  says, with how often), its **Graph**, **Chats** about it, **Tags**, **Notes**, **Language**, the **Datasets** made from
   it, **Analysis** (what Fusion's nodes found) and **Details**.
 
 The names a document says go into the graph by themselves, so a person mentioned only in a letter still has a page.
@@ -54,5 +54,5 @@ The page says them in words.
   sent anywhere). Files read before this are caught up in the background.
 - It's a guess: very short or mixed text can be wrong. A language you set yourself always wins.
 - **Files › All files › Language** shows only the files in one language; `ur` includes Roman Urdu.
-- Ask can read a document with `read_document`; AI assistants over MCP can also `list_files` by language and
+- Chats can read a document with `read_document`; AI assistants over MCP can also `list_files` by language and
   `list_languages`.

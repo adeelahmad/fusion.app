@@ -71,7 +71,7 @@ fn secret(types: &[String]) -> bool {
 }
 
 #[cfg(target_os = "macos")]
-pub use mac::{accessible, clock, front, helper, insert, watch};
+pub use mac::{accessible, back_to, clock, front, helper, insert, watch};
 
 #[cfg(target_os = "macos")]
 mod mac {
@@ -119,6 +119,13 @@ mod mac {
     pub fn front() -> Option<i32> {
         let pid = NSWorkspace::sharedWorkspace().frontmostApplication()?.processIdentifier();
         (pid > 0 && pid as u32 != std::process::id()).then_some(pid)
+    }
+
+    /// The app `pid` in front again (0: none was).
+    pub fn back_to(pid: i32) {
+        if let Some(app) = (pid > 0).then(|| running(pid)).flatten() {
+            app.activateWithOptions(NSApplicationActivationOptions::empty());
+        }
     }
 
     struct App {
@@ -596,6 +603,10 @@ pub fn insert(_what: &What, _pid: Option<i32>) -> Inserted {
 pub fn front() -> Option<i32> {
     None
 }
+
+/// Elsewhere the window manager gives the focus back itself.
+#[cfg(not(target_os = "macos"))]
+pub fn back_to(_pid: i32) {}
 
 #[cfg(not(target_os = "macos"))]
 pub fn accessible(_ask: bool) -> bool {

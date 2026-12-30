@@ -9,9 +9,10 @@ mod change;
 pub use change::{beside, change, rekey};
 
 use std::path::Path;
-use std::sync::RwLock;
+use std::sync::{LazyLock, RwLock};
 use std::time::Duration;
 
+use fusion_secret::{Secret, Zeroizing, hex};
 use rusqlite::backup::Backup;
 use rusqlite::{Connection, OpenFlags, Result, ffi};
 
@@ -23,7 +24,7 @@ enum Held {
     /// Nothing here is locked, as far as anyone said.
     Nothing,
     Key {
-        key: [u8; 32],
+        key: Secret,
         /// Whether a database made from now on is locked.
         new_ones: bool,
     },
@@ -32,12 +33,14 @@ enum Held {
 }
 
 #[cfg(not(feature = "test-locked"))]
-static HELD: RwLock<Held> = RwLock::new(Held::Nothing);
+static HELD: LazyLock<RwLock<Held>> = LazyLock::new(|| RwLock::new(Held::Nothing));
 /// For running a crate's own tests on locked databases: `cargo test --features fusion-db/test-locked`.
 #[cfg(feature = "test-locked")]
-static HELD: RwLock<Held> = RwLock::new(Held::Key {
-    key: [0x2b; 32],
-    new_ones: true,
+static HELD: LazyLock<RwLock<Held>> = LazyLock::new(|| {
+    RwLock::new(Held::Key {
+        key: Secret::new(&[0x2b; 32]),
+        new_ones: true,
+    })
 });
 
 fn hold(what: Held) {
@@ -45,8 +48,11 @@ fn hold(what: Held) {
 }
 
 /// The key for locked databases, for this whole process; `new_ones`: databases made from now on are locked too.
-pub fn use_key(key: [u8; 32], new_ones: bool) {
-    hold(Held::Key { key, new_ones });
+pub fn use_key(key: &[u8; 32], new_ones: bool) {
+    hold(Held::Key {
+        key: Secret::new(key),
+        new_ones,
+    });
 }
 
 /// The archive is locked and its key can't be had (`why`, for the person): locked databases say so, and nothing touches
@@ -100,7 +106,7 @@ pub fn open_with_flags(path: impl AsRef<Path>, flags: OpenFlags) -> Result<Conne
                 key,
                 new_ones: true,
             },
-        ) => set_key(&conn, &key)?,
+        ) => set_key(&conn, key.bytes())?,
         // (a new one while the key is missing would be a second, readable archive)
         (Kind::New, Held::Missing(why)) => return Err(said(why)),
         _ => {}
@@ -180,11 +186,12 @@ const CACHE: u32 = 64 * 1024;
 const WAIT: Duration = Duration::from_secs(5);
 
 /// Gives a connection the key, before anything is read through it.
-fn set_key(conn: &Connection, key: &[u8; 32]) -> Result<()> {
+fn set_key(conn: &Connection, key: &[u8]) -> Result<()> {
     set_format(conn)?;
-    conn.execute_batch(&format!(
-        "PRAGMA key = \"x'{}'\"; PRAGMA temp_store = MEMORY;",
-        hex(key)
+    conn.execute_batch(&with_key(
+        "PRAGMA key = ",
+        key,
+        "; PRAGMA temp_store = MEMORY;",
     ))?;
     // (this looks at the file, so it can fail for another key or a lock: then the first read says so, as ever)
     conn.busy_timeout(Duration::ZERO)?;
@@ -192,13 +199,16 @@ fn set_key(conn: &Connection, key: &[u8; 32]) -> Result<()> {
     conn.busy_timeout(WAIT)
 }
 
-fn hex(b: &[u8]) -> String {
-    use std::fmt::Write as _;
-    b.iter()
-        .fold(String::with_capacity(b.len() * 2), |mut s, x| {
-            let _ = write!(s, "{x:02x}");
-            s
-        })
+/// SQL with a key in it, wiped after use.
+fn with_key(before: &str, key: &[u8], after: &str) -> Zeroizing<String> {
+    let key = hex(key);
+    let mut s = Zeroizing::new(String::with_capacity(
+        before.len() + key.len() + after.len() + 5,
+    ));
+    for part in [before, "\"x'", key.as_str(), "'\"", after] {
+        s.push_str(part);
+    }
+    s
 }
 
 fn said(text: impl Into<String>) -> rusqlite::Error {
@@ -209,13 +219,19 @@ fn said(text: impl Into<String>) -> rusqlite::Error {
 pub fn attach(conn: &Connection, path: &str, name: &str) -> Result<()> {
     let sql = match (kind(path)?, held()) {
         // (without a key of its own, an attached database is opened with the key of the main one)
-        (Kind::Plain, Held::Key { .. }) => format!("ATTACH DATABASE ? AS \"{name}\" KEY ''"),
+        (Kind::Plain, Held::Key { .. }) => {
+            Zeroizing::new(format!("ATTACH DATABASE ? AS \"{name}\" KEY ''"))
+        }
         (Kind::Locked, Held::Key { key, .. }) => {
             set_format(conn)?;
-            format!("ATTACH DATABASE ? AS \"{name}\" KEY \"x'{}'\"", hex(&key))
+            with_key(
+                &format!("ATTACH DATABASE ? AS \"{name}\" KEY "),
+                key.bytes(),
+                "",
+            )
         }
         (Kind::Locked, Held::Missing(why)) => return Err(said(why)),
-        _ => format!("ATTACH DATABASE ? AS \"{name}\""),
+        _ => Zeroizing::new(format!("ATTACH DATABASE ? AS \"{name}\"")),
     };
     conn.execute(&sql, [path]).map(|_| ())
 }
@@ -231,7 +247,7 @@ pub fn copy(from: &Path, to: &Path) -> Result<()> {
     if kind_of(&src)? == Kind::Locked
         && let Held::Key { key, .. } = held()
     {
-        set_key(&dest, &key)?;
+        set_key(&dest, key.bytes())?;
     }
     // The backup API starts over whenever another connection writes, so a big database in use would never be copied. A
     // read held for the whole copy sees it as it was when it began, and with a write-ahead log it holds up no writer.
@@ -242,6 +258,36 @@ pub fn copy(from: &Path, to: &Path) -> Result<()> {
     }
     let pause = Duration::from_millis(if wal { 0 } else { 250 });
     Backup::new(&src, &mut dest)?.run_to_completion(4096, pause, None)
+}
+
+/// [`copy`], but one any program opens: a locked database's copy is made readable. It isn't at `to` before it is.
+pub fn copy_readable(from: &Path, to: &Path) -> Result<()> {
+    let part = change::beside(to, ".copying");
+    let clear = || {
+        for end in ["", "-wal", "-shm", "-journal"] {
+            let _ = std::fs::remove_file(change::beside(&part, end));
+        }
+    };
+    clear();
+    let made = (|| {
+        copy(from, &part)?;
+        if let Held::Key { key, .. } = held() {
+            let key = key
+                .bytes()
+                .try_into()
+                .map_err(|_| said("a key has 32 bytes"))?;
+            change(&part, key, false, None)?;
+        }
+        let c = open_plain(&part)?;
+        // (one file, with no log beside it)
+        c.query_row("PRAGMA journal_mode = DELETE", [], |_| Ok(()))?;
+        c.close().map_err(|(_, e)| e)?;
+        std::fs::rename(&part, to).map_err(|e| said(format!("{}: {e}", to.display())))
+    })();
+    if made.is_err() {
+        clear();
+    }
+    made
 }
 
 /// The file two programs of one home settle whose turn it is with ([`turn`]).

@@ -61,7 +61,7 @@ inside the process, between a model and the app's actions; 10 is the disk and th
 | 3 | Fusion to a sandbox VM | Only the folders a tool needs; no network unless the tool needs it | `rust/sandbox` | ⚙️ Mac and Linux; not Windows |
 | 4 | Fusion to plugins | WASI folders, declared hosts, approvals | `rust/plugins` | ✅; programs have the system's sandbox on Linux and macOS, none on Windows |
 | 5 | Fusion to remote AI providers | Off until added; budgets; only the prompt a task needs | `rust/reads/src/llm.rs`, `rust/ask`, `rust/spend` | ✅ |
-| 6 | Internet to Fusion (tunnel, webhooks, bot) | MCP gate and OAuth; hook tokens; one Telegram owner | `rust/mcp`, `rust/steps/src/hooks.rs`, `rust/telegram` | ✅ |
+| 6 | Internet to Fusion (tunnel, webhooks, bot) | MCP gate and OAuth; hook tokens; one Telegram owner; Mattermost's owner and who they added | `rust/mcp`, `rust/steps/src/hooks.rs`, `rust/telegram`, `rust/mattermost` | ✅ |
 | 7 | Fusion to mesh nodes | Noise XX with pinned keys; private routes only | `rust/nodes`, `rust/sandbox/src/route.rs` | ✅; not run on two physical machines |
 | 8 | Phone or laptop to Fusion | A Nebula certificate Fusion signed, then the token; a paired phone's own token inside locked calls | `rust/mesh`, `rust/app/src/phones.rs` | ✅ |
 | 9 | A model to the app's actions | The mode you picked; what no AI may call | `rust/actions` | ✅ |
@@ -181,14 +181,18 @@ sequenceDiagram
   the MCP token can't be changed through it.
 - **Webhooks.** `POST /hooks/<id>` through the tunnel is handed to the app's hook handler, marked
   `X-Fusion-Via: tunnel`; the hook's own token is the check.
-- **A paired phone (ADR-139, ADR-170).** Its calls (`/phone/v1/sealed`) and their answers are locked between the phone and
-  Fusion with the Noise protocol (`rust/envelope`), under a key the phone reads from the pairing code, so the tunnel's
+- **A paired phone (ADR-139, ADR-170, ADR-227).** Its calls (`/phone/v1/sealed`) and their answers are locked between the phone and
+  Fusion with the Noise protocol and, inside of it, ML-KEM-768 (`rust/envelope`), under a key the phone reads from the pairing code, so the tunnel's
   operator sees only when there was a call and how big it was. The phone never goes back to an open call, and takes
   nothing said outside of the lock as Fusion's word. An app from before this sends its calls in the tunnel's own
   encryption, which Cloudflare can open.
 - **Telegram.** The bot polls Telegram (no port open). It acts only for the one linked owner; everything it sends
   passes through Telegram's servers, which are not end-to-end encrypted. Its questions go through the app's own API
   with `web.token`.
+- **Mattermost.** Fusion calls the server (no port open). Its bot acts for the owner and the people they added by name;
+  those can ask about the whole library, which the page says before adding one. What a channel's members write is read
+  as data: links, pictures and @mentions in an answer are made harmless before it's sent. The server's administrators
+  can read what is asked and answered there.
 
 ## 7. Mesh nodes
 

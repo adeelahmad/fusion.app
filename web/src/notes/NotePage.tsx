@@ -18,7 +18,11 @@ import type {Job} from '../make/Rewrite';
 import {HomeOf} from '../pages/HomesPage';
 import {Act} from '../place/parts';
 import {TagsEditor} from '../resources/Tags';
-import {navigate} from '../router';
+import {navigate, useLocation} from '../router';
+import {ToastQueue} from '@react-spectrum/s2/Toast';
+import {BesidePane} from './Beside';
+import {openBeside} from './openBeside';
+import {Days} from './Days';
 import {go} from '../shell/Shell';
 import {Line} from '../shell/icons';
 import {MenuButton} from '../ui/fusion';
@@ -27,7 +31,7 @@ import {NoteHistory} from './History';
 import {IconPicker} from './IconPicker';
 import {type About, change, failed, isFresh, newNote, putBack, settled, UNTITLED} from './model';
 import {NotesPage} from './NotesPage';
-import {Face, NoteMenu, useNoteDoing} from './Tree';
+import {Face, NoteMenu, PickNote, useNoteDoing} from './Tree';
 import {JOBS, WriteWith} from './WriteWith';
 
 interface In {id: number; name: string; values: Record<string, any>; columns: Column[]}
@@ -35,8 +39,13 @@ interface In {id: number; name: string; values: Record<string, any>; columns: Co
 export function NotePage({target}: {target: string}) {
   let res = useApi<About>(`/api/my-notes/${target}`);
   let page = useRef<Mounted | null>(null);
+  let canvas = useRef<(() => void) | null>(null);
+  let [picking, setPicking] = useState(false);
   let [dialog, setDialog] = useState<'icon' | 'history' | Job | null>(null);
   let [more, setMore] = useState(() => kept('notes.details') === '1' && window.innerWidth > 640);
+  let [wide, setWide] = useState(() => kept('notes.wide') === '1');
+  let two = useLocation().params.get('beside');
+  let beside = two && /^[mxc][1-9]\d{0,17}$/.test(two) && two !== target ? two : null;
   let of = useApi<{collections: In[]}>(target.startsWith('x') ? `/api/collections/of/${target}` : null);
   let {act, dialogs} = useNoteDoing((n, k) => (k === 'trash' ? navigate(res.data?.above.at(-1)?.href || '/notes') : k === 'collect' ? of.reload() : undefined));
   useEvents(ev => {
@@ -66,6 +75,10 @@ export function NotePage({target}: {target: string}) {
     }
   };
   let into = of.data?.collections || [];
+  let widen = () => {
+    keep('notes.wide', wide ? '0' : '1');
+    setWide(!wide);
+  };
   let write = (j: Job) => page.current && setDialog(j);
   return (
     <div className="fu-page fu-notepage" data-width="full">
@@ -81,9 +94,15 @@ export function NotePage({target}: {target: string}) {
             <button type="button" className="fu-iconbtn fu-notestar" aria-pressed={n.starred} aria-label={n.starred ? 'Unstar' : 'Star'} title={n.starred ? 'Unstar' : 'Star: keep it at the top'} onClick={() => void act(n!, 'star')}>
               <svg viewBox="0 0 20 20" width="20" height="20" aria-hidden><path d="M10 2.6l2.2 4.6 5 .7-3.6 3.5.9 5-4.500-2.400-4.500 2.400.9-5L2.800 7.900l5-.7z" fill={n.starred ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" /></svg>
             </button>
-            {!n.folder && <MenuButton small drop align="end" items={[...(['short', 'points', 'proofread'] as Job[]).map((j): [string, string] => [j, JOBS[j].name]), ['qa', 'Questions and answers for a dataset'], ['examples', 'Other examples for a dataset…']]} onPick={k => {
+            {!n.folder && <MenuButton small drop align="end" items={[...(['short', 'points', 'proofread'] as Job[]).map((j): [string, string] => [j, JOBS[j].name]), ['qa', 'Questions and answers for a dataset'], ['mindmap', 'Mind map, on its canvas'], ['examples', 'Other examples for a dataset…']]} onPick={k => {
               if (k === 'qa') {
                 void page.current?.flush().then(() => buildQa([target]));
+              } else if (k === 'mindmap') {
+                if (page.current?.mindMap()) {
+                  canvas.current?.();
+                } else {
+                  ToastQueue.neutral('A mind map is drawn from headings and lists. Add a few to this note first.', {timeout: 5000});
+                }
               } else if (k === 'examples') {
                 navigate(`/make-data?resource=${target.slice(1)}`);
               } else {
@@ -91,8 +110,8 @@ export function NotePage({target}: {target: string}) {
               }
             }}>Make from it</MenuButton>}
             {!n.folder && <Act icon="clock" onPress={() => void (page.current?.flush() || Promise.resolve()).then(() => setDialog('history'))}>History</Act>}
-            <NoteMenu n={n} act={(x, k) => (k === 'print' ? window.print() : k === 'read' ? navigate(`/resource/${target}?as=file`) : void (page.current?.flush() || Promise.resolve()).then(() => act(x, k)))} size="S"
-              extra={n.folder ? null : [<MenuItem key="read" id="read" textValue="What Fusion read in it"><Text>What Fusion read in it</Text></MenuItem>, <MenuItem key="print" id="print" textValue="Print"><Text>Print or save as PDF…</Text></MenuItem>]} />
+            <NoteMenu n={n} act={(x, k) => (k === 'print' ? window.print() : k === 'wide' ? widen() : k === 'beside' ? setPicking(true) : k === 'read' ? navigate(`/resource/${target}?as=file`) : void (page.current?.flush() || Promise.resolve()).then(() => act(x, k)))} size="S"
+              extra={n.folder ? null : [<MenuItem key="read" id="read" textValue="What Fusion read in it"><Text>What Fusion read in it</Text></MenuItem>, <MenuItem key="beside" id="beside" textValue="Open another beside it"><Text>Open another beside it…</Text></MenuItem>, <MenuItem key="wide" id="wide" textValue={wide ? 'Standard width' : 'Full width'}><Text>{wide ? 'Standard width' : 'Full width'}</Text></MenuItem>, <MenuItem key="print" id="print" textValue="Print"><Text>Print or save as PDF…</Text></MenuItem>]} />
           </div>
         )}
       </div>
@@ -130,9 +149,15 @@ export function NotePage({target}: {target: string}) {
               </section>
             </div>
           )}
-          {!n.folder && <NotesPage target={target} title={n.title === UNTITLED ? '' : n.title} note height="max(420px, calc(100dvh - 250px))" onReady={m => {
-            page.current = m;
-          }} onGone={gone} />}
+          {n.day && <Days day={n.day} onWrite={async t => page.current?.write(t, 'end')} />}
+          {!n.folder && (
+            <div className="fu-notetwo" data-two={!!beside || undefined}>
+              <NotesPage target={target} title={n.title === UNTITLED ? '' : n.title} note height="max(420px, calc(100dvh - 250px))" contents={!beside} wide={wide} canvas={canvas} onBeside={openBeside} onReady={m => {
+                page.current = m;
+              }} onGone={gone} />
+              {beside && <BesidePane key={beside} of={beside} />}
+            </div>
+          )}
           {!!n.app && !n.folder && <Among target={target} short />}
           {(n.folder || n.inside.length > 0) && (
             <section className="fu-noteinside" aria-label="Pages inside">
@@ -144,6 +169,10 @@ export function NotePage({target}: {target: string}) {
         </>
       )}
       {dialogs}
+      <DialogContainer onDismiss={() => setPicking(false)}>{picking && <PickNote title="Open beside it" label="Find a note" not={[target]} onPick={(x, close) => {
+        close();
+        x && openBeside(`/notes/${x.ref}`);
+      }} />}</DialogContainer>
       <DialogContainer onDismiss={() => setDialog(null)}>
         {dialog === 'icon' ? <IconPicker value={n.icon} onPick={icon => void change(target, {icon})} /> : dialog === 'history' ? <NoteHistory target={target} />
           : dialog && page.current ? <WriteWith job={dialog} page={page.current} /> : null}

@@ -281,13 +281,7 @@ pub fn named(st: &Store, q: &str, n: i64) -> Result<Vec<Note>> {
     if q.is_empty() {
         return recent(st, n);
     }
-    let like: String = q
-        .chars()
-        .flat_map(|c| match c {
-            '%' | '_' | '\\' => vec!['\\', c],
-            c => vec![c],
-        })
-        .collect();
+    let like = plain(&q);
     if !present(st)? {
         return Ok(Vec::new());
     }
@@ -314,6 +308,132 @@ pub fn named(st: &Store, q: &str, n: i64) -> Result<Vec<Note>> {
     });
     found.truncate(usize::try_from(n).unwrap_or(20));
     Ok(found)
+}
+
+/// Which notes the list of all of them has, and in what order.
+#[derive(Debug, Clone, Default)]
+pub struct Wanted {
+    /// Words of the title.
+    pub q: String,
+    pub tag: String,
+    pub collection: Option<i64>,
+    /// `own`, or the app it came from.
+    pub app: String,
+    pub starred: bool,
+    /// `changed`, `created` or `title`.
+    pub sort: String,
+    /// The other way round: oldest first, Z to A.
+    pub back: bool,
+    pub from: i64,
+    pub most: i64,
+}
+
+/// The tags a person gave a file (`fusion_resources::metadata`), one row each.
+const TAGS: &str = "resource_facts f, json_each(f.data, '$.tags') t WHERE f.source = 'user' AND f.producer = 'user' \
+    AND json_valid(f.data) AND t.type = 'text'";
+/// Notes that are the person's to read: not in the trash, not a folder.
+const ONES: &str = "n.trashed IS NULL AND n.resource_id IS NOT NULL";
+
+/// The notes asked for, a page of them, and how many there are in all.
+pub fn listed(st: &Store, w: &Wanted) -> Result<(Vec<Note>, i64)> {
+    let mut sql = format!("SELECT * FROM ({ROW} WHERE {ONES} AND {HERE}");
+    let mut args = Vec::new();
+    if !w.tag.is_empty() {
+        sql.push_str(&format!(
+            " AND EXISTS (SELECT 1 FROM {TAGS} AND f.resource_id = n.resource_id AND lower(t.value) = ?)"
+        ));
+        args.push(s(w.tag.to_lowercase()));
+    }
+    if let Some(c) = w.collection {
+        sql.push_str(
+            " AND EXISTS (SELECT 1 FROM collection_resources c WHERE c.collection_id = ? AND \
+             c.resource_id = n.resource_id AND c.how != 'excluded')",
+        );
+        args.push(int(c));
+    }
+    if w.app == "own" {
+        sql.push_str(" AND (n.key IS NULL OR n.key LIKE 'own:%')");
+    } else if !w.app.is_empty() {
+        sql.push_str(" AND n.key LIKE ? ESCAPE '\\'");
+        args.push(s(format!("{}:%", plain(&w.app))));
+    }
+    if w.starred {
+        sql.push_str(" AND n.starred IS NOT NULL");
+    }
+    sql.push(')');
+    if !w.q.trim().is_empty() {
+        sql.push_str(" WHERE lower(title) LIKE ? ESCAPE '\\'");
+        args.push(s(format!("%{}%", plain(&w.q.trim().to_lowercase()))));
+    }
+    let n = db::one(st, &format!("SELECT COUNT(*) AS n FROM ({sql})"), &args)?
+        .and_then(|r| i(at(&r, "n")))
+        .unwrap_or(0);
+    let (by, down) = match w.sort.as_str() {
+        "title" => ("title COLLATE NOCASE", w.back),
+        "created" => ("COALESCE(created, first_seen)", !w.back),
+        _ => ("changed", !w.back),
+    };
+    sql.push_str(&format!(
+        " ORDER BY {by} {}, id DESC LIMIT ? OFFSET ?",
+        if down { "DESC" } else { "ASC" }
+    ));
+    args.extend([int(w.most.clamp(1, 500)), int(w.from.max(0))]);
+    let all = db::all(st, &sql, &args)?.iter().map(Note::of).collect();
+    Ok((all, n))
+}
+
+/// Text with nothing in it that LIKE reads as a sign.
+fn plain(q: &str) -> String {
+    q.chars()
+        .flat_map(|c| match c {
+            '%' | '_' | '\\' => vec!['\\', c],
+            c => vec![c],
+        })
+        .collect()
+}
+
+/// A note's tags.
+pub fn tags(st: &Store, n: &Note) -> Result<Vec<String>> {
+    let Some(r) = n.resource else {
+        return Ok(Vec::new());
+    };
+    Ok(db::all(
+        st,
+        &format!("SELECT t.value AS tag FROM {TAGS} AND f.resource_id = ?"),
+        &[int(r)],
+    )?
+    .iter()
+    .map(|r| text_of(r, "tag"))
+    .collect())
+}
+
+/// What the notes can be narrowed to: the tags, collections and apps some of them have, and how many.
+pub fn kinds(st: &Store) -> Result<Value> {
+    let count = |sql: &str| -> Result<Vec<Value>> {
+        Ok(db::all(st, sql, &[])?
+            .iter()
+            .map(|r| json!({"id": text_of(r, "id"), "name": text_of(r, "name"), "notes": i(at(r, "n")).unwrap_or(0)}))
+            .collect())
+    };
+    let app = "CASE WHEN n.key IS NULL OR n.key LIKE 'own:%' THEN 'own' ELSE substr(n.key, 1, instr(n.key, ':') - 1) END";
+    Ok(json!({
+        "tags": count(&format!("SELECT lower(t.value) AS id, t.value AS name, COUNT(DISTINCT f.resource_id) AS n FROM {TAGS} \
+            AND f.resource_id IN (SELECT n.resource_id FROM note_tree n WHERE {ONES}) GROUP BY lower(t.value) \
+            ORDER BY n DESC, name LIMIT 200"))?,
+        "collections": count(&format!("SELECT c.id AS id, c.name AS name, COUNT(*) AS n FROM collection_resources x \
+            JOIN collections c ON c.id = x.collection_id JOIN note_tree n ON n.resource_id = x.resource_id \
+            WHERE x.how != 'excluded' AND {ONES} GROUP BY c.id ORDER BY c.name COLLATE NOCASE LIMIT 200"))?,
+        "apps": count(&format!("SELECT {app} AS id, {app} AS name, COUNT(*) AS n FROM note_tree n WHERE {ONES} GROUP BY 1 ORDER BY 3 DESC"))?,
+    }))
+}
+
+/// The notes of the days from one to another.
+pub fn days(st: &Store, from: &str, to: &str) -> Result<Vec<Note>> {
+    rows(
+        st,
+        "WHERE n.day BETWEEN ? AND ? AND n.trashed IS NULL ORDER BY n.day LIMIT 400",
+        &[s(from), s(to)],
+    )
 }
 
 /// What a note is in, from the top down.

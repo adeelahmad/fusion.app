@@ -43,27 +43,31 @@ pub const SCOPE: &str = "fusion.read";
 /// The scope an app asks for to make datasets (ADR-127): create them, add and change examples (which wait for the
 /// owner's review), start, freeze and export versions. The owner sees it when they press Allow.
 pub const DATASETS_SCOPE: &str = "fusion.datasets";
+/// The scope that lets an app do what the owner can (ADR-223): Fusion's named actions, where what is hard to undo waits
+/// for the owner's yes each time. An app may ask for it, and the owner turns it on or off for each app in Settings.
+pub const ACTIONS_SCOPE: &str = "fusion.actions";
 /// Every scope Fusion gives.
-pub const SCOPES: [&str; 2] = [SCOPE, DATASETS_SCOPE];
+pub const SCOPES: [&str; 3] = [SCOPE, DATASETS_SCOPE, ACTIONS_SCOPE];
 
-/// The scopes asked for, as Fusion keeps them: fusion.read always, then fusion.datasets when asked. Err: a scope
+/// The scopes asked for, as Fusion keeps them: fusion.read always, then the others that were asked for. Err: a scope
 /// Fusion doesn't give (OpenID scopes a client adds by habit are left out).
 pub fn scopes_asked(asked: Option<&str>) -> Result<String, String> {
-    let mut datasets = false;
-    for x in asked.unwrap_or("").split(' ').filter(|x| !x.is_empty()) {
-        if x == DATASETS_SCOPE {
-            datasets = true;
-        } else if x != SCOPE && !["openid", "profile", "email", "offline_access"].contains(&x) {
-            return Err(format!(
-                "{x} isn't a scope Fusion gives: fusion.read and fusion.datasets"
-            ));
-        }
+    let asked: Vec<&str> = asked.unwrap_or("").split_whitespace().collect();
+    if let Some(x) = asked.iter().find(|x| {
+        !SCOPES.contains(x) && !["openid", "profile", "email", "offline_access"].contains(x)
+    }) {
+        return Err(format!(
+            "{x} isn't a scope Fusion gives: {}",
+            SCOPES.join(", ")
+        ));
     }
-    Ok(if datasets {
-        format!("{SCOPE} {DATASETS_SCOPE}")
-    } else {
-        SCOPE.to_string()
-    })
+    Ok(with_scopes(|s| s == SCOPE || asked.contains(&s)))
+}
+
+/// The scopes of [`SCOPES`] that `has` says yes to, in their own order.
+fn with_scopes(has: impl Fn(&str) -> bool) -> String {
+    let held: Vec<&str> = SCOPES.into_iter().filter(|s| has(s)).collect();
+    held.join(" ")
 }
 
 /// A scope string holds `scope`.
@@ -675,6 +679,36 @@ impl OAuth {
         })
     }
 
+    /// Let a connection do things in Fusion, or only read again (the owner, in Settings): from its next call on.
+    pub fn let_act(&self, id: &str, on: bool) -> Result<(), String> {
+        let mut s = lock(&self.saved);
+        let g = s
+            .grants
+            .iter_mut()
+            .find(|g| g.id == id)
+            .ok_or("there's no such connection")?;
+        let was = g.scope.clone();
+        g.scope = with_scopes(|s| {
+            if s == ACTIONS_SCOPE {
+                on
+            } else {
+                has_scope(&was, s)
+            }
+        });
+        let name = g.client_name.clone();
+        self.save(&s);
+        drop(s);
+        (self.log)(&format!(
+            "MCP: OAuth: {name} {}",
+            if on {
+                "may do things in Fusion"
+            } else {
+                "may no longer do things in Fusion"
+            }
+        ));
+        Ok(())
+    }
+
     /// End a connection (all of one client's tokens).
     pub fn disconnect(&self, id: &str) -> Result<(), String> {
         let mut s = lock(&self.saved);
@@ -1199,8 +1233,8 @@ fn authorize_page(o: &OAuth, p: &Pending, problem: &str) -> Response {
     };
     let body = format!(
         "<h1>Connect <span class=\"who\">{name}</span> to Fusion?</h1>\
-<p><span class=\"who\">{name}</span> (it returns to <code>{host}</code>) asks to use Fusion's tools, which only \
-read: search and read your recordings, files and people.</p>{datasets}{problem}\
+<p><span class=\"who\">{name}</span> (it returns to <code>{host}</code>) asks to use Fusion's tools, which \
+read: search and read your recordings, files and people.</p>{datasets}{acts}{problem}\
 <div class=\"box\"><p><strong>Allow it in Fusion:</strong> on your computer, open \
 <a href=\"{app}\" target=\"_blank\" rel=\"noopener\">Fusion › Settings › MCP and remote access</a> and press \
 <em>Allow</em>. This page goes on by itself. If it doesn't, press Continue.</p>\
@@ -1222,6 +1256,13 @@ setTimeout(poll,2000)}}).catch(function(){{setTimeout(poll,4000)}})}}setTimeout(
         datasets = if has_scope(&p.scope, DATASETS_SCOPE) {
             "<p>It also asks to <strong>make datasets</strong>: create them, add and change examples, and start, \
 freeze and export versions. Every example it adds or changes waits for your review on the Datasets page.</p>"
+        } else {
+            ""
+        },
+        acts = if has_scope(&p.scope, ACTIONS_SCOPE) {
+            "<p>It also asks to <strong>do things in Fusion for you</strong>, such as adding a to-do, sorting email or \
+filing a document, and to look things up on every page. Deleting, sharing, reaching files on your computer and \
+spending money wait for your yes each time.</p>"
         } else {
             ""
         },

@@ -342,10 +342,10 @@ function RemoteFolder({value, onChange, isDisabled}: {value: Dest; onChange: (d:
     }
   }, [remotes.join('\n')]);
   if (st.data && !st.data.rclone?.path) {
-    return <span className={style({font: 'body-sm', color: 'negative'})}>rclone isn't installed: <Link href="/storage">Storage</Link> installs it.</span>;
+    return <span className={style({font: 'body-sm', color: 'negative'})}>rclone isn't installed: <Link href="/storage/places">Storage</Link> installs it.</span>;
   }
   if (st.data && !remotes.length) {
-    return <span className={style({font: 'body-sm', color: 'negative'})}>No remote is set up yet: add one on <Link href="/storage">Storage</Link> (a folder on a disk will do).</span>;
+    return <span className={style({font: 'body-sm', color: 'negative'})}>No remote is set up yet: add one on <Link href="/storage/places">Storage</Link> (a folder on a disk will do).</span>;
   }
   return (
     <div className={style({display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'end'})}>

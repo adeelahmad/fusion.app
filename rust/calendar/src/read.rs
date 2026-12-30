@@ -43,10 +43,14 @@ pub struct What {
     /// Where to join: a call's address, or the event's own page.
     pub link: Option<String>,
     pub organizer: String,
+    /// Their address.
+    pub asker: String,
     pub guests: Vec<Guest>,
     pub repeats: bool,
     /// Marked as not taking the time up.
     pub free: bool,
+    /// Its reminders, in minutes before it starts.
+    pub remind: Vec<i32>,
 }
 
 /// One time it happens.
@@ -56,6 +60,8 @@ pub struct Time {
     /// Seconds since 1970.
     pub start: i64,
     pub end: i64,
+    /// Which time of an event that repeats this is: when it would have started, had nobody moved it.
+    pub at: i64,
     pub all_day: bool,
     /// The first and last days it's on, here.
     pub first: NaiveDate,
@@ -67,6 +73,8 @@ pub struct Time {
 pub struct Book {
     pub name: String,
     pub times: Vec<Time>,
+    /// Events another service has yet to hear of a change to, and why not ([`crate::items::state`]).
+    pub(crate) waiting: std::collections::HashMap<String, String>,
     /// The longest event, in days, so looking between two days knows how far back to start.
     longest: i64,
 }
@@ -209,7 +217,7 @@ fn guest(e: &calcard::icalendar::ICalendarEntry) -> Guest {
     }
 }
 
-fn what(c: &ICalendarComponent, repeats: bool) -> What {
+fn what(c: &ICalendarComponent, repeats: bool, remind: Vec<i32>) -> What {
     let notes = words(text(c, &ICalendarProperty::Description));
     let place = line(text(c, &ICalendarProperty::Location));
     let named = |p: &ICalendarProperty| {
@@ -243,6 +251,11 @@ fn what(c: &ICalendarComponent, repeats: bool) -> What {
             .map(guest)
             .map(|g| g.name)
             .unwrap_or_default(),
+        asker: c
+            .property(&ICalendarProperty::Organizer)
+            .map(guest)
+            .map(|g| g.email.to_lowercase())
+            .unwrap_or_default(),
         guests: c
             .entries
             .iter()
@@ -252,7 +265,47 @@ fn what(c: &ICalendarComponent, repeats: bool) -> What {
             .collect(),
         repeats,
         free: text(c, &ICalendarProperty::Transp).eq_ignore_ascii_case("TRANSPARENT"),
+        remind,
     }
+}
+
+/// The minutes before an event each of its reminders is.
+fn reminders(all: &ICalendar, c: &ICalendarComponent) -> Vec<i32> {
+    let mut out: Vec<i32> = c
+        .component_ids
+        .iter()
+        .filter_map(|i| all.components.get(*i as usize))
+        .filter(|a| a.component_type == ICalendarComponentType::VAlarm)
+        .filter_map(|a| a.property(&ICalendarProperty::Trigger))
+        .filter(|e| !param(e, "RELATED").eq_ignore_ascii_case("END"))
+        .filter_map(|e| match e.values.first()? {
+            ICalendarValue::Duration(d) => i32::try_from(-d.as_seconds() / 60).ok(),
+            _ => None,
+        })
+        .collect();
+    out.sort_unstable();
+    out.dedup();
+    out
+}
+
+/// Which time of its event one that was moved is.
+fn moved_from(all: &ICalendar, c: &ICalendarComponent, z: Tz) -> Option<i64> {
+    let e = c.property(&ICalendarProperty::RecurrenceId)?;
+    let d = e.values.first()?.as_partial_date_time()?;
+    if !d.has_time() {
+        let day =
+            NaiveDate::from_ymd_opt(i32::from(d.year?), u32::from(d.month?), u32::from(d.day?))?;
+        return Some(zone::start_of(z, day));
+    }
+    let named = param(e, "TZID");
+    let zone = all
+        .timezones()
+        .filter_map(ICalendarComponent::timezone)
+        .find(|(n, _)| *n == named)
+        .map(|(_, z)| z)
+        .or_else(|| crate::text::zone_named(&named).map(AnyTz::Tz))
+        .unwrap_or(AnyTz::Tz(z));
+    Some(d.to_date_time_with_tz(zone)?.timestamp())
 }
 
 fn cancelled(c: &ICalendarComponent) -> bool {
@@ -358,7 +411,7 @@ impl Reading<'_> {
         // (a day has no time zone: worked out where no midnight is ever skipped)
         let zone = if days { Tz::UTC } else { self.z };
         let got = part.expand_dates(AnyTz::Tz(zone), limit);
-        let mut said: BTreeMap<u32, Arc<What>> = BTreeMap::new();
+        let mut said: BTreeMap<u32, (Arc<What>, Option<i64>)> = BTreeMap::new();
         for e in got.events {
             let Some(c) = which.get(&e.comp_id).filter(|c| !cancelled(c)) else {
                 continue;
@@ -387,6 +440,7 @@ impl Reading<'_> {
                     what: Arc::default(),
                     start: zone::start_of(self.z, first),
                     end: zone::start_of(self.z, zone::plus(last, 1)),
+                    at: zone::start_of(self.z, first),
                     all_day: true,
                     first,
                     last,
@@ -404,16 +458,23 @@ impl Reading<'_> {
                     what: Arc::default(),
                     start,
                     end,
+                    at: start,
                     all_day: false,
                     first,
                     last,
                 }
             };
-            let what = said
+            let (what, from) = said
                 .entry(e.comp_id)
-                .or_insert_with(|| Arc::new(what(c, repeats)))
+                .or_insert_with(|| {
+                    (
+                        Arc::new(what(c, repeats, reminders(self.all, c))),
+                        moved_from(self.all, c, self.z),
+                    )
+                })
                 .clone();
-            self.out.push(Time { what, ..time });
+            let at = from.unwrap_or(time.at);
+            self.out.push(Time { what, at, ..time });
         }
     }
 }

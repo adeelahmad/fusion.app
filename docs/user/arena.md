@@ -4,7 +4,7 @@ Benchmarks tell you which model is best on someone else's questions. The arena t
 Fusion asks several models the same thing, you judge their answers without knowing who wrote which, and your picks
 rank them. Every pick is also a training row, so judging models and making a dataset are the same work.
 
-The models come from **Settings › AI** (local by default) and the endpoints in **Settings › Ask › Models**. Local and
+The models come from **Settings › AI** (local by default) and the endpoints in **Settings › Search and chats › Models**. Local and
 remote models can be compared side by side. Every call is priced in **AI spend** and held to your budgets. For the
 models Fusion runs on its own (speech, faces, pictures, sounds), see [The models Fusion uses](../models.md).
 

@@ -1,0 +1,28 @@
+[package]
+name = "fusion-dav"
+version = "0.1.0"
+license = "MIT"
+edition = "2024"
+rust-version = "1.97"
+publish = false
+description = "Calendars and address books kept elsewhere (ADR-202): CalDAV and CardDAV spoken to iCloud, Google, Fastmail, Nextcloud and any other server, and the one list of accounts both use"
+
+[dependencies]
+# the accounts' passwords, and signing in with Google
+fusion-signin = { path = "../signin" }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
+sha2 = "0.10"
+# (MIT or Apache-2.0; all in the binary already)
+ureq = { version = "3", features = ["platform-verifier"] }
+url = "2"
+base64 = "0.22"
+quick-xml = "0.42"
+
+[dev-dependencies]
+tempfile = "3"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+
+[workspace]

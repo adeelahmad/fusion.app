@@ -77,10 +77,11 @@ impl ReadText {
                                                    with ocrs)"},
                         "scripts": {"type": "string", "default": "auto", "title": "Scripts",
                                     "description": "Besides Latin letters, the scripts lines are also read in (ocrs only): \
-                                                    auto (Arabic script, such as Urdu, and the script of the file's \
-                                                    language), latin (Latin only), all, or names separated by commas: \
-                                                    arabic, devanagari, cyrillic, greek, korean, thai, tamil, telugu, \
-                                                    chinese. Each is a model of 8 to 17 MB, downloaded once."}
+                                                    auto (Arabic script, such as Urdu, the script of the file's \
+                                                    language, and Gurmukhi Punjabi where a few lines tried have \
+                                                    it), latin (Latin only), all, or names separated by commas: \
+                                                    arabic, gurmukhi, devanagari, cyrillic, greek, korean, thai, \
+                                                    tamil, telugu, chinese. Each is a model of 8 to 22 MB, downloaded once."}
                     }
                 })),
         }
@@ -126,7 +127,7 @@ pub fn scripts_dir(env: &StepEnv) -> Option<PathBuf> {
 
 /// The scripts a step's `scripts` parameter asks for, with the resource's language (its `language` fact, a
 /// BCP-47 tag) for `auto`.
-pub fn wanted_scripts(ctx: &StepCtx<'_>) -> Vec<&'static scripts::Script> {
+pub fn wanted_scripts(ctx: &StepCtx<'_>) -> Vec<scripts::Wanted> {
     let param = ctx
         .params
         .get("scripts")

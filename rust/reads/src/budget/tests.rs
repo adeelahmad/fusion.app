@@ -206,7 +206,7 @@ fn the_mirror_goes_first_least_recently_used_and_never_what_is_in_use() {
     let kept = w.home.join("remote_cache/r/kept.wav");
     file(&old, 4 * MB, 3 * HOUR);
     file(&kept, 4 * MB, 4 * HOUR);
-    file(&mid, 4 * MB, 2 * HOUR);
+    file(&mid, 4 * MB, HOUR * 2);
     file(&now, 4 * MB, Duration::from_secs(5));
     w.limit(12, json!({}));
     let room =
@@ -229,7 +229,7 @@ fn derived_files_move_to_the_store_and_come_back_when_read() {
     let b = w.derived('b', "b.jpg");
     let pinned = w.derived('c', "c.jpg");
     file(&a, 4 * MB, 3 * HOUR);
-    file(&b, 4 * MB, 2 * HOUR);
+    file(&b, 4 * MB, HOUR * 2);
     file(&pinned, 4 * MB, 5 * HOUR);
     let key: String = std::iter::repeat_n('c', 64).collect();
     w.limit(9, json!({"pinned": [key]}));
@@ -374,7 +374,7 @@ fn pinning_keeps_a_folder_here_and_brings_it_back() {
     let model = w.home.join("tune/speech/models/old/model.bin");
     let other = w.home.join("tune/speech/models/other/model.bin");
     file(&model, 3 * MB, 4 * HOUR);
-    file(&other, 3 * MB, 2 * HOUR);
+    file(&other, 3 * MB, HOUR * 2);
     w.limit(4, json!({}));
     make_room(&w.ctx(), 0, &[]).unwrap_or_else(|e| panic!("{e:?}"));
     assert!(!model.exists() && other.is_file());
@@ -624,4 +624,139 @@ fn the_total_limit_drops_the_mirror_too_and_a_copy_in_use_stays() {
     let r = make_room(&c, MB, &[]).unwrap_or_else(|e| panic!("{e:?}"));
     assert_eq!((r.dropped, r.freed / MB), (1, 2));
     assert!(!old.exists() && new.exists() && w.home.join("added/mine.wav").exists());
+}
+
+// --------------------------------------------------------------------------- features (ADR-213)
+
+use super::features as F;
+
+fn owned(at: &str) -> (&'static str, F::Kind) {
+    F::owner(at)
+}
+
+#[test]
+fn every_file_is_one_features_and_what_is_yours_is_never_deletable() {
+    use F::Kind::{Downloads, Kept, Made};
+    for (at, id, kind) in [
+        ("models/music-codec.onnx", "music", Downloads),
+        (
+            "models/face_recognition_sface_2021dec.onnx",
+            "faces",
+            Downloads,
+        ),
+        ("models/face_landmarker.task", "bodies", Downloads),
+        ("models/ocr-scripts/arabic/rec.onnx", "ocr", Downloads),
+        ("models/fastembed/x/model.onnx", "meaning", Downloads),
+        ("cache/models/whisper/ggml.bin", "recordings", Downloads),
+        (
+            "cache/models--csukuangfj--kokoro-int8/a",
+            "speak",
+            Downloads,
+        ),
+        (
+            "cache/models--csukuangfj--sherpa-onnx-nemo-parakeet-tdt/a",
+            "recordings",
+            Downloads,
+        ),
+        ("cache/models--someone--else/a", "system", Kept),
+        ("cache/chat/model.gguf", "ai", Downloads),
+        ("cache/gallery/12/small.jpg", "photos", Made),
+        ("lancedb/vectors.db-wal", "meaning", Made),
+        ("lancedb/folders.db", "meaning", Kept),
+        ("mail/a/1.eml", "email", Kept),
+        ("inbox/call.wav", "recordings", Kept),
+        ("whisper.cpp/models/ggml-large-v3.bin", "recordings", Kept),
+        ("added/letter.pdf", "files", Kept),
+        ("derived/ab/1.jpg", "made", Kept),
+        ("remote_cache/drive/a.mp3", "stores", Made),
+        ("before-updates/1/pytts.db", "copies", Kept),
+        ("pytts.db", "library", Kept),
+        ("flows.db-wal", "library", Kept),
+        ("cache/web/1", "working", Made),
+        ("cache/flows/1/a.wav", "working", Kept),
+        ("storage.json", "system", Kept),
+        ("a folder of theirs/x.db", "system", Kept),
+    ] {
+        assert_eq!(owned(at), (id, kind), "{at}");
+    }
+    let ids: HashSet<&str> = F::FEATURES.iter().map(|f| f.id).collect();
+    assert_eq!(ids.len(), F::FEATURES.len());
+    for f in F::FEATURES {
+        assert!(!f.name.is_empty() && !f.about.is_empty(), "{}", f.id);
+        assert_eq!(f.switch == F::Switch::None, f.off.is_empty(), "{}", f.id);
+    }
+}
+
+#[test]
+fn a_features_size_and_what_removing_it_leaves() {
+    let w = World::new("features");
+    let c = w.ctx();
+    let h = &w.home;
+    file(&h.join("models/music-codec.onnx"), 3 * MB, HOUR);
+    file(&h.join("models/clip-text.onnx"), MB, HOUR);
+    file(&h.join("cache/gallery/1/a.jpg"), MB, HOUR);
+    file(&h.join("cache/web/old"), MB, HOUR * 2);
+    file(&h.join("cache/web/now"), MB, Duration::ZERO);
+    file(&h.join("mail/a/1.eml"), 2 * MB, HOUR);
+    let of = |id: &str| F::taken(&c).get(id).copied().unwrap_or_default();
+    assert_eq!(of("music"), [3 * MB, 0, 0]);
+    assert_eq!(of("photos"), [0, MB, 0]);
+    assert_eq!(of("email"), [0, 0, 2 * MB]);
+    // the features together are everything Fusion takes
+    let all: u64 = F::taken(&c).values().flatten().sum();
+    assert_eq!(all, whole::used(&c));
+
+    let gone = F::remove_downloads(&c, "music").unwrap_or_else(|e| panic!("{e:?}"));
+    assert_eq!((gone.files, gone.bytes, gone.left), (1, 3 * MB, 0));
+    assert_eq!(of("music"), [0, 0, 0]);
+    assert!(h.join("models/clip-text.onnx").is_file());
+    // what's the person's isn't deletable here
+    assert!(F::remove_downloads(&c, "email").is_err());
+    let st = fusion_catalogue::Store::new(&h.join("pytts.db").to_string_lossy())
+        .and_then(fusion_catalogue::Store::open)
+        .unwrap_or_else(|e| panic!("{e:?}"));
+    let e = F::remove_made(&c, &st, "email").err().map(|e| e.message);
+    assert!(e.is_some_and(|e| e.contains("yours")));
+    assert!(h.join("mail/a/1.eml").is_file());
+    // small copies go, and the folders they were alone in; a working copy in use stays
+    F::remove_made(&c, &st, "photos").unwrap_or_else(|e| panic!("{e:?}"));
+    assert!(!h.join("cache/gallery").exists());
+    let gone = F::remove_made(&c, &st, "working").unwrap_or_else(|e| panic!("{e:?}"));
+    assert_eq!(gone.files, 1);
+    assert!(h.join("cache/web/now").is_file() && !h.join("cache/web/old").exists());
+    assert!(F::remove_downloads(&c, "nothing").is_err());
+}
+
+#[test]
+fn off_is_kept_and_says_what_to_do() {
+    let w = World::new("off");
+    let h = &w.home;
+    assert!(!F::is_off(h, "music") && F::step_off(h, "make.music").is_none());
+    F::turn(h, "music", false).unwrap_or_else(|e| panic!("{e:?}"));
+    F::turn(h, "bodies", false).unwrap_or_else(|e| panic!("{e:?}"));
+    F::turn(h, "writing", false).unwrap_or_else(|e| panic!("{e:?}"));
+    let said = F::step_off(h, "make.music").unwrap_or_default();
+    assert!(
+        said.contains("Music from words is off") && said.contains("Storage"),
+        "{said}"
+    );
+    assert!(F::step_off(h, "image.pose3d").is_some() && F::step_off(h, "decide.yes_no").is_some());
+    assert!(F::step_off(h, "make.speech").is_none());
+    assert!(F::request_off(h, "POST", "/api/write").is_some());
+    assert!(F::request_off(h, "GET", "/api/write").is_none());
+    let cache = h.join("cache");
+    let to = |p: &str| F::download_off(h, &cache, &h.join(p)).is_some();
+    assert!(to("models/music-codec.onnx") && !to("models/clip-text.onnx") && !to("cache/chat/m"));
+    // the ones with a switch of their own, or none, aren't set here
+    assert!(F::turn(h, "faces", false).is_err() && F::turn(h, "library", false).is_err());
+    F::turn(h, "music", true).unwrap_or_else(|e| panic!("{e:?}"));
+    assert!(F::step_off(h, "make.music").is_none());
+    // a file from a newer Fusion turns nothing else off
+    std::fs::write(
+        h.join(F::OFF_FILE),
+        r#"{"off": ["later", "library", "ocr"]}"#,
+    )
+    .unwrap_or_else(|e| panic!("{e}"));
+    std::thread::sleep(Duration::from_millis(2100));
+    assert_eq!(F::off(h).into_iter().collect::<Vec<_>>(), ["ocr"]);
 }

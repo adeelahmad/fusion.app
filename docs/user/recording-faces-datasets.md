@@ -1,7 +1,7 @@
-# A recording's Faces and Datasets tabs
+# A recording's Faces, Objects and Datasets tabs
 
-A recording's page has two tabs, in the panels beside the transcript (pick them from **More**, or open the page with
-`?tab=faces` or `?tab=datasets`).
+A recording's page has three tabs, in the panels beside the transcript (pick them from **More**, or open the page with
+`?tab=faces`, `?tab=objects` or `?tab=datasets`).
 
 ## Faces
 
@@ -12,6 +12,24 @@ Who was seen in the recording, and when:
 - Each face's picture and the time it was seen; click one to play from there.
 - With no faces, the tab says whether face recognition is off (turn it on in Faces) or the video hasn't been looked
   at yet. Faces are found on a video's keyframes while recognition is on (see [Faces](faces.md)).
+
+## Objects
+
+What was found in a video or a picture: people, dogs, cars, cups, laptops and other everyday things.
+
+- **In a video**, one card for each kind of thing, with the moments it's seen. Each moment shows the picture with a box
+  around the thing. Press one to play from there. A video is looked at on its key moments, about every 10 seconds and at
+  each change of scene, so something seen for a second in between can be missed.
+- **In a picture**, the picture with a box around everything found. **Show where** keeps only one kind of thing. A
+  picture's page has this under **Objects**, and so does the details card beside your search results.
+- **What else has it** lists the other pictures and videos with the same thing, newest first. A video opens at the
+  first moment it's seen.
+- Things you looked for by words with the **Find in picture** step are listed too.
+
+New pictures and videos are looked at by themselves (see [Pictures and video](../nodes/pictures.md)). For an older one,
+press **Look at this picture** or **Look at this video**. It's done on your computer; the first time, the models
+download. A person is only ever "person" here: who they are is on the Faces tab. A recording with sound only has no
+objects.
 
 ## Datasets
 
@@ -29,6 +47,11 @@ Every dataset with a row made from this recording, and the rows themselves:
 ## For agents
 
 - `GET /api/files/{id}/people`: the faces (`t`, `person` or lookalike `group`, `image`, `id`) and named voices.
+- `GET /api/resources/{id}/objects` (`id`: `x12`, or `m34` for a recording): `looked` (false when nobody has looked yet),
+  `objects`, each with its `label`, `most` (at one moment), `moments`, `confidence` and `at` (`t0` in seconds, `page`,
+  `frame`, `boxes` as fractions `[x, y, w, h]`), and `frames`, the pictures the boxes are on.
+- `GET /api/resources/objects?label=dog` (`not`: a file to leave out; `limit`: 24, at most 200): the files that have it,
+  newest first, with `total`. The label is the whole name: `car` doesn't find `carrot`.
 - `GET /api/resources/{id}/datasets` (`id`: `m<id>` for a recording, `x<id>` or the number for any other resource;
   `limit`: rows per dataset, default 50, at most 500): `resource`, `recording`, `related` (each resource looked at:
   `this`, `part` or `made`, with its kind and name) and `datasets`, each with `href`, `rows_total`, `versions`

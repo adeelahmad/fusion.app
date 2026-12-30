@@ -60,7 +60,7 @@ export function ClassControl({fileId, tick, onChanged, onJob}: {fileId: number; 
         onJob(r.job);
         ToastQueue.info('Not music after all: transcribing it now.', {timeout: 5000});
       } else if (r.class === 'music') {
-        ToastQueue.positive('Moved to Music: it’s left out of the library, people and the graph. Library › Music lists it.',
+        ToastQueue.positive('Moved to Music: it’s left out of the library, people and the graph. Docs › Music lists it.',
           {timeout: 6000});
       } else {
         ToastQueue.positive(`Marked ${CLASS_LABEL[r.class].toLowerCase()}`, {timeout: 3000});

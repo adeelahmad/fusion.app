@@ -1,0 +1,1 @@
+- Fusion reads Punjabi in Gurmukhi off pictures, scans and videos, by itself, on your computer (22 MB, downloaded once), and search finds it. Lines in Hindi and other scripts also come out whole and in order more often. Files read before keep their old text until the step is replayed (docs/nodes/pictures.md).

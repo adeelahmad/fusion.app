@@ -23,7 +23,7 @@ Studio) or a remote provider you pick.
 
 <!-- models:start (rust/tools/models_doc.py writes this part) -->
 
-80 models in the registry. Downloaded ones add up to about 10.8 GB if every step is used; most people only ever fetch a few of them.
+85 models in the registry. Downloaded ones add up to about 11.1 GB if every step is used; most people only ever fetch a few of them.
 
 ### 🎙️ Speech, voices and sound
 
@@ -74,6 +74,7 @@ Studio) or a remote provider you pick.
 | Model | What Fusion uses it for | Size | When it is fetched | Licence |
 |---|---|---|---|---|
 | [`clip-vision`](https://huggingface.co/Xenova/clip-vit-base-patch32/resolve/6b7c523703ae26e39be4b03774966f8571c7f523/onnx/vision_model_quantized.onnx) | what a picture shows, for search by words and its tags (CLIP's picture half) | 89 MB | First picture or video frame indexed (the `pictures` workflow) | [MIT (OpenAI's CLIP ViT-B/32, Xenova's ONNX export, quantized)](https://huggingface.co/openai/clip-vit-base-patch32) |
+| [`siglip2-vision`](https://huggingface.co/onnx-community/siglip2-base-patch16-224-ONNX/resolve/dedd1e35000301332db9d8d769b3c0f9d5af72ad/onnx/vision_model_quantized.onnx) | a second look at what people are doing and where they are (SigLIP 2's picture half) | 95 MB | First picture that seems to show people doing something, or a kind of place | [Apache-2.0 (Google's SigLIP 2, onnx-community's ONNX export, quantized)](https://huggingface.co/google/siglip2-base-patch16-224) |
 | [`clip-text`](https://huggingface.co/Xenova/clip-vit-base-patch32/resolve/6b7c523703ae26e39be4b03774966f8571c7f523/onnx/text_model_quantized.onnx) | search words and tags as CLIP reads them (CLIP's text half) | 65 MB | First picture search by words | [MIT (OpenAI's CLIP ViT-B/32, Xenova's ONNX export, quantized)](https://huggingface.co/openai/clip-vit-base-patch32) |
 | [`clip-tokenizer`](https://huggingface.co/Xenova/clip-vit-base-patch32/resolve/6b7c523703ae26e39be4b03774966f8571c7f523/tokenizer.json) | CLIP's word list | 2.2 MB | With CLIP | [MIT (OpenAI's CLIP ViT-B/32, Xenova's ONNX export, quantized)](https://huggingface.co/openai/clip-vit-base-patch32) |
 | [`real-esrgan-x2`](https://huggingface.co/facefusion/models-3.0.0/resolve/728b9659bd9691bf32cbf7f61af478d94b7ba81e/real_esrgan_x2.onnx) | making pictures and video frames twice as large and sharper (image.upscale) | 70 MB | First `image.upscale` at 2× | [BSD-3-Clause (Real-ESRGAN x2plus by Xintao Wang et al., FaceFusion's ONNX export)](https://github.com/xinntao/Real-ESRGAN/blob/master/LICENSE) |
@@ -119,6 +120,10 @@ Studio) or a remote provider you pick.
 | `minilm-multilingual` | search by meaning (local embeddings) | pinned in its code | First search by meaning, when no AI embeddings are set | [Apache-2.0](https://huggingface.co/Qdrant/paraphrase-multilingual-MiniLM-L12-v2-onnx-Q) |
 | [`mp-sentiment`](https://huggingface.co/litert-community/MediaPipe-TextClassifier-MobileBERT/resolve/ed51b3985b8cfe3b16e0c70d0c706a0f04bc15d4/bert_classifier.tflite) | whether English text is positive or negative (text.sentiment, when picked) | 26 MB | First `text.sentiment` with MobileBERT | [Apache-2.0 (Google's MobileBERT)](https://huggingface.co/litert-community/MediaPipe-TextClassifier-MobileBERT) |
 | [`mp-laya`](https://huggingface.co/litert-community/MediaPipe-DecisionMaker-Laya/resolve/415ff3eb5db8a0f75e6bfb1693e5f3153ad7adce/laya_s256.task) | a choice, a yes or no or a score about a text, in many languages (decide.choice, decide.yes_no, decide.score) | 678 MB | First `decide.choice`, `decide.yes_no` or `decide.score` on a text | [Apache-2.0 (Convai Innovations' Laya, converted by Google)](https://huggingface.co/litert-community/MediaPipe-DecisionMaker-Laya) |
+| [`names-english`](https://huggingface.co/Xenova/bert-base-NER/resolve/8e892123e8b7c2c0c2bd1dcb598b7d244c4e53aa/onnx/model_quantized.onnx) | which words of an English text are names, and of what (the graph) | 109 MB | First English text or recording in the graph | [MIT (David Lim's bert-base-NER, Xenova's ONNX export, quantized)](https://huggingface.co/dslim/bert-base-NER) |
+| [`names-english-words`](https://huggingface.co/Xenova/bert-base-NER/resolve/8e892123e8b7c2c0c2bd1dcb598b7d244c4e53aa/tokenizer.json) | the English names model's word list | 669 KB | With it | [MIT (David Lim's bert-base-NER, Xenova's ONNX export, quantized)](https://huggingface.co/dslim/bert-base-NER) |
+| [`names-many`](https://huggingface.co/Xenova/distilbert-base-multilingual-cased-ner-hrl/resolve/c2a4dbf593c57f47004c5bc2d3770d311aee9c43/onnx/model_quantized.onnx) | which words of a German, French, Spanish, Italian, Portuguese, Dutch, Latvian, Turkish, Arabic or Chinese text are names (the graph) | 135 MB | First text or recording in another language in the graph | [AFL-3.0 (Davlan's multilingual NER, Xenova's ONNX export, quantized)](https://huggingface.co/Davlan/distilbert-base-multilingual-cased-ner-hrl) |
+| [`names-many-words`](https://huggingface.co/Xenova/distilbert-base-multilingual-cased-ner-hrl/resolve/c2a4dbf593c57f47004c5bc2d3770d311aee9c43/tokenizer.json) | the other languages' names model's word list | 2.9 MB | With it | [AFL-3.0 (Davlan's multilingual NER, Xenova's ONNX export, quantized)](https://huggingface.co/Davlan/distilbert-base-multilingual-cased-ner-hrl) |
 | [`mp-proofread`](https://huggingface.co/litert-community/MediaPipe-TextProofreader-200M/resolve/7f5d1124f2adc535113f671268eca8c5b65df77e/proofread_quant_200m.litertlm) | spelling and grammar put right, English (text.proofread) | 118 MB | First `text.proofread` | [Gemma Terms of Use (Google)](https://ai.google.dev/gemma/terms) |
 | [`mp-summarise`](https://huggingface.co/litert-community/MediaPipe-TextSummarizer-200M/resolve/e59af6de5d4753422ce706280d0371fdc223b1ba/summarization_quant_200m_2modes.litertlm) | a text in one line or in key points (text.summarise) | 118 MB | First `text.summarise` | [Gemma Terms of Use (Google)](https://ai.google.dev/gemma/terms) |
 
@@ -188,11 +193,12 @@ into `<home>/models/docling`, each pinned by size and SHA-256 (`rust/layout/src/
 
 ## Text on pictures and scans
 
-ocrs (12 MB) finds the lines and reads Latin letters. Each other script has a model of its own, downloaded the first time it's
-needed into `<home>/models/ocr-scripts`, pinned by revision, size and SHA-256 (`rust/vision/src/scripts.rs`).
+PaddleOCR's PP-OCRv6 small finder and reader (31 MB) find the lines and read Latin letters, on pages, screens, signs and
+photos. They're downloaded the first time into `<home>/models/ocr` (`rust/vision/src/models.rs`). Each other script has a model of its own, downloaded the first time it's needed into `<home>/models/ocr-scripts`, pinned by revision, size and SHA-256 (`rust/vision/src/scripts.rs`).
 
 | Model | For | Size | Licence |
 |---|---|---|---|
+| [PP-OCRv6 small](https://huggingface.co/PaddlePaddle/PP-OCRv6_small_rec_onnx) (PaddleOCR), a finder and a reader | Finding lines, and Latin letters | 31 MB | Apache-2.0 |
 | [PP-OCRv5 mobile recognisers](https://huggingface.co/PaddlePaddle) (PaddleOCR) | Arabic script, Devanagari, Cyrillic, Greek, Korean, Thai, Tamil, Telugu, Chinese and Japanese | 8 to 17 MB each | Apache-2.0 |
 | [Indic Tiny OCR](https://huggingface.co/sulabhkatiyar/indic-tiny-ocr) (Sulabh Katiyar, made from PP-OCRv5) | Punjabi in Gurmukhi | 22 MB | Apache-2.0 |
 
@@ -280,5 +286,28 @@ makes: CLIP's of a face, or the voiceprint's. A guess less sure than its line be
 What a face or a voice looks and sounds like isn't who someone is or what they feel. The datasets call people men or women and
 nothing else, so the guesses do too; answer **Something else** to say otherwise.
 
-What people are doing and the kind of place come from CLIP with no training: on 2,400 photos of 15 actions, 78% of what it
-said was right, and it said something about 42% of them.
+## Doing, places, names and signs: how often they're right
+
+Each was measured on open files nobody tuned it on. "Right" is how many of the things Fusion says are so; "finds" is how much of
+what's there it says. Where a model can't be sure, Fusion says nothing rather than guess.
+
+| What | Measured on | Before | Now |
+|---|---|---|---|
+| What people are doing | 600 photos of 15 everyday activities | 74% right, finds 26% | **87% right**, finds 20% |
+| Kind of place | 600 photos of 365 kinds of place | 66% right, finds 17% | **81% right**, finds 10% |
+| Names in articles, English | Few-NERD, 2,000 sentences | 82% right, finds 86% | **91% right**, finds 84% |
+| Names in messy posts, English | WNUT 2017 | 46% right, finds 64% | **74% right**, finds 54% |
+| Names in German, Spanish, French | WikiANN | 46%, 93%, 95% right | **94%, 98%, 98% right**, finds 76%, 66%, 73% (91%, 78%, 77% before) |
+| English words on street photos | TextOCR, 100 photos, words of 3 letters or more | 56% right, finds 59% | **88% right**, finds 76% |
+
+- **What people are doing, and where:** CLIP and SigLIP 2 each look, and the two together have to be sure. An action is kept only where
+  the object model sees a person. Most photos get neither. The labels these photos came with are strict (a cafe called a restaurant counts as
+  wrong), so in use it's right a little more often.
+- **Names:** rules pick out what may be a name, as before, and a small model reads the line and says whether it's one, and of what: a person, a place
+  or an organization. One reads English; another reads Arabic, German, Spanish, French, Italian, Latvian, Dutch, Portuguese, Turkish and
+  Chinese, and helps with languages neither was taught, such as Roman Urdu. Some of what counts as wrong in messy posts are names the
+  people who made the test missed.
+- **Signs:** see [Text on pictures and scans](#text-on-pictures-and-scans). On a photo, a word is kept only when the reader is sure of every letter.
+
+**Look at older files** on To review looks again at what you had. Names are read again by themselves, once; those you confirmed or
+corrected stay as they are.

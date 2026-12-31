@@ -7,6 +7,7 @@
 //!   about (they are never one person).
 //! - **Answers** (same, not the same, skip; undo) are kept in the catalogue (`same_pairs`, `same_labels`), and put
 //!   in a dataset of the owner's (`same-faces`, `same-voices`, `same-pictures`) as kept rows, split by anchor.
+//!   What the person says about voices and faces on Review and in the games counts too ([`take_in`]).
 //! - **Training** makes a linear adapter on the model's own prints ([`crate::train`], as for search by meaning), with
 //!   the names the owner gave as free labels (weight 0.3), judged on answers it never saw ([`crate::eval`]).
 //! - **Using it** ([`view`]) makes faces, voices and pictures compare their prints through it
@@ -17,6 +18,7 @@
 //! kind of picture.
 
 pub mod api;
+mod confirmed;
 pub mod view;
 
 use std::collections::{HashMap, HashSet};
@@ -27,6 +29,8 @@ use fusion_catalogue::sql::Row;
 use fusion_config::{PyError, Result};
 use pycompat::Py;
 use serde_json::{Value, json};
+
+pub use confirmed::take_in;
 
 use crate::eval;
 use crate::schema;
@@ -668,6 +672,7 @@ pub fn answer(st: &Store, id: i64, a: Option<Answer>, via: &str) -> Result<Kind>
 
 /// How many pairs and answers a kind has.
 pub fn counts(st: &Store, kind: Kind) -> Result<Value> {
+    take_in(st, kind)?;
     if !here(st)? {
         return Ok(json!({"pairs": 0, "waiting": 0, "same": 0, "not_same": 0, "skipped": 0}));
     }
@@ -700,6 +705,7 @@ pub struct Answered {
 
 /// The owner's answers for a kind (skips left out), oldest first.
 pub fn answered(st: &Store, kind: Kind) -> Result<Vec<Answered>> {
+    take_in(st, kind)?;
     if !here(st)? {
         return Ok(Vec::new());
     }

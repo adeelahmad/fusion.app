@@ -2,6 +2,7 @@
 
 - a new note is written, kept as a Markdown file and found by its name and its words; a page is made inside it by "/";
 - one left empty is gone; two windows on one note both keep what was written in them;
+- what's typed is never lost: straight after New note or Today, in a window closed at once, while Fusion doesn't answer;
 - a template, today's note, a star, an icon, a move by the dialog and by dragging; the tree says so;
 - an older version is read and put back;
 - a note whose words are only in its file (as one brought from another app) opens to be written in, with its table,
@@ -136,6 +137,39 @@ def browser(app, site, work):
         until("the empty one goes", lambda: api("GET", f"/api/my-notes/{empty}")[0], lambda s: s == 404, 10)
         check(api("GET", f"/api/my-notes/{empty}")[0] == 404, "a new note left empty is gone")
 
+        # nothing typed is lost: no click first, a window closed at once, Fusion not answering
+        words_of = lambda r: api("GET", f"/api/my-notes/{r}/markdown")[1].get("markdown") or ""
+        page.get_by_role("button", name="New note").first.click()
+        page.wait_for_url(re.compile(r"/notes/x\d+$"))
+        ready(page)
+        page.keyboard.type("Shed key")
+        page.keyboard.press("Enter")
+        page.keyboard.type("Under the blue pot.")
+        saved(page)
+        shed = page.url.rsplit("/", 1)[1]
+        until("it's kept", lambda: words_of(shed), lambda t: "blue pot" in t, 10)
+        check("blue pot" in words_of(shed) and "Shed key" in tree(app), "a new note takes what's typed without a click")
+        gone = ctx.new_page()
+        gone.goto(f"{site}/notes/{shed}")
+        ready(gone)
+        last(gone)
+        gone.keyboard.press("End")
+        gone.keyboard.type(" Spare at Nora's.")
+        gone.close(run_before_unload=False)
+        until("the last words are kept", lambda: words_of(shed), lambda t: "Spare at Nora" in t, 10)
+        check("Spare at Nora" in words_of(shed), "a window closed right after typing keeps the last words")
+        page.goto(f"{site}/notes/{shed}")
+        ready(page)
+        page.route("**/api/pages/**", lambda r: r.abort() if r.request.method == "PUT" else r.continue_())
+        last(page)
+        page.keyboard.press("End")
+        page.keyboard.type(" Oil the lock.")
+        page.get_by_text(re.compile("Couldn.t save")).first.wait_for(timeout=15000)
+        page.unroute("**/api/pages/**")
+        until("it's tried again by itself", lambda: words_of(shed), lambda t: "Oil the lock" in t, 40)
+        check("Oil the lock" in words_of(shed), "words written while Fusion didn't answer are kept once it does")
+        api("DELETE", f"/api/my-notes/{shed}")
+
         # two windows
         two = ctx.new_page()
         for w in (page, two):
@@ -170,6 +204,11 @@ def browser(app, site, work):
         page.wait_for_url(re.compile(r"/notes/x\d+$"))
         ready(page)
         day = page.url.rsplit("/", 1)[1]
+        page.wait_for_timeout(300)
+        page.keyboard.type("Rang the ferry office.")
+        saved(page)
+        until("it's in today's note", lambda: words_of(day), lambda t: "ferry office" in t, 10)
+        check("ferry office" in words_of(day), "today's note takes what's typed without a click")
         page.goto(f"{site}/notes")
         page.get_by_role("button", name="Today", exact=True).click()
         page.wait_for_url(re.compile(r"/notes/x\d+$"))
@@ -295,6 +334,17 @@ def browser(app, site, work):
         shot("11-phone-note")
         wide = page.evaluate("document.documentElement.scrollWidth")
         check(wide <= 390, f"a note fits a phone ({wide})")
+
+        # hundreds of notes: the list draws a few at a time, and the open note is among them
+        for i in range(300):
+            ref = api("POST", "/api/my-notes", {"title": f"Log {i}", "text": "Rope and sail."})[1]["ref"]
+        page.set_viewport_size({"width": 1280, "height": 860})
+        page.goto(site + f"/notes/{ref}")
+        page.wait_for_selector(".fu-notetree .fu-noterow[data-current]")
+        rows = page.locator(".fu-notetree .fu-noterow").count()
+        check(rows < 120 and "Log 299" in page.locator(".fu-noterow[data-current]").first.inner_text(), f"300 more notes draw a few rows ({rows}), the open one too")
+        page.locator(".fu-treemore").scroll_into_view_if_needed()
+        until("scrolling brings more", lambda: page.locator(".fu-notetree .fu-noterow").count(), lambda n: n > rows, 10)
 
         check(not errors, f"no errors on the pages ({errors[:4]})")
         check(not outside, f"nothing outside was asked ({outside[:4]})")

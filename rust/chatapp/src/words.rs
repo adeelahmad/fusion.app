@@ -33,7 +33,13 @@ pub fn with_sources(answer: &str, sources: Option<&Value>) -> String {
                 .filter_map(|s| {
                     let id = s.get("id")?.as_i64()?;
                     let name = s.get("name").and_then(Value::as_str).unwrap_or("").trim();
-                    Some(format!("- #{id} {name}").trim_end().to_string())
+                    // (an earlier chat is no file to look up by its number)
+                    let of = match s["kind"].as_str() {
+                        Some("document") => "x",
+                        Some("conversation") => return None,
+                        _ => "#",
+                    };
+                    Some(format!("- {of}{id} {name}").trim_end().to_string())
                 })
                 .collect()
         })
@@ -72,7 +78,9 @@ pub fn search_html(v: &Value, words: &str) -> String {
     } else {
         "recording"
     };
-    let mut out = if total > shown {
+    let mut out = if v["any"] == true {
+        format!("No {one} has every word of {quoted}. The closest:")
+    } else if total > shown {
         format!("{total} {one}s match {quoted}; the first {shown}:")
     } else if total == 1 {
         format!("1 {one} matches {quoted}:")
@@ -252,10 +260,10 @@ mod tests {
 
     #[test]
     fn sources_follow_the_answer() {
-        let s = json!([{"id": 5, "name": "2023-11-11 Budget review.wav"}, {"id": 7}]);
+        let s = json!([{"id": 5, "name": "2023-11-11 Budget review.wav"}, {"id": 7}, {"kind": "document", "id": 14, "name": "Lease"}]);
         assert_eq!(
             with_sources("It was [#5 @ 00:00:02].", Some(&s)),
-            "It was [#5 @ 00:00:02].\n\n**Sources**\n- #5 2023-11-11 Budget review.wav\n- #7"
+            "It was [#5 @ 00:00:02].\n\n**Sources**\n- #5 2023-11-11 Budget review.wav\n- #7\n- x14 Lease"
         );
         assert_eq!(with_sources("No sources.", Some(&json!([]))), "No sources.");
     }
@@ -267,6 +275,12 @@ mod tests {
              "snippets": [{"idx": 0, "t0": 62.5, "speaker": "Ali", "html": "go through the <mark>budget</mark> &amp; more"}]},
             {"id": 6, "name": "b.wav", "title": "Planning <draft>", "dated": null, "snippets": []}]});
         let html = search_html(&v, "budget");
+        let mut some = v.clone();
+        some["any"] = json!(true);
+        assert!(
+            search_html(&some, "budget plan")
+                .starts_with("No recording has every word of “budget plan”. The closest:")
+        );
         assert!(
             html.starts_with("7 recordings match “budget”; the first 2:"),
             "{html}"

@@ -20,6 +20,7 @@ span.fu-noteopen { cursor: default; }
 .fu-noterow:hover .fu-noteacts, .fu-noterow:focus-within .fu-noteacts, .fu-noterow:has([aria-expanded="true"][aria-haspopup]) .fu-noteacts { display: flex; }
 @media (hover: none) { .fu-noteacts { display: flex; } .fu-noterow, .fu-noterow > a, .fu-noteopen { min-height: 44px; } .fu-notetree .fu-sideacts { opacity: 1; } }
 
+.fu-treemore { min-height: 32px; margin-inline-start: 24px; font-size: .875rem; }
 .fu-notefind { width: 100%; max-width: 520px; }
 .fu-notepick { list-style: none; margin: 12px 0 0; padding: 0; max-height: 360px; overflow-y: auto; }
 .fu-notepick button { width: 100%; min-height: 44px; display: flex; align-items: center; gap: 10px; padding: 0 10px; border: 0; border-radius: 8px; background: none; color: var(--fu-ink); font: 500 1rem/1.2 var(--fu-font); text-align: start; cursor: pointer; }
@@ -65,16 +66,16 @@ span.fu-noteopen { cursor: default; }
 .fu-noteinside li a:hover { background: var(--fu-hover); }
 .fu-noteinside li b { font-weight: 600; } .fu-noteinside li a > span:last-child { margin-inline-start: auto; color: var(--fu-ink-2); font-size: .875rem; }
 
-.fu-versions { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 16px; }
-.fu-versions ul { list-style: none; margin: 0; padding: 0; max-height: 52vh; overflow-y: auto; }
-.fu-versions li button { width: 100%; min-height: 48px; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 2px; padding: 6px 10px; border: 0; border-radius: 8px; background: none; color: var(--fu-ink); font: 400 .9375rem/1.2 var(--fu-font); cursor: pointer; text-align: start; }
-.fu-versions li button[aria-pressed="true"] { background: var(--fu-fill); } .fu-versions li button:hover { background: var(--fu-hover); }
-.fu-versions li span { color: var(--fu-ink-2); font-size: .875rem; }
-.fu-versions article { max-height: 52vh; overflow-y: auto; padding: 14px 18px; border-radius: 12px; background: var(--fu-well); }
-.fu-versions h3 { margin: 0 0 8px; } .fu-versions pre, .fu-writeout { margin: 0; font: 400 1rem/1.55 var(--fu-font); white-space: pre-wrap; overflow-wrap: anywhere; }
+.fu-noteversions { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 16px; }
+.fu-noteversions ul { list-style: none; margin: 0; padding: 0; max-height: 52vh; overflow-y: auto; }
+.fu-noteversions li button { width: 100%; min-height: 48px; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 2px; padding: 6px 10px; border: 0; border-radius: 8px; background: none; color: var(--fu-ink); font: 400 .9375rem/1.2 var(--fu-font); cursor: pointer; text-align: start; }
+.fu-noteversions li button[aria-pressed="true"] { background: var(--fu-fill); } .fu-noteversions li button:hover { background: var(--fu-hover); }
+.fu-noteversions li span { color: var(--fu-ink-2); font-size: .875rem; }
+.fu-noteversions article { max-height: 52vh; overflow-y: auto; padding: 14px 18px; border-radius: 12px; background: var(--fu-well); }
+.fu-noteversions h3 { margin: 0 0 8px; } .fu-noteversions pre, .fu-writeout { margin: 0; font: 400 1rem/1.55 var(--fu-font); white-space: pre-wrap; overflow-wrap: anywhere; }
 .fu-writeout { padding: 14px 18px; border-radius: 12px; background: var(--fu-well); max-height: 50vh; overflow-y: auto; }
 .fu-writeout ins { background: var(--fu-accent-tint); }
-@media (max-width: 640px) { .fu-versions { grid-template-columns: 1fr; } .fu-versions ul { max-height: 180px; } .fu-notedetails label, .fu-notedetails section > div { grid-template-columns: 1fr; gap: 4px; } }
+@media (max-width: 640px) { .fu-noteversions { grid-template-columns: 1fr; } .fu-noteversions ul { max-height: 180px; } .fu-notedetails label, .fu-notedetails section > div { grid-template-columns: 1fr; gap: 4px; } }
 
 /* a page inside a page, on a line of its own */
 .fu-embednoteline { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 4px 10px; border-radius: 8px; color: var(--fu-ink); text-decoration: none; font: 400 1rem/1.4 var(--fu-font); }
@@ -142,6 +143,7 @@ span.fu-noteopen { cursor: default; }
 /* Ask AI */
 .fu-askwords { margin: 0 0 12px; padding: 10px 14px; border-radius: 10px; background: var(--fu-well); color: var(--fu-ink-2); font: 400 .9375rem/1.45 var(--fu-font); white-space: pre-wrap; overflow-wrap: anywhere; }
 .fu-askown { display: flex; gap: 8px; margin: 0 0 12px; } .fu-askown > .fu-input { flex: 1; min-width: 0; }
+.fu-notin { margin: 12px 0; } .fu-notin p { margin: 0 0 4px; } .fu-notin ul { margin: 0; padding-left: 20px; }
 .fu-askpicks { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
 @media print { .fu-notecontents, .fu-days, .fu-notebeside, .fu-noteshow { display: none !important; } }
 @media (max-width: 640px) { .fu-dayrow ul { order: 3; width: 100%; justify-content: space-between; } }

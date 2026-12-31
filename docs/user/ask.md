@@ -57,12 +57,14 @@ Good to know:
 - **Gemini** keeps a list of what you asked, not chats. Fusion puts questions asked close together into one chat, so a
   chat can be split in a different place than you remember. If the export is in another language or a different format, choose **JSON** for My
   Activity in Takeout under **Multiple formats**.
-- What an app keeps out of sight (its own instructions, the model's private reasoning) isn't brought in.
+- What an app keeps out of sight (its own instructions) isn't brought in. What it showed of its thinking comes as a
+  folded step above the answer.
 - It all stays on your computer. Fusion's AI reads an imported chat only when you go on with it. If you use a remote model, that chat
   is then sent to it, like any other.
 
 **Other apps**: chats as JSON or JSON Lines work too, in the OpenAI messages shape (`messages` with `role` and `content`)
-or ShareGPT's (`conversations` with `from` and `value`), and so do Fusion's own exports.
+or ShareGPT's (`conversations` with `from` and `value`), and so do Fusion's own exports. A chat that's here already, word for word, isn't
+added again.
 
 ## How deep
 
@@ -95,6 +97,9 @@ with Fusion's own small model, on this computer and for free. That model comes t
 request too: "tag recording 4 with garden, and back up now". It takes a few seconds longer to start than it did untaught;
 to go back, turn off **Fusion's own model uses what it was taught to do things for you** in **Sources and models**. For
 work of several steps, set a larger model in **Settings › AI**.
+
+The day you say is the day it uses: "on Friday" is the next Friday. Ask "what do I have to do this week?" or "what's on my
+calendar tomorrow?" and Fusion reads your lists out as they are, in a second or two, without an AI.
 
 Passwords, keys, budgets, sign-in and the mode itself stay yours to change on their own pages. Chats can't reach them in
 any mode.
@@ -132,6 +137,11 @@ What was there from that question on isn't lost: it's another version. The arrow
 
 Chats needs a model. With nothing set up it uses Fusion's own small model (it downloads once, 1.1 GB, on the
 first question); for better answers set a larger one in **Settings › AI**.
+
+The small model answers from the files that fit your question best, and says when it isn't sure they do. A question goes on
+from the ones before it ("and how much is the deposit?"). Asked about the world and not about you, it says what it knows
+itself, with a line that your files don't say it. Without a graphics card an answer takes about half a minute. The first one
+after Fusion starts takes longer, while the model loads.
 
 ## See and undo what a chat changed
 

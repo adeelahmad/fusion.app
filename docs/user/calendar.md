@@ -85,7 +85,8 @@ new events here** and **Save as a file**. Events are in Fusion's own search too.
 
 Fusion tells you before an event: here, and on your phone or watch if you [turned that on](notifications.md). A new event with a
 time gets one ten minutes before; change it under **More choices**. Your phone's own calendar reminds you too, so an account's
-calendars start with Fusion's reminders off. Turn them on under **⋯ › Name, colour and reminders**.
+calendars start with Fusion's reminders off. Turn them on with the box under **Remind me** in an event, or under **⋯ › Name, colour and
+reminders**.
 
 ## Ask people to come
 

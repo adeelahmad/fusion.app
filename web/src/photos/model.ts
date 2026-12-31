@@ -124,7 +124,7 @@ export function usePhotos(choice: Choice): Photos {
       document.hidden || setTick(t => t + 1);
     }, 1500);
   }, []);
-  useEvents(ev => ['gallery', 'files', 'added', 'scan', 'trash'].includes(ev.type) && again());
+  useEvents(ev => (['gallery', 'files'].includes(ev.type) || (ev.type === 'resource.added' && ['image', 'video'].includes(ev.kind))) && again());
   useEffect(() => {
     let t = setInterval(again, 60_000);
     return () => clearInterval(t);

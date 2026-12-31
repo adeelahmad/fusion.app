@@ -2298,7 +2298,6 @@ pub fn apply_pending(h: &Here, log: Log) -> Result<Option<Py>> {
                 away(&j, &stamp, &mut aside)?;
             }
         }
-        put_in_place(&cat.join("catalog.db"), &db, &stamp, &mut aside)?;
         put_in_place(
             &cat.join("prints"),
             &offsite::prints_folder(&db),
@@ -2306,7 +2305,10 @@ pub fn apply_pending(h: &Here, log: Log) -> Result<Option<Py>> {
             &mut aside,
         )?;
         let so = offsite::sonic_folder(h);
-        if cat.join("sonic").join("state.db").exists() {
+        // (asked of what the backup had: a start stopped halfway has moved some of it already)
+        let state = matches!(at(&info, "files"), Py::List(l)
+            if l.iter().any(|f| f.to_str() == "catalogue/sonic/state.db"));
+        if state {
             put_in_place(
                 &cat.join("sonic").join("state.db"),
                 &so.join("state.db"),
@@ -2323,6 +2325,8 @@ pub fn apply_pending(h: &Here, log: Log) -> Result<Option<Py>> {
             &stamp,
             &mut aside,
         )?;
+        // (the last one: while it waits, a start stopped halfway does the rest at the next)
+        put_in_place(&cat.join("catalog.db"), &db, &stamp, &mut aside)?;
     }
     let conf = staging.join("settings");
     let config = config_file(h);

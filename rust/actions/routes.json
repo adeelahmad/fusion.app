@@ -329,7 +329,10 @@
   {
    "method": "GET",
    "path": "/api/ask/history",
-   "query": [],
+   "query": [
+    "id",
+    "own"
+   ],
    "body": []
   },
   {
@@ -5002,7 +5005,6 @@
    "path": "/api/mail/accounts",
    "query": [],
    "body": [
-    "host",
     "secret",
     "user",
     "whole"
@@ -6232,7 +6234,10 @@
    "method": "POST",
    "path": "/api/papers/look",
    "query": [],
-   "body": []
+   "body": [
+    "added",
+    "id"
+   ]
   },
   {
    "method": "DELETE",

@@ -20,7 +20,7 @@ fusion-resources = { path = "../resources" }
 fusion-datasets = { path = "../datasets" }
 # the picture nodes (P10): decode, colours, codes, hash, flatten, EXIF, places
 fusion-images = { path = "../images" }
-# pictures: OCR with ocrs (P10, P11; ADR-046); image.ocr is its node
+# pictures: OCR (fusion-vision; P10, P11; ADR-046); image.ocr is its node
 fusion-vision = { path = "../vision" }
 # transcription as atomic nodes (ADR-061): the batch's stages and models, run one at a time; audio.restore_file
 # (ADR-059): the pipeline's restoration chain; the model list for image.upscale and image.restore_faces

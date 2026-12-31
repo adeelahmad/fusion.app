@@ -49,9 +49,12 @@ fn the_name_said_most_is_asked_about_first() {
     let voiced =
         h.one("SELECT COUNT(*) FROM kg_entities WHERE voice_id IS NOT NULL OR type = 'Date'");
     assert!(voiced > 0);
+    // (nor is a relative or an occasion on its own a name to say yes to)
+    let plain = h.one("SELECT COUNT(*) FROM kg_entities WHERE name = 'Party'");
+    assert_eq!(plain, 1);
     assert_eq!(
         v["total"].as_i64().unwrap(),
-        h.one("SELECT COUNT(*) FROM kg_entities") - voiced
+        h.one("SELECT COUNT(*) FROM kg_entities") - voiced - plain
     );
     let q = &v["questions"][0];
     assert!(q["question"].as_str().unwrap().starts_with("Is "), "{q}");
@@ -269,6 +272,9 @@ fn misheard(h: &Home) {
         // (a line that was put right since, and a word nobody needs asking about)
         (2, "grenich", "old", "town", 0.1),
         (2, "the", "like", "quay", 0.1),
+        // (a note about a sound isn't a word)
+        (2, "*Gunshot*", "", "", 0.1),
+        (2, "[music]", "", "", 0.1),
     ] {
         h.sql(
             "INSERT INTO unsure_words(media_id, word, before, after, p) VALUES (?, ?, ?, ?, ?)",

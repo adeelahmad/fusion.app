@@ -49,9 +49,18 @@ pub struct Fake {
     pub playing: String,
     pub timer: String,
     pub alarms: Vec<[String; 2]>,
+    /// Whether it has Contacts, Maps and Photos too.
+    pub more: bool,
+    /// Name, phone, email.
+    pub contacts: Vec<[String; 3]>,
+    /// Name, and whether it's a favourite.
+    pub photos: Vec<(String, bool)>,
+    pub albums: Vec<String>,
     /// The sheet that's open in an app.
-    sheet: BTreeMap<String, String>,
-    focus: String,
+    pub(crate) sheet: BTreeMap<String, String>,
+    pub(crate) focus: String,
+    /// The cursor is at the end of what the field holds, so what's typed comes after it.
+    pub(crate) at_end: bool,
     /// What was done, for a look at what went wrong.
     pub log: Vec<String>,
 }
@@ -68,6 +77,8 @@ const APPS: [&str; 10] = [
     "Safari",
     "System Settings",
 ];
+/// What only some invented Macs have.
+const MORE: [&str; 3] = ["Contacts", "Maps", "Photos"];
 const LISTS: [&str; 3] = ["Reminders", "Shopping", "Work"];
 const FOLDERS: [&str; 4] = ["Desktop", "Documents", "Downloads", "Pictures"];
 const PANES: [&str; 9] = [
@@ -179,8 +190,13 @@ impl Default for Fake {
             playing: String::new(),
             timer: String::new(),
             alarms: vec![],
+            more: false,
+            contacts: vec![],
+            photos: vec![],
+            albums: vec![],
             sheet: BTreeMap::new(),
             focus: String::new(),
+            at_end: false,
             log: vec![],
         }
     }
@@ -552,6 +568,82 @@ impl Fake {
                     _ => v.push(text("Local time 10:24. Tokyo 18:24. New York 4:24.")),
                 }
             }
+            "Contacts" => {
+                v.push(self.field("Search", "find contact"));
+                v.push(button("New Contact", |w| w.set_sheet("new")));
+                let find = plain(self.word("find contact"));
+                let names: Vec<String> = self.contacts.iter().map(|c| c[0].clone()).collect();
+                v.extend(
+                    self.rows("Contacts", "contact", &names)
+                        .into_iter()
+                        .filter(|(r, _)| plain(&r.name).contains(&find)),
+                );
+                if self.open_sheet() == "new" {
+                    window = "New Contact".into();
+                    v.push(self.field("Name", "contact name"));
+                    v.push(self.field("Phone", "contact phone"));
+                    v.push(self.field("Email", "contact email"));
+                    v.push(button("Cancel", |w| w.set_sheet("")));
+                    v.push(button("Done", |w| {
+                        let c =
+                            ["contact name", "contact phone", "contact email"].map(|k| w.take(k));
+                        w.contacts.push(c);
+                        w.pick.insert("contact".into(), w.contacts.len() - 1);
+                        w.set_sheet("");
+                    }));
+                } else if let Some([n, p, e]) = self.contacts.get(self.picked("contact")) {
+                    v.push(text(n));
+                    v.push(text(&format!("mobile {p}")));
+                    v.push(text(&format!("home {e}")));
+                }
+            }
+            "Photos" => {
+                v.push(button("New Album", |w| {
+                    w.set_sheet("album");
+                    w.focus = "album name".into();
+                }));
+                v.push(button("Favourite", |w| {
+                    let i = w.picked("photo");
+                    if let Some(p) = w.photos.get_mut(i) {
+                        p.1 = !p.1;
+                    }
+                }));
+                for a in &self.albums {
+                    v.push((Element::new(Role::Row, a).within("Albums"), Does::Nothing));
+                }
+                let names: Vec<String> = self.photos.iter().map(|p| p.0.clone()).collect();
+                v.extend(
+                    self.rows("Library", "photo", &names)
+                        .into_iter()
+                        .zip(&self.photos)
+                        .map(|((e, d), p)| (e.holding(if p.1 { "favourite" } else { "" }), d)),
+                );
+                if self.open_sheet() == "album" {
+                    v.push(self.field("Album name", "album name"));
+                    v.push(button("Create", |w| {
+                        let a = w.take("album name");
+                        w.albums.push(a);
+                        w.set_sheet("");
+                    }));
+                }
+            }
+            "Maps" => {
+                v.push(self.field("Search Maps", "find place"));
+                match self.open_sheet() {
+                    "" => v.push(text("Harbour town")),
+                    place => {
+                        v.push(text(place));
+                        v.push(text("Open today 9:00 to 17:00"));
+                        v.push(button("Directions", |w| {
+                            w.on.insert("directions".into(), true);
+                        }));
+                        if self.is_on("directions") {
+                            v.push(text("Walk 35 min, 2.6 km"));
+                            v.push(text("Drive 9 min, 4 km"));
+                        }
+                    }
+                }
+            }
             _ => {
                 let pane = PANES[self.picked("pane")];
                 window = pane.into();
@@ -666,6 +758,13 @@ impl Fake {
                 }
                 self.set_sheet("");
             }
+            "find place" => {
+                let t = self.take("find place");
+                self.on.remove("directions");
+                self.set_sheet(&t);
+            }
+            "album name" => self.press_named("Create"),
+            f if f.starts_with("contact ") => self.press_named("Done"),
             f if f.starts_with("event ") => self.press_named("Add"),
             _ => {}
         }
@@ -779,7 +878,10 @@ impl Fake {
         }
         Screen {
             app: self.front.clone(),
-            id: format!("com.apple.{}", self.front.replace(' ', "")),
+            id: match self.front.as_str() {
+                "Messages" => "com.apple.MobileSMS".into(),
+                a => format!("com.apple.{}", a.replace(' ', "")),
+            },
             window,
             address: if self.front == "Safari" && self.page != "start" {
                 self.page.clone()
@@ -832,6 +934,7 @@ impl Desk for Fake {
 
     fn act(&mut self, step: &Step) -> Result<(), String> {
         self.log.push(step.said());
+        let at_end = std::mem::take(&mut self.at_end);
         match step {
             Step::Open { app } => {
                 let app = plain(app);
@@ -840,14 +943,15 @@ impl Desk for Fake {
                 } else {
                     &app
                 };
-                let there = APPS.iter().find(|a| plain(a) == app);
+                let apps = self.apps();
+                let there = apps.iter().find(|a| plain(a) == app);
                 let Some(a) = there else {
                     return Err(format!(
                         "There is no app called {app}. Apps: {}.",
-                        APPS.join(", ")
+                        apps.join(", ")
                     ));
                 };
-                self.front = (*a).to_string();
+                self.front.clone_from(a);
                 self.focus.clear();
             }
             Step::Press {
@@ -872,13 +976,23 @@ impl Desk for Fake {
                 if key.is_empty() {
                     return Err("There is no field to type in.".into());
                 }
-                self.fill(&key, text);
+                if at_end && on.is_none() {
+                    let there = if key == "note text" {
+                        self.notes.get(self.picked("note")).cloned()
+                    } else {
+                        self.words.get(&key).cloned()
+                    };
+                    self.fill(&key, &(there.unwrap_or_default() + text));
+                } else {
+                    self.fill(&key, text);
+                }
                 if text.ends_with('\n') {
                     self.enter();
                 }
             }
             Step::Keys { keys } => match keys.as_str() {
                 "return" => self.enter(),
+                "cmd+down" => self.at_end = true,
                 "cmd+n" => {
                     if let Some((_, _, f)) = self.menus().first().filter(|_| self.front != "Finder")
                     {
@@ -938,6 +1052,11 @@ impl Desk for Fake {
     }
 
     fn apps(&mut self) -> Vec<String> {
-        s(&APPS)
+        let mut v = s(&APPS);
+        if self.more {
+            v.extend(s(&MORE));
+            v.sort();
+        }
+        v
     }
 }

@@ -291,7 +291,7 @@ impl Screen {
     }
 
     /// What each of `shown` is called in the list a model reads. A small model is far better at saying a name again
-    /// than at picking a number, so things go by name; those called the same get a number after it.
+    /// than at picking a number, so things go by name; those called the same get what they are, or a number, after it.
     pub fn labels(&self, shown: &[usize]) -> Vec<String> {
         let mut out: Vec<String> = Vec::with_capacity(shown.len());
         for i in shown {
@@ -301,12 +301,20 @@ impl Screen {
             } else {
                 tidy(&e.name, if e.role.acts() { 60 } else { 200 })
             };
+            let taken = |label: &str| {
+                e.role.acts()
+                    && (0..out.len()).any(|k| {
+                        self.elements[shown[k]].role.acts() && plain(&out[k]) == plain(label)
+                    })
+            };
             let mut label = name.clone();
+            // (a page's row and its switch are often called the same)
+            let twin = |o: &Element| o.role.acts() && o.role != e.role && o.name == e.name;
+            if taken(&label) && self.elements.iter().any(twin) {
+                label = format!("{name} {}", e.role.word());
+            }
             let mut n = 1;
-            while e.role.acts()
-                && (0..out.len())
-                    .any(|k| self.elements[shown[k]].role.acts() && plain(&out[k]) == plain(&label))
-            {
+            while taken(&label) {
                 n += 1;
                 label = format!("{name} ({n})");
             }
@@ -383,13 +391,19 @@ impl Screen {
         }
         // (a whole new page is in the list anyway)
         let many = new.len() > 6;
+        // (what only isn't picked any more says nothing)
+        let dropped = |e: &&&Element| {
+            !e.picked
+                && was(e)
+                    .is_some_and(|o| o.picked && (&o.value, o.enabled) == (&e.value, e.enabled))
+        };
         out.extend(
             new.iter()
-                .filter(|e| !many || was(e).is_some())
+                .filter(|e| !dropped(e) && (!many || was(e).is_some()))
                 .take(5)
                 .map(|e| Self::line(e, &tidy(&e.name, 60))),
         );
-        let gone = before
+        let gone: Vec<&Element> = before
             .elements
             .iter()
             .filter(|o| {
@@ -398,8 +412,15 @@ impl Screen {
                     .iter()
                     .any(|e| o.role == e.role && o.name == e.name && o.inside == e.inside)
             })
-            .count();
-        if out.is_empty() && (many || gone > 0) {
+            .collect();
+        if gone.len() < 4 {
+            out.extend(
+                gone.iter()
+                    .filter(|o| !o.name.is_empty())
+                    .map(|o| format!("{} \"{}\" is gone", o.role.word(), tidy(&o.name, 60))),
+            );
+        }
+        if out.is_empty() && (many || !gone.is_empty()) {
             out.push("the list on the screen is different".into());
         }
         out

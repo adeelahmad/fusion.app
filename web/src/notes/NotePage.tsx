@@ -29,7 +29,7 @@ import {MenuButton} from '../ui/fusion';
 import type {Mounted} from './editor';
 import {NoteHistory} from './History';
 import {IconPicker} from './IconPicker';
-import {type About, change, failed, isFresh, newNote, putBack, settled, UNTITLED} from './model';
+import {type About, change, failed, isFresh, newNote, putBack, settled, UNTITLED, wantsName} from './model';
 import {NotesPage} from './NotesPage';
 import {Face, NoteMenu, PickNote, useNoteDoing} from './Tree';
 import {JOBS, WriteWith} from './WriteWith';
@@ -154,6 +154,10 @@ export function NotePage({target}: {target: string}) {
             <div className="fu-notetwo" data-two={!!beside || undefined}>
               <NotesPage target={target} title={n.title === UNTITLED ? '' : n.title} note height="max(420px, calc(100dvh - 250px))" contents={!beside} wide={wide} canvas={canvas} onBeside={openBeside} onReady={m => {
                 page.current = m;
+                // (made by a press a moment ago: its name is what's typed next; a day's note has its name already)
+                if (m && (n.day ? !matchMedia('(pointer: coarse)').matches : wantsName(target))) {
+                  setTimeout(() => document.activeElement?.matches('input, textarea, [contenteditable=true]') || m.begin(n.day ? 'end' : undefined), 60);
+                }
               }} onGone={gone} />
               {beside && <BesidePane key={beside} of={beside} />}
             </div>

@@ -234,6 +234,8 @@ def by_hand(app, address, trip):
         check("hats" in (trip / "What to pack.md").read_text(), "a file dropped on the page replaces the one there")
         page.get_by_role("button", name="Go back to it").wait_for()
         col.shot(page, "6-versions")
+        wide = page.locator(".fu-fileversions li b").first.bounding_box()
+        check(wide["width"] > 90 and wide["height"] < 60, f"each earlier version's day is on one line ({wide})")
         page.get_by_role("button", name="Go back to it").click()
         until("gone back", lambda: (trip / "What to pack.md").read_text(), lambda t: "hats" not in t, 10)
         check("hats" not in (trip / "What to pack.md").read_text(), "and the earlier version comes back")

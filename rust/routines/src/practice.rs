@@ -9,7 +9,7 @@ use fusion_pilot::desk::fake::Fake;
 use fusion_pilot::screen::plain;
 use fusion_pilot::{Role, Step};
 
-use crate::lesson::{From, Lesson, left};
+use crate::lesson::{From, Lesson, follows, left};
 
 /// Numbers that look random and are the same each time (SplitMix64).
 struct Dice(u64);
@@ -595,6 +595,7 @@ fn lessons(
                 task: task.clone(),
                 did: did.clone(),
                 changed: Vec::new(),
+                effects: Vec::new(),
                 screen: screen.clone(),
                 step: step.clone(),
                 left: String::new(),
@@ -615,6 +616,7 @@ fn lessons(
         for (i, l) in out[first..].iter_mut().enumerate() {
             l.left = left(did.get(i..).unwrap_or_default());
         }
+        follows(&mut out[first..]);
     }
     out
 }

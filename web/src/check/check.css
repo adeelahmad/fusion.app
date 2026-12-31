@@ -7,7 +7,7 @@
 .fu-thing { display: grid; gap: 12px; min-width: 0; align-content: start; } .fu-thing img { display: block; max-width: 100%; max-height: 320px; border-radius: 14px; } .fu-thing audio { width: 100%; }
 .fu-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; }
 .fu-asks, .fu-askrows, .fu-said, .fu-checks, .fu-tones { list-style: none; margin: 0; padding: 0; display: grid; gap: 16px; min-width: 0; }
-.fu-ask { display: grid; gap: 14px; padding-block-start: 18px; border-block-start: 1px solid var(--fu-line); min-width: 0; }
+.fu-checkask { display: grid; gap: 14px; padding-block-start: 18px; border-block-start: 1px solid var(--fu-line); min-width: 0; }
 .fu-askhead { display: flex; flex-wrap: wrap; gap: 10px; justify-content: space-between; align-items: center; }
 .fu-askrows li { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr) auto; gap: 10px; align-items: end; }
 .fu-said > li { padding-block-end: 16px; border-block-end: 1px solid var(--fu-line); } .fu-said .fu-makenote { margin-block-start: 8px; }

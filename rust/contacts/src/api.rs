@@ -268,7 +268,9 @@ fn answer(api: &Arc<Api>, route: &str, req: &Request) -> Result<Reply> {
                 None => req.body.to_vec(),
             };
             if raw.is_empty() {
-                return Err(value_error("choose a .vcf or .csv file"));
+                return Err(value_error(
+                    "There’s nothing in that file. Choose a .vcf or .csv file with contacts in it.",
+                ));
             }
             let (cards, bad) = files::read(&raw)?;
             if cards.is_empty() {

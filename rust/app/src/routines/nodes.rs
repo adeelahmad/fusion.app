@@ -114,7 +114,7 @@ impl Step for Uses {
                 "Something else is using the computer. This waits its turn.",
             )),
             Some(State::Done) => Ok(StepOutputs::default().value("done", json!(true))),
-            Some(State::Failed { why }) => Err(no(why)),
+            Some(State::Failed { why } | State::Unsure { why }) => Err(no(why)),
             Some(_) if ctx.cancel.is_cancelled() => Err(StepError::cancelled()),
             Some(_) => Err(no(
                 "It was stopped, or nobody answered when it asked.".into()

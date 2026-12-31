@@ -6,6 +6,7 @@
 //! does what rusqlite does.
 
 mod change;
+mod clone;
 pub use change::{beside, change, rekey};
 
 use std::path::Path;
@@ -236,8 +237,12 @@ pub fn attach(conn: &Connection, path: &str, name: &str) -> Result<()> {
     conn.execute(&sql, [path]).map(|_| ())
 }
 
-/// A whole copy of a database in use, as it is at one moment; locked when the original is.
+/// A whole copy of a database in use, as it is at one moment; locked when the original is. On a Mac's own disk it takes
+/// no room and writes next to nothing ([`clone`]): a backup every few hours copies every database.
 pub fn copy(from: &Path, to: &Path) -> Result<()> {
+    if clone::copy(from, to, clone::file) {
+        return Ok(());
+    }
     let src = open_with_flags(
         from,
         OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,

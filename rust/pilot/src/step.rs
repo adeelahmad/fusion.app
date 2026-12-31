@@ -177,6 +177,8 @@ fn name(t: &Target) -> String {
 #[derive(Debug, Clone, PartialEq)]
 pub enum Said {
     Step(Step),
+    /// Words to put after what a field holds already.
+    Add(Target, String),
     /// It's done. For a question, the words are the answer.
     Done(String),
     /// It can't go on, and why.
@@ -256,6 +258,33 @@ fn meant(n: &str, screen: &Screen, shown: &[usize], labels: &[String]) -> Option
         .map(|k| shown[k])
 }
 
+/// Another thing by the same name, when that's the one that's meant: the remark after the name says what it is, or the
+/// one found is open already (the row of a page, which has a switch called the same).
+fn twin(on: &Target, said: &str, screen: &Screen) -> Option<Target> {
+    let at = screen.find(on)?;
+    let others: Vec<usize> = (0..screen.elements.len())
+        .filter(|i| *i != at)
+        .filter(|i| {
+            let e = &screen.elements[*i];
+            e.role.acts() && e.enabled && e.role != on.role && plain(&e.name) == plain(&on.name)
+        })
+        .collect();
+    let remark = said
+        .rsplit_once(['"', '”'])
+        .map_or("", |r| r.1)
+        .to_lowercase();
+    let named = others
+        .iter()
+        .find(|i| remark.contains(screen.elements[**i].role.word()));
+    match (named, &others[..]) {
+        (Some(i), _) => screen.target_of(*i),
+        (None, [one]) if screen.elements[at].picked && !remark.contains(on.role.word()) => {
+            screen.target_of(*one)
+        }
+        _ => None,
+    }
+}
+
 /// What stands after `Next:` (or `Next step:`), when a line begins so.
 fn after<'a>(line: &'a str, word: &str) -> Option<&'a str> {
     let (head, rest) = line.split_once(':')?;
@@ -263,13 +292,52 @@ fn after<'a>(line: &'a str, word: &str) -> Option<&'a str> {
     (head == word || head == format!("{word} step")).then(|| rest.trim_start_matches('*').trim())
 }
 
-/// Whether a reply that is still being written has its step already: nothing after it counts.
-pub fn enough(said: &str) -> bool {
+/// Whether a reply that is still being written has its step already: nothing after it counts. `system` is what the
+/// model was told: when it lists the parts of a task, each line counts.
+pub fn enough(system: &str, said: &str) -> bool {
+    if system == crate::look::SPLIT {
+        return false;
+    }
     let whole = said.rfind('\n').map_or("", |i| &said[..i]);
     whole
         .lines()
         .map(str::trim)
         .any(|l| !l.is_empty() && after(l, "left").is_none())
+}
+
+/// Whether a reply's step is to save, by a button, a menu or keys.
+pub fn saves(reply: &str) -> bool {
+    let next = reply.lines().find_map(|l| after(l.trim(), "next"));
+    let l = plain(next.unwrap_or(reply)).replace(['"', '“', '”'], "");
+    l == "press save" || l == "keys cmd+s" || l.starts_with("menu ") && l.ends_with("> save")
+}
+
+/// How the answer to a button that's pressed already begins.
+pub const ON: &str = "It's on already:";
+
+/// Whether a reply's step is a button that ends a form, by what such buttons are called.
+pub fn finishes(reply: &str) -> bool {
+    let next = reply.lines().find_map(|l| after(l.trim(), "next"));
+    let l = plain(next.unwrap_or(reply)).replace(['"', '“', '”'], "");
+    l.strip_prefix("press ").is_some_and(|b| {
+        [
+            "add", "save", "done", "ok", "create", "send", "enter", "submit", "start",
+        ]
+        .contains(&b)
+    })
+}
+
+/// What a button is called once it was pressed: the other of the two is on the screen then.
+fn other(name: &str) -> &'static str {
+    match name {
+        "play" => "pause",
+        "start" => "stop",
+        "connect" => "disconnect",
+        "mute" => "unmute",
+        "follow" => "following",
+        "subscribe" => "subscribed",
+        _ => "",
+    }
 }
 
 /// Reads a model's reply about `screen`, whose list showed `shown`. The error is told back to the model.
@@ -350,11 +418,20 @@ pub fn read(reply: &str, screen: &Screen, shown: &[usize]) -> Result<Said, Strin
                 .and_then(|r| r.split(['"', '”']).next())
                 .unwrap_or(rest);
             match on(first).or_else(|_| on(rest)) {
-                Ok(t) => Said::Step(Step::press(t)),
+                Ok(t) => Said::Step(Step::press(twin(&t, rest, screen).unwrap_or(t))),
                 // (a key, which is "pressed" too)
                 Err(no) => match keys(unquoted(first)) {
                     Some(keys) if ["return", "tab", "escape"].contains(&keys.as_str()) => {
                         Said::Step(Step::Keys { keys })
+                    }
+                    _ if meant(other(&plain(unquoted(first))), screen, shown, &labels)
+                        .is_some() =>
+                    {
+                        let (was, is) = (tidy(unquoted(first), 40), other(&plain(unquoted(first))));
+                        return Err(format!(
+                            "{ON} the button says “{is}” now, not “{was}”. If that's what the task asks, write done. \
+If it's the wrong one, press “{is}”, then the right one."
+                        ));
                     }
                     _ if meant(first, screen, shown, &labels).is_none() => {
                         return Err(format!(
@@ -364,6 +441,33 @@ pub fn read(reply: &str, screen: &Screen, shown: &[usize]) -> Result<Said, Strin
                     }
                     _ => return Err(no),
                 },
+            }
+        }
+        "add" | "append" => {
+            need("the text and the field")?;
+            let (text, field) = rest
+                .rsplit_once("\" to \"")
+                .or_else(|| rest.rsplit_once("” to “"))
+                .ok_or("Write it like this: add \"One more line\" to \"Text\"")?;
+            let i = meant(field.trim_end_matches(['"', '”']), screen, shown, &labels)
+                .filter(|i| screen.elements[*i].role == Role::Field && screen.elements[*i].enabled)
+                .ok_or_else(|| {
+                    format!(
+                        "There is no field “{}” in the list.",
+                        tidy(field.trim_end_matches('"'), 60)
+                    )
+                })?;
+            let text = text.trim_start_matches(['"', '“']).replace("\\n", "\n");
+            let on = screen.target_of(i).ok_or("It's gone from the screen.")?;
+            if screen.elements[i].value.trim().is_empty() {
+                Said::Step(Step::Type {
+                    on: Some(on),
+                    text,
+                    secret: false,
+                    from: None,
+                })
+            } else {
+                Said::Add(on, text)
             }
         }
         "type" => {

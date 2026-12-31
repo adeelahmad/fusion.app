@@ -37,6 +37,7 @@ import {LockedSection} from './LockedSection';
 import {VaultSection} from '../components/Vault';
 import {GpgHint, GpgKeys} from '../components/GpgKeys';
 import type {GpgKey} from '../components/GpgKeys';
+import {EnterForm} from '../ui/EnterForm';
 
 type Kind = 'hours' | 'daily' | 'weekly' | 'manual';
 interface Schedule {kind: Kind; hours: number; at: string; day: number}
@@ -164,6 +165,9 @@ export default function BackupsPage() {
     </Page>
   );
 }
+
+/** Whether it reads like a recovery key, however it was typed or pasted. It may still be a passphrase, so both are tried. */
+const isKey = (text: string) => /^[a-z0-7]{32}$/i.test(text.replace(/[^a-z0-9]/gi, ''));
 
 interface Added {place: {id: string; name: string}; recovery_key: string | null}
 
@@ -297,7 +301,7 @@ function KeySection({st, onRecovery, onChanged}: {st: Status; onRecovery: (r: st
   let submit = async () => {
     setBusy(true);
     try {
-      await post('/api/backups/passphrase', set ? {passphrase: pw, [old.replace(/[\s-]/g, '').length === 32 ? 'recovery_key' : 'old']: old} : {passphrase: pw});
+      await post('/api/backups/passphrase', set ? {passphrase: pw, old, ...(isKey(old) ? {recovery_key: old} : {})} : {passphrase: pw});
       setPw('');
       setAgain('');
       setOld('');
@@ -492,7 +496,7 @@ function PlaceDialog({place, onSaved, onAdded}: {place: Place | null; onSaved: (
         <>
           <Heading slot="title">{place ? `Change ${place.name}` : 'Add a place for backups'}</Heading>
           <Content>
-            <Form onSubmit={e => e.preventDefault()}>
+            <EnterForm>
               <TextField label="Where" value={target} onChange={setTarget} isRequired isDisabled={!!place} autoFocus={!place}
                 description="A folder or drive here (/Volumes/Backup/Fusion), or an rclone remote (gdrive:Backups/Fusion; Storage sets them up)." />
               <TextField label="Name" value={name} onChange={setName} placeholder="Backup drive" />
@@ -522,7 +526,7 @@ function PlaceDialog({place, onSaved, onAdded}: {place: Place | null; onSaved: (
               </div>
               <NumberField label="Check them every (days)" minValue={0} maxValue={365} value={verifyDays} onChange={setVerifyDays}
                 description="A part is read back, going round all of it, and some files are put back as a test. 0: never." />
-            </Form>
+            </EnterForm>
           </Content>
           <ButtonGroup>
             <Button variant="secondary" onPress={close}>Cancel</Button>
@@ -552,7 +556,7 @@ function RestoreSection({st, onChanged}: {st: Status; onChanged: () => void}) {
   let job = useJob(() => onChanged());
   let place = places.find(p => p.id === from);
   let at = place ? place.target : target.trim();
-  let creds = () => (secret.replace(/[\s-]/g, '').length === 32 && !secret.includes(' ') ? {recovery_key: secret} : {passphrase: secret});
+  let creds = () => ({passphrase: secret, ...(isKey(secret) ? {recovery_key: secret} : {})});
   let look = async () => {
     setBusy(true);
     setList(null);

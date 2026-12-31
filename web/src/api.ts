@@ -76,6 +76,11 @@ export const patch = <T = any>(path: string, body: unknown = {}) => api<T>(path,
 export const put = <T = any>(path: string, body: unknown = {}) => api<T>(path, {method: 'PUT', body});
 export const del = <T = any>(path: string, body?: unknown) => api<T>(path, {method: 'DELETE', body});
 
+/** What went wrong in words, without the sort of error the server puts in front of a failed job's ("ValueError: ..."). */
+export function plainError(message: string | null | undefined): string {
+  return String(message || '').replace(/^(?:[A-Z][A-Za-z]*(?:Error|Exception|Interrupt)): (?=\S)/, '');
+}
+
 export function qs(params: Record<string, string | number | boolean | null | undefined | (string | number)[]>) {
   let p = new URLSearchParams();
   for (let [k, v] of Object.entries(params)) {

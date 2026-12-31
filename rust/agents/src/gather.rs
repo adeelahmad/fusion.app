@@ -18,7 +18,7 @@ const MOST: i64 = 40;
 /// How much of it all a model is given, in characters, unless the step says otherwise.
 pub const LONG: usize = 24_000;
 /// How much of one thing.
-const EACH: usize = 4_000;
+pub const EACH: usize = 4_000;
 /// A letter that came in now but was written longer ago than this is an old mailbox being read, not news.
 const OLD: f64 = 3.0 * 86_400.0;
 
@@ -248,6 +248,26 @@ pub fn fresh(st: &Store, home: &Path, a: &Asked<'_>) -> Vec<Thing> {
         out.extend(found);
     }
     out
+}
+
+/// What a thing an agent was shown says, by its kind and number, without quoted letters.
+pub fn said(st: &Store, home: &Path, kind: &str, id: i64) -> Result<String> {
+    let kind = ["email", "document", "recording", "note", "news"]
+        .into_iter()
+        .find(|k| *k == kind)
+        .unwrap_or("document");
+    let t = Thing {
+        kind,
+        key: String::new(),
+        id,
+        title: String::new(),
+        who: String::new(),
+        address: String::new(),
+        when: 0.0,
+        href: String::new(),
+        resource: None,
+    };
+    words(st, home, &t).map(|w| lean(&w))
 }
 
 /// What a thing says.
@@ -668,7 +688,8 @@ pub fn look(
             out.things.insert(
                 mark,
                 json!({"kind": t.kind, "key": t.key, "id": t.id, "resource": t.resource, "title": title,
-                       "who": t.who, "address": t.address, "href": t.href}),
+                       "who": t.who, "address": t.address, "href": t.href,
+                       "when": t.when, "answered": done}),
             );
         }
     }

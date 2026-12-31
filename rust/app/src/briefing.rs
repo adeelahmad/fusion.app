@@ -339,7 +339,14 @@ fn due(c: &Choices, when: When, m: &Making, today: &str, day: u32, now: u32) -> 
     } else {
         EARLY
     };
-    r.on && r.days.contains(&day) && m.day != today && now + early >= at && now <= at + LATE
+    // (one asked for earlier in the day isn't the day's: that comes at its time all the same)
+    let made = m.day == today
+        && !(m.asked && m.told && {
+            use chrono::Timelike;
+            let t = zone::local(zone::here(), m.started as i64);
+            t.hour() * 60 + t.minute() + early < at
+        });
+    r.on && r.days.contains(&day) && !made && now + early >= at && now <= at + LATE
 }
 
 /// How the one that's being made stands, and whether it's time to say it's ready.
@@ -696,6 +703,22 @@ mod tests {
             ..Making::default()
         };
         assert!(!at(&done, 1, 7 * 60));
+        // (one asked for before that isn't it, one asked for since is)
+        let asked = |hour: u32| {
+            use chrono::Timelike;
+            let started = (0..24)
+                .map(|h| 1_798_500_000 + h * 3600)
+                .find(|t| zone::local(zone::here(), *t).hour() == hour)
+                .unwrap() as f64;
+            Making {
+                asked: true,
+                told: true,
+                started,
+                ..done.clone()
+            }
+        };
+        assert!(at(&asked(3), 1, 7 * 60));
+        assert!(!at(&asked(8), 1, 9 * 60));
         assert!(!due(&c, When::Evening, &none, "2026-12-29", 1, 19 * 60));
     }
 

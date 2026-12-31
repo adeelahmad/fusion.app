@@ -346,6 +346,7 @@ fn go(api: &Arc<Api>, home: &Path, n: &Now, goal: &str, lines: &[Line]) -> play:
     }
     let how = match &end.state {
         State::Done => "done",
+        State::Unsure { .. } => "unsure",
         State::Failed { .. } => "failed",
         _ => "stopped",
     };
@@ -438,6 +439,7 @@ pub fn whole(
             let line = Line {
                 n: 1,
                 step: (**s).clone(),
+                turned: None,
             };
             ("", s.said(), s.said(), vec![line])
         }
@@ -517,8 +519,13 @@ pub fn attempt(api: &Arc<Api>, home: &Path, goal: &str) -> Result<(), String> {
             };
             for (i, l) in lessons.into_iter().enumerate() {
                 if let Some(step) = l.step {
+                    let turned = fusion_routines::routine::turned(&step, &l.screen);
                     d.screens.insert(i + 1, l.screen);
-                    d.lines.push(Line { n: i + 1, step });
+                    d.lines.push(Line {
+                        n: i + 1,
+                        step,
+                        turned,
+                    });
                 }
             }
             d.end = desk.look().ok();

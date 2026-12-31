@@ -12,6 +12,7 @@
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Mutex, OnceLock};
 
 use ort::session::Session;
@@ -171,6 +172,8 @@ const BATCH: usize = 256;
 
 /// EmbeddingGemma's batches: its passages are longer and its graph bigger, so fewer at once.
 const GEMMA_BATCH: usize = 16;
+/// How many texts EmbeddingGemma 2 reads before a question may go first.
+const GEMMA_FEW: usize = 4;
 
 fn spec(model: &str) -> Option<&'static Spec> {
     // fastembed compares model names without case
@@ -648,16 +651,90 @@ pub fn fastembed(
     texts: &[String],
 ) -> Option<std::result::Result<Vec<Vec<f32>>, String>> {
     let (spec, cut) = named(model)?;
-    Some(
-        with_model(spec, cache, |e| e.embed(texts))
-            .map(|mut all| {
-                for v in &mut all {
-                    shorten(v, cut);
-                }
-                all
-            })
-            .map_err(|e| e.0),
-    )
+    let part = if spec.name == GEMMA { GEMMA_FEW } else { BATCH };
+    let first = (HURRIED.get() || texts.len() == 1 || texts.first().is_some_and(|t| is_query(t)))
+        .then(Waiting::new);
+    let mut all = Vec::with_capacity(texts.len());
+    for some in texts.chunks(part) {
+        match &first {
+            Some(_) => let_others_in(),
+            None => after_the_person(),
+        }
+        match some_of(spec, cut, cache, some) {
+            Ok(v) => all.extend(v),
+            Err(e) => return Some(Err(e)),
+        }
+    }
+    Some(Ok(all))
+}
+
+/// Whether a text is what someone looks for: the models that tell the two apart are told it in front.
+fn is_query(text: &str) -> bool {
+    text.starts_with("task: ") || text.starts_with("query: ")
+}
+
+fn some_of(
+    spec: &'static Spec,
+    cut: Option<usize>,
+    cache: &Path,
+    texts: &[String],
+) -> std::result::Result<Vec<Vec<f32>>, String> {
+    with_model(spec, cache, |e| e.embed(texts))
+        .map(|mut all| {
+            for v in &mut all {
+                shorten(v, cut);
+            }
+            all
+        })
+        .map_err(|e| e.0)
+}
+
+/// How many calls a person waits for want the model now.
+static WAITING: AtomicUsize = AtomicUsize::new(0);
+
+thread_local! {
+    /// Whether what this thread embeds is waited for by a person.
+    static HURRIED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Runs `f` with its texts read before those of files being indexed: someone waits for them. (What's looked for goes
+/// first by itself.)
+pub fn hurried<T>(f: impl FnOnce() -> T) -> T {
+    let before = HURRIED.replace(true);
+    let got = f();
+    HURRIED.set(before);
+    got
+}
+
+struct Waiting;
+
+impl Waiting {
+    fn new() -> Waiting {
+        WAITING.fetch_add(1, Ordering::SeqCst);
+        Waiting
+    }
+}
+
+impl Drop for Waiting {
+    fn drop(&mut self) {
+        WAITING.fetch_sub(1, Ordering::SeqCst);
+    }
+}
+
+/// Between two parts of a long list someone waits for: a moment for another person's question.
+fn let_others_in() {
+    if WAITING.load(Ordering::SeqCst) > 1 {
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+}
+
+/// Lets what a person waits for go first: the lock itself isn't fair, and whoever just had it takes it again. Not for ever, so
+/// many of them can't keep a file from being indexed.
+fn after_the_person() {
+    let until = std::time::Instant::now() + std::time::Duration::from_secs(20);
+    while WAITING.load(Ordering::SeqCst) > 0 && std::time::Instant::now() < until {
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
 }
 
 /// Only the first numbers of a vector, when the index keeps short ones (whoever keeps them makes them unit length).
@@ -727,6 +804,25 @@ fn with_model<T>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_question_goes_before_files_being_read() {
+        assert!(is_query("task: search result | query: rent"));
+        assert!(!is_query("title: none | text: task: rent"));
+        let asked = Waiting::new();
+        let done = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let there = done.clone();
+        let file = std::thread::spawn(move || {
+            after_the_person();
+            there.load(Ordering::SeqCst)
+        });
+        std::thread::sleep(std::time::Duration::from_millis(50));
+        done.store(true, Ordering::SeqCst);
+        drop(asked);
+        assert!(file.join().unwrap());
+        assert!(hurried(|| HURRIED.get()));
+        assert!(!HURRIED.get());
+    }
 
     #[test]
     fn gemma_is_the_default_and_pinned() {

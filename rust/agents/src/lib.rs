@@ -7,7 +7,8 @@
 //! 1. `agent.look` gathers what it may look at, by rules ([`gather`]). With nothing new, the run ends here, and no model
 //!    is asked.
 //! 2. `llm.prompt` reads that and the job, and answers in a fixed shape ([`settings::Agent::schema`]). It's one call
-//!    with no tools, so a small free model on this computer can do it.
+//!    with no tools. Fusion's own models are asked about one letter at a time instead ([`one`]), as a small one puts
+//!    one letter's facts in another's to-do; what comes out has the same shape.
 //! 3. `agent.plan` checks the answer by rules ([`answer`]): what the agent may not do, what names nothing it was shown
 //!    and what makes no sense is dropped.
 //! 4. `flow.approve`, when the person wants to be asked first.
@@ -19,5 +20,6 @@
 pub mod answer;
 pub mod gather;
 pub mod kept;
+pub mod one;
 pub mod settings;
 pub mod words;

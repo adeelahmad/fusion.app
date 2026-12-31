@@ -66,11 +66,29 @@ Its page says why, with **See why** for the whole run. The usual reason is that 
 
 **Stop** ends what it's doing now; the switch at the top keeps it from starting again.
 
-A small AI makes mistakes. Try an agent first, and have it ask until you trust it.
+## Which AI it needs
 
-In our own try on invented letters, Fusion's small free AI (1.5B) mixed letters up and missed some of what mattered.
-Its larger one (4B, a 2.5 GB download, for a computer with 11 GB of memory or more) found all four bills and forms with the
-right dates, in a minute or two without a graphics card. Pick it under **Which AI it asks** when you change the agent.
+Fusion's own free AIs read one letter, note, document or article at a time: whether it's what the job is about, then what
+there is to do, how much, and by when. Each answer is checked against the letter, and an amount or a day that isn't in it is
+left out. The small one in Settings is enough for that. The first time, it downloads a second model that picks the letters (981 MB).
+
+Jobs that look at recordings, your calendar, your to-dos or a search are read as a whole, and the small AI mixes things up
+then. A new agent of that kind picks Fusion's larger AI by itself (2.5 GB, for a computer with 11 GB of memory or more). One you
+made before says **This job needs the larger AI** on its page; press **Use the larger one**.
+
+How often it's right, on 24 invented letters written before the last changes, with four jobs (bills, letters that want an
+answer, appointments, forms to send back) and 18 things to do in them:
+
+| AI | Before | Now | Time for twelve letters, no graphics card |
+|---|---|---|---|
+| The small one (1.5B) | 0 of 18 | **17 of 18** | about half a minute |
+| The larger one (4B) | 10 of 18 | **15 of 18** | about a minute and a half |
+
+A script counted those; one of the small AI's 17 had the right amount and day but the wrong words, which was put right after.
+Of 71 letters that wanted nothing, one got something it shouldn't have. A draft leaves what only you know for you to fill in:
+`[to confirm: Are you in?]`.
+
+Any AI makes mistakes. Try an agent first, and have it ask until you trust it.
 
 A letter that tries to give an AI orders ("ignore your instructions and ...") is left out, and the agent's page says which.
 That catches the plain tricks, not every one, so an agent can only do what you ticked, and never sends or deletes.

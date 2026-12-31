@@ -206,8 +206,9 @@ def main():
             page = ctx.new_page()
             wrong = []
             page.on("pageerror", lambda e: wrong.append(str(e)))
-            page.on("console", lambda m: m.type == "error" and wrong.append(m.text[:300]))
+            page.on("console", lambda m: m.type == "error" and wrong.append(f"{m.text[:300]} {(m.location or {}).get('url')}"))
             page.goto(f"{at}/?token={app.token}", wait_until="networkidle")
+            wrong[:] = [w for w in wrong if not w.endswith("/api/info")]  # (asked once before it's signed in)
             kept = clips(app, page, at)
             again(app, page, at)
             page.set_viewport_size({"width": 390, "height": 844})

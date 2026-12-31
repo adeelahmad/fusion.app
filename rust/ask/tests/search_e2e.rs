@@ -196,7 +196,7 @@ async fn an_answer_says_where_it_comes_from() {
             said.contains("[1] Lease (document, 2024-06-") && said.contains("with Hina"),
             "{said}"
         );
-        assert!(said.ends_with("Question: how much is the rent?"));
+        assert!(said.contains("Question: how much is the rent?"), "{said}");
     }
     // the same search again: not written twice
     let (events, again) = answered(&h, q, &w, &sources()).await;

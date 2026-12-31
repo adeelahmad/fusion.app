@@ -36,6 +36,7 @@ use tokio::sync::oneshot;
 use tower::ServiceExt;
 
 pub mod apps;
+mod days;
 
 use crate::guard::{Guard, fail};
 use crate::original::Original;
@@ -333,15 +334,20 @@ fn size(name: &str, args: &Value) -> Result<Sizing, String> {
     })
 }
 
+/// How long a request waits for the actions to be read the first time; after that its words alone say which are meant.
+const READ_ACTIONS: std::time::Duration = std::time::Duration::from_secs(20);
+
 impl Assistant {
     /// How near a request is to each action, when the model that compares meanings is here (`fetch`: or can be had).
     async fn near(&self, asked: &str, fetch: bool) -> Option<Vec<f32>> {
         let cache = self.home.join("models").join("fastembed");
         let asked = [asked.to_string()];
-        tokio::task::spawn_blocking(move || fusion_calls::meaning::near(&cache, &asked, fetch))
-            .await
-            .ok()??
-            .pop()
+        tokio::task::spawn_blocking(move || {
+            fusion_calls::meaning::near_soon(&cache, &asked, fetch, READ_ACTIONS)
+        })
+        .await
+        .ok()??
+        .pop()
     }
 
     fn next_id(&self, prefix: &str) -> String {
@@ -1076,7 +1082,15 @@ async fn with_ids(a: &actions::Action, args: &Value) -> Result<Value, String> {
         out[arg] = if given.is_empty() {
             only_one(&answer)?
         } else {
-            id_of(&answer, &given)?
+            match id_of(&answer, &given) {
+                Ok(id) => id,
+                // (a list that's shown in parts may have it further down)
+                Err(e) if list.params.split(' ').any(|p| p == "q") => {
+                    let more = list.request(&json!({"q": given, "limit": 500}))?;
+                    id_of(&send(&more).await?, &given).map_err(|_| e)?
+                }
+                Err(e) => return Err(e),
+            }
         };
     }
     Ok(out)
@@ -1263,6 +1277,14 @@ impl Assist for Assistant {
                     .ok()??;
             Some(as_wanted(did, &specs, asked))
         })
+    }
+
+    fn known<'a>(&'a self, asked: &'a str) -> BoxFuture<'a, Option<(String, String)>> {
+        Box::pin(days::known(asked))
+    }
+
+    fn on_days(&self, name: &str, asked: &str, args: Value) -> Value {
+        days::put_right(name, asked, args, days::here())
     }
 
     fn offered(&self, about: &str) -> Option<Choice> {

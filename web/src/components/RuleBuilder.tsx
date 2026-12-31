@@ -207,7 +207,7 @@ export function RuleBuilder({text, onChange}: {text: string; onChange: (text: st
           <Heading>The rules don't read right</Heading>
           <Content>{preview.error}{preview.where ? ` (at “${preview.where}”)` : ''}</Content>
         </InlineAlert>
-      ) : preview && preview.count != null ? (
+      ) : preview && preview.count != null && (value.trim() || built?.conds.length) ? (
         <div className={style({display: 'flex', flexDirection: 'column', gap: 8, backgroundColor: 'gray-50', borderRadius: 'lg', padding: 12})}>
           <span className={style({font: 'heading-sm'})}>{plural(preview.count, 'recording')} match, {hours(preview.seconds)}</span>
           {(preview.results || []).map(r => (

@@ -332,7 +332,7 @@ fn answer(api: &Arc<Api>, route: &str, req: &Request) -> Result<Reply> {
                     &st,
                     &r.as_str().map_or_else(|| r.to_string(), str::to_string),
                 )?;
-                let waiting = look::look(&st, id, &me)?;
+                let waiting = look::look_as(&st, id, &me, yes(&b, "added")?.unwrap_or(false))?;
                 told(api, "papers");
                 return Ok(ok(&json!({"looked": 1, "waiting": usize::from(waiting)})));
             }

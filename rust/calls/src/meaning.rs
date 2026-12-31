@@ -5,6 +5,8 @@
 use std::collections::HashMap;
 use std::path::Path;
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::{Duration, Instant};
 
 use fusion_ml::textembed;
 use sha2::{Digest, Sha256};
@@ -131,6 +133,47 @@ pub fn near(cache: &Path, asked: &[String], fetch: bool) -> Option<Vec<Vec<f32>>
             })
             .collect(),
     )
+}
+
+/// Whether the actions' vectors are being made now.
+static MAKING: AtomicBool = AtomicBool::new(false);
+
+/// [`near`] for a person who waits: when the actions haven't been read yet (or the model isn't here), that goes on by
+/// itself and after `most` this gives None, so the request is answered by its words meanwhile.
+pub fn near_soon(
+    cache: &Path,
+    asked: &[String],
+    fetch: bool,
+    most: Duration,
+) -> Option<Vec<Vec<f32>>> {
+    if !fetch && !textembed::is_downloaded(textembed::GEMMA, cache) {
+        return None;
+    }
+    let ready = || {
+        VECTORS
+            .try_lock()
+            .is_ok_and(|v| v.as_ref().is_some_and(|v| !v.is_empty()))
+    };
+    if !ready() {
+        if !MAKING.swap(true, Ordering::SeqCst) {
+            let cache = cache.to_path_buf();
+            std::thread::spawn(move || {
+                let _ = textembed::hurried(|| near(&cache, &["a request".to_string()], true));
+                MAKING.store(false, Ordering::SeqCst);
+            });
+        }
+        let until = Instant::now() + most;
+        while MAKING.load(Ordering::SeqCst) {
+            if Instant::now() >= until {
+                return None;
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        if !ready() {
+            return None;
+        }
+    }
+    textembed::hurried(|| near(cache, asked, fetch))
 }
 
 #[cfg(test)]

@@ -11,7 +11,6 @@ import {ActionButton} from '@react-spectrum/s2/ActionButton';
 import {Button} from '@react-spectrum/s2/Button';
 import {Text} from '@react-spectrum/s2/Text';
 import {TextField} from '@react-spectrum/s2/TextField';
-import {Form} from '@react-spectrum/s2/Form';
 import {ToastQueue} from '@react-spectrum/s2/Toast';
 import {AlertDialog} from '@react-spectrum/s2/AlertDialog';
 import {DialogTrigger} from '@react-spectrum/s2/Dialog';
@@ -49,6 +48,7 @@ import {NotifyMenu} from '../notify/NotifyMenu';
 import {RulesPickFiles, Things} from '../collections/Things';
 import {countWords, Things as Held} from '../collections/model';
 import {HearMenu} from '../listen/HearMenu';
+import {EnterForm} from '../ui/EnterForm';
 
 export default function CollectionPage({id}: {id: string}) {
   let [fromIndex, setFromIndex] = useState(false);
@@ -199,10 +199,10 @@ export default function CollectionPage({id}: {id: string}) {
               {!!c.text && <RulesPickFiles id={c.id} onChanged={reload} />}
             </Section>
             <Section title="Details">
-              <Form onSubmit={e => e.preventDefault()}>
+              <EnterForm>
                 <TextField label="Name" value={edit?.name ?? c.name} onChange={name => change({name})} />
                 <MentionArea label="What it's for" value={edit?.description ?? (c.description || '')} onChange={description => change({description})} />
-              </Form>
+              </EnterForm>
               <div className={style({display: 'flex', gap: 8})}>
                 <Button variant="accent" isDisabled={!edit} onPress={async () => {
                   try {

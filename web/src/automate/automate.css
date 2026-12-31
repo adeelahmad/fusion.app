@@ -1,8 +1,8 @@
 /* Automate: a workflow's steps, as chips in the list and as a line in its card. */
-.fu-steps { margin: 10px 0 2px; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 8px 0; }
-.fu-steps li { display: flex; align-items: center; } .fu-steps li + li::before { content: ""; width: 14px; height: 2px; margin: 0 3px; background: var(--fu-line); flex: none; }
-.fu-steps li > span { display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; border-radius: 9px; background: var(--fu-accent-tint); color: var(--fu-link); font: 600 .9375rem/1.3 var(--fu-font); }
-.fu-row[data-current] .fu-steps li > span { background: var(--fu-card); }
+.fu-flowsteps { margin: 10px 0 2px; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 8px 0; }
+.fu-flowsteps li { display: flex; align-items: center; } .fu-flowsteps li + li::before { content: ""; width: 14px; height: 2px; margin: 0 3px; background: var(--fu-line); flex: none; }
+.fu-flowsteps li > span { display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; border-radius: 9px; background: var(--fu-accent-tint); color: var(--fu-link); font: 600 .9375rem/1.3 var(--fu-font); }
+.fu-row[data-current] .fu-flowsteps li > span { background: var(--fu-card); }
 .fu-stepline { margin: 4px 0 16px; padding: 0; list-style: none; }
 .fu-stepline li { position: relative; display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 6px 0; min-height: 52px; }
 .fu-stepline li + li::before { content: ""; position: absolute; left: 19px; top: -6px; height: 12px; width: 2px; background: var(--fu-line); }

@@ -151,7 +151,7 @@ pub fn neutral(relation: &str, src: bool) -> String {
         ("relative_of", _) => "relative",
         ("friend_of", _) => "friend",
         ("works_with", _) => "colleague",
-        _ => return "knows each other".into(),
+        _ => return "acquaintance".into(),
     }
     .into()
 }

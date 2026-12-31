@@ -123,6 +123,7 @@ fn broken(e: crate::Stop) -> PyError {
 fn about(api: &Arc<Api>) -> Result<Value> {
     let h = here(api)?;
     let sizes = files::sizes(&h, api.store()?.as_ref(), &Wanted::default()).map_err(broken)?;
+    let vault_locked = files::in_shut_vault(&h, api.store()?.as_ref()).map_err(broken)?;
     let mut places: Vec<PathBuf> = fusion_stores::places::drives(&h.home);
     if let Some(user) = h.env.get("HOME").or_else(|| h.env.get("USERPROFILE")) {
         let user = PathBuf::from(user);
@@ -143,7 +144,7 @@ fn about(api: &Arc<Api>) -> Result<Value> {
         .collect();
     Ok(json!({
         "parts": parts, "sizes": sizes.json(), "places": places, "locked": fusion_db::has_key(), "space": space(),
-        "last": last, "job": running().map(|j| j.id.clone()),
+        "vault_locked": vault_locked, "last": last, "job": running().map(|j| j.id.clone()),
     }))
 }
 

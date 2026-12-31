@@ -196,8 +196,8 @@ pub fn counts(found: &[Object]) -> Vec<(String, usize)> {
 
 // ------------------------------------------------------------------------------------------------ YOLOX
 
-/// The picture as YOLOX takes it: scaled to fit 640 × 640 at the top left, the rest grey (114), RGB 0-255 planes;
-/// and the scale used.
+/// The picture as YOLOX takes it: scaled to fit 640 × 640 at the top left, the rest grey (114), 0-255 planes in
+/// the order it was trained on (blue, green, red, as OpenCV reads pictures); and the scale used.
 pub fn letterbox(img: &DynamicImage) -> (Vec<f32>, f32) {
     let side = DETECT_SIDE as f32;
     let (w, h) = (img.width().max(1) as f32, img.height().max(1) as f32);
@@ -212,7 +212,7 @@ pub fn letterbox(img: &DynamicImage) -> (Vec<f32>, f32) {
     for (x, y, p) in rgb.enumerate_pixels() {
         let at = (y * DETECT_SIDE + x) as usize;
         for c in 0..3 {
-            px[c * n + at] = f32::from(p.0[c]);
+            px[c * n + at] = f32::from(p.0[2 - c]);
         }
     }
     (px, k)
@@ -504,7 +504,7 @@ mod tests {
         let (px, k) = letterbox(&img);
         assert_eq!(k, 2.0);
         let n = 640 * 640;
-        assert_eq!((px[0], px[n], px[2 * n]), (200.0, 10.0, 10.0));
+        assert_eq!((px[0], px[n], px[2 * n]), (10.0, 10.0, 200.0));
         // below the picture: grey
         assert_eq!(px[400 * 640], 114.0);
     }

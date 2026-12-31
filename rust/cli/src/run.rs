@@ -695,9 +695,34 @@ fn runtime() -> Result<tokio::runtime::Runtime, Fail> {
         .map_err(|e| Fail::System(format!("fusion: {e}")))
 }
 
+/// A run an app started ends when that app does: what's transcribed so far is saved, and the app started next carries
+/// on from it. (Windows says nothing of a parent that went; there the run finishes its files.)
+fn stop_with_the_app() {
+    #[cfg(unix)]
+    {
+        let Some(app) = std::env::var(fusion_reads::limit::APP_ENV)
+            .ok()
+            .and_then(|v| v.parse::<u32>().ok())
+        else {
+            return;
+        };
+        // (started through another program, such as a node's: that one says when to stop)
+        if std::os::unix::process::parent_id() != app {
+            return;
+        }
+        std::thread::spawn(move || {
+            while std::os::unix::process::parent_id() == app {
+                std::thread::sleep(std::time::Duration::from_secs(2));
+            }
+            std::process::exit(130);
+        });
+    }
+}
+
 /// `pytts [run] ...`.
 pub fn run(ctx: &Ctx, argv: &[String]) -> Done {
     let ns = parse(&parser(), argv, ctx)?;
+    stop_with_the_app();
     let json_mode = arg(&ns, "json").truthy();
     let (mut cfg, notes) = settings_from_args(ctx, &ns)?;
     for n in &notes {

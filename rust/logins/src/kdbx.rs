@@ -71,9 +71,61 @@ impl Kdbx {
     }
 }
 
-/// A value that points at another entry's (`{REF:P@I:…}`): the manager puts it in, Fusion doesn't.
+/// A value that has another entry's in it (`{REF:P@I:…}`).
 fn points(v: &str) -> bool {
     v.contains("{REF:")
+}
+
+/// The field and the entry a value stands for, when it's nothing but another entry's (as KeePass and KeePassXC write it
+/// for a copied login): the field's letter, and the entry's id.
+fn pointed(v: &str) -> Option<(&'static str, String)> {
+    let v = v.trim().strip_prefix("{REF:")?.strip_suffix('}')?;
+    let (field, id) = v.split_once("@I:")?;
+    let field = match field {
+        "P" => fields::PASSWORD,
+        "U" => fields::USERNAME,
+        _ => return None,
+    };
+    let id = id.to_ascii_lowercase();
+    (id.len() == 32 && id.bytes().all(|b| b.is_ascii_hexdigit())).then_some((field, id))
+}
+
+/// How an entry makes its one-time codes, as an `otpauth:` address: as KeePassXC keeps it, as KeePass itself does
+/// (`TimeOtp-…`), or as older add-ons did (`TOTP Seed`). None: it has none, or a kind that isn't known here (Steam's).
+fn codes(e: &EntryRef<'_>) -> Option<Secret> {
+    let field = |f: &str| e.get(f).map(str::trim).filter(|v| !v.is_empty());
+    if let Some(v) = e.get_raw_otp_value().filter(|v| !v.is_empty()) {
+        return Some(Secret::new(v.to_string()));
+    }
+    let (secret, period, digits, how) = if let Some(s) = field("TimeOtp-Secret-Base32") {
+        (
+            s,
+            field("TimeOtp-Period"),
+            field("TimeOtp-Length"),
+            field("TimeOtp-Algorithm").unwrap_or_default(),
+        )
+    } else {
+        let mut set = field("TOTP Settings").unwrap_or_default().split(';');
+        (field("TOTP Seed")?, set.next(), set.next(), "")
+    };
+    let number = |v: Option<&str>, usual: u32| match v.map(str::trim) {
+        None | Some("") => Some(usual),
+        Some(v) => v.parse::<u32>().ok().filter(|n| *n > 0),
+    };
+    let (period, digits) = (number(period, 30)?, number(digits, 6)?);
+    let how = how.trim_start_matches("HMAC-").replace('-', "");
+    let how = if how.is_empty() { "SHA1" } else { &how };
+    let secret = Secret::new(
+        secret
+            .chars()
+            .filter(char::is_ascii_alphanumeric)
+            .collect::<String>()
+            .to_ascii_uppercase(),
+    );
+    Some(Secret::new(format!(
+        "otpauth://totp/x?secret={}&period={period}&digits={digits}&algorithm={how}",
+        secret.text()
+    )))
 }
 
 fn shown(e: &EntryRef<'_>) -> Login {
@@ -97,7 +149,7 @@ fn shown(e: &EntryRef<'_>) -> Login {
         user: named(fields::USERNAME),
         sites,
         has_password: e.get(fields::PASSWORD).is_some_and(|p| !p.is_empty()),
-        has_code: Some(e.get_raw_otp_value().is_some_and(|o| !o.is_empty())),
+        has_code: Some(codes(e).is_some()),
         asks_each_time: false,
     }
 }
@@ -121,20 +173,79 @@ impl Open for Kdbx {
         let text = match what {
             What::Username => e.get(fields::USERNAME).unwrap_or_default().to_string(),
             What::Password => e.get(fields::PASSWORD).unwrap_or_default().to_string(),
-            What::Code => e
-                .get_otp()
-                .ok()
+            What::Code => codes(&e)
+                .and_then(|c| c.text().parse::<keepass::db::TOTP>().ok())
                 .and_then(|o| o.value_now().ok())
                 .map(|c| c.code)
                 .unwrap_or_default(),
         };
         let s = Secret::new(text);
+        if let Some((field, id)) = pointed(s.text())
+            && let Some(other) = self
+                .entries()
+                .into_iter()
+                .find(|e| e.id().uuid().simple().to_string() == id)
+        {
+            let v = Secret::new(other.get(field).unwrap_or_default().to_string());
+            // (one that points on again is left to the person)
+            if !points(v.text()) {
+                return Ok(v);
+            }
+        }
         if points(s.text()) {
             return Err(
-                "This login takes its password from another one, which Fusion doesn't follow. Pick that one instead."
+                "This login takes its password from another one, in a way Fusion can't follow. Pick that one instead."
                     .into(),
             );
         }
         Ok(s)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn codes_and_passwords_kept_other_ways() {
+        let mut db = Database::new();
+        let mut root = db.root_mut();
+        let mut add = |fields: &[(&str, &str)]| {
+            let mut e = root.add_entry();
+            for (k, v) in fields {
+                e.set_protected(*k, *v);
+            }
+            e.id().uuid().simple().to_string()
+        };
+        let old = add(&[
+            ("TOTP Seed", "jbsw y3dp ehpk 3pxp"),
+            ("TOTP Settings", "30;8"),
+        ]);
+        let own = add(&[
+            ("TimeOtp-Secret-Base32", "JBSWY3DPEHPK3PXP"),
+            ("TimeOtp-Algorithm", "HMAC-SHA-256"),
+        ]);
+        let steam = add(&[("TOTP Seed", "JBSWY3DPEHPK3PXP"), ("TOTP Settings", "30;S")]);
+        let first = add(&[(fields::PASSWORD, "bread")]);
+        let same = format!("{{REF:P@I:{}}}", first.to_uppercase());
+        let second = add(&[(fields::PASSWORD, &same)]);
+        let third = add(&[(
+            fields::PASSWORD,
+            &format!("{{REF:P@I:{}}}", second.to_uppercase()),
+        )]);
+        let k = Kdbx(db);
+        let code = |id: &str| k.read(id, What::Code).unwrap().text().to_string();
+        assert_eq!(code(&old).len(), 8);
+        assert_eq!(code(&own).len(), 6);
+        assert_eq!(code(&steam), "");
+        let has = |id: &str| {
+            k.logins()
+                .unwrap()
+                .iter()
+                .any(|l| l.id == id && l.has_code == Some(true))
+        };
+        assert!(has(&old) && has(&own) && !has(&steam));
+        assert_eq!(k.read(&second, What::Password).unwrap().text(), "bread");
+        assert!(k.read(&third, What::Password).is_err());
     }
 }

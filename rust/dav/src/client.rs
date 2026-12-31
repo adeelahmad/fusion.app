@@ -326,6 +326,8 @@ impl Client {
                         "there's no such server, or this computer is offline"
                     }
                     ureq::Error::Tls(_) | ureq::Error::Rustls(_) => "its certificate isn't good",
+                    // (it's on the same network, or this computer: being offline isn't why)
+                    _ if near(&at) => "nothing answers at that address",
                     _ => "this computer may be offline",
                 };
                 Error::Offline(format!("{host} can't be reached: {why}."))

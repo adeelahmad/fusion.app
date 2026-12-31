@@ -25,7 +25,8 @@ fn archive(name: &str) -> (Gone, Arc<Api>) {
          (2, '/a/tea.m4a', 'tea.m4a', 'Tea with Sara', 2.0)",
         "INSERT INTO voices (id, name, auto) VALUES (1, 'Sara Malik', 0), (2, 'Person 7', 1)",
         "INSERT INTO speakers (media_id, label, voice_id) VALUES (2, 'A', 1)",
-        "INSERT INTO kg_entities (id, name, type, key, hidden) VALUES (5, 'Lahore', 'place', 'lahore', 0), (6, 'Lahori', 'topic', 'lahori', 1)",
+        "INSERT INTO kg_entities (id, name, type, key, hidden) VALUES (5, 'Lahore', 'place', 'lahore', 0), (6, 'Lahori', 'topic', 'lahori', 1), \
+         (7, 'Sara', 'topic', 'sara', 0)",
         "INSERT INTO collections (id, name) VALUES (3, 'Launches')",
     ] {
         db::exec(&st, sql, &[]).unwrap();
@@ -52,7 +53,11 @@ fn keys(l: &[Value]) -> Vec<String> {
 fn everything_is_found_by_its_name() {
     let (_gone, api) = archive("names");
     let l = found(&api, "sara");
-    assert_eq!(l[0]["key"], "person:Sara Malik", "{l:?}");
+    assert_eq!(
+        l[0]["key"], "person:Sara Malik",
+        "before the topic called Sara: {l:?}"
+    );
+    assert!(keys(&l).contains(&"thing:7".into()));
     assert_eq!(l[0]["href"], "/people/Sara%20Malik");
     assert_eq!(l[0]["detail"], "Person, in 1 recording");
     assert!(keys(&l).contains(&"file:m2".into()));

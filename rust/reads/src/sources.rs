@@ -48,6 +48,36 @@ pub const EMAIL_EXTS: [&str; 3] = ["eml", "msg", "mbox"];
 pub const WEBPAGE_EXTS: [&str; 5] = ["html", "htm", "mhtml", "mht", "webarchive"];
 pub const ARCHIVE_EXTS: [&str; 8] = ["zip", "tar", "gz", "tgz", "7z", "rar", "xz", "trilium"];
 
+/// The recording types a look takes, lower case without the dot: the settings' `extensions`, and while nobody has
+/// changed that list, the older video and camcorder types too (`wmv`, `flv`, `mpg`, `mts`...). A list somebody
+/// changed is kept to the letter.
+pub fn recordings(cfg: &fusion_config::Settings) -> Vec<String> {
+    let set = cfg.get("extensions");
+    let mut out: Vec<String> = crate::py::iter_or_empty(Some(set))
+        .unwrap_or_default()
+        .iter()
+        .map(|e| {
+            pycompat::lower(&e.to_str())
+                .trim_start_matches('.')
+                .to_string()
+        })
+        .collect();
+    let nowhere = fusion_config::Paths {
+        home: fusion_config::path::PurePath::new(""),
+        root: fusion_config::path::PurePath::new(""),
+    };
+    let untouched =
+        fusion_config::settings::default_of("extensions", &nowhere).is_ok_and(|d| d == *set);
+    if untouched {
+        for e in VIDEO_EXTS {
+            if !out.iter().any(|x| x == e) {
+                out.push(e.to_string());
+            }
+        }
+    }
+    out
+}
+
 /// The kinds a folder may hold that only come in when its `kinds` name them.
 pub const OTHER_KINDS: [&str; 4] = ["image", "document", "email", "webpage"];
 
@@ -414,6 +444,24 @@ mod tests {
         assert_eq!(r.extensions(&recs()), recs());
         assert!(r.transcribes());
         assert_eq!(r.runs("video-frames"), None);
+    }
+
+    #[test]
+    fn older_video_comes_in_until_somebody_changes_the_list() {
+        let nowhere = || fusion_config::path::PurePath::new("");
+        let paths = fusion_config::Paths {
+            home: nowhere(),
+            root: nowhere(),
+        };
+        let mut cfg = fusion_config::Settings::defaults(&paths);
+        let has = |cfg: &fusion_config::Settings, e: &str| recordings(cfg).iter().any(|x| x == e);
+        assert!(
+            ["wmv", "flv", "mpg", "mts", "mp3"]
+                .iter()
+                .all(|e| has(&cfg, e))
+        );
+        cfg.set("extensions", Py::List(vec![s("mp3"), s(".MP4")]));
+        assert_eq!(recordings(&cfg), ["mp3", "mp4"]);
     }
 
     #[test]

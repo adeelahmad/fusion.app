@@ -270,7 +270,12 @@ fn what_goes_out_comes_back_the_same() {
         let _ = std::fs::remove_file(&to);
     }
     // this archive's own export brought back into it adds nothing
-    for format in [Format::Json, Format::ChatGpt] {
+    for format in [
+        Format::Json,
+        Format::ChatGpt,
+        Format::Jsonl,
+        Format::ShareGpt,
+    ] {
         let o = Options {
             format,
             combine: true,
@@ -292,6 +297,11 @@ fn what_goes_out_comes_back_the_same() {
             got.says()
         );
     }
+    // a chat that begins the same and goes on otherwise is another one
+    let to = h.dir.join("other.jsonl");
+    let said = json!({"messages": [{"role": "user", "content": "A soup?"}, {"role": "assistant", "content": "Tomato soup."}]});
+    std::fs::write(&to, said.to_string()).unwrap();
+    assert_eq!(bring(&h, &to).added(), 1);
 }
 
 #[test]

@@ -39,6 +39,18 @@ Select some words and press **Ask AI**. Put them right, make them shorter, longe
 them, or say what you want: "make it a table". You read the answer first. **Replace** puts it over your words, **Put it under** keeps
 both. **/** then **Go on writing** carries on from what's above.
 
+**To-dos in it** finds the lines that leave something to do and lists them in your own words. It never writes one of its own.
+
+Everything else the AI writes is compared with your words, sentence by sentence:
+
+- When you ask for your own words again (shorter, a summary, key points, plainer), a sentence that mixes things up or adds a
+  name, a number or a day gives way to your own sentence. The answer says how many did.
+- When you ask for more (**Explain**, **Go on writing**, your own question), what isn't in your words is listed under the answer. In the
+  note it's marked *(the AI’s)*, so you can tell later.
+- **Longer** says so when it could only get longer by making things up.
+
+It catches most slips, not all of them: a word used for another can get through. Read an answer before you send it to somebody.
+
 Small models on this computer put English right and summarise it. The rest is done by the model picked in **Settings › AI**, which is on
 this computer unless you chose another.
 
@@ -153,7 +165,8 @@ A note with a drawing isn't rewritten whole, because the drawing would be lost. 
   note anew. What it said is kept: `earlier` says `page` (the note's versions) or `file` (the file's).
 - `GET /api/my-notes/all?q=&tag=&collection=&app=&starred=1&sort=changed|created|title`: every note in one list.
 - `GET /api/my-notes/days?from=&to=` and `POST /api/my-notes/today` `{day}`: the daily notes, and one for any day.
-- `POST /api/write` `{job, text, language, ask}`: words changed by AI. Nothing is kept.
+- `POST /api/write` `{job, text, language, ask}`: words changed by AI. Nothing is kept. The answer's `own` lists the sentences that
+  aren't in `text`, `marked` is the answer with those marked, `swapped` counts the wrong ones your own sentences took the place of, and `note` says why an answer is empty.
 - `GET /api/pages/<target>/versions`: a page's older versions.
 - Targets: `m<id>` a recording, `c<id>` a collection, `x<id>` a file, a graph node id, a person.
 

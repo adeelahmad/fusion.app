@@ -71,7 +71,7 @@ def main():
             b = p.chromium.launch(executable_path=CHROME, args=["--no-sandbox", "--disable-gpu", "--no-proxy-server"])
             page = b.new_page(viewport={"width": 1400, "height": 1000})
             page.goto(f"{base}/?token={app.token}", wait_until="networkidle")
-            page.goto(f"{base}/storage", wait_until="networkidle")
+            page.goto(f"{base}/storage/places", wait_until="networkidle")
             page.get_by_role("button", name="Find leftover copies").click()
             page.get_by_text("1 copy of deleted files").wait_for(timeout=15000)
             fe.check(page.get_by_text("can't be matched to this computer").count() == 1, "another computer's copy is counted apart")

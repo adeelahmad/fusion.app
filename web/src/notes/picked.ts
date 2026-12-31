@@ -70,6 +70,12 @@ export async function askAbout(host: EditorHost) {
       let made = await blocksOf(doc, said);
       if (part) {
         let pieces = made.length === 1 && made[0].flavour === 'affine:paragraph' ? piecesOf(made[0]) : [{insert: said.trim()}];
+        // (words from the middle of a sentence came back with a capital: the sentence goes on)
+        let before = one.text!.toString().slice(0, part.at).trimEnd();
+        let [first] = pieces;
+        if (first && before && !/[.!?:…]["”’)]?$/.test(before) && first.insert[0] !== was[0] && first.insert[0]?.toLowerCase() === was[0]) {
+          first.insert = was[0] + first.insert.slice(1);
+        }
         doc.captureSync();
         doc.transact(() => {
           one.text!.delete(part.at, part.long);

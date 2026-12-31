@@ -33,7 +33,7 @@ Every recording transcribed, cleaned up and tied to the people speaking.
 - **Loudness, channels and alignment** (Tested on a Mac): Two-channel calls written down with who said what, and loudness as broadcasters measure it.
 - **Clips** (Developed, not yet tested for real): Keep a moment of a recording under a name, and play your clips back to back.
 - **Subtitles you already have** (Developed, not yet tested for real): A .srt or .vtt file becomes the transcript, with its times and names.
-- **Words worth checking** (Developed, not yet tested for real): The words Fusion wasn't sure of are underlined, so checking a transcript takes minutes.
+- **Words worth checking** (Developed, not yet tested for real): The words Fusion wasn't sure of are underlined, so checking a transcript takes minutes. In our tests, about half the words it doubted were wrong.
 
 ## Video and screen
 
@@ -65,7 +65,7 @@ Your photo library, understood on your own computer.
 - **Find pictures by what they show** (Tested on a Mac): Type 'whiteboard' or 'beach at sunset' and see matching photos.
 - **Objects and captions** (Tested on a Mac): Spots objects, finds things you describe, reads handwriting and writes captions.
 - **Show where** (Tested on a Mac): Draws a box around the words or thing you searched for in a picture.
-- **Photo text by meaning** (Tested on a Mac): Text read off photos is searchable by what it means, not just exact words.
+- **Photo text by meaning** (Tested on a Mac): Text read off photos is searchable by what it means, not just exact words. On street photos in our tests it read about 3 in 4 English words.
 - **Text in many scripts** (Developed, not yet tested for real): Reads Urdu, Arabic, Hindi, Russian, Greek, Korean, Thai, Chinese, Japanese and more in pictures and scans, on your computer.
 - **Your existing tags** (Tested on a Mac): Reads XMP, IPTC and Google Takeout details, and links tagged names to people.
 - **Sensitive picture flags** (Tested on a Mac): Flags nudity, violence or weapons, and can keep them out of datasets.
@@ -107,7 +107,7 @@ Everything you read and write, searchable in one place.
 - **Email that helps** (Developed, not yet tested for real): Rules, block and mute, templates, reminders when nobody answers, and sign-in codes to copy from the list.
 - **Save from your browser** (Developed, not yet tested for real): A page, a selection or a part you pick, from Chrome, Edge, Brave or Firefox.
 - **Email sorted by meaning** (Developed, not yet tested for real): A rule can be for "a bill or an invoice". A small model on your computer decides, or one you teach with a few emails.
-- **Answers drafted for you** (Developed, not yet tested for real): Replies written from your own files, each fact with its source. You check them, and only you send them.
+- **Answers drafted for you** (Developed, not yet tested for real): Replies written from your own files, each fact with its source. You check them, and only you send them. In our tests Fusion's own free AI found 39 of 46 facts, so give it a read first.
 
 ## People and faces
 
@@ -148,7 +148,7 @@ Find anything, then see how it all connects.
 - **One box for everything** (Developed, not yet tested for real): Press Cmd+K to jump to any page, setting, person or file, do a sum, or start something.
 - **Answers with sources** (Developed, not yet tested for real): An AI answer above your results, from a model on your computer, with numbered sources. Results from the web too, if you add a search server.
 - **One list of what waits for you** (Tested on a Mac): Voices to name, things to file, emails, possible doubles and approvals, answered in one place.
-- **What's in everything, confirmed by you** (Developed, not yet tested for real): Fusion sees, hears and reads what's in your pictures, videos and recordings: things, actions, sounds, places, dates. You confirm the most common first, and one answer settles the same thing everywhere.
+- **What's in everything, confirmed by you** (Developed, not yet tested for real): Fusion sees, hears and reads what's in your pictures, videos and recordings: things, actions, sounds, places, dates. You confirm the most common first, and one answer settles the same thing everywhere. In our tests on open photos and sounds, 8 to 9 finds in 10 were right.
 - **Games that tidy your files** (Developed, not yet tested for real): Five short games to say what's right: swipe, spot the odd one out, name a voice. You name your own AI, and it grows with what you teach it.
 - **Knowledge graph** (Developed and tested): An interactive map of people, places and things, with groups, claims and snapshots.
 - **Who matters most, and who goes together** (Tested on a Mac): Each person's rank among your people, and the cluster of people heard with them most, on the People page and every person's page.
@@ -164,7 +164,7 @@ Find anything, then see how it all connects.
 - **Topic and person pages** (Tested on a Mac): Each topic or person on one page: facts, people and places, notes, and the sources with every mention highlighted.
 - **Clean names** (Developed, not yet tested for real): Junk words mistaken for people or places are cleared out, and duplicates grouped, by word lists, DBpedia and AI.
 - **Private name lookups** (Experimental): Look names up in DBpedia through one of your own machines, so nothing goes to public servers.
-- **Notes of your own** (Developed, not yet tested for real): Pages inside pages, a note for each day, two side by side, AI on the words you pick, and changes made just by asking. Each one is a Markdown file you own.
+- **Notes of your own** (Developed, not yet tested for real): Pages inside pages, a note for each day, two side by side, AI on the words you pick, and changes made just by asking. Each one is a Markdown file you own. Ask it for the to-dos in a note: it found 40 of 45 in our tests.
 - **Files: your folders** (Developed, not yet tested for real): Your own folders, with stars, earlier versions, a trash that gives things back for 30 days, and links to share one file or folder.
 - **Collections of anything** (Developed, not yet tested for real): Recordings, pictures, documents, emails and people in one collection, as a list, gallery, table or board, in your order.
 - **Homes** (Tested on a Mac): Organise just enough: projects, areas and resources, with a Needs a home list and a regular review.
@@ -172,7 +172,7 @@ Find anything, then see how it all connects.
 - **AI guesses where things go** (Developed, not yet tested for real): Ask AI where things belong and what they are. Its guesses wait for you, and nothing changes until you say so.
 - **Your day** (Developed, not yet tested for real): One page per day: what was recorded, the files from it, who was heard and what you filed.
 - **Quick in huge archives** (Developed, not yet tested for real): Search by meaning stays fast as your library grows.
-- **Every kind of file in the graph** (Developed, not yet tested for real): People, places, topics and key phrases from documents, email, web pages and chats.
+- **Every kind of file in the graph** (Developed, not yet tested for real): People, places, topics and key phrases from documents, email, web pages and chats. In our tests on articles, 9 names in 10 were right.
 - **Properties you can change** (Tested on a Mac): Correct what Fusion found about a file, or add your own properties, and search by them.
 - **Tag many files at once** (Tested on a Mac): Tag everything a search finds in one go, by hand or from an AI app.
 - **Search from any app** (Developed, not yet tested for real): One shortcut opens search over whatever app you're in, in place of Spotlight if you like.
@@ -198,11 +198,11 @@ Write, draw and link your own thinking next to everything Fusion found.
 
 Your own AI engineers: tell them what you want and they do it, asking before anything risky.
 
-- **Small helpers for daily jobs** (Developed, not yet tested for real): Say what to look after in a sentence: answers people wait for, bills, school letters. It reads what's new, tells you and can add it to your day. Never sends anything.
+- **Small helpers for daily jobs** (Developed, not yet tested for real): Say what to look after in a sentence: answers people wait for, bills, school letters. It reads what's new, tells you and can add it to your day. Never sends anything. In our tests the small free AI got 16 of 18 things to do in letters right.
 - **An assistant on every page** (Developed, not yet tested for real): Ask it to find, organise, clean, train or set something up. It uses Fusion the way you would, step by step, with Undo on each change.
 - **Bring your chats from ChatGPT, Claude and Gemini** (Developed, not yet tested for real): Give Fusion the zip they send you. Years of chats land beside your own, on your computer: search them all, and go on with any of them using any model.
 - **Do anything by asking** (Developed, not yet tested for real): Say it in Chats: "back up now", "put this in the Launch collection". Fusion's own small model does it, free, on your computer.
-- **Use your Mac's apps** (Experimental): Say what to do and a small model on your Mac does it in the app: opens it, presses, types. Off until you turn it on; it asks before it sends, buys or deletes, and Esc stops it.
+- **Use your Mac's apps** (Experimental): Say what to do and a small model on your Mac does it in the app: opens it, presses, types. Off until you turn it on; it asks before it sends, buys or deletes, and Esc stops it. On a pretend Mac it did 40 of 45 everyday tasks.
 - **Undo what a chat did** (Developed, not yet tested for real): See everything a chat changed in one list, and undo one change or all of them.
 - **You choose what it may do** (Developed, not yet tested for real): Ask for everything, Autopilot or Allow everything. It asks before touching your files, deleting, sending or spending.
 - **Ask with citations** (Developed and tested): Answers come out whole, cite your recordings, documents and email, and continue where they stopped.
@@ -303,7 +303,7 @@ Train small models that are truly yours, and prove they got better.
 - **Vision and computer-use models** (Open (coming soon)): Train models on your screen and meeting datasets.
 - **Larger local models** (Open (coming soon)): Fine-tune larger language models on your own graphics card.
 - **Live training progress** (Experimental): Watch a rented training as it happens, and see the scores beside your workflows.
-- **Train your own agent** (Developed, not yet tested for real): Press Record, do a task in your Mac's apps, press Stop. Fusion does it again when you ask, checks with you before it sends, buys or deletes anything, and a small model on your computer learns from it.
+- **Train your own agent** (Developed, not yet tested for real): Press Record, do a task in your Mac's apps, press Stop. Fusion does it again when you ask, checks with you before it sends, buys or deletes anything, and a small model on your computer learns from it. It's still learning: in our test, teaching took it from 9 to 21 right next steps of 36.
 
 ## Create
 

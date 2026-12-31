@@ -368,3 +368,58 @@ fn a_caption_is_not_the_pictures_language() -> Result<()> {
     assert!(language::stale(&st, 10)?.is_empty());
     Ok(())
 }
+
+/// One saved page can be a whole export: millions of characters in one text, mostly numbers. Its names are read in
+/// pieces, each found where it is in the whole text, and what's past the first few million characters is left.
+#[test]
+fn a_very_long_page_is_read_for_names_too() -> Result<()> {
+    let h = super::fixture("long-page")?;
+    let st = h.store()?;
+    let mut long = String::new();
+    let rows = |long: &mut String, n: usize| {
+        for k in 0..n {
+            long.push_str(&format!(
+                "é {k} 12:{:02} {}.50 14 March 2024;",
+                k % 60,
+                k * 7
+            ));
+            if k % 50 == 0 {
+                long.push('\n');
+            }
+        }
+    };
+    rows(&mut long, 5000);
+    long.push_str("\nMinutes: Sara met John in London about the new roof.\n");
+    rows(&mut long, 5000);
+    let rid = document(&st, "export.html")?;
+    text(&st, rid, "body", None, &long)?;
+    let ctx = fusion_reads::graph_build::context(&st, None)?;
+    crate::reader::graph_one(&st, rid, &ctx)?;
+    let sara = fusion_reads::db::one(
+        &st,
+        "SELECT a, b FROM kg_resource_evidence WHERE resource_id = ? AND quote = 'Sara'",
+        &[int(rid)],
+    )?
+    .ok_or_else(|| fail("no Sara"))?;
+    let at = |k: &str| fusion_reads::db::i(get(&Py::Dict(sara.clone()), k)).unwrap_or(0) as usize;
+    let there: String = long.chars().skip(at("a")).take(at("b") - at("a")).collect();
+    assert_eq!(there, "Sara");
+    // past the most that's read
+    let mut far = " ".repeat(4_000_000);
+    far.push_str("\nThe roof is in London.");
+    let rid = document(&st, "far.html")?;
+    text(&st, rid, "body", None, "Sara was here.")?;
+    text(&st, rid, "body", None, &far)?;
+    crate::reader::graph_one(&st, rid, &ctx)?;
+    let said = |q: &str| {
+        column(
+            &st,
+            &format!(
+                "SELECT COUNT(*) FROM kg_resource_evidence WHERE resource_id = ? AND quote = '{q}'"
+            ),
+            rid,
+        )
+    };
+    assert_eq!((said("Sara")?, said("London")?), (int(1), int(0)));
+    Ok(())
+}

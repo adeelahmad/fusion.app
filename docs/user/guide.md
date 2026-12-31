@@ -691,7 +691,7 @@ backends - or **another node**. Each folder card says what it takes, how many re
 looked at (a remote one: listed, and when it will be again) and what its rules left out; the pencil changes it.
 
 **What a folder takes.** Every watched folder, here or on a remote, goes by the same rules (**What every folder
-leaves out**, at the foot of the page): the file types (`extensions`), the size limits (`min_size`, `max_size`),
+leaves out**, at the foot of the page): the file types (`extensions`; until you change that list, older videos such as `wmv`, `flv`, `mpg` and `mts` come in too), the size limits (`min_size`, `max_size`),
 hidden files or not (`include_hidden`), your own patterns (`ignore`, which runs go by too), the folders never
 looked in (`watch_skip`), and ready-made lists, all on by default (`watch_ignore_presets`): **system** files
 (`.DS_Store`, `Thumbs.db`, `._*`, `$RECYCLE.BIN/`...), **NAS** and snapshot folders (`@eaDir/`, `#recycle/`,

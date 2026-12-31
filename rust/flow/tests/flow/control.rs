@@ -306,16 +306,21 @@ async fn priority_rules_put_favoured_resources_first() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn work_that_can_wait_lets_the_rest_go_first() {
     let read = Gauge::new(5);
-    let mut slow = Gauge::new(5);
-    let s = Arc::get_mut(&mut slow).unwrap();
-    s.spec.kind = "t.slow".into();
-    s.spec.can_wait = true;
-    let rig = start("ctl-wait", vec![read, slow], 1);
+    let waiting = |kind: &str, waits: u8| {
+        let mut g = Gauge::new(5);
+        let s = Arc::get_mut(&mut g).unwrap();
+        s.spec.kind = kind.into();
+        s.spec.waits = waits;
+        g
+    };
+    let steps: Vec<Arc<dyn Step>> = vec![read, waiting("t.slow", 2), waiting("t.index", 1)];
+    let rig = start("ctl-wait", steps, 1);
     for id in 1..=6 {
         rig.add(id, "audio", "/a");
     }
     rig.put(json!({"format": 1, "id": "f", "triggers": ["manual"],
-                   "nodes": [{"id": "facts", "step": "t.slow"}, {"id": "text", "step": "t.gauge"}]}));
+                   "nodes": [{"id": "facts", "step": "t.slow"}, {"id": "meaning", "step": "t.index"},
+                             {"id": "text", "step": "t.gauge"}]}));
     // another flow's run counts too
     rig.put(gauge_flow("later", json!({})));
     let run = rig.run("f", (1..=6).collect());
@@ -337,6 +342,9 @@ async fn work_that_can_wait_lets_the_rest_go_first() {
         order[order.len() - 5..].iter().all(|n| *n == "facts"),
         "{order:?}"
     );
+    // what files are found by comes between
+    let at = |node: &str| order.iter().rposition(|n| *n == node);
+    assert!(at("text") < at("meaning"), "{order:?}");
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]

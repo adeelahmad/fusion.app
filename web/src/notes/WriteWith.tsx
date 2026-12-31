@@ -17,7 +17,15 @@ export const JOBS: Record<Job, {name: string; done: string}> = {
 };
 
 export interface Writing {
-  out: {text: string; pieces?: Piece[]; done?: boolean}; by: Model | null; error: string;
+  out: {
+    text: string; pieces?: Piece[]; done?: boolean;
+    /** Sentences that aren't in the note, and the text with them marked. */
+    own?: string[]; marked?: string;
+    /** How many sentences got the note wrong, and are its own words now. */
+    swapped?: number;
+    /** Why there's nothing. */
+    note?: string;
+  }; by: Model | null; error: string;
   /** Something was put right. */
   changed: boolean; again: () => void;
 }
@@ -47,7 +55,7 @@ export function useWriting(body: {job: string; text: string; language?: string; 
         setOut({text: ''});
       } else if (v.type === 'end') {
         ended = true;
-        v.status === 'done' ? setOut({text: v.text || '', pieces: v.pieces, done: true}) : setError(v.message || STOPPED);
+        v.status === 'done' ? setOut({text: v.text || '', pieces: v.pieces, own: v.own, marked: v.marked, swapped: v.swapped, note: v.note, done: true}) : setError(v.message || STOPPED);
       }
     }).then(() => !ended && !end.signal.aborted && setError(STOPPED), e => !end.signal.aborted && setError(e?.message || String(e)));
     return () => end.abort();
@@ -58,6 +66,9 @@ const STOPPED = 'It stopped before it was done. Try again.';
 
 /** What's written so far; of a proofread, what was put in and taken out. */
 export function WrittenOut({w}: {w: Writing}) {
+  if (w.out.done && w.out.note && !w.error) {
+    return <p>{w.out.note}</p>;
+  }
   if (w.out.done && !w.out.pieces && !w.error) {
     return <div className="fu-writeout" tabIndex={0} role="group" aria-label="What came out"><Markdown text={w.out.text} /></div>;
   }
@@ -70,12 +81,31 @@ export function WrittenOut({w}: {w: Writing}) {
 }
 
 /** Which model wrote it, and what to look out for. */
-export function ByModel({w, proof}: {w: Writing; proof: boolean}) {
+export function ByModel({w, proof, found}: {w: Writing; proof: boolean; found?: boolean}) {
   return (
     <p className="fu-muted" role="status">
-      {w.error ? '' : !w.out.done ? 'Writing' : proof ? (w.changed ? 'What was put in is underlined, what was taken out is crossed out.' : 'Nothing to put right.') : 'A model can get a detail wrong: check names and numbers.'}
+      {w.error ? '' : !w.out.done ? 'Writing' : proof ? (w.changed ? 'What was put in is underlined, what was taken out is crossed out.' : 'Nothing to put right.') : found ? (w.out.note ? '' : 'Each one is a line of your note. One can be missed, so look through your note too.') : w.out.note ? '' : 'A model can get a detail wrong: check names and numbers.'}
       {w.by && !w.error ? ` ${w.by.name}${w.by.local ? ', on this computer.' : ', not on this computer.'}` : ''}
     </p>
+  );
+}
+
+/** What in it isn't from the note, and what was put right, once it's written. */
+export function NotInNote({w}: {w: Writing}) {
+  let {own, swapped, done} = w.out;
+  if (!done || w.error || !(own?.length || swapped)) {
+    return null;
+  }
+  return (
+    <div className="fu-notin">
+      {swapped ? <p>{swapped === 1 ? 'One sentence joined or changed what your note says. Your own words are there instead.' : `${swapped} sentences joined or changed what your note says. Your own words are there instead.`}</p> : null}
+      {own?.length ? (
+        <>
+          <p>{own.length === 1 ? 'This isn’t in your note. It’s the AI’s own, and it’s marked when you put it in:' : 'These aren’t in your note. They’re the AI’s own, and they’re marked when you put them in:'}</p>
+          <ul>{own.map((o, i) => <li key={i}>{o}</li>)}</ul>
+        </>
+      ) : null}
+    </div>
   );
 }
 
@@ -84,7 +114,7 @@ export function WriteWith({job, page}: {job: Job; page: Mounted}) {
   let {out} = w;
   let put = async (where: 'start' | 'end', close: () => void) => {
     try {
-      await page.write(`## ${JOBS[job].done}\n\n${out.text}\n`, where);
+      await page.write(`## ${JOBS[job].done}\n\n${out.marked || out.text}\n`, where);
       close();
       ToastQueue.positive(where === 'start' ? 'It’s at the top of the note' : 'It’s at the end of the note', {timeout: 3000});
     } catch (e) {
@@ -98,6 +128,7 @@ export function WriteWith({job, page}: {job: Job; page: Mounted}) {
           <Heading slot="title">{JOBS[job].name}</Heading>
           <Content>
             <WrittenOut w={w} />
+            <NotInNote w={w} />
             <ByModel w={w} proof={job === 'proofread'} />
           </Content>
           <ButtonGroup>

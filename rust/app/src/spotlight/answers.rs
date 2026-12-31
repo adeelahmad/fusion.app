@@ -13,6 +13,44 @@ pub fn answer(q: &str, today: Day) -> Option<Answer> {
     sum(&low)
         .or_else(|| measure(&low))
         .or_else(|| dates(&low, today))
+        .or_else(|| clock(&low, fusion_calendar::zone::now()))
+}
+
+/// "time in Tokyo": what the clocks there say now.
+fn clock(q: &str, now: i64) -> Option<Answer> {
+    use fusion_calendar::zone;
+    let q = q
+        .strip_prefix("what is the ")
+        .or_else(|| q.strip_prefix("what's the "))
+        .unwrap_or(q);
+    let q = q.strip_prefix("current ").unwrap_or(q);
+    let city = ["time in ", "time is it in ", "what time is it in "]
+        .iter()
+        .find_map(|s| q.strip_prefix(s))?;
+    let z = zone::of_city(city)?;
+    let there = zone::local(z, now);
+    let name = z.name().rsplit('/').next()?.replace('_', " ");
+    Some((
+        there.format("%H:%M").to_string(),
+        format!("{}, the time in {name}", there.format("%A %-d %B")),
+    ))
+}
+
+#[cfg(test)]
+mod clock_tests {
+    #[test]
+    fn what_the_clocks_say_there() {
+        let at = |q| super::clock(q, 1_798_656_000);
+        let there = |t: &str, d: &str| Some((t.to_string(), d.to_string()));
+        let want = there("03:40", "Thursday 31 December, the time in Tokyo");
+        assert_eq!(at("time in tokyo"), want);
+        assert_eq!(at("what time is it in tokyo"), want);
+        assert_eq!(
+            at("time in san francisco").map(|a| a.0),
+            Some("10:40".into())
+        );
+        assert_eq!(at("time in the garden"), None);
+    }
 }
 
 // ------------------------------------------------------------------------------------------------ sums

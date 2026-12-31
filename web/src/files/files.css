@@ -40,10 +40,10 @@
 .fu-filepick button { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 8px 10px; border: 0; border-radius: 10px; background: none; color: var(--fu-ink); font: 500 .9375rem/1.4 var(--fu-font); text-align: left; cursor: pointer; }
 .fu-filepick button:hover { background: var(--fu-hover); }
 .fu-filenone { padding: 10px; color: var(--fu-ink-2); }
-.fu-versions { margin: 0; padding: 0; list-style: none; }
-.fu-versions li { display: flex; align-items: center; gap: 8px; min-height: 44px; }
-.fu-versions span { display: flex; flex: 1; flex-direction: column; min-width: 0; }
-.fu-versions i { color: var(--fu-ink-2); font-style: normal; font-size: .875rem; }
+.fu-fileversions { margin: 0; padding: 0; list-style: none; }
+.fu-fileversions li { display: flex; align-items: center; gap: 8px; min-height: 44px; }
+.fu-fileversions span { display: flex; flex: 1; flex-direction: column; min-width: 0; }
+.fu-fileversions i { color: var(--fu-ink-2); font-style: normal; font-size: .875rem; }
 .fu-links { margin: 12px 0; padding: 0; list-style: none; }
 .fu-links li { display: flex; align-items: center; gap: 8px; min-height: 52px; border-top: 1px solid var(--fu-line); }
 .fu-links span { display: flex; flex: 1; flex-direction: column; min-width: 0; font: 400 .9375rem/1.4 var(--fu-font); }

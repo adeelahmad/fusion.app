@@ -119,7 +119,7 @@ Florence-2 does two other jobs too, picked on those nodes:
 - **Find in picture** (`image.find`) with **Finder** set to Florence-2 finds what a longer phrase names ("the man
   holding the cake"). OWLv2, the default, says how sure it is; Florence-2 doesn't.
 - **Read text (OCR)** (`image.ocr`) with **Reader** set to Florence-2 also reads handwriting and text in photos (signs,
-  labels), each line with its place. ocrs, the default, is smaller and quicker for printed text and screens.
+  labels), each line with its place. Fusion's own reader, the default, is smaller and quicker for printed text, screens and signs.
 
 ## Plugins
 

@@ -6,6 +6,7 @@
 
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use fusion_catalogue::Store;
 use fusion_config::{PyError, Result, Settings};
@@ -17,6 +18,7 @@ use crate::db::{self, at, i, set};
 use crate::dbpedia::key;
 use crate::graph::{ensure, int_str, now, pstr};
 use crate::graph_edit::{merge, relation};
+use crate::graph_names as names;
 use crate::py::{dict, int, s, str_or_empty};
 use crate::words::Words;
 
@@ -349,6 +351,16 @@ fn is_lower_str(w: &str) -> bool {
     cased
 }
 
+/// Which letters of a text are in one of these places.
+fn spots(len: usize, taken: &[(usize, usize)]) -> Vec<bool> {
+    let mut out = vec![false; len];
+    for &(a, b) in taken {
+        let (a, b) = (a.min(len), b.min(len));
+        out[a..b.max(a)].fill(true);
+    }
+    out
+}
+
 /// Whether a line ends in it.
 fn new_line(ch: &[char]) -> bool {
     ch.contains(&'\n')
@@ -387,12 +399,21 @@ pub fn capitalised(
         .into_iter()
         .map(|(a, b)| (a, b, sub(a, b)))
         .collect();
+    let busy = spots(ch.len(), taken);
+    let free = |a: usize, b: usize| !busy[a.min(busy.len())..b.min(busy.len())].contains(&true);
+    let lines = new_line(&ch);
+    let letters = ch
+        .iter()
+        .position(|c| !pycompat::is_space(*c))
+        .unwrap_or(ch.len());
     let mut out = Vec::new();
     let mut k = 0;
     while k < toks.len() {
         let (a0, b0, w) = (&toks[k].0, &toks[k].1, &toks[k].2);
         let mut a = *a0;
-        if !first_upper(w) || trim_set(w, "'’-").chars().count() < 2 {
+        // glued to a number, it's part of a code ("21JAN27" on a ticket), not a name
+        let glued = a > 0 && pycompat::is_decimal(ch[a - 1]);
+        if glued || !first_upper(w) || trim_set(w, "'’-").chars().count() < 2 {
             k += 1;
             continue;
         }
@@ -405,7 +426,7 @@ pub fn capitalised(
             if new_line(&ch[end..*a2]) && fills_line(&ch, *a0, end) {
                 break; // a heading, or a name on a line of its own; a name wrapped by a full line goes on
             }
-            if taken.iter().any(|&(x, y)| *a2 < y && x < *b2) {
+            if !free(*a2, *b2) {
                 break; // something else was found there ("Naila Thailand": the place is Thailand)
             }
             let low = pycompat::lower(w2);
@@ -458,9 +479,10 @@ pub fn capitalised(
             }
         }
         let words = pycompat::split_words(&name);
-        let before = sub(0, a);
-        let start = pycompat::strip(&before).is_empty()
-            || (new_line(&ch) && fills_line(&ch, a, a + name.chars().count()))
+        // (what's right before it is enough: a page can be one line of millions of letters)
+        let before = sub(a.saturating_sub(200), a);
+        let start = a <= letters
+            || (lines && fills_line(&ch, a, a + name.chars().count()))
             || (pycompat::re!(r"[.!?…:]\s*$").search(&before).is_some()
                 && pycompat::re!(
                     r"\b(?:mr|mrs|ms|dr|prof|st|sr|jr)\.\s*$",
@@ -480,7 +502,7 @@ pub fn capitalised(
             && !words
                 .iter()
                 .all(|x| stop.contains(trim_set(&pycompat::lower(x), "'’")))
-            && !taken.iter().any(|&(x, y)| a < y && x < a + n)
+            && free(a, a + n)
             && n >= 2
         {
             out.push((a, a + n, name));
@@ -500,6 +522,8 @@ struct Found {
     how: &'static str,
     uri: Option<Py>,
     origin: Option<&'static str>,
+    /// What the names model made of it (graph_names), for a name whose type only it says.
+    sure: Option<names::Sure>,
 }
 
 /// What builds share: the people (named voices), the names the graph knows, bans, stop words,
@@ -642,7 +666,7 @@ pub fn context(st: &Store, dbp: Option<Arc<Settings>>) -> Result<Context> {
     Ok(ctx)
 }
 
-fn found_in_line(text: &str, ctx: &Context) -> Vec<Found> {
+fn found_in_line(text: &str, ctx: &Context, read: Option<names::Line<'_>>) -> Vec<Found> {
     let ch: Vec<char> = text.chars().collect();
     let mut found: Vec<Found> = Vec::new();
     let mut taken: Vec<(usize, usize)> = Vec::new();
@@ -684,19 +708,21 @@ fn found_in_line(text: &str, ctx: &Context) -> Vec<Found> {
             },
             uri: None,
             origin: None,
+            sure: None,
         });
         taken.push((a, b));
     }
     if !ctx.known.is_empty() {
         // names the graph already knows (looked up a few words at a time)
         let toks = word_spans(&ch);
+        let mut busy = spots(ch.len(), &taken);
         let mut k = 0;
         while k < toks.len() {
             let mut hit_n = 0;
             let most = ctx.known_words.min(toks.len() - k);
             for n in (1..=most).rev() {
                 let (a, b) = (toks[k].0, toks[k + n - 1].1);
-                if taken.iter().any(|&(x, y)| a < y && x < b) {
+                if busy[a..b].contains(&true) {
                     continue;
                 }
                 let sub: String = ch[a..b].iter().collect();
@@ -705,6 +731,7 @@ fn found_in_line(text: &str, ctx: &Context) -> Vec<Found> {
                     && sub.chars().count() >= 3
                     && !(ctx.weak.contains(&k) && is_lower_str(&sub))
                     && !ctx.stop.contains(&k)
+                    && !(ctx.weak.contains(&k) && read.is_some_and(|r| !r.again(a, b)))
                 {
                     found.push(Found {
                         a,
@@ -714,8 +741,10 @@ fn found_in_line(text: &str, ctx: &Context) -> Vec<Found> {
                         how: "mention",
                         uri: None,
                         origin: None,
+                        sure: read.filter(|_| hit.2 == "Other").map(|r| r.of(a, b)),
                     });
                     taken.push((a, b));
+                    busy[a..b].fill(true);
                     hit_n = n;
                     break;
                 }
@@ -723,7 +752,7 @@ fn found_in_line(text: &str, ctx: &Context) -> Vec<Found> {
             k += if hit_n > 0 { hit_n } else { 1 };
         }
     }
-    for (a, b, name) in capitalised(text, &taken, &ctx.stop) {
+    let mut add = |a: usize, b: usize, name: String, sure: Option<names::Sure>| {
         found.push(Found {
             a,
             b,
@@ -732,11 +761,73 @@ fn found_in_line(text: &str, ctx: &Context) -> Vec<Found> {
             how: "mention",
             uri: None,
             origin: None,
+            sure,
         });
-        taken.push((a, b));
+    };
+    let picked = capitalised(text, &taken, &ctx.stop);
+    let Some(read) = read else {
+        for (a, b, name) in picked {
+            add(a, b, name, None);
+        }
+        found.sort_by_key(|f| f.a);
+        return found;
+    };
+    let words = tok_spans(&ch);
+    // (a name's own end: "Anna's" is Anna)
+    let bare = |a: usize, b: usize| {
+        let w: String = ch[a..b].iter().collect();
+        let end = ["'s", "’s"].iter().find_map(|x| w.strip_suffix(x));
+        let kept = end.unwrap_or(&w).trim_end_matches(['\'', '’', '-']);
+        a + kept.chars().count()
+    };
+    for (a, b, _) in picked {
+        let within: Vec<(usize, usize)> = words
+            .iter()
+            .filter(|w| w.0 < b && a < w.1)
+            .map(|w| (w.0.max(a), w.1.min(b)))
+            .collect();
+        if let Some((a, b)) = read.cut(&within) {
+            add(a, b, ch[a..b].iter().collect(), Some(read.of(a, b)));
+            taken.push((a, b));
+        }
+    }
+    let shown: Vec<(usize, usize, bool, bool)> = words
+        .iter()
+        .enumerate()
+        .map(|(k, &(a, b))| {
+            let b = bare(a, b);
+            let joined = k > 0 && {
+                let before = words[k - 1].1;
+                a == before + 1 && ch[before] == ' '
+            };
+            let glued = a > 0 && pycompat::is_decimal(ch[a - 1]);
+            (a, b, ch[a].is_uppercase() && !glued, joined)
+        })
+        .collect();
+    for (a, b) in read.alone(&shown) {
+        if !taken.iter().any(|&(x, y)| a < y && x < b) {
+            add(a, b, ch[a..b].iter().collect(), Some(read.of(a, b)));
+        }
     }
     found.sort_by_key(|f| f.a);
     found
+}
+
+/// Each name whose type only the names model says gets the one it is most, over everywhere the file says it.
+fn type_names<'a>(found: impl Iterator<Item = &'a mut Found>) {
+    let mut found: Vec<&mut Found> = found.filter(|f| f.sure.is_some()).collect();
+    let mut sums: HashMap<String, names::Sure> = HashMap::new();
+    for f in &found {
+        let sum = sums.entry(key(&f.name)).or_default();
+        for (x, y) in sum.iter_mut().zip(f.sure.unwrap_or_default()) {
+            *x += y;
+        }
+    }
+    for f in &mut found {
+        if let Some(sum) = sums.get(&key(&f.name)) {
+            f.typ = names::kind(sum).into();
+        }
+    }
 }
 
 // --------------------------------------------------------------------------- a recording's metadata
@@ -992,6 +1083,23 @@ impl<'a> Resolver<'a> {
         }
     }
 
+    /// The type to look a found name up by. What the model says it is never makes a second thing of a name the graph
+    /// has a type for already: that one is meant.
+    fn type_for<'f>(&self, f: &'f Found) -> Result<&'f str> {
+        if f.sure.is_none() || f.typ == "Other" {
+            return Ok(&f.typ);
+        }
+        let known = db::one(
+            self.st,
+            "SELECT 1 FROM kg_entities WHERE key = ? AND type NOT IN ('Other', 'Concept', 'Date', ?) LIMIT 1",
+            &[
+                s(key(f.name.trim_matches(|c| " '\"’,.;:-".contains(c)))),
+                s(f.typ.clone()),
+            ],
+        )?;
+        Ok(if known.is_some() { "Other" } else { &f.typ })
+    }
+
     pub(crate) fn entity(
         &mut self,
         name: &str,
@@ -1199,6 +1307,11 @@ impl<'a> Resolver<'a> {
 
 /// The most pieces of a resource's text read for names.
 pub const RESOURCE_PIECES: i64 = 4000;
+/// A longer text is read in pieces of this many characters.
+const PIECE: usize = 8000;
+/// The most characters read for names in one file, about 1,500 pages: a saved page or an export can hold far more, and
+/// everything else waits for it.
+const NAMES_CHARS: usize = 4_000_000;
 
 /// The names a document, an email or a web page says (ADR-121): its text read as a recording's lines are (the names
 /// the graph knows, your named voices, capitalised names; dates left out: a document has no clock to pin them to),
@@ -1212,6 +1325,34 @@ pub fn build_resource(st: &Store, resource_id: i64, ctx: &Context) -> Result<(i6
          ('page', 'body', 'subject', 'cell', 'ocr') ORDER BY COALESCE(page, 0), id LIMIT ?",
         &[int(resource_id), int(RESOURCE_PIECES)],
     )?;
+    // (read before anything is written: a long text would keep everybody else from writing meanwhile)
+    // (each text with the row it's in and where in that row it starts, in characters)
+    let mut texts: Vec<String> = Vec::new();
+    let mut of: Vec<(usize, usize)> = Vec::new();
+    let mut left = NAMES_CHARS;
+    'rows: for (k, p) in pieces.iter().enumerate() {
+        let mut from = 0;
+        for part in crate::text::pieces(&str_or_empty(at(p, "text")), PIECE) {
+            let n = part.chars().count();
+            if n > left {
+                crate::logs::info(&format!(
+                    "names: file {resource_id} is very long, so only its first {NAMES_CHARS} characters are read for names"
+                ));
+                break 'rows;
+            }
+            texts.push(part.to_string());
+            of.push((k, from));
+            from += n;
+            left -= n;
+        }
+    }
+    let read = names::read(&texts);
+    let mut lines: Vec<Vec<Found>> = texts
+        .iter()
+        .enumerate()
+        .map(|(k, text)| found_in_line(text, ctx, read.as_ref().map(|r| r.line(k))))
+        .collect();
+    type_names(lines.iter_mut().flatten());
     db::exec(
         st,
         "DELETE FROM kg_resource_evidence WHERE resource_id = ? AND origin = 'rules'",
@@ -1222,14 +1363,14 @@ pub fn build_resource(st: &Store, resource_id: i64, ctx: &Context) -> Result<(i6
     let mut rows: Vec<Vec<Py>> = Vec::new();
     let mut people = 0;
     let t = now();
-    for p in &pieces {
-        let text = str_or_empty(at(p, "text"));
-        for f in found_in_line(&text, ctx) {
+    for (&(k, from), found) in of.iter().zip(&lines) {
+        let p = &pieces[k];
+        for f in found {
             if f.typ == "Date" {
                 continue;
             }
-            let Some(eid) = res.entity(&f.name, &f.typ, None, f.uri.as_ref(), "rules", None)?
-            else {
+            let typ = res.type_for(f)?;
+            let Some(eid) = res.entity(&f.name, typ, None, f.uri.as_ref(), "rules", None)? else {
                 continue;
             };
             if let std::collections::hash_map::Entry::Vacant(v) = keys.entry(eid) {
@@ -1251,8 +1392,8 @@ pub fn build_resource(st: &Store, resource_id: i64, ctx: &Context) -> Result<(i6
                 s(k.clone()),
                 s(typ.clone()),
                 Py::None,
-                int(f.a as i64),
-                int(f.b as i64),
+                int((from + f.a) as i64),
+                int((from + f.b) as i64),
                 at(p, "t0").clone(),
                 at(p, "page").clone(),
                 s(f.name.clone()),
@@ -1396,7 +1537,7 @@ pub fn build_file(st: &Arc<Store>, media_id: i64, ctx: &mut Context, force: bool
     let meta = metadata(st, media_id, &m)?;
     let mut people: Vec<&String> = ctx.people.keys().collect();
     people.sort();
-    let dg = digest(
+    let rules_dg = digest(
         &segs,
         &dict([
             ("meta", Py::List(meta.iter().map(Meta::to_py).collect())),
@@ -1407,6 +1548,11 @@ pub fn build_file(st: &Arc<Store>, media_id: i64, ctx: &mut Context, force: bool
             ("bans", int(ctx.bans.len() as i64)),
         ]),
     );
+    let mut dg = if names::on() {
+        format!("{rules_dg} {}", names::READING)
+    } else {
+        rules_dg.clone()
+    };
     let have = db::one(
         st,
         "SELECT digest, dirty FROM kg_files WHERE media_id = ?",
@@ -1436,12 +1582,27 @@ pub fn build_file(st: &Arc<Store>, media_id: i64, ctx: &mut Context, force: bool
     .iter()
     .filter_map(|r| i(at(r, "entity_id")))
     .collect();
+    let read = names::read(
+        &segs
+            .iter()
+            .map(|sg| str_or_empty(at(sg, "text")))
+            .collect::<Vec<_>>(),
+    );
+    if read.is_none() {
+        dg = rules_dg; // (read again when the model can be)
+    }
     let mut found: Vec<(usize, Found)> = Vec::new(); // (the line's position in segs, what it names)
     for (k, sg) in segs.iter().enumerate() {
-        for f in found_in_line(&str_or_empty(at(sg, "text")), ctx) {
+        let said = str_or_empty(at(sg, "text"));
+        let note = said.trim();
+        if note.len() > 1 && note.starts_with('*') && note.ends_with('*') {
+            continue; // *Gunshot*: the model's own note about a sound, nobody said it
+        }
+        for f in found_in_line(&said, ctx, read.as_ref().map(|r| r.line(k))) {
             found.push((k, f));
         }
     }
+    type_names(found.iter_mut().map(|(_, f)| f));
     let by_idx: HashMap<i64, usize> = segs
         .iter()
         .enumerate()
@@ -1502,6 +1663,7 @@ pub fn build_file(st: &Arc<Store>, media_id: i64, ctx: &mut Context, force: bool
                     how: "mention",
                     uri: Some(at(&sp, "uri").clone()),
                     origin: Some("dbpedia"),
+                    sure: None,
                 },
             ));
         }
@@ -1535,9 +1697,10 @@ pub fn build_file(st: &Arc<Store>, media_id: i64, ctx: &mut Context, force: bool
             continue; // "agle hafte", "kal": a when that can't be pinned down isn't a date to link
         }
         let origin = f.origin.unwrap_or("rules");
+        let typ = res.type_for(f)?;
         let Some(eid) = res.entity(
             &f.name,
-            &f.typ,
+            typ,
             value.as_deref(),
             f.uri.as_ref(),
             origin,
@@ -1829,6 +1992,21 @@ pub fn stale(st: &Store, limit: i64) -> Result<Vec<i64>> {
     .collect())
 }
 
+/// Once the names model is here, the recordings read without it (by an older Fusion, or while it couldn't be
+/// downloaded) are read again with it: what the rules alone took for names goes, what the person kept stays.
+fn read_again(st: &Store) -> Result<()> {
+    static ASKED: AtomicBool = AtomicBool::new(false);
+    if !names::here() || ASKED.swap(true, Ordering::Relaxed) {
+        return Ok(());
+    }
+    db::exec(
+        st,
+        "UPDATE kg_files SET dirty = 1 WHERE dirty = 0 AND digest NOT LIKE ?",
+        &[s(format!("% {}", names::READING))],
+    )?;
+    db::commit(st)
+}
+
 /// `_people_changed(store)`: voices named (or renamed) since the last build: the recordings that
 /// say those names are built again.
 fn people_changed(st: &Store) -> Result<()> {
@@ -1928,7 +2106,12 @@ pub fn catch_up(
         Some(v) => v,
         None => {
             people_changed(st)?;
-            stale(st, limit)?
+            if names::go_on() {
+                read_again(st)?;
+                stale(st, limit)?
+            } else {
+                Vec::new() // (the names model is on its way: a minute later, once, instead of twice)
+            }
         }
     };
     let outcome = |built: i64, unchanged: i64, failed: i64, linked: i64, down: bool| {
@@ -2037,6 +2220,42 @@ mod tests {
     }
 
     #[test]
+    fn names_as_the_model_reads_them() {
+        let text = "Sara met Coming Anna's friend in Old Brenton. Budget is up.";
+        let st = Context::new(
+            HashMap::new(),
+            HashMap::new(),
+            HashSet::new(),
+            Words::new(),
+            None,
+        );
+        let sure: Vec<names::Sure> = text
+            .chars()
+            .enumerate()
+            .map(|(k, _)| match k {
+                0..4 | 16..20 => [0.95, 0.0, 0.0, 0.0],
+                33..44 => [0.0, 0.3, 0.6, 0.0],
+                _ => [0.0; 4],
+            })
+            .collect();
+        let read = names::Read::of_lines(0.5, vec![sure]);
+        let mut found = found_in_line(text, &st, Some(read.line(0)));
+        type_names(found.iter_mut());
+        let got: Vec<(&str, &str)> = found
+            .iter()
+            .map(|f| (f.name.as_str(), f.typ.as_str()))
+            .collect();
+        assert_eq!(
+            got,
+            [
+                ("Sara", "Person"),
+                ("Anna", "Person"),
+                ("Old Brenton", "Location")
+            ]
+        );
+    }
+
+    #[test]
     fn capitalised_names() {
         let stop = Words::new();
         let got: Vec<String> = capitalised(
@@ -2053,6 +2272,21 @@ mod tests {
             .map(|x| x.2)
             .collect();
         assert!(got.is_empty() || got == vec!["Ali"]);
+        let got: Vec<String> = capitalised("the flight is 21JAN27 to Lisbon", &[], &stop)
+            .into_iter()
+            .map(|x| x.2)
+            .collect();
+        assert_eq!(got, vec!["Lisbon"]);
+    }
+
+    #[test]
+    fn a_page_of_one_long_line_is_read_in_a_moment() {
+        let text = "The harbour was quiet, said Clara Holm. ".repeat(8000);
+        let t = std::time::Instant::now();
+        let names = capitalised(&text, &[], &Words::new());
+        assert_eq!(names.len(), 8000);
+        assert!(names.iter().all(|n| n.2 == "Clara Holm"));
+        assert!(t.elapsed().as_secs() < 5, "{:?}", t.elapsed());
     }
 
     #[test]

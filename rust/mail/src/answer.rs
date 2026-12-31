@@ -14,7 +14,9 @@ use fusion_config::{PyError, Result};
 use fusion_reads::db;
 use pycompat::Py;
 use regex::Regex;
+use serde_json::{Value, json};
 
+use crate::asks::Question;
 use crate::parse::{self, Email};
 use crate::{boxes, compose, inbox, settings, threads};
 
@@ -44,6 +46,8 @@ pub struct Asked {
     pub body: String,
     /// The email as a file of the library: never a source for its own answer.
     pub file: Option<i64>,
+    /// Its row in the Inbox.
+    pub about: i64,
 }
 
 fn bad(m: &str) -> PyError {
@@ -57,7 +61,17 @@ pub fn asked(st: &Store, home: &Path, id: i64) -> Result<Asked> {
         .as_i64()
         .filter(|_| matches!(d["mode"].as_str(), Some("reply" | "all")))
         .ok_or_else(|| bad("This isn't an answer to an email, so there's nothing to answer."))?;
+    letter(st, home, about, d["account"].as_str().unwrap_or_default())
+}
+
+/// The email `about` of the Inbox, for an answer from `account` (empty: the one it came to).
+pub fn letter(st: &Store, home: &Path, about: i64, account: &str) -> Result<Asked> {
     let m = inbox::row(st, about)?;
+    let came = match db::at(&m, "account") {
+        Py::Str(a) => a.to_string(),
+        _ => String::new(),
+    };
+    let account = if account.is_empty() { &came } else { account };
     let path = match db::at(&m, "path") {
         Py::Str(p) => p.to_string(),
         _ => String::new(),
@@ -66,11 +80,11 @@ pub fn asked(st: &Store, home: &Path, id: i64) -> Result<Asked> {
         .map_err(|e| PyError::new("OSError", format!("the message's file can't be read: {e}")))?;
     let e = parse::parse(&raw).map_err(|e| bad(&e.to_string()))?;
     let set = settings::load(home);
-    let me = settings::find(&set, d["account"].as_str().unwrap_or_default())
+    let me = settings::find(&set, account)
         .map(|a| a.from_name.trim().to_string())
         .unwrap_or_default();
     of(&e, &boxes::mine(&set), db::i(db::at(&m, "resource_id")))
-        .map(|a| Asked { me, ..a })
+        .map(|a| Asked { me, about, ..a })
         .map_err(bad)
 }
 
@@ -107,7 +121,84 @@ fn of(
         subject: e.subject.clone().unwrap_or_default().trim().to_string(),
         body: without_signature(&threads::without_quotes(&e.body)),
         file,
+        about: 0,
     })
+}
+
+/// What other emails say of it, as passages: the ones before it in the conversation, newest first, then those the words
+/// find. An email that's in the library too is found there. None is from the bin or spam.
+pub fn letters(
+    st: &Store,
+    a: &Asked,
+    looked: &[String],
+    most: usize,
+    chars: usize,
+) -> Result<Vec<Value>> {
+    const OF: &str = "SELECT i.id, i.path, i.resource_id FROM mail_inbox i";
+    const HERE: &str = "i.id <> ? AND i.gone IS NULL AND i.id NOT IN (SELECT p.inbox_id FROM mail_places p \
+         JOIN mail_folders f ON f.account = p.account AND f.name = p.folder \
+         WHERE f.role IN ('trash', 'junk', 'drafts') AND p.inbox_id IS NOT NULL)";
+    let mut rows = db::all(
+        st,
+        &format!(
+            "{OF} JOIN mail_inbox m ON m.thread = i.thread WHERE m.id = ? AND {HERE} \
+             AND COALESCE(i.dated, i.at) <= COALESCE(m.dated, m.at) ORDER BY COALESCE(i.dated, i.at) DESC LIMIT 2"
+        ),
+        &[Py::Int(a.about.into()), Py::Int(a.about.into())],
+    )?;
+    for q in looked {
+        let any: Vec<String> = q
+            .split_whitespace()
+            .map(|w| w.replace(['\'', '’', '"'], " "))
+            .filter(|w| w.trim().chars().count() > 2)
+            .map(|w| format!("\"{}\"", w.trim()))
+            .collect();
+        if any.is_empty() {
+            continue;
+        }
+        rows.extend(db::all(
+            st,
+            &format!(
+                "{OF} JOIN mail_words w ON w.rowid = i.id WHERE mail_words MATCH ? AND {HERE} \
+                 AND i.resource_id IS NULL ORDER BY bm25(mail_words), i.id DESC LIMIT 2"
+            ),
+            &[Py::Str(any.join(" OR ")), Py::Int(a.about.into())],
+        )?);
+    }
+    let mut seen = HashSet::new();
+    let mut out = Vec::new();
+    for r in &rows {
+        let id = db::i(db::at(r, "id")).unwrap_or(0);
+        if out.len() == most || !seen.insert(id) {
+            continue;
+        }
+        let Some(e) = fusion_crypt::door::read(db::at(r, "path").to_str())
+            .ok()
+            .and_then(|b| parse::parse(&b).ok())
+        else {
+            continue;
+        };
+        let said: String = without_signature(&threads::without_quotes(&e.body))
+            .chars()
+            .take(chars)
+            .collect();
+        if said.trim().is_empty() {
+            continue;
+        }
+        let from = e.from.first().map(|w| w.display()).unwrap_or_default();
+        let day = e
+            .date_text
+            .as_deref()
+            .and_then(|d| d.get(..10))
+            .map_or(String::new(), |d| format!(", {d}"));
+        let title = e.subject.clone().unwrap_or_default();
+        out.push(json!({
+            "ref": format!("mail:{id}"), "type": "email", "title": if title.trim().is_empty() { from.clone() } else { title },
+            "href": format!("/inbox?view=anywhere&id={id}"), "snippet": said.chars().take(200).collect::<String>(),
+            "text": format!("From {from}{day}:\n{said}"),
+        }));
+    }
+    Ok(out)
 }
 
 /// What stands above the line `-- `, and without a phone's "Sent from my …".
@@ -139,14 +230,34 @@ fn words(s: &str) -> String {
     kept.join(" ")
 }
 
-/// What to look for: what the person said to say, what the email is about, and each thing it asks.
-pub fn searches(a: &Asked, say: &str) -> Vec<String> {
+/// A subject without its "Re:".
+fn subject(a: &Asked) -> String {
     static RE: LazyLock<Option<Regex>> =
         LazyLock::new(|| Regex::new(r"(?i)^\s*((re|fwd?|aw|sv|tr)\s*:\s*)+").ok());
-    let subject = RE
-        .as_ref()
-        .map_or_else(|| a.subject.clone(), |r| r.replace(&a.subject, "").into());
-    let mut all = vec![words(say), words(&subject)];
+    RE.as_ref()
+        .map_or_else(|| a.subject.clone(), |r| r.replace(&a.subject, "").into())
+}
+
+/// What to look for when each question is answered by itself: what the email is about, and every question, with what the email is about when it hardly says anything itself ("How many metres is it?").
+pub fn searches_each(a: &Asked, questions: &[Question]) -> Vec<String> {
+    let about = words(&subject(a));
+    let mut all = vec![about.clone()];
+    for q in questions.iter().filter(|q| !q.theirs) {
+        let w = words(&q.text);
+        all.push(if w.split(' ').count() < 3 {
+            format!("{w} {about}").trim().to_string()
+        } else {
+            w
+        });
+    }
+    let mut seen = HashSet::new();
+    all.retain(|q| !q.is_empty() && seen.insert(q.clone()));
+    all
+}
+
+/// What to look for: what the person said to say, what the email is about, and each thing it asks.
+pub fn searches(a: &Asked, say: &str) -> Vec<String> {
+    let mut all = vec![words(say), words(&subject(a))];
     let sentences: Vec<&str> = a
         .body
         .split_inclusive(['.', '!', '?', '؟', '？', '\n'])
@@ -585,6 +696,7 @@ mod tests {
             subject: "Dinner".into(),
             body: "Hi. Are you free on Saturday?".into(),
             file: None,
+            about: 1,
         };
         let t = undecided(
             "Hi Foo,\n\nI'm afraid I can't make it. We'll come later.\nIt starts at 19:00.",

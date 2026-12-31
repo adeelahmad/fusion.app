@@ -22,6 +22,18 @@ use crate::original::Original;
 
 pub const ROUTES: [&str; 2] = ["GET /api/search/answer", "GET /api/search/web"];
 
+/// The same files for a question in Chats, for Fusion's own model to answer from.
+pub fn start() {
+    fusion_ask::service::set_finder(|q, chars| {
+        let api = api();
+        api.store()
+            .and_then(|st| {
+                finder::sources::sources(&api, &st, &finder::Ask::new(q), SOURCES, chars)
+            })
+            .map_err(|e| e.message)
+    });
+}
+
 type Pairs = Query<Vec<(String, String)>>;
 
 pub fn router(state: AskState) -> Router<Original> {

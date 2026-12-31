@@ -7,7 +7,8 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-use fusion_pilot::Step;
+use fusion_pilot::step::Side;
+use fusion_pilot::{Role, Screen, Step, Target};
 
 /// The most steps a task has.
 pub const MOST_STEPS: usize = 200;
@@ -17,6 +18,32 @@ pub const MOST_STEPS: usize = 200;
 pub struct Line {
     pub n: usize,
     pub step: Step,
+    /// How a switch was left when the task was shown: one that's so already isn't pressed again.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub turned: Option<bool>,
+}
+
+/// How pressing `on` leaves it, by how it is on `screen` before. None: it's no switch.
+pub fn turned(step: &Step, screen: &Screen) -> Option<bool> {
+    let Step::Press {
+        on,
+        button: Side::Left,
+        times: 1,
+    } = step
+    else {
+        return None;
+    };
+    turned_now(on, screen).map(|is| !is)
+}
+
+/// Whether the switch `on` is on. None: it's no switch, or it isn't there.
+pub fn turned_now(on: &Target, screen: &Screen) -> Option<bool> {
+    let e = screen.elements.get(screen.find(on)?)?;
+    match (e.role, e.value.as_str()) {
+        (Role::Switch | Role::Checkbox, "on") => Some(true),
+        (Role::Switch | Role::Checkbox, "off") => Some(false),
+        _ => None,
+    }
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -32,7 +59,7 @@ pub struct Routine {
     pub last: BTreeMap<String, String>,
     /// The agent learns from it: what was on the screen at each step was kept.
     pub learn: bool,
-    /// How often it was done, and when and how it went last (`done`, `failed`, `stopped`).
+    /// How often it was done, and when and how it went last (`done`, `unsure`, `failed`, `stopped`).
     pub runs: u32,
     pub ran_at: i64,
     pub ran: String,

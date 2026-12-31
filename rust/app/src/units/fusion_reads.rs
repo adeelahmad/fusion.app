@@ -67,6 +67,11 @@ pub fn someone_listens() -> bool {
     UNIT.get().is_some_and(|u| u.events.receiver_count() > 0)
 }
 
+/// What the units publish, as `/api/events` sends it; None before the unit runs.
+pub fn published() -> Option<tokio::sync::broadcast::Receiver<String>> {
+    UNIT.get().map(|u| u.events.subscribe())
+}
+
 /// `/api/events` without the original: hello, then what the units publish, a keep-alive every 20 s.
 fn own_events(unit: &'static Unit) -> Response {
     let mut published = unit.events.subscribe();

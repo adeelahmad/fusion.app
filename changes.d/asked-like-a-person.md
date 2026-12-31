@@ -1,0 +1,11 @@
+- Chats, agents and search were used like a person would, on messy invented files with Fusion's own models, and put right where they fell short:
+  - Chats with Fusion's own small model answer from the files that fit best, keep to the subject over several questions, and say so when your files don't tell. Greetings and thanks are answered as that. "On Friday" is Friday: the small model used to count days wrong. To-dos and the calendar are read out exactly, in a second or two.
+  - Picking the larger AI (2.5 GB) in Settings really uses it; before, the small one went on answering.
+  - An agent that failed says why on its page, and one is never shown more than its AI can read. New agents take the larger AI when it's there.
+  - Work in the background stands still while an answer is written, and a very long web page no longer keeps the library busy for minutes. A chat or an answer isn't lost when the library is busy.
+  - Imported chats show formulas, tables, thinking and code as they were. Passwords are found without their accents. The browser extension also saves pages made of components and frames. Subtitles from older Windows programs keep their quotes and dashes.
+  - Quick answers tell the time elsewhere: `time in Tokyo`.
+  - Apps that ask your library, and webhooks called on this computer, work at the address Fusion shows for them; it answered "not allowed" before.
+  - Something an app asked your yes for goes off Approvals when its half hour is over or Fusion was started again. A yes given then did nothing.
+  - An agent that asks first and has nothing to do no longer asks you an empty question.
+  - What you press as a message comes or goes is no longer lost, on any page. After a message with "Undo", your next press did nothing.

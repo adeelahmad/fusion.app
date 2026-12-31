@@ -11,6 +11,8 @@ Every answer is yours, and nothing is written by AI. The most common finds come 
 - **Name it**, and pick its shape and colour. Change them whenever you like.
 - **It grows with what you teach it**: each find your answers settle, and each time a model that learned from them did better on
   answers it hadn't seen. It never gets smaller, hungry or sad, and nothing is lost when you stay away.
+- **What it learns.** Answers about whose face or voice it is teach the faces and voices models. Answers about things, sounds
+  and places settle what was found and how sure Fusion has to be of the next one; no model is taught from those yet.
 - **It fills up during the day** as you answer, and starts empty the next day.
 - **People it knows** stand on the page around it, each with how much of their voice and face you've confirmed, and a line between
   two who are linked. A dotted line isn't confirmed yet.
@@ -22,7 +24,7 @@ Every answer is yours, and nothing is written by AI. The most common finds come 
 | **Swipe** | One card: is this a dog? Right for yes, left for no, up when you aren't sure |
 | **Who's that?** | A voice or a face. Pick who it is, or which of two pictures is them |
 | **Odd one out** | Up to nine that Fusion took for the same thing. Tap those that aren't |
-| **Connect** | Two people who are linked in what was said. Say how |
+| **Connect** | Two people who are linked in what was said. Say how. It has links to ask about once a model has read your recordings for the graph: on the graph, **Reprocess › Refine their recordings with AI** |
 | **Fix the line** | A line with a word Fusion wasn't sure it heard. Play it, then pick the word |
 
 A game shows only when there's something for it to ask.

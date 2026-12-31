@@ -104,6 +104,22 @@ pub static HALLUCINATIONS: LazyLock<HashSet<&'static str>> = LazyLock::new(|| {
         "thank you very much",
         "music",
         "",
+        // the ends of films and their subtitles in other languages, over a train, waves or an empty room
+        "wszelkie prawa zastrzeżone",
+        "wszystkie prawa zastrzeżone",
+        "napisy stworzone przez społeczność amaraorg",
+        "soustitres réalisés par la communauté damaraorg",
+        "untertitel der amaraorgcommunity",
+        "subtítulos realizados por la comunidad de amaraorg",
+        "legendas pela comunidade amaraorg",
+        "sottotitoli creati dalla comunità amaraorg",
+        "субтитры сделал dimatorzok",
+        "продолжение следует",
+        "спасибо за просмотр",
+        "ご視聴ありがとうございました",
+        "谢谢观看",
+        "謝謝觀看",
+        "시청해주셔서 감사합니다",
     ]
     .into_iter()
     .collect()
@@ -208,6 +224,14 @@ pub fn punctuate(text: &str, language: &str) -> String {
     t
 }
 
+/// A line that's only a sound Whisper names between stars (*Gunshot*, *phone rings*): nobody said it, and over noise it's
+/// a guess, often a wrong one. What a recording sounds like is a model's own job (`sound.classify`).
+fn is_a_sound(text: &str) -> bool {
+    text.strip_prefix('*')
+        .and_then(|t| t.trim_end_matches(['.', '!', '?']).strip_suffix('*'))
+        .is_some_and(|t| !t.trim_matches('*').is_empty() && !t.trim_matches('*').contains('*'))
+}
+
 /// Drop empty/hallucinated/annotation-only segments, consecutive duplicates and A-B-A-B loops of
 /// longer lines (Whisper loops across segments); collapse stutters; tidy punctuation.
 pub fn clean_segments(segs: &[Seg], language: &str) -> Vec<Seg> {
@@ -215,7 +239,7 @@ pub fn clean_segments(segs: &[Seg], language: &str) -> Vec<Seg> {
     let mut recent: Vec<String> = Vec::new();
     for (start, end, raw) in segs {
         let text = strip_annotations(strip(raw));
-        if text.is_empty() || is_hallucination(&text) {
+        if text.is_empty() || is_hallucination(&text) || is_a_sound(&text) {
             continue;
         }
         let text = punctuate(&collapse_repeats(&text, REPEAT_KEEP), language);
@@ -515,6 +539,36 @@ pub fn transcript_doc(
     pycompat::json_dumps_opts(&Py::Dict(doc), &opts).unwrap_or_default() + "\n"
 }
 
+/// A long text in pieces of at most `most` characters, all of it, in order: cut after a line's end where there is one in
+/// a piece's second half, else after a space, else anywhere. Reading names or dates takes much longer than twice as long
+/// for a text twice as long, and one text can be a whole export of millions of lines.
+pub fn pieces(text: &str, most: usize) -> Vec<&str> {
+    let most = most.max(2);
+    let mut out = Vec::new();
+    let mut rest = text;
+    while let Some((end, _)) = rest.char_indices().nth(most) {
+        let half = rest[..end]
+            .char_indices()
+            .nth(most / 2)
+            .map_or(0, |(i, _)| i);
+        let after = |f: fn(char) -> bool| {
+            let late = &rest[half..end];
+            late.char_indices()
+                .rfind(|(_, c)| f(*c))
+                .map(|(i, c)| half + i + c.len_utf8())
+        };
+        let at = after(|c| c == '\n')
+            .or_else(|| after(char::is_whitespace))
+            .unwrap_or(end);
+        out.push(&rest[..at]);
+        rest = &rest[at..];
+    }
+    if !rest.is_empty() {
+        out.push(rest);
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -527,7 +581,16 @@ mod tests {
             strip_annotations("[Music] hello (soft music) there"),
             "hello there"
         );
+        assert!(is_a_sound("*Gunshot*") && is_a_sound("*phone rings*.") && is_a_sound("**birds**"));
+        assert!(
+            !is_a_sound("*Really* good, *that*") && !is_a_sound("two * three") && !is_a_sound("*")
+        );
         assert!(is_hallucination("Thank you."));
+        assert!(is_hallucination("Wszelkie prawa zastrzeżone."));
+        assert!(is_hallucination(
+            "Sous-titres réalisés par la communauté d'Amara.org"
+        ));
+        assert!(!is_hallucination("Wszystkie książki są tutaj."));
         assert_eq!(hms(Some(3723.5), true), "01:02:03.500");
         assert_eq!(hms(None, false), "--:--:--");
         assert_eq!(srt_stamp(1.0005), "00:00:01,000");
@@ -535,5 +598,25 @@ mod tests {
             srt_seconds("00:00:01,500 --> 00:00:02,250"),
             (Some(1.5), Some(2.25))
         );
+    }
+
+    #[test]
+    fn a_long_text_in_pieces() {
+        assert!(super::pieces("", 10).is_empty());
+        assert_eq!(super::pieces("short", 10), ["short"]);
+        assert_eq!(
+            super::pieces("one two\nthree four", 10),
+            ["one two\n", "three four"]
+        );
+        assert_eq!(super::pieces("one two three", 10), ["one two ", "three"]);
+        for text in [
+            "éé".repeat(50),
+            "é b\n".repeat(33),
+            "a\n".to_string() + &"b".repeat(99),
+        ] {
+            let all = super::pieces(&text, 7);
+            assert_eq!(all.concat(), text);
+            assert!(all.iter().all(|p| (1..=7).contains(&p.chars().count())));
+        }
     }
 }

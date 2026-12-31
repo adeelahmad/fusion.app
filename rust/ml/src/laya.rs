@@ -15,7 +15,7 @@ use ort::value::Tensor;
 use serde_json::Value;
 use tokenizers::Tokenizer;
 
-use crate::{MlError, Model, Result};
+use crate::{MlError, Result};
 
 pub const MODEL_NAME: &str = "laya-multilingual";
 const ID: &str = "mp-laya";
@@ -155,7 +155,7 @@ fn load() -> Result<Loaded> {
     let onnx = fusion_litert::to_onnx(part("model.tflite")?, 0)?;
     let mut file = File::open(&path).map_err(bad)?;
     drop(bytes);
-    let session = crate::session(Model::Bytes(&onnx), crate::vision::threads())?;
+    let session = crate::session_of(onnx, crate::vision::threads())?;
     let pad = row(&mut file, table, PAD, WIDTH)?;
     Ok(Loaded {
         words,

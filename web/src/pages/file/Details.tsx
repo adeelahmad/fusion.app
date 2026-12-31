@@ -26,6 +26,7 @@ import {Said} from '../../mention/Said';
 import {del, get, patch, post, useApi, FileDoc} from '../../api';
 import {clock, date as fmtDate, duration, language, size} from '../../format';
 import {Facts, Section} from '../../components/Page';
+import {EnterForm} from '../../ui/EnterForm';
 
 export interface FieldValue {
   id: number;
@@ -204,14 +205,14 @@ export function AddField({onAdded}: {onAdded: () => void}) {
           <>
             <Heading slot="title">Add a field</Heading>
             <Content>
-              <Form onSubmit={e => e.preventDefault()}>
+              <EnterForm>
                 <TextField label="Name" value={label} onChange={setLabel} isRequired autoFocus description="Such as Venue, Occasion, People present or Rating" />
                 <Picker label="Type" value={type} onChange={k => setType(String(k))}>
                   {TYPES.map(([id, l]) => <PickerItem key={id} id={id}>{l}</PickerItem>)}
                 </Picker>
                 {type === 'choice' && <TextField label="Choices" value={choices} onChange={setChoices} description="Separated by commas" isRequired />}
                 <TextField label="Help (optional)" value={help} onChange={setHelp} />
-              </Form>
+              </EnterForm>
             </Content>
             <ButtonGroup>
               <Button variant="secondary" onPress={close}>Cancel</Button>

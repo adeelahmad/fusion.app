@@ -1,0 +1,1 @@
+- **Teach your agent before its first task.** `Teach it now` works from the start: the agent practises on an invented computer. While a model learns, the page says how far it is and about how long is left; the model for Chats too. In our test the small model went from 9 to 21 right next steps of 36 it had never seen, in about four and a half hours without a graphics chip.

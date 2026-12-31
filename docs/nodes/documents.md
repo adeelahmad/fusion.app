@@ -39,7 +39,7 @@ for search by words, and by meaning once **Index text by meaning** (last in the 
 `needs_ocr` true for a PDF page with almost no text of its own (fewer than 16 letters or digits: a scan).
 
 **Read scanned pages (OCR)** (`doc.ocr`, extract). Draws each PDF page that has no text and reads it with the same
-reader as *Read text (OCR)* (ocrs, its two models, 12 MB, downloaded on first use and checked; `FUSION_MODEL_DOWNLOAD=0`
+reader as *Read text (OCR)* (PP-OCRv6, 31 MB, downloaded on first use and checked; `FUSION_MODEL_DOWNLOAD=0`
 stops that). Given *Document text*'s `pages`, it reads only the pages marked; *Every page* reads them all (a PDF whose
 text layer is wrong). Each line is kept with where it is on the page, and the text is searchable by page. Settings:
 *Sharpness* (200 dpi), *At most* (2,000 pages), *Shortest line*, *Scripts* (auto: Urdu and other Arabic script, Punjabi in

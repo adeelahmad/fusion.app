@@ -112,15 +112,19 @@ In a reply, press **Draft an answer from your files** (the speech bubble at the 
 leave it empty to answer what they ask, then press **Draft it**.
 
 - Fusion looks through your library for what the email is about: other emails, documents, recordings, notes.
+- Each question in the email is looked up and answered by itself, by Fusion's own model. An answer is kept only when the
+  file it came from says the same number, date or name.
 - Each fact has a small number. The list below says which file it comes from, and a press opens it. The numbers don't go in
   the email.
-- What your files don't say is marked, such as **[to confirm: who reads the meter]**. The email won't go until you fill it
-  in or take it out.
+- What no file says is marked, such as **[to confirm: not found in your files: Who reads the meter?]**. What only you can
+  say is too: **[to confirm: Are you free on Thursday?]**. The email won't go until you fill it in or take it out.
+- What you type yourself goes in as you typed it. **Tell her the plumber can come** is put as a sentence to her.
 - A web or email address that's in none of your files is taken out, so a made-up one never reaches anybody.
 - **Put it in the email** puts it above what's there. Change what you like. Nothing is sent until you press **Send**.
 
 The model that writes the search's answers writes this too: on your computer, unless you picked another in **Settings › AI**.
-It can get a fact wrong, so check it. Mailing lists and addresses nobody reads get no draft.
+It can get a fact wrong, so check it: on 16 emails it hadn't seen, Fusion's own model found 39 of 46 facts, left 2 to confirm and
+got 5 wrong, mostly from a file about something else. The small number shows which file. Mailing lists and addresses nobody reads get no draft.
 
 ### Keys
 
@@ -217,7 +221,7 @@ An account that allows no app password can [sign in with Google or Microsoft](em
 A new account brings in every folder, the newest mail first. Fusion works out the server to send through from the one
 above; **Server to send through** changes it.
 
-Under **Flows, senders and more**, for an account that isn't here whole: **Watch more folders** lists the account's folders (labels, on Gmail) so you can
+Under **Senders, folders and flows**, for an account that isn't here whole: **Watch more folders** lists the account's folders (labels, on Gmail) so you can
 tick others to take mail from. Tick your sent mail to see both sides of a conversation. The first folder is watched as
 mail arrives; the others are looked at then too, and every few minutes. An email in two folders comes in once. Also
 there: take the mail already there too (else only new mail), mark taken mail as read,
@@ -285,4 +289,6 @@ Undo, snooze, sending, Add to documents), a scripted IMAP server in the tests, a
 self-signed certificate: TLS from the first byte and STARTTLS, a certificate nobody vouched for refused, a wrong
 password refused, IDLE waking within seconds of new mail, each message taken once with the server's own UIDs, marked
 read and moved to a folder Fusion made. Set `FUSION_TEST_IMAP` to run those against a server (see
-`rust/mail/src/tests_real_server.rs`). It hasn't yet been tried with Gmail, iCloud or Microsoft 365 themselves.
+`rust/mail/src/tests_real_server.rs`). On 2026-12-30 the whole of it was used for a day against a real Dovecot and Postfix with 4,000 invented
+emails: odd and broken ones, search, answering, archiving 843 conversations and Undo, the server and Fusion stopped in the middle of sending
+(it went once), rules that ask AI, sending later, and important emails told through Mozilla's push service. It hasn't yet been tried with Gmail, iCloud or Microsoft 365 themselves.

@@ -4,7 +4,6 @@ import {Button} from '@react-spectrum/s2/Button';
 import {ButtonGroup} from '@react-spectrum/s2/ButtonGroup';
 import {Content} from '@react-spectrum/s2/Content';
 import {Dialog} from '@react-spectrum/s2/Dialog';
-import {Form} from '@react-spectrum/s2/Form';
 import {Heading} from '@react-spectrum/s2/Heading';
 import {Picker, PickerItem} from '@react-spectrum/s2/Picker';
 import {TextArea} from '@react-spectrum/s2/TextArea';
@@ -12,6 +11,7 @@ import {TextField} from '@react-spectrum/s2/TextField';
 import {patch, post} from '../api';
 import {ErrorNote} from '../components/Page';
 import type {Column} from './model';
+import {EnterForm} from '../ui/EnterForm';
 
 const TYPES: [string, string][] = [['text', 'Text'], ['choice', 'One of a list'], ['multichoice', 'Several of a list'], ['number', 'Number'], ['date', 'Date'], ['boolean', 'Yes or no'],
   ['tags', 'Tags'], ['url', 'Web link'], ['ref', 'Links to things in Fusion'], ['person', 'Person’s name'], ['longtext', 'Long text']];
@@ -29,13 +29,13 @@ export function ColumnForm({id, column, onDone}: {id: number; column: Column | n
         <>
           <Heading slot="title">{column ? `Change ${column.label}` : 'New column'}</Heading>
           <Content>
-            <Form onSubmit={e => e.preventDefault()}>
+            <EnterForm>
               <TextField label="Name" value={label} onChange={setLabel} isRequired autoFocus />
               <Picker label="What goes in it" items={TYPES.map(([k, l]) => ({id: k, label: l}))} value={type} onChange={k => setType(String(k))}>
                 {t => <PickerItem id={t.id} textValue={t.label}>{t.label}</PickerItem>}
               </Picker>
               {listed && <TextArea label="The list, one on each line" value={choices} onChange={setChoices} description="They sort and show on a board in this order." />}
-            </Form>
+            </EnterForm>
             <ErrorNote error={error} />
           </Content>
           <ButtonGroup>

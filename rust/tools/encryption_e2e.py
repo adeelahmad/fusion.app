@@ -411,6 +411,15 @@ def main():
     status, r = lock_of(app, "passphrase", passphrase=VAULT, recovery_key=recovery)
     fe.check(status == 200 and r["lock"] == {"on": True, "open": False, "minutes": 10}, f"then it has one, and is locked ({status} {r})")
     fe.check(not silent(app, mid, line), f"locked, nothing tells of the recording {silent(app, mid, line)}")
+    # an export can't have what's in it, and says so before and after
+    fe.check(app.api("GET", "/api/everything")[1]["vault_locked"] == 1, "the export's page is told that the vault is locked")
+    out = fe.WORK / "export"
+    out.mkdir()
+    _, r = app.api("POST", "/api/everything", {"to": str(out), "readable": True})
+    fe.until("the export", lambda: app.api("GET", f"/api/jobs/{r['job']}")[1], lambda j: j["status"] != "running", 120)
+    gone = (Path(r["folder"]) / "What's missing.csv").read_text()
+    fe.check(sum("vault" in row for row in gone.splitlines()) == 1 and "The vault was locked" in gone, f"and what's missing has it, once ({gone!r})")
+    shutil.rmtree(out)
     fe.check(lock_of(app, "open", secret="not the passphrase")[0] == 400, "a wrong passphrase doesn't open it")
     status, r = lock_of(app, "open", secret=VAULT)
     fe.check(status == 200 and [i["id"] for i in r["items"]] == [f"m{mid}"] and heard(app, mid)[0] == sound, f"the right one does, and it plays ({status})")

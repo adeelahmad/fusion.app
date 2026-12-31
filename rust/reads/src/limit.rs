@@ -457,6 +457,9 @@ pub fn effective(
 
 /// Set for a transcription run Fusion started by itself: the file that says how far it slows down ([`ease_file`]).
 pub const EASE_ENV: &str = "FUSION_EASE";
+/// The process id of the app that started a run: a run whose app is gone (it crashed, or was stopped at once) stops
+/// too, or the app started next would transcribe the same recordings beside it.
+pub const APP_ENV: &str = "FUSION_RUN_OF";
 
 static EASE_FILE: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
 

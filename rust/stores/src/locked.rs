@@ -306,6 +306,12 @@ pub fn ask(h: &Here, lock: bool) -> Result<()> {
             _ => "make a backup and check it first (Settings › Backups)",
         }));
     }
+    // (said now, not after a restart)
+    room(
+        &to_change(h, lock)?,
+        lock,
+        &fusion_reads::storage::disk_free,
+    )?;
     let mut asked = read(h, ASKED).unwrap_or_else(|| json!({}));
     asked["want"] = json!(if lock { "lock" } else { "open" });
     write(h, ASKED, &asked)
@@ -330,7 +336,7 @@ pub fn status(h: &Here) -> Result<Value> {
             fusion_db::Kind::New => {}
         }
     }
-    let left = readable(h);
+    let left = deletable(h, locked > 0);
     let size: u64 = left
         .iter()
         .filter_map(|p| std::fs::metadata(p).ok())
@@ -433,6 +439,55 @@ fn mark(h: &Here, off: bool) -> Result<()> {
     )
 }
 
+/// The databases that aren't as they're wanted yet.
+fn to_change(h: &Here, lock: bool) -> Result<Vec<PathBuf>> {
+    let want = if lock {
+        fusion_db::Kind::Locked
+    } else {
+        fusion_db::Kind::Plain
+    };
+    Ok(kinds(h)?
+        .into_iter()
+        .filter(|(_, k)| *k != want && *k != fusion_db::Kind::New)
+        .map(|(p, _)| p)
+        .collect())
+}
+
+/// Room for all of it before the first one is changed: a locked database's readable one stays beside it, so on each disk
+/// that's every one's size again, and the largest's once more for what SQLite writes while it changes it.
+fn room(todo: &[PathBuf], lock: bool, free: &dyn Fn(&Path) -> Option<u64>) -> Result<()> {
+    // (a disk, one of its databases, all their sizes and the largest)
+    let mut disks: Vec<(Option<u64>, &Path, u64, u64)> = Vec::new();
+    for p in todo {
+        let n = std::fs::metadata(p).map_or(0, |m| m.len());
+        let disk = crate::home_move::device(p);
+        match disks.iter_mut().find(|d| d.0 == disk) {
+            Some(d) => {
+                d.2 += n;
+                d.3 = d.3.max(n);
+            }
+            None => disks.push((disk, p, n, n)),
+        }
+    }
+    for (_, p, all, largest) in disks {
+        let stays = if lock { all } else { largest };
+        let need = stays + largest + SPARE;
+        let Some(there) = free(p).filter(|there| *there < need) else {
+            continue;
+        };
+        let size = crate::repository::size_text;
+        return Err(err(format!(
+            "{} the databases needs {} free on the disk of {} and there is {}. Free {} first",
+            if lock { "locking" } else { "opening" },
+            size(need),
+            p.parent().unwrap_or(p).display(),
+            size(there),
+            size(need - there)
+        )));
+    }
+    Ok(())
+}
+
 fn change_over(
     h: &Here,
     lock: bool,
@@ -442,16 +497,7 @@ fn change_over(
     let keys = backup::local_keys_of(h, PURPOSE)
         .ok_or_else(|| err("the archive's key isn't on this computer"))?;
     let key = keys.secret();
-    let want = if lock {
-        fusion_db::Kind::Locked
-    } else {
-        fusion_db::Kind::Plain
-    };
-    let todo: Vec<PathBuf> = kinds(h)?
-        .into_iter()
-        .filter(|(_, k)| *k != want && *k != fusion_db::Kind::New)
-        .map(|(p, _)| p)
-        .collect();
+    let todo = to_change(h, lock)?;
     for p in &todo {
         let users = offsite::in_use(p);
         if !users.is_empty() {
@@ -461,16 +507,8 @@ fn change_over(
                 users.join(", ")
             )));
         }
-        // (twice the size: the new one, and what SQLite writes while it locks it)
-        let need = 2 * std::fs::metadata(p).map_or(0, |m| m.len()) + SPARE;
-        if free(p).is_some_and(|there| there < need) {
-            return Err(err(format!(
-                "changing {} needs {} MB free on its disk. Free some space and open Fusion again",
-                p.display(),
-                need >> 20
-            )));
-        }
     }
+    room(&todo, lock, free)?;
     // before the first one is locked, and until the last one is readable: from here every program needs the key
     mark(h, !lock)?;
     fusion_db::use_key(key, lock);
@@ -498,10 +536,29 @@ fn change_over(
     Ok(())
 }
 
-/// Deletes the readable copies, once every database is locked and opens; how many went.
+/// Of [`readable`], what the person can have deleted: all of it once databases are locked. While they're all readable, only
+/// what locking them left, which nothing uses any more.
+fn deletable(h: &Here, locked: bool) -> Vec<PathBuf> {
+    let mut all = readable(h);
+    all.retain(|p| locked || p.to_string_lossy().ends_with(READABLE));
+    all
+}
+
+/// Deletes the readable copies, once every database is locked and opens; how many went. With every database readable
+/// again, those from when they were locked.
 pub fn forget_readable(h: &Here) -> Result<usize> {
+    let now = kinds(h)?;
     let mut any = false;
-    for (p, k) in kinds(h)? {
+    if now.iter().all(|(_, k)| *k != fusion_db::Kind::Locked) {
+        let left = deletable(h, false);
+        if !left.is_empty() {
+            for p in &left {
+                gone(p)?;
+            }
+            return Ok(left.len());
+        }
+    }
+    for (p, k) in now {
         match k {
             fusion_db::Kind::Plain => {
                 return Err(err(format!(
@@ -1061,6 +1118,16 @@ pub(crate) mod tests {
         assert!(change_over(&h, true, &|_| Some(1000), &quiet).is_err());
         assert_eq!(fusion_db::kind(&all[0]).map_err(sql(&all[0]))?, Kind::Plain);
         assert!(!h.home.join(MARKER).exists());
+        // room for the largest one twice isn't enough: every readable one stays beside its locked one
+        let sizes: Vec<u64> = to_change(&h, true)?
+            .iter()
+            .filter_map(|p| std::fs::metadata(p).ok())
+            .map(|m| m.len())
+            .collect();
+        let largest = sizes.iter().max().copied().unwrap_or(0);
+        let short = |_: &Path| Some(2 * largest + SPARE);
+        assert!(change_over(&h, true, &short, &quiet).is_err());
+        assert!(!h.home.join(MARKER).exists());
         // locked
         change_over(&h, true, PLENTY, &quiet)?;
         write(&h, ASKED, &json!({"files": "new"}))?;
@@ -1201,6 +1268,17 @@ pub(crate) mod tests {
             assert_eq!(fusion_db::kind(p).map_err(sql(p))?, Kind::Plain);
             assert_eq!(rows(p)?, 1);
         }
+        // what locking them left can still be deleted, and nothing else is
+        let _ = forget_readable(&h);
+        let kept = fusion_db::beside(&all[0], READABLE);
+        let update = h.home.join(crate::before_update::DIR).join("1/pytts.db");
+        std::fs::create_dir_all(update.parent().unwrap_or(&root)).map_err(|e| os(&e, &update))?;
+        for to in [&kept, &update] {
+            std::fs::copy(&all[0], to).map_err(|e| os(&e, to))?;
+        }
+        assert_eq!(status(&h)?["readable_copies"]["count"], json!(1));
+        assert_eq!(forget_readable(&h)?, 1);
+        assert!(!kept.exists() && update.exists() && all[0].exists());
         fusion_db::forget_key();
         door::forget_key();
         let _ = std::fs::remove_dir_all(&root);

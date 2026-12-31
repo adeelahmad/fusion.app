@@ -12,7 +12,7 @@
 
 use std::sync::Arc;
 
-use fancy_regex::{Captures, Regex};
+use fancy_regex::{Captures, Regex, RegexBuilder};
 
 pub const IGNORECASE: u32 = 2;
 pub const MULTILINE: u32 = 8;
@@ -24,6 +24,10 @@ const WORD: &str = r"\p{L}\p{N}_";
 const SPACE: &str = r"\t\n\x0B\x0C\r\x1C-\x1F \x{85}\x{A0}\x{1680}\x{2000}-\x{200A}\x{2028}\x{2029}\x{202F}\x{205F}\x{3000}";
 const AWORD: &str = r"A-Za-z0-9_";
 const ASPACE: &str = r"\t\n\x0B\x0C\r ";
+
+/// How many steps one search may take, under a second. Python has no such limit; the engine's own million ended the
+/// search of a page after some 6,000 characters that had no date in them, and what came later wasn't found.
+const STEPS: usize = 50_000_000;
 
 /// A compiled pattern.
 #[derive(Clone, Debug)]
@@ -630,8 +634,14 @@ pub fn compile(pattern: &str, flags: u32) -> Result<Re, String> {
     }
     let body = translate(pattern, flags);
     let pre = prefix(flags);
-    let re = Regex::new(&format!("{pre}{body}")).map_err(|e| e.to_string())?;
-    let full = Regex::new(&format!("{pre}\\A(?:{body})\\z")).map_err(|e| e.to_string())?;
+    let built = |p: String| -> Result<Regex, String> {
+        RegexBuilder::new(&p)
+            .backtrack_limit(STEPS)
+            .build()
+            .map_err(|e| e.to_string())
+    };
+    let re = built(format!("{pre}{body}"))?;
+    let full = built(format!("{pre}\\A(?:{body})\\z"))?;
     let (groups, names) = group_names(pattern, flags);
     Ok(Re {
         pattern: pattern.to_string(),

@@ -165,7 +165,7 @@ function Details({i, act, changed}: {i: Item; act: (v: Verb, i: Item) => void; c
       {!!a?.versions.length && (
         <Fold id="versions" title="Earlier versions" note={plural(a.versions.length, 'version')} first={['versions']}>
           {() => (
-            <ul className="fu-versions">
+            <ul className="fu-fileversions">
               {a!.versions.map(v => (
                 <li key={v.id}>
                   <span><b>{dateTime(v.modified || v.at)}</b><i>{size(v.size)}</i></span>
@@ -298,7 +298,7 @@ export default function FilesPage() {
   }, [show]);
   let soon = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEvents(ev => {
-    if (ev.type === 'files' || ev.type === 'watch.file' || ev.type === 'watch.done') {
+    if (ev.type === 'files' || ev.type === 'watch.file' || ev.type === 'watch.done' || ev.type === 'resource.added') {
       clearTimeout(soon.current);
       soon.current = setTimeout(reload, 250);
     }

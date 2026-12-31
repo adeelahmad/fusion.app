@@ -138,12 +138,12 @@ def make_home():
     env.update(PYTTS_HOME=str(home), PYTTS_CACHE=str(WORK / "cache"), HOME=str(WORK), TZ="UTC", LANG="C.UTF-8",
                NO_PROXY="127.0.0.1,localhost", TMPDIR=tmp, TMP=tmp, TEMP=tmp, FUSION_SETTINGS_STORE="file",
                FUSION_SECRET_STORE="file", FUSION_MODEL_DOWNLOAD="0")
-    # the OCR models (fusion-vision's pinned ONNX files) copied in when FUSION_TEST_OCRS_DIR has them; never downloaded
-    ocrs = os.environ.get("FUSION_TEST_OCRS_DIR")
+    # the OCR models (fusion-vision's pinned ONNX files) copied in when FUSION_TEST_OCR_DIR has them; never downloaded
+    ocrs = os.environ.get("FUSION_TEST_OCR_DIR")
     if ocrs and FONT.is_file():
-        (home / "models/ocrs").mkdir(parents=True)
-        for name in ("text-detection.onnx", "text-recognition.onnx"):
-            shutil.copy(Path(ocrs) / name, home / "models/ocrs" / name)
+        (home / "models/ocr").mkdir(parents=True)
+        for name in ("finder.onnx", "reader.onnx", "reader.yml"):
+            shutil.copy(Path(ocrs) / name, home / "models/ocr" / name)
     return home, env
 
 
@@ -163,7 +163,7 @@ def main():
         st, f = app.api("GET", "/api/flows/video-frames")
         check(st == 200 and f["flow"]["triggers"] == ["media.added", "resource.added", "manual"], "the built-in flow video-frames is there")
 
-        reading = (home / "models/ocrs").is_dir()
+        reading = (home / "models/ocr").is_dir()
         source = "lavfi:testsrc2=size=640x360:rate=2"
         if reading:
             source = (f"lavfi:color=c=white:size=640x360:rate=2,drawtext=fontfile={FONT}:text='Quarterly budget review'"
@@ -216,7 +216,7 @@ def main():
                 con.close()
                 check(n >= 1, f"each frame's OCR is kept under its keyframe ({n})")
             else:
-                print("skip OCR: FUSION_TEST_OCRS_DIR or the font isn't here")
+                print("skip OCR: FUSION_TEST_OCR_DIR or the font isn't here")
 
         st, c = app.api("POST", "/api/capture/pause", {})
         c = until("paused", lambda: app.api("GET", "/api/capture")[1], lambda c: c["status"]["state"] == "paused", 30)

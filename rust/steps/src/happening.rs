@@ -2,8 +2,10 @@
 //! is a guess with how sure it is; the person confirms it on Review (`fusion_confirm`).
 //!
 //! - `see.happening` (extract): what people are doing (dancing, cooking, riding a horse) and what kind of place it is
-//!   (a kitchen, a beach, a street), CLIP zero-shot on a picture or a video's keyframes. "Nobody doing anything" and
-//!   "no place to speak of" are answers too, so most pictures get none.
+//!   (a kitchen, a beach, a street), CLIP zero-shot on a picture or a video's keyframes, then a second look by
+//!   SigLIP 2 at those that seem to have one ([`second`]): the two together have to be sure. "Nobody doing anything" and
+//!   "no place to speak of" are answers too, so most pictures get none; and an action is only kept where the object
+//!   model sees a person, so a parked car isn't somebody driving.
 //! - `people.look` (extract): on each face large enough to see, whether it looks like a man's or a woman's, and
 //!   whether it looks happy, sad, angry...: two linear heads over the CLIP vector of the face. Works without face
 //!   recognition, and says nothing of who it is.
@@ -13,13 +15,14 @@
 //! Gender and feelings are the only traits guessed, because the owner asked for them; age, origin and the rest never
 //! are. Both can be switched off (`fusion_confirm::settings`): then nothing is worked out.
 
+use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, LazyLock};
 
 use fusion_flow::step::{
     Class, Inputs, NewDerivative, NewText, Step, StepCtx, StepOutputs, StepSpec,
 };
 use fusion_flow::{Port, PortType, Predicate, Role, StepError};
-use fusion_images::{ErrorKind, clip, decode, faces};
+use fusion_images::{ErrorKind, clip, decode, faces, objects, second};
 use fusion_reads::db;
 use pycompat::Py;
 use serde_json::{Value, json};
@@ -157,7 +160,7 @@ pub const ACTIONS: [&str; 69] = [
 ];
 
 /// Pictures where nobody is doing anything worth saying: the share of these isn't an action's.
-const NO_ACTION: [&str; 16] = [
+const NO_ACTION: [&str; 53] = [
     "a photo with nobody in it",
     "a photo of an empty room",
     "a landscape",
@@ -174,6 +177,44 @@ const NO_ACTION: [&str; 16] = [
     "a drawing",
     "a logo",
     "a photo of someone posing for a photo",
+    // (the things people do it with, on their own: these are what a picture of one is taken for otherwise)
+    "a photo of a parked car",
+    "a photo of a bicycle with nobody on it",
+    "a photo of a motorbike with nobody on it",
+    "a photo of a guitar",
+    "a photo of books on a shelf",
+    "a photo of a book cover",
+    "a photo of a mobile phone",
+    "a photo of a laptop on a desk",
+    "a photo of a computer keyboard",
+    "a photo of a tennis racket",
+    "a photo of a television set",
+    "a photo of bottles and glasses",
+    "a photo of a washing machine",
+    "a photo of a dog",
+    "a photo of dogs playing",
+    "a photo of a horse",
+    "a photo of a boat on the water",
+    "a photo of the sea",
+    "a photo of a garden",
+    "a photo of plants",
+    "a photo of toys",
+    "a photo of a machine",
+    "a photo of a table and chairs",
+    "a photo of a sink",
+    "a photo of a bed",
+    "a photo of an empty sports court",
+    "a photo of video game boxes",
+    "a photo of a sign",
+    "a photo of a crowd",
+    "a magazine cover",
+    "a photo of traffic on a road",
+    "a photo of someone standing",
+    "a photo of an empty kitchen",
+    "a photo of a stove",
+    "a photo of food on a table",
+    "a photo of a person wearing a dress",
+    "a photo of a car show",
 ];
 
 /// Kinds of place.
@@ -226,7 +267,7 @@ pub const PLACES: [&str; 46] = [
     "bridge",
 ];
 
-const NO_PLACE: [&str; 9] = [
+const NO_PLACE: [&str; 78] = [
     "a close-up of a face",
     "a close-up of an object",
     "a page of text",
@@ -236,10 +277,115 @@ const NO_PLACE: [&str; 9] = [
     "a plain background",
     "a photo of food",
     "a photo of an animal",
+    "a photo of a car",
+    "a photo of a car on a road",
+    "a photo of books",
+    "a photo of a person",
+    "a photo of people",
+    "a photo of a hotel room",
+    "a photo of a railway track",
+    "a photo of a train",
+    "a photo of a musical instrument",
+    "a photo of a flower",
+    "a photo of a bicycle",
+    "a photo of a horse",
+    "a photo of a boat",
+    "a photo of a sign",
+    "a photo of a machine",
+    "a photo of furniture",
+    "a photo of a plane in the air",
+    "a photo taken from the air",
+    "a close-up of an insect",
+    // (places that have no name above, and are otherwise taken for the nearest that has)
+    "a photo taken in a corridor",
+    "a photo taken in a hotel lobby",
+    "a photo of a staircase",
+    "a photo of an archway",
+    "a photo of a doorway",
+    "a photo taken in a waiting room",
+    "a photo taken in a train carriage",
+    "a photo taken in a bus",
+    "a photo of a tent",
+    "a photo taken in a hangar",
+    "a photo taken in a pharmacy",
+    "a photo taken in a pet shop",
+    "a photo of an aquarium",
+    "a photo taken in a bar",
+    "a photo taken in a canteen",
+    "a photo taken in a ballroom",
+    "a photo taken in a laboratory",
+    "a photo taken in a computer room",
+    "a photo taken in a server room",
+    "a photo of a cemetery",
+    "a photo of a castle",
+    "a photo of a tower",
+    "a photo of a monument",
+    "a photo of ruins",
+    "a photo of a waterfall",
+    "a photo of a harbour",
+    "a photo of a house",
+    "a photo of an office building",
+    "a photo of an ice rink",
+    "a photo of a rock formation",
+    "a photo of a canal",
+    "a photo of a courtyard",
+    "a photo of a shed",
+    "a photo of a wall",
+    "a photo of the sky",
+    "a photo of a road",
+    "a photo of a meeting room",
+    "a photo taken in a laundry room",
+    "a photo taken in an engine room",
+    "a photo taken in a storage room",
+    "a photo taken in a cave",
+    "a photo of a flower shop",
+    "a photo of a dressing room",
+    "a photo of a television studio",
+    "a photo of a fire station",
+    "a photo of a phone booth",
+    "a photo of a fairground ride",
+    "a photo of a swamp",
+    "a photo of a golf course",
+    "a photo of a vineyard",
 ];
 
-/// The least share an action or a place has to be kept (on 2,400 photos of 15 actions: 78 in 100 right at 0.4).
-const LEAST: f32 = 0.4;
+/// The least share an action has to be kept (docs/models.md says how often each is right).
+const LEAST: f32 = 0.45;
+/// How much less a place needs: its share is split between more prompts.
+const PLACES_LESS: f32 = 0.1;
+/// CLIP's share of any one action or place before a picture gets a second look: below it, the two together never
+/// reach [`LEAST`].
+const WORTH_IT: f32 = 0.1;
+/// How sure the object model has to be of a person for someone to be doing something.
+const SOMEONE: f32 = 0.5;
+
+/// Which of these pictures have anyone in them. It's asked only of the few that seem to show someone doing something.
+async fn with_people(
+    ctx: &StepCtx<'_>,
+    pictures: Vec<Picture>,
+) -> Result<HashSet<String>, StepError> {
+    if pictures.is_empty() {
+        return Ok(HashSet::new());
+    }
+    let cancel = ctx.cancel.clone();
+    blocking(ctx, move || {
+        let mut out = HashSet::new();
+        for p in pictures {
+            if cancel.is_cancelled() {
+                return Err(StepError::cancelled());
+            }
+            let Ok(img) = decode::first(&p.file, None) else {
+                continue;
+            };
+            let seen = objects::detect(&img, SOMEONE).map_err(model_error)?;
+            if seen.iter().any(|o| o.label == "person") {
+                out.insert(p.key);
+            }
+        }
+        Ok(out)
+    })
+    .await
+}
 
 fn action_prompts() -> Vec<String> {
     ACTIONS
@@ -257,19 +403,59 @@ fn place_prompts() -> Vec<String> {
         .collect()
 }
 
-/// The best label of a list and its share, when it's one of `names` (the prompts go on after them) and sure enough.
+/// The prompts' vectors for the second look, in the same order as the prompts (`assets/second-*.txt`).
+static ACTIONS_AGAIN: LazyLock<Vec<Vec<f32>>> =
+    LazyLock::new(|| second::prompts(include_bytes!("../assets/second-actions.bin")));
+static PLACES_AGAIN: LazyLock<Vec<Vec<f32>>> =
+    LazyLock::new(|| second::prompts(include_bytes!("../assets/second-places.bin")));
+
+/// Whether CLIP sees enough of any of the first `names` prompts for a second look.
+fn worth_it(clip: &[f32], names: usize) -> bool {
+    clip.iter().take(names).any(|s| *s >= WORTH_IT)
+}
+
+/// The best label of a list and its share, the mean of what the two models say, when it's one of `names` (the
+/// prompts go on after them) and sure enough.
 fn best(
-    v: &[f32],
-    prompts: &[Vec<f32>],
+    clip: &[f32],
+    again: &[f32],
     names: &[&'static str],
     least: f32,
 ) -> Option<(&'static str, f32)> {
-    let p = shots::zero_shot(v, prompts);
-    let (i, s) = p
-        .into_iter()
+    if clip.len() != again.len() || !worth_it(clip, names.len()) {
+        return None;
+    }
+    let (i, s) = clip
+        .iter()
+        .zip(again)
+        .map(|(a, b)| f32::midpoint(*a, *b))
         .enumerate()
         .max_by(|a, b| a.1.total_cmp(&b.1))?;
     names.get(i).filter(|_| s >= least).map(|n| (*n, s))
+}
+
+/// The second model's vectors of these pictures.
+async fn looked_again(
+    ctx: &StepCtx<'_>,
+    pictures: Vec<Picture>,
+) -> Result<HashMap<String, Vec<f32>>, StepError> {
+    if pictures.is_empty() {
+        return Ok(HashMap::new());
+    }
+    let cancel = ctx.cancel.clone();
+    blocking(ctx, move || {
+        let mut out = HashMap::new();
+        for p in pictures {
+            if cancel.is_cancelled() {
+                return Err(StepError::cancelled());
+            }
+            if let Ok(img) = decode::first(&p.file, None) {
+                out.insert(p.key, second::embed_image(&img).map_err(model_error)?);
+            }
+        }
+        Ok(out)
+    })
+    .await
 }
 
 /// The same label on keyframe after keyframe is one stretch, shown by its surest frame.
@@ -319,12 +505,12 @@ pub struct Happening {
 impl Happening {
     fn new() -> Happening {
         Happening {
-            spec: StepSpec::new("see.happening", 1, Class::Cpu)
+            spec: StepSpec::new("see.happening", 3, Class::Cpu)
                 .title("What's happening")
                 .doc(
                     "Guesses what people are doing (dancing, cooking, riding a horse) and what kind of place it is (a \
-                     kitchen, a beach, a street) in a picture or on a video's keyframes, with CLIP on this computer. \
-                     Each guess waits on Review until you confirm it, the most common first. Most pictures get none: \
+                     kitchen, a beach, a street) in a picture or on a video's keyframes, with two small models on this \
+                     computer that have to agree. Each guess waits on Review until you confirm it, the most common first. Most pictures get none: \
                      it says nothing when it isn't sure.",
                 )
                 .group(GROUP)
@@ -338,7 +524,7 @@ impl Happening {
                 .params(json!({
                     "type": "object",
                     "properties": {
-                        "min_confidence": {"type": "number", "minimum": 0.1, "maximum": 1, "default": 0.4,
+                        "min_confidence": {"type": "number", "minimum": 0.1, "maximum": 1, "default": 0.45,
                                            "title": "At least this sure"}
                     }
                 }))
@@ -367,17 +553,60 @@ impl Step for Happening {
             ))
         })
         .await?;
+        let shares: HashMap<&str, (Vec<f32>, Vec<f32>)> = vs
+            .iter()
+            .map(|(k, v)| {
+                let all = |p: &[Vec<f32>]| shots::zero_shot(v, p);
+                (k.as_str(), (all(&actions), all(&places)))
+            })
+            .collect();
+        let again = looked_again(
+            &ctx,
+            pictures
+                .iter()
+                .filter(|p| {
+                    shares.get(p.key.as_str()).is_some_and(|(a, b)| {
+                        worth_it(a, ACTIONS.len()) || worth_it(b, PLACES.len())
+                    })
+                })
+                .cloned()
+                .collect(),
+        )
+        .await?;
+        let action = |p: &Picture| {
+            let v = second::shares(again.get(&p.key)?, &ACTIONS_AGAIN, second::SCALE);
+            best(&shares.get(p.key.as_str())?.0, &v, &ACTIONS, least)
+        };
+        let place = |p: &Picture| {
+            let v = second::shares(again.get(&p.key)?, &PLACES_AGAIN, second::SCALE);
+            best(
+                &shares.get(p.key.as_str())?.1,
+                &v,
+                &PLACES,
+                least - PLACES_LESS,
+            )
+        };
+        let doing: Vec<_> = pictures.iter().map(action).collect();
+        let busy: Vec<Picture> = pictures
+            .iter()
+            .zip(&doing)
+            .filter(|(_, d)| d.is_some())
+            .map(|(p, _)| p.clone())
+            .collect();
+        let people = with_people(&ctx, busy).await?;
         let times: Vec<Option<f64>> = pictures.iter().map(|p| p.t).collect();
         let mut out = StepOutputs::default();
         let mut all = Vec::new();
-        for (kind, topic, prompts, names) in [
-            ("actions-seen", "actions", &actions, &ACTIONS[..]),
-            ("places-seen", "places", &places, &PLACES[..]),
+        let doing = pictures
+            .iter()
+            .zip(doing)
+            .map(|(p, d)| d.filter(|_| people.contains(&p.key)))
+            .collect::<Vec<_>>();
+        let places: Vec<_> = pictures.iter().map(place).collect();
+        for (kind, topic, found) in [
+            ("actions-seen", "actions", doing),
+            ("places-seen", "places", places),
         ] {
-            let found: Vec<_> = pictures
-                .iter()
-                .map(|p| vs.get(&p.key).and_then(|v| best(v, prompts, names, least)))
-                .collect();
             for s in stretches(&found, &times) {
                 let Some(p) = pictures.get(s.at) else {
                     continue;
@@ -390,7 +619,7 @@ impl Step for Happening {
                     t0: s.t0,
                     t1: s.t1,
                     parent: p.keyframe.then(|| format!("keyframe:{}", p.key)),
-                    data: Some(json!({"items": [item], "model": clip::MODEL_NAME})),
+                    data: Some(json!({"items": [item], "model": format!("{}+{}", clip::MODEL_NAME, second::MODEL_NAME)})),
                     ..NewDerivative::default()
                 });
                 out.texts.push(NewText {
@@ -805,6 +1034,35 @@ mod tests {
                 ("eating", 4, Some(4.0), Some(4.0))
             ]
         );
+    }
+
+    #[test]
+    fn the_second_look_has_every_prompt_in_order() {
+        let said = |s: &str| s.lines().map(str::to_string).collect::<Vec<_>>();
+        assert_eq!(
+            said(include_str!("../assets/second-actions.txt")),
+            action_prompts()
+        );
+        assert_eq!(
+            said(include_str!("../assets/second-places.txt")),
+            place_prompts()
+        );
+        assert_eq!(ACTIONS_AGAIN.len(), action_prompts().len());
+        assert_eq!(PLACES_AGAIN.len(), place_prompts().len());
+    }
+
+    #[test]
+    fn a_find_takes_both_models() {
+        let names = ["dancing", "eating"];
+        let b = |clip: &[f32], again: &[f32]| best(clip, again, &names, LEAST);
+        assert_eq!(
+            b(&[0.75, 0.125, 0.125], &[0.5, 0.25, 0.25]),
+            Some(("dancing", 0.625))
+        );
+        // one sure, the other not: nothing said
+        assert_eq!(b(&[0.8, 0.1, 0.1], &[0.0, 0.1, 0.9]), None);
+        assert_eq!(b(&[0.05, 0.05, 0.9], &[0.95, 0.0, 0.05]), None);
+        assert_eq!(b(&[0.8, 0.1, 0.1], &[]), None);
     }
 
     #[test]

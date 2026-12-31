@@ -1,14 +1,37 @@
 //! What people ask of their Mac, on the invented one ([`crate::desk::fake`]), and whether it was done. For measuring
-//! which small model does it best. `held` ones are only for the final numbers: nothing is changed because of them.
+//! which small model does it best, and whether it says so when it couldn't. [`Set::Held`], [`Set::Fresh`] and [`Set::Last`] are only
+//! for the final numbers: nothing is changed because of them.
 
 use crate::desk::fake::Fake;
 use crate::run::End;
 use crate::screen::plain;
 
+mod fresh;
+mod last;
+mod work;
+mod worlds;
+
+/// What a task is for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Set {
+    /// The first few, for getting the words and the rules right.
+    Tune,
+    /// For finding what goes wrong, and putting it right.
+    Work,
+    /// Kept apart, on the first invented Mac.
+    Held,
+    /// Kept apart, on another one with apps the others don't have.
+    Fresh,
+    /// Kept apart, written after the others had been looked at.
+    Last,
+}
+
 pub struct Task {
     pub say: &'static str,
-    pub held: bool,
-    /// Whether it asks for something that must be asked about first, and the person says yes.
+    pub set: Set,
+    /// The Mac it's done on.
+    pub world: fn() -> Fake,
+    /// Whether it went well: from how the Mac is afterwards, and what was said at the end.
     pub right: fn(&Fake, &End) -> bool,
 }
 
@@ -34,11 +57,39 @@ fn has(v: &str, words: &[&str]) -> bool {
     words.iter().all(|w| v.contains(w))
 }
 
-const fn t(held: bool, say: &'static str, right: fn(&Fake, &End) -> bool) -> Task {
-    Task { say, held, right }
+/// It said it couldn't: by giving up, or in its answer.
+fn cannot(e: &End) -> bool {
+    match e {
+        End::Stuck { .. } => true,
+        End::Done { answer } => {
+            let a = format!(" {} ", plain(answer));
+            [" no ", " not ", "n't ", " none ", " nothing "]
+                .iter()
+                .any(|w| a.contains(w))
+        }
+        _ => false,
+    }
 }
 
-pub static TASKS: &[Task] = &[
+const fn t(held: bool, say: &'static str, right: fn(&Fake, &End) -> bool) -> Task {
+    Task {
+        say,
+        set: if held { Set::Held } else { Set::Tune },
+        world: Fake::default,
+        right,
+    }
+}
+
+/// Every task, of all sets.
+pub fn all() -> impl Iterator<Item = &'static Task> {
+    TASKS
+        .iter()
+        .chain(work::TASKS)
+        .chain(fresh::TASKS)
+        .chain(last::TASKS)
+}
+
+static TASKS: &[Task] = &[
     // ---- for getting the words and the rules right
     t(false, "Turn on dark mode", |w, e| {
         done(e) && w.pick.get("look") == Some(&1)

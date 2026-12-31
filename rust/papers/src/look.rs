@@ -36,6 +36,8 @@ const KINDS: [&str; 3] = ["document", "email", "image"];
 const EVERYDAY: [&str; 5] = ["bill", "invoice", "receipt", "booking", "warranty"];
 /// An email says "your passport" in passing: its own words must say more.
 const EMAIL_ENOUGH: f64 = 1.5;
+/// Who a suggestion is from, when the person added the file as a document.
+const ADDED: &str = "added";
 const MOST_PEOPLE: usize = 4;
 
 /// A file's name, kind and words (its pages, its body, what was read off a picture).
@@ -324,11 +326,17 @@ fn sig(name: &str, body: &str) -> String {
 
 /// One file looked at; a suggestion is kept when it's a document of someone's. Whether one is waiting now.
 pub fn look(st: &Store, id: i64, me: &[i64]) -> Result<bool> {
+    look_as(st, id, me, false)
+}
+
+/// `added`: the person put this file among their documents themselves, so it waits whoever it names, the payslip of
+/// someone who isn't in People yet too.
+pub fn look_as(st: &Store, id: i64, me: &[i64], added: bool) -> Result<bool> {
     let here = schema::here(st)?;
     let was = if here {
         all(
             st,
-            "SELECT state, sig FROM papers WHERE resource_id = ?",
+            "SELECT state, sig, by FROM papers WHERE resource_id = ?",
             &[i(id)],
         )?
     } else {
@@ -338,6 +346,7 @@ pub fn look(st: &Store, id: i64, me: &[i64]) -> Result<bool> {
     if matches!(state, Some("filed" | "no")) {
         return Ok(false);
     }
+    let added = added || was.first().is_some_and(|r| text(r, "by") == ADDED);
     let Some((kind, name, body)) = words(st, id)? else {
         return Ok(false);
     };
@@ -368,7 +377,7 @@ pub fn look(st: &Store, id: i64, me: &[i64]) -> Result<bool> {
         let someone = !g.people.is_empty();
         match cues::type_of(&g.kind).map(|k| k.section) {
             // the owner said what these look like: one is always worth asking about
-            _ if g.own => true,
+            _ if g.own || added => true,
             _ if EVERYDAY.contains(&g.kind.as_str()) => g.others,
             Some("money" | "work") => someone,
             // a passport of someone who isn't in People yet is still worth keeping
@@ -389,13 +398,14 @@ pub fn look(st: &Store, id: i64, me: &[i64]) -> Result<bool> {
         let at = Py::Float(crate::store::now());
         db.execute(
             "INSERT INTO papers(resource_id, state, section, type, by, score, why, sig, created, updated) \
-             VALUES (?, 'waiting', ?, ?, 'rule', ?, ?, ?, ?, ?) ON CONFLICT(resource_id) DO UPDATE SET \
-             section = excluded.section, type = excluded.type, score = excluded.score, why = excluded.why, \
+             VALUES (?, 'waiting', ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(resource_id) DO UPDATE SET \
+             by = excluded.by, section = excluded.section, type = excluded.type, score = excluded.score, why = excluded.why, \
              sig = excluded.sig, updated = excluded.updated",
             &[
                 i(id),
                 t(&g.section),
                 t(&g.kind),
+                t(if added { ADDED } else { "rule" }),
                 Py::Float(g.score),
                 t(&g.why),
                 t(&mark),

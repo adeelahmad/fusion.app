@@ -694,7 +694,7 @@ fn player_token(headers: &mut HeaderMap) {
 }
 
 /// A picture's answer made small, for a list on a phone; as it was when it can't be.
-async fn small(r: Response) -> Response {
+async fn small(r: Response, near: Option<[f32; 4]>) -> Response {
     let (mut head, body) = r.into_parts();
     let picture = head
         .headers
@@ -712,10 +712,13 @@ async fn small(r: Response) -> Response {
         return fail(StatusCode::BAD_GATEWAY, "This picture couldn't be read.");
     };
     let from = all.clone();
-    let made = tokio::task::spawn_blocking(move || fusion_images::decode::small(&from, SMALL))
-        .await
-        .ok()
-        .flatten();
+    let made = tokio::task::spawn_blocking(move || match near {
+        Some(at) => fusion_images::decode::near(&from, at, SMALL),
+        None => fusion_images::decode::small(&from, SMALL),
+    })
+    .await
+    .ok()
+    .flatten();
     let Some(jpeg) = made else {
         return Response::from_parts(head, Body::from(all));
     };
@@ -728,6 +731,16 @@ async fn small(r: Response) -> Response {
         header::HeaderValue::from_static("image/jpeg"),
     );
     Response::from_parts(head, Body::from(jpeg))
+}
+
+/// `near=0.1,0.2,0.05,0.1`: the part of the picture that's asked about, for a small one.
+fn near(query: &str) -> Option<[f32; 4]> {
+    let said = query.split('&').find_map(|p| p.strip_prefix("near="))?;
+    let all: Vec<f32> = said
+        .split(',')
+        .map(|n| n.parse().ok().filter(|n| (0.0..=1.0).contains(n)))
+        .collect::<Option<_>>()?;
+    all.try_into().ok()
 }
 
 /// An answer with what the owner keeps hidden taken out of its words.
@@ -1513,12 +1526,11 @@ impl PhonesState {
                 Err(_) => return fail(StatusCode::PAYLOAD_TOO_LARGE, "too big"),
             }
         };
-        let wants_small = parts
-            .uri
-            .query()
-            .is_some_and(|q| q.split('&').any(|p| p == "small=1"));
+        let query = parts.uri.query().unwrap_or_default();
+        let wants_small = query.split('&').any(|p| p == "small=1");
+        let near = near(query);
         let r = self.ask(parts.method, &at, headers, body).await;
-        if wants_small { small(r).await } else { r }
+        if wants_small { small(r, near).await } else { r }
     }
 
     async fn add(&self, phone: &Phone, req: Request) -> Response {
@@ -2089,6 +2101,23 @@ mod tests {
             format!("Bearer {t}").parse().unwrap(),
         );
         h
+    }
+
+    #[test]
+    fn a_phone_says_which_part_of_a_picture_it_wants() {
+        assert_eq!(
+            near("ref=x1&small=1&near=0.1,0.2,0.05,1"),
+            Some([0.1, 0.2, 0.05, 1.0])
+        );
+        for not in [
+            "ref=x1",
+            "near=",
+            "near=0.1,0.2,0.3",
+            "near=0.1,0.2,0.3,7",
+            "near=a,b,c,d",
+        ] {
+            assert_eq!(near(not), None, "{not}");
+        }
     }
 
     fn code_of(p: &Phones) -> String {

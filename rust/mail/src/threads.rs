@@ -142,6 +142,12 @@ pub fn without_quotes(body: &str) -> String {
     }
 }
 
+/// Whether something was left out of what [`without_quotes`] kept, other than space at the ends of lines.
+pub fn quotes(body: &str, own: &str) -> bool {
+    let bare = |s: &str| s.chars().filter(|c| !c.is_whitespace()).count();
+    bare(own) < bare(body)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -164,5 +170,12 @@ mod tests {
             without_quotes("On Monday I went home.\nIt rained."),
             "On Monday I went home.\nIt rained."
         );
+    }
+
+    #[test]
+    fn space_left_out_is_not_a_quote() {
+        let own = |b: &str| quotes(b, &without_quotes(b));
+        assert!(!own("Hi,  \r\n\r\nSee you then.\r\n\r\n"));
+        assert!(own("Yes.\n\nOn Mon, Ann wrote:\n> Coming?\n"));
     }
 }

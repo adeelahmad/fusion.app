@@ -538,7 +538,11 @@ pub async fn fetch(
             Ok(ip) => vec![SocketAddr::new(ip, port)],
             Err(_) => tokio::net::lookup_host((host.as_str(), port))
                 .await
-                .map_err(|e| format!("can't find {host}: {e}"))?
+                .map_err(|_| {
+                    format!(
+                        "can't find {host}: check the address, and that this computer is online"
+                    )
+                })?
                 .collect(),
         };
         if addrs.is_empty() {

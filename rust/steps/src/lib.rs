@@ -21,7 +21,7 @@
 //! - [`lookalike`]: near-copies, nearby and Find duplicates over pictures and video keyframes (ADR-078).
 //! - [`screen_data`]: screen datasets (SC part 3; ADR-052): `data.frames`, a video's keyframes and their OCR text as
 //!   examples for vision models (a picture, a prompt, the text on it), the pictures copied beside the export.
-//! - [`vision`]: pictures (P10, P11; ADR-046): `image.ocr`, the text on keyframes or a picture (ocrs, pure Rust),
+//! - [`vision`]: pictures (P10, P11; ADR-046): `image.ocr`, the text on keyframes or a picture (fusion-vision, pure Rust),
 //!   kept as `ocr` results and searchable text at the frame's time.
 //! - [`language`]: `lang.detect` and `text.names` (ADR-121): a file's language as a BCP-47 tag, and the names a
 //!   document says read into the graph.
@@ -184,6 +184,7 @@ pub type Watching = Arc<dyn Fn() -> Option<Value> + Send + Sync>;
 pub type Poke = Arc<dyn Fn(&str) + Send + Sync>;
 
 /// What the app's host gives the built-in steps (and the flows API) through `Host::as_any`.
+#[derive(Clone)]
 pub struct App {
     pub api: Arc<Api>,
     pub progress: Progress,

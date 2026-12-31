@@ -12,6 +12,13 @@ use tokio_util::sync::CancellationToken;
 /// HTTP statuses that mean busy, rate-limited or gateway trouble (llm.py's RETRY_STATUS).
 pub const RETRY_STATUS: [u16; 12] = [408, 409, 425, 429, 500, 502, 503, 504, 520, 522, 524, 529];
 
+/// What Fusion's own model says it is while it's fetched or loaded (its `type` in the error).
+const STARTING: &str = "model_loading";
+/// A policy that waits at least this long between tries is one that can wait for it.
+const STARTING_CAP: Duration = Duration::from_secs(20);
+/// How long that's waited for: 1.1 GB takes half an hour on a slow line.
+const STARTS_WITHIN: Duration = Duration::from_secs(40 * 60);
+
 /// A call that failed: what happened, and whether trying again can mend it.
 #[derive(Debug, Clone, Default)]
 pub struct Failure {
@@ -19,6 +26,8 @@ pub struct Failure {
     pub status: u16,
     pub retryable: bool,
     pub retry_after: Option<Duration>,
+    /// Fusion's own model is being fetched or loaded: worth waiting for, and no failure to count.
+    pub starting: bool,
     /// The model refused the tools (it has no tool calling): go on with JSON replies.
     pub tools_unsupported: bool,
     pub cancelled: bool,
@@ -58,11 +67,19 @@ impl Failure {
             _ if RETRY_STATUS.contains(&status) => "had trouble",
             _ => "answered",
         };
+        let starting = status == 503 && body.contains(STARTING);
+        // (it says itself what it's doing)
+        let says = starting
+            .then(|| serde_json::from_str::<Value>(body).ok())
+            .flatten()
+            .and_then(|v| Some(v["error"]["message"].as_str()?.to_string()));
         Failure {
-            message: format!("{who} {what} ({status}): {}", short(body, 300)),
+            message: says
+                .unwrap_or_else(|| format!("{who} {what} ({status}): {}", short(body, 300))),
             status,
             retryable: RETRY_STATUS.contains(&status),
             retry_after,
+            starting,
             ..Failure::default()
         }
     }
@@ -230,6 +247,8 @@ where
     Fut: std::future::Future<Output = Result<T, Failure>>,
 {
     let mut failures = 0u32;
+    let since = Instant::now();
+    let mut told = false;
     loop {
         if cancel.is_cancelled() {
             return Err(Failure::cancelled());
@@ -241,6 +260,18 @@ where
         match out {
             Ok(v) => return Ok(v),
             Err(e) if e.cancelled || !e.retryable => return Err(e),
+            // (whoever asks for quick tries gives way as before)
+            Err(e)
+                if e.starting && policy.cap >= STARTING_CAP && since.elapsed() < STARTS_WITHIN =>
+            {
+                let wait = Duration::from_secs(5);
+                if !std::mem::replace(&mut told, true) {
+                    note(json!({"type": "note", "text": e.message}));
+                }
+                if !pause(wait, cancel).await {
+                    return Err(Failure::cancelled());
+                }
+            }
             Err(e) => {
                 failures += 1;
                 if policy.gives_up(failures) {
@@ -366,6 +397,30 @@ mod tests {
         assert!(b.resting("x").is_some());
         b.ok("x");
         assert!(b.resting("x").is_none());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_model_being_fetched_is_waited_for() {
+        let busy = || {
+            Failure::http(
+                "fusion",
+                503,
+                r#"{"error":{"message":"It is getting ready","type":"model_loading"}}"#,
+                None,
+            )
+        };
+        let (cancel, note) = (CancellationToken::new(), |_: Value| {});
+        let tries = std::sync::atomic::AtomicU32::new(0);
+        let call = |_| {
+            let n = tries.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            async move { if n < 60 { Err(busy()) } else { Ok(n) } }
+        };
+        let out = with_retries(&Policy::default(), &cancel, &note, call).await;
+        assert_eq!(out.unwrap(), 60);
+        // a search's answer gives way
+        let out: Result<u32, Failure> =
+            with_retries(&Policy::quick(), &cancel, &note, |_| async { Err(busy()) }).await;
+        assert!(out.unwrap_err().message.starts_with("It is getting ready"));
     }
 
     #[tokio::test]

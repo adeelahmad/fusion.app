@@ -6,6 +6,7 @@
 //!   TIFF and frame of a GIF, a camera RAW's embedded preview ([`raw`]), HEIC/HEIF by ImageIO on macOS
 //!   (`imageio`) and by [`heif`] elsewhere, AVIF through FFmpeg.
 //! - [`clip`]: what a picture shows as CLIP reads it: a vector for search by words, and zero-shot tags.
+//! - [`second`]: a second look at a picture by another model (SigLIP 2), where CLIP alone is too often wrong.
 //! - [`colors`]: dominant colours named in Oklab, so "red" finds red pictures.
 //! - [`phash`]: a 64-bit difference hash for near-duplicates.
 //! - [`codes`]: barcodes and QR codes (rxing), with their boxes.
@@ -67,6 +68,7 @@ pub mod phash;
 pub mod place;
 pub mod pose;
 pub mod raw;
+pub mod second;
 pub mod sidecar;
 
 use std::fmt;

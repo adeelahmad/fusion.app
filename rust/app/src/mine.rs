@@ -289,14 +289,24 @@ fn all(home: &Path) -> Vec<Made> {
 
 // ---------------------------------------------------------------------------------------------- for the rest of Fusion
 
+/// Fusion's own models beside the small one that's always there: those you taught, and the larger one on a computer
+/// with room for it. Each an endpoint's id, its title and the model's name.
+pub fn own_models() -> Vec<(String, String, String)> {
+    ready()
+        .into_iter()
+        .map(|(name, title)| (name.replace('/', "-"), title, name))
+        .chain(crate::ask_model::larger())
+        .collect()
+}
+
 pub fn start(home: PathBuf) {
     let _ = HOME.set(home);
-    fusion_ask::service::set_own_models(|| {
-        ready()
+    fusion_ask::service::set_own_models(own_models);
+    fusion_reads::llm::set_own_named(|id| {
+        own_models()
             .into_iter()
-            .map(|(name, title)| (name.replace('/', "-"), title, name))
-            .chain(crate::ask_model::larger())
-            .collect()
+            .find(|(i, _, _)| i == id)
+            .map(|(_, _, name)| name)
     });
     fusion_ask::service::set_own_notes(notes);
 }

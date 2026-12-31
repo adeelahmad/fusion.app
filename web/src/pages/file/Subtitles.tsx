@@ -20,6 +20,20 @@ interface Beside {name: string; lines: number; speakers: string[]; seconds: numb
 const card = style({display: 'flex', gap: 12, alignItems: 'center', padding: 12, borderRadius: 'lg', borderWidth: 1, borderStyle: 'solid', borderColor: 'gray-300'});
 const quiet = style({font: 'body-sm', color: 'neutral-subdued', margin: 0});
 
+/** A file's words, whatever it was saved in: UTF-8, UTF-16, or Windows' Western code page, as many old ones are. */
+async function textOf(f: File) {
+  let raw = new Uint8Array(await f.arrayBuffer());
+  let wide = raw[0] === 0xff && raw[1] === 0xfe ? 'utf-16le' : raw[0] === 0xfe && raw[1] === 0xff ? 'utf-16be' : null;
+  if (wide) {
+    return new TextDecoder(wide).decode(raw);
+  }
+  try {
+    return new TextDecoder('utf-8', {fatal: true}).decode(raw);
+  } catch {
+    return new TextDecoder('windows-1252').decode(raw);
+  }
+}
+
 export function Subtitles({fileId, onDone}: {fileId: number; onDone: () => void}) {
   let beside = useApi<{files: Beside[]}>(`/api/files/${fileId}/subtitles`);
   let [busy, setBusy] = useState(false);
@@ -62,7 +76,7 @@ export function Subtitles({fileId, onDone}: {fileId: number; onDone: () => void}
                 <FileTrigger acceptedFileTypes={['.srt', '.vtt', 'text/vtt', 'application/x-subrip']} onSelect={async l => {
                   let f = l?.[0];
                   if (f) {
-                    await use({name: f.name, text: await f.text()});
+                    await use({name: f.name, text: await textOf(f)});
                   }
                 }}>
                   <ActionButton isDisabled={busy}><Text>Pick a file</Text></ActionButton>

@@ -117,3 +117,27 @@ fn a_guess_is_the_one_thing_called_nearly_the_same() {
         "it doesn't pick between two"
     );
 }
+
+/// Which held-out steps a taught agent gets right, one by one, and which it did before. `FUSION_TAUGHT` is its folder's
+/// name in `PYTTS_HOME`'s `tune/agent`; what comes out goes to `FUSION_TAUGHT_OUT`.
+#[test]
+#[ignore = "asks a real model, for minutes"]
+fn each_held_out_step() {
+    let of = |k: &str| std::env::var(k).unwrap();
+    let home = std::path::PathBuf::from(of("PYTTS_HOME"));
+    let before = agent::each(&home, None).unwrap();
+    let after = agent::each(&home, Some(&of("FUSION_TAUGHT"))).unwrap();
+    let right = |all: &[serde_json::Value]| all.iter().filter(|x| x["right"] == true).count();
+    println!(
+        "before {} after {} of {}",
+        right(&before),
+        right(&after),
+        after.len()
+    );
+    let out = json!({"before": before, "after": after});
+    std::fs::write(
+        of("FUSION_TAUGHT_OUT"),
+        serde_json::to_vec_pretty(&out).unwrap(),
+    )
+    .unwrap();
+}

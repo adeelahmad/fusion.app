@@ -27,6 +27,9 @@ struct State {
     trained: usize,
     using: Option<String>,
     missing: bool,
+    practises: bool,
+    /// What the run said while it trained, once it told how far it was.
+    seen: Option<String>,
     /// The held-out scores of what it trains.
     good: Vec<f64>,
 }
@@ -45,13 +48,19 @@ impl Teacher for Fake {
             .missing
             .then(|| "Ask's model isn't downloaded yet".to_string())
     }
-    fn train(&self, _: &Store, _: &Path, job: &Job) -> Result<Taught> {
+    fn practises(&self) -> bool {
+        self.state.lock().unwrap().practises
+    }
+    fn train(&self, st: &Store, _: &Path, job: &Job) -> Result<Taught> {
         let mut s = self.state.lock().unwrap();
         s.carried_on.push(job.going_on.clone());
         let name = job.going_on.clone().unwrap_or_else(|| {
             s.trained += 1;
             format!("ask-{}", s.trained)
         });
+        (job.far)("40 of 100 steps, about 2 hours left");
+        (job.far)("41 of 100 steps"); // (too soon after the last)
+        s.seen = learn::runs(st, Loop::Ask, 1)?.pop().and_then(|r| r.note);
         if s.pauses > 0 {
             s.pauses -= 1;
             return Ok(Taught::Paused {
@@ -104,11 +113,23 @@ fn a_taught_model_stops_carries_on_and_is_judged() {
     };
 
     assert_eq!(turn(false).state, "needs_corrections");
+    // one that practises by itself can be taught before that, when it's asked for
     {
         let mut s = fake.state.lock().unwrap();
-        s.examples = 30;
+        s.practises = true;
         s.missing = true;
     }
+    assert_eq!(turn(false).state, "needs_corrections");
+    let asked = learn::turn(
+        &st,
+        &home,
+        Loop::Ask,
+        Why::Manual,
+        &TurnOptions::default(),
+        None,
+    );
+    assert_eq!(asked.unwrap().state, "needs_setup");
+    fake.state.lock().unwrap().examples = 30;
     let r = turn(false);
     assert_eq!(r.state, "needs_setup", "{r:?}");
     assert_eq!(r.note.as_deref(), Some("Ask's model isn't downloaded yet"));
@@ -124,6 +145,9 @@ fn a_taught_model_stops_carries_on_and_is_judged() {
     assert_eq!(a.state, "training", "{a:?}");
     assert_eq!(a.candidate.as_deref(), Some("ask-1"));
     assert_eq!(a.note.as_deref(), Some("40 of 100 steps"));
+    // while it trained, the run said how far it was
+    let seen = fake.state.lock().unwrap().seen.clone();
+    assert_eq!(seen.as_deref(), Some("40 of 100 steps, about 2 hours left"));
     let mut ask = serde_json::Map::new();
     ask.insert("switch".into(), "auto".into());
     ask.insert("runs_a_day".into(), 10.into());

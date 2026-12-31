@@ -70,7 +70,7 @@ function Steps({id, specs}: {id: string; specs: Map<string, StepSpec>}) {
     return null;
   }
   return (
-    <ol className="fu-steps" aria-label="Its steps">
+    <ol className="fu-flowsteps" aria-label="Its steps">
       {nodes.slice(0, 4).map(n => <li key={n.id}><span><Line name={iconOf(n.step)} size={16} />{stepTitle(specs.get(n.step), n).replace(/\s*\(.*\)$/, '')}</span></li>)}
       {nodes.length > 4 && <li><span>{`${nodes.length - 4} more`}</span></li>}
     </ol>

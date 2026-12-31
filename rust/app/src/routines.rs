@@ -235,7 +235,7 @@ fn named(title: &str, taken: &dyn Fn(&str) -> bool) -> String {
 // ---------------------------------------------------------------------------------------------- what's shown
 
 fn line_json(l: &Line) -> Value {
-    json!({"n": l.n, "step": l.step, "said": l.step.said(), "problem": routine::problem(&l.step)})
+    json!({"n": l.n, "step": l.step, "said": l.step.said(), "problem": routine::problem(&l.step), "turned": l.turned})
 }
 
 fn full(r: &Routine) -> Value {
@@ -286,7 +286,8 @@ fn lines(v: &Value) -> Result<Vec<Line>, String> {
             .filter(|n| *n > 0 && !used.contains(n))
             .unwrap_or_else(|| used.iter().max().map_or(i + 1, |m| m + 1));
         used.push(n);
-        out.push(Line { n, step });
+        let turned = x["turned"].as_bool();
+        out.push(Line { n, step, turned });
     }
     Ok(out)
 }

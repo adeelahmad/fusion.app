@@ -47,7 +47,7 @@ fn branch(v: &Value) -> Vec<&Value> {
 }
 
 /// What a message shows, and the pictures in it.
-fn shown(content: &Value) -> (String, Vec<String>) {
+fn shown(content: &Value) -> (String, Vec<(String, &'static str)>) {
     let mut text = Vec::new();
     let mut pictures = Vec::new();
     for p in content["parts"].as_array().into_iter().flatten() {
@@ -55,7 +55,13 @@ fn shown(content: &Value) -> (String, Vec<String>) {
             Value::String(t) if !t.trim().is_empty() => text.push(t.trim().to_string()),
             Value::Object(_) => {
                 if let Some(a) = p["asset_pointer"].as_str() {
-                    pictures.push(a.to_string());
+                    // (a voice chat keeps what was said as a sound beside its words)
+                    let sort = if s(p, "content_type").contains("audio") {
+                        "sound"
+                    } else {
+                        "picture"
+                    };
+                    pictures.push((a.to_string(), sort));
                 } else if let Some(t) = p["text"].as_str().filter(|t| !t.trim().is_empty()) {
                     // what was said in a voice chat
                     text.push(t.trim().to_string());
@@ -92,7 +98,13 @@ fn without_marks(t: &str) -> String {
         };
         let first = from.chars().next().map_or(1, char::len_utf8);
         match from.find(end).filter(|_| short) {
-            Some(n) => rest = &from[n + end.len_utf8()..],
+            Some(n) => {
+                rest = &from[n + end.len_utf8()..];
+                // ("in 31 minutes 【12†source】.": no gap is left before the full stop)
+                if rest.starts_with(['.', ',', ';', ':', '!', '?', ')']) {
+                    out.truncate(out.trim_end_matches(' ').len());
+                }
+            }
             None => {
                 if end == '】' {
                     out.push_str(&from[..first]);
@@ -144,8 +156,8 @@ pub fn read(v: &Value, look: &Look) -> Option<Chat> {
         let role = s(&m["author"], "role");
         let to = m["recipient"].as_str().unwrap_or("all");
         let (text, pictures) = shown(content);
-        let pictures = pictures.iter().enumerate().map(|(i, a)| Attached {
-            name: format!("picture-{}", i + 1),
+        let pictures = pictures.iter().enumerate().map(|(i, (a, sort))| Attached {
+            name: format!("{sort}-{}", i + 1),
             what: look.id(a),
         });
         match (role, kind) {
@@ -204,7 +216,7 @@ pub fn read(v: &Value, look: &Look) -> Option<Chat> {
                 };
                 p.says(&text, at);
                 let named = s(meta, "model_slug");
-                if !named.is_empty() && p.all.last().is_some() {
+                if !matches!(named, "" | "auto") && p.all.last().is_some() {
                     model = named.into();
                     p.answer(0.0).model = named.into();
                 }
@@ -221,7 +233,10 @@ pub fn read(v: &Value, look: &Look) -> Option<Chat> {
             _ => {}
         }
     }
-    let own = s(v, "default_model_slug");
+    // ("auto" picked a model without saying which)
+    let own = Some(s(v, "default_model_slug"))
+        .filter(|m| *m != "auto")
+        .unwrap_or_default();
     for m in &mut p.all {
         if m.role == crate::Role::Assistant && m.model.is_empty() {
             m.model = if model.is_empty() { own } else { &model }.to_string();

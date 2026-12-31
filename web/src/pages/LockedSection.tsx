@@ -135,15 +135,16 @@ export function LockedSection() {
               <Content>{`${st!.files.error}. Fusion tries again when it starts next.`}</Content>
             </InlineAlert>
           )}
-          {!!st!.readable_copies.count && d.locked > 0 && (
+          {!!st!.readable_copies.count && (
             <div className={row}>
-              <span className={quiet}>{`${st!.readable_copies.count} readable copies are left from before (${size(st!.readable_copies.bytes)}).${st!.readable_copies.suggested ? ' Everything has worked for two weeks, so they can go.' : ''}`}</span>
-              {whole && (
+              <span className={quiet}>{`${st!.readable_copies.count} readable ${st!.readable_copies.count === 1 ? 'copy is' : 'copies are'} left from ${d.locked ? 'before' : 'when the databases were locked'} (${size(st!.readable_copies.bytes)}).${st!.readable_copies.suggested ? ' Everything has worked for two weeks, so they can go.' : ''}`}</span>
+              {(whole || !d.locked) && (
                 <DialogTrigger>
                   <Button variant={st!.readable_copies.suggested ? 'primary' : 'secondary'} size="S" isPending={busy}>Delete them</Button>
                   <AlertDialog variant="destructive" title="Delete the readable copies?" primaryActionLabel="Delete them" cancelLabel="Cancel"
                     onPrimaryAction={() => void act('/api/encryption/forget-readable', {}, 'The readable copies are deleted')}>
-                    This also deletes the copies saved before updates that are readable, and Fusion then locks the pictures and other files it made before. The locked databases stay. The deleted copies can't be brought back.
+                    {d.locked ? "This also deletes the copies saved before updates that are readable, and Fusion then locks the pictures and other files it made before. The locked databases stay. The deleted copies can't be brought back."
+                      : "These are the databases as they were just before you locked them. Fusion doesn't use them any more. The deleted copies can't be brought back."}
                   </AlertDialog>
                 </DialogTrigger>
               )}

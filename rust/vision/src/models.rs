@@ -1,6 +1,6 @@
-//! The OCR models: the two ONNX files the ocrs project publishes for its current engine (`ocrs-models` on S3,
-//! last changed 13 Sep 2026), each pinned by size and SHA-256. A file already in place with the right size is kept; a download is written beside it as `.partial`,
-//! checked, then moved in, so a broken or changed file is never used.
+//! The text-reading models: PaddleOCR's PP-OCRv6 small finder and reader (Apache-2.0) and the reader's letters, each
+//! pinned by revision, size and SHA-256. A file already in place with the right size is kept; a download is written
+//! beside it as `.partial`, checked, then moved in, so a broken or changed file is never used.
 
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
@@ -10,9 +10,6 @@ use sha2::Digest as _;
 
 use crate::{Result, VisionError};
 
-/// Where the ocrs project publishes its models.
-pub const BASE: &str = "https://ocrs-models.s3-accelerate.amazonaws.com";
-
 /// One pinned model file.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Pinned {
@@ -21,33 +18,49 @@ pub struct Pinned {
     pub sha256: &'static str,
 }
 
-/// Finds the words on a picture.
-pub const DETECTION: Pinned = Pinned {
-    name: "text-detection.onnx",
-    size: 2_499_479,
-    sha256: "a917b23dbd9524b465df7e922641b3ff2981623df4ded5a0234004ef2fee7cfe",
-};
+/// A model file and where it is published.
+type Published = (Pinned, &'static str);
 
-/// Reads a line of words.
-pub const RECOGNITION: Pinned = Pinned {
-    name: "text-recognition.onnx",
-    size: 9_713_177,
-    sha256: "86c145c2edb96c8caed5b1ebb8f44d706408922211451c309c625157dd6061c5",
-};
+/// Finds the lines of text on a picture.
+pub const FINDER: Published = (
+    Pinned {
+        name: "finder.onnx",
+        size: 9_880_512,
+        sha256: "d73e0058b7a8086bbd57f3d10b8bcd4ff95363f67e06e2762b5e814fe9c9410e",
+    },
+    "https://huggingface.co/PaddlePaddle/PP-OCRv6_small_det_onnx/resolve/28fe5895c24fd108c19eb3e8479f4ab385fbfc62/inference.onnx",
+);
+
+/// Reads a line.
+pub const READER: Published = (
+    Pinned {
+        name: "reader.onnx",
+        size: 21_159_378,
+        sha256: "5435fd747c9e0efe15a96d0b378d5bd157e9492ed8fd80edf08f30d02fa24634",
+    },
+    "https://huggingface.co/PaddlePaddle/PP-OCRv6_small_rec_onnx/resolve/b8f84f0b80c529de40b4fbb3544b84fa7233a513/inference.onnx",
+);
+
+/// The letters the reader knows.
+pub const LETTERS: Published = (
+    Pinned {
+        name: "reader.yml",
+        size: 150_579,
+        sha256: "ab078671bb49f06228eadccd34f1bb501e157f7a047095ffb943ba81512c77d1",
+    },
+    "https://huggingface.co/PaddlePaddle/PP-OCRv6_small_rec_onnx/resolve/b8f84f0b80c529de40b4fbb3544b84fa7233a513/inference.yml",
+);
+
+const ALL: [Published; 3] = [FINDER, READER, LETTERS];
 
 /// Where the models live under a home.
 pub fn dir_in(home: &Path) -> PathBuf {
-    home.join("models").join("ocrs")
+    home.join("models").join("ocr")
 }
 
-/// The URL of a pinned file.
-pub fn url(p: &Pinned) -> String {
-    format!("{BASE}/{}", p.name)
-}
-
-/// Whether both models are in `dir` (with their pinned sizes).
+/// Whether the models are in `dir` (with their pinned sizes).
 pub fn present(dir: &Path) -> bool {
-    [DETECTION, RECOGNITION].iter().all(|p| here(dir, p))
+    ALL.iter().all(|(p, _)| here(dir, p))
 }
 
 fn here(dir: &Path, p: &Pinned) -> bool {
@@ -56,9 +69,9 @@ fn here(dir: &Path, p: &Pinned) -> bool {
         .is_ok_and(|m| m.is_file() && m.len() == p.size)
 }
 
-/// Both models in `dir`, downloading any missing one when `download` is true. Returns (detection, recognition).
-pub fn ensure(dir: &Path, download: bool) -> Result<(PathBuf, PathBuf)> {
-    for p in [DETECTION, RECOGNITION] {
+/// The finder, the reader and its letters in `dir`, downloading any missing one when `download` is true.
+pub fn ensure(dir: &Path, download: bool) -> Result<[PathBuf; 3]> {
+    for (p, url) in ALL {
         if here(dir, &p) {
             continue;
         }
@@ -68,9 +81,9 @@ pub fn ensure(dir: &Path, download: bool) -> Result<(PathBuf, PathBuf)> {
                 p.name
             )));
         }
-        fetch(&url(&p), &dir.join(p.name), &p)?;
+        fetch(url, &dir.join(p.name), &p)?;
     }
-    Ok((dir.join(DETECTION.name), dir.join(RECOGNITION.name)))
+    Ok(ALL.map(|(p, _)| dir.join(p.name)))
 }
 
 fn agent() -> ureq::Agent {
@@ -170,18 +183,22 @@ mod tests {
     use super::*;
 
     #[test]
-    fn urls_name_the_pinned_commit() {
-        assert_eq!(
-            url(&DETECTION),
-            "https://ocrs-models.s3-accelerate.amazonaws.com/text-detection.onnx"
-        );
+    fn every_file_is_pinned_to_a_commit() {
+        for (p, url) in ALL {
+            let rev = url
+                .split("/resolve/")
+                .nth(1)
+                .and_then(|r| r.split('/').next());
+            assert!(rev.is_some_and(|r| r.len() == 40), "{}", p.name);
+            assert_eq!(p.sha256.len(), 64);
+        }
     }
 
     #[test]
     fn a_changed_file_is_refused() {
-        assert!(check(DETECTION.size, DETECTION.sha256, &DETECTION).is_ok());
-        assert!(check(DETECTION.size, &"0".repeat(64), &DETECTION).is_err());
-        assert!(check(1, DETECTION.sha256, &DETECTION).is_err());
+        assert!(check(FINDER.0.size, FINDER.0.sha256, &FINDER.0).is_ok());
+        assert!(check(FINDER.0.size, &"0".repeat(64), &FINDER.0).is_err());
+        assert!(check(1, FINDER.0.sha256, &FINDER.0).is_err());
     }
 
     #[test]

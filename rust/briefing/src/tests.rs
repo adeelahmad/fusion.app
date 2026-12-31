@@ -119,7 +119,7 @@ fn a_morning_says_what_is_on_and_what_to_do() {
     );
     assert_eq!(
         b.short(),
-        "Three things on today, three to do and one letter."
+        "Three things on today, three to do and one email from people you know."
     );
     let v = b.json();
     assert_eq!(v["sections"][0]["items"][1]["time"], "09:15 – 09:30");
@@ -302,4 +302,19 @@ fn a_link_is_said_as_its_words() {
         "Call Ann Lee about the lease"
     );
     assert_eq!(crate::words::said("A [half link](", 80), "A half link (");
+}
+
+#[test]
+fn an_evening_looked_at_in_the_afternoon_does_not_say_good_night() {
+    let mut f = some();
+    f.now = 15 * 60 + 30;
+    let b = tell(&f, When::Evening, &Choices::default());
+    assert_eq!(
+        b.hello,
+        "Good afternoon, Robin. Here's how Tuesday has gone so far, and what's next."
+    );
+    assert_eq!(b.bye, "That's everything so far.");
+    f.now = 17 * 60;
+    let b = tell(&f, When::Evening, &Choices::default());
+    assert!(b.hello.starts_with("Good evening, Robin."));
 }

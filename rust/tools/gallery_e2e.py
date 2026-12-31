@@ -275,6 +275,8 @@ def desktop(b, app, at, shots, a11y):
     # the viewer
     page.locator(".fu-phopen").nth(1).click()
     page.locator(".fu-vwstage img").wait_for()
+    fits = page.evaluate("(() => { let r = document.querySelector('.fu-vwstage img').getBoundingClientRect(); return r.top >= -1 && r.bottom <= innerHeight + 1 && r.right <= innerWidth + 1; })()")
+    check(fits, "a photo opens whole, a tall one too")
     first = page.url
     check("view=x" in first, "an open photo is in the address")
     shot(page, shots, "viewer")
@@ -292,6 +294,20 @@ def desktop(b, app, at, shots, a11y):
     shot(page, shots, "viewer-details")
     axe(page, a11y, "the viewer with details")
     page.keyboard.press("i")
+    # what's opened from an open photo is over it, not under it, and Enter in it does what its button does
+    page.get_by_role("button", name="Add to an album").click()
+    ask = page.get_by_role("dialog", name="Add to a collection")
+    ask.get_by_text("A new collection").click()
+    page.wait_for_timeout(500)
+    over = ask.evaluate("e => { let r = e.getBoundingClientRect(); return e.contains(document.elementFromPoint(r.x + r.width / 2, r.y + 20)); }")
+    check(over, "Add to an album opens over the photo")
+    page.keyboard.type("From the viewer")
+    page.keyboard.press("Enter")
+    ask.wait_for(state="hidden")
+    made = [a for a in app.api("GET", "/api/collections")[1] if a["name"] == "From the viewer"]
+    check(len(made) == 1, f"and Enter makes the album ({made})")
+    app.api("DELETE", f"/api/collections/{made[0]['id']}")
+    page.wait_for_timeout(300)
     page.keyboard.press("e")
     page.locator(".fu-edpic img").wait_for()
     shot(page, shots, "editor")

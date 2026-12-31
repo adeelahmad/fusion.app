@@ -182,13 +182,13 @@ fn names(dir: &Path) -> io::Result<Vec<String>> {
 }
 
 #[cfg(unix)]
-fn device(p: &Path) -> Option<u64> {
+pub(crate) fn device(p: &Path) -> Option<u64> {
     use std::os::unix::fs::MetadataExt as _;
     std::fs::metadata(p).ok().map(|m| m.dev())
 }
 
 #[cfg(not(unix))]
-fn device(p: &Path) -> Option<u64> {
+pub(crate) fn device(p: &Path) -> Option<u64> {
     fusion_config::win::file_ids(p, true)
         .map(|(dev, _, _)| dev)
         .ok()

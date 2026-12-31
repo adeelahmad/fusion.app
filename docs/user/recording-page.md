@@ -35,4 +35,4 @@ The transcript there was is kept: open **History** to compare the two or put it 
 
 A word with a dotted underline is one transcription wasn't sure of. To go through them, press **Edit** above the transcript and turn on **Only doubtful words**: press a line's time to hear it, and double-click its text to correct it. A corrected word loses its underline.
 
-Only recordings transcribed from now on by a Whisper model on this computer have them. Parakeet, the model a new Fusion uses for English and other European languages, doesn't say how sure it is, and neither do models on other machines.
+Recordings transcribed on this computer have them, by Whisper or by Parakeet, the model a new Fusion uses for English and other European languages. Models on other machines don't say how sure they are, and recordings an older Fusion transcribed with Parakeet have none until they're transcribed again.

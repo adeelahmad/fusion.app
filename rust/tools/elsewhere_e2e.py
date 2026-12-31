@@ -103,7 +103,7 @@ def asking(app, page, at):
     key = page.locator("code", has_text=re.compile("^fak_")).inner_text(timeout=15000)
     c.shot(page, "3-key")
     c.readable(page, "apps that ask")
-    url = f"http://127.0.0.1:{app.port}/library/v1"
+    url = f"{at}/library/v1"  # (the address the page shows)
 
     def call(path, body=None, k=key):
         s, t = base.http("POST" if body else "GET", url + path, body, {"Authorization": f"Bearer {k}"})

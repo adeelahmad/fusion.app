@@ -1,9 +1,10 @@
-// Markdown from the AI (summaries, reports, answers) as React elements: no HTML is injected. Citations like
+// Markdown from the AI (summaries, reports, answers) as React elements: no HTML is injected (a formula's is KaTeX's own). Citations like
 // [#12 @ 00:03:10] become links that open that recording at that moment.
 import {Fragment, ReactNode} from 'react';
 import {Link} from '@react-spectrum/s2/Link';
 import {style} from '@react-spectrum/s2/style' with {type: 'macro'};
 import {parseStamp} from '../format';
+import {Formula} from './Formula';
 
 // (@react-spectrum/ai 0.5.2's prose macro doesn't build, so the typography is set per element here)
 const S = {
@@ -23,7 +24,7 @@ const S = {
 };
 
 const CITE = /\[#(\d+)(?:\s*@\s*(\d{1,2}:\d{2}(?::\d{2})?))?\]/;
-const INLINE = /(`[^`]+`)|(\*\*[^*]+\*\*|__[^_]+__)|(\*[^*\s][^*]*\*|_[^_\s][^_]*_)|(\[[^\]]+\]\((?:https?:\/\/|\/)[^)\s]+\))|(\[#\d+(?:\s*@\s*\d{1,2}:\d{2}(?::\d{2})?)?\])|(https?:\/\/[^\s)]+)/;
+const INLINE = /(`[^`]+`)|(\*\*[^*]+\*\*|__[^_]+__)|(\*[^*\s][^*]*\*|_[^_\s][^_]*_)|(\[[^\]]+\]\((?:https?:\/\/|\/)[^)\s]+\))|(\[#\d+(?:\s*@\s*\d{1,2}:\d{2}(?::\d{2})?)?\])|(https?:\/\/[^\s)]+)|(\\\(.+?\\\)|\\\[.+?\\\]|\$\$[^$]+\$\$)/;
 
 export function citationHref(id: string | number, t?: string | null) {
   let secs = t ? parseStamp(t) : null;
@@ -63,6 +64,8 @@ export function inline(text: string, key = 0): ReactNode[] {
       );
     } else if (m[6]) {
       out.push(<Link key={k++} href={token} target="_blank" rel="noreferrer">{token}</Link>);
+    } else if (m[7]) {
+      out.push(<Formula key={k++} tex={token.slice(2, -2).trim()} block={token[1] !== '('} />);
     }
     rest = rest.slice(m.index + token.length);
   }
@@ -117,8 +120,8 @@ function parseList(lines: string[], start: number): [ListBlock, number] {
 
 function renderList(block: ListBlock, key: number): ReactNode {
   let items = block.items.map((it, i) => (
-    <li key={i}>
-      {it.checked !== null && <input type="checkbox" checked={it.checked} readOnly aria-label={it.checked ? 'done' : 'to do'} className={style({marginEnd: 8})} />}
+    <li key={i} style={it.checked !== null ? {listStyle: 'none'} : undefined}>
+      {it.checked !== null && <input type="checkbox" checked={it.checked} readOnly aria-label={it.checked ? 'done' : 'to do'} style={{display: 'inline-block', margin: '0 8px 0 -20px'}} />}
       {inline(it.text)}
       {it.children && renderList(it.children, i)}
     </li>
@@ -149,6 +152,14 @@ export function Markdown({text, className}: {text: string; className?: string}) 
       }
       i++;
       blocks.push(<pre key={k++} className={S.pre}><code>{body.join('\n')}</code></pre>);
+      continue;
+    }
+    // a formula on lines of its own
+    let opens = /^\s*(\\\[|\$\$)\s*$/.exec(line);
+    let ends = opens ? lines.findIndex((l, j) => j > i && l.trim() === (opens![1] === '$$' ? '$$' : '\\]')) : -1;
+    if (ends > 0) {
+      blocks.push(<Formula key={k++} tex={lines.slice(i + 1, ends).join('\n')} block />);
+      i = ends + 1;
       continue;
     }
     let h = /^(#{1,6})\s+(.*)$/.exec(line);

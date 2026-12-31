@@ -36,10 +36,26 @@ It's good at short tasks in one app:
 Say the names and the words to use. A small model is easily lost in long tasks, tasks across several apps, and anything that needs
 judgement. When it can't go on it stops and says why; it doesn't guess for ever.
 
-**Look at the app afterwards.** Small models make mistakes, and sometimes say they've finished when they haven't. On an
-invented Mac, with 42 everyday tasks nothing was tuned to, Fusion's own model did 17 right. It did best at settings, playing
-music, reading an answer off the screen and adding an event. In 10 of the others it said "done" and it wasn't: the wrong list,
-say, or a step left out. A task took about 40 seconds on a computer without a graphics chip.
+**How often it's right.** On an invented Mac, with everyday tasks it was never tuned to, Fusion's own model did 40 of 45
+right. It said "done" once when it wasn't: it changed a note the wrong way. Two harder sets, tried with the version before,
+came out lower: 34 of 45 and 34 of 42, with 5 wrongly "done", two of them emails. So read what it asks before you say yes to an
+email. New contacts, longer notes and how far away a place is still trip it up. A task took about 40 seconds on a computer without a
+graphics chip. Real apps are fuller than invented ones, and it hasn't been measured on a real Mac yet, so **look at the
+app afterwards** when it matters.
+
+Before it says it's done, Fusion checks:
+
+- **Done:** the screen shows it.
+- **Not sure:** it did the steps, and can't see that they worked. It says why. Have a look.
+- **Didn't manage:** it stopped, and says where.
+
+## What it does by itself
+
+- **Questions.** It looks in the apps where the answer is most likely, opens the rows there, and answers only with what's
+  written in them. If it isn't there, it says so.
+- **Lists.** "Add milk and eggs to my shopping list" is done as two tasks, one after the other.
+- **Only what you name.** It deletes, archives, plays or answers the one you named, and only once. If it can't find
+  who you want to write to, it doesn't write to somebody else.
 
 Leave the mouse and keyboard alone while it works. To stop it, press ++esc++, or **Stop** on the page.
 
@@ -77,7 +93,7 @@ Under **What decides each step**:
 | Choice | Where it runs | Good to know |
 |---|---|---|
 | **Fusion's own model** (Qwen3 4B) | On this Mac | The one to start with. Needs about 6 GB of memory while it works. |
-| **Gemma 4** (Google, E2B) | On this Mac | Lighter (about 2 GB of memory) and quicker, and right much less often: 7 of the same 42 tasks. |
+| **Gemma 4** (Google, E2B) | On this Mac | Lighter (about 2 GB of memory) and quicker, and right much less often: 7 of the older 42 tasks, before the checks above were built. |
 | **The AI in Settings › AI** | Where you set it | Larger models manage longer tasks. If it's online, the names of what's on the screen are sent to it. |
 
 ## When something's wrong
@@ -86,5 +102,6 @@ Under **What decides each step**:
 |---|---|
 | "Fusion isn't allowed to use other apps" | Turn Fusion on under **Privacy & Security › Accessibility**. If it's on already, turn it off and on again: macOS forgets after an update. |
 | "Something is using this computer's apps already" | Another task or routine is going. Stop it, or wait. |
+| "Not sure" | Look at the app: the steps were done, but Fusion couldn't see that they worked. |
 | "The model didn't find the next step" | Say it in smaller steps, with the names you see on the screen. |
 | "You can watch and stop it from here" | You're on your phone or another computer. Ask on the Mac itself. |

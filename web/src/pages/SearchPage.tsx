@@ -18,7 +18,6 @@ import {Content} from '@react-spectrum/s2/Content';
 import {ButtonGroup} from '@react-spectrum/s2/ButtonGroup';
 import {TextField} from '@react-spectrum/s2/TextField';
 import {TextArea} from '@react-spectrum/s2/TextArea';
-import {Form} from '@react-spectrum/s2/Form';
 import {TagGroup, Tag} from '@react-spectrum/s2/TagGroup';
 import {ToastQueue} from '@react-spectrum/s2/Toast';
 import {ContextualHelp, Heading as HelpHeading, Content as HelpContent} from '@react-spectrum/s2/ContextualHelp';
@@ -45,6 +44,7 @@ import {LinePicks} from '../components/RecordingsTable';
 import {Added, addPicks, CheckWordsDialog, Pick} from '../datasets/PickedPassages';
 import {buildSimilaritySet} from '../datasets/similarity';
 import {buildQa} from '../datasets/buildqa';
+import {EnterForm} from '../ui/EnterForm';
 import CompareIcon from '@react-spectrum/s2/icons/Compare';
 import QaIcon from '@react-spectrum/s2/icons/HelpCircle';
 
@@ -464,10 +464,10 @@ function SaveSearch({query, disabled}: {query: Record<string, string[]>; disable
                 The collection keeps the search as its rules, so new recordings that match join it by themselves.
                 You can change the rules, add or leave out recordings by hand later.
               </p>
-              <Form onSubmit={e => e.preventDefault()}>
+              <EnterForm>
                 <TextField label="Name" value={name} onChange={setName} isRequired autoFocus />
                 <TextArea label="What it's for (optional)" value={description} onChange={setDescription} />
-              </Form>
+              </EnterForm>
             </Content>
             <ButtonGroup>
               <Button variant="secondary" onPress={close}>Cancel</Button>

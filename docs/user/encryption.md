@@ -55,8 +55,8 @@ Open **Settings › Backups**. Fusion asks for three things first, so you can't 
 3. **Make a backup and check it.** Press **Back up now**, then **Check now**. A check counts for 30 days.
 
 Then press **Lock the databases**. Fusion restarts, makes a locked copy of each database and compares every row before the copy
-takes the old one's place. A large archive takes some minutes and needs free space of about twice its largest
-database. If something stops it halfway, nothing is lost, and Fusion goes on when it starts next.
+takes the old one's place. A large archive takes some minutes. It needs free space for all the databases once more, and for the
+largest one again: Fusion looks before it starts, and says how much to free. If something stops it halfway, nothing is lost, and Fusion goes on when it starts next.
 
 The readable databases stay beside the locked ones, their names ending in `.readable`. After two weeks Fusion suggests
 deleting them. Until you do, someone with your disk can still read those. Deleting them also deletes the readable

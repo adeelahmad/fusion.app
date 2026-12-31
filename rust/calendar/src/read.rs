@@ -196,7 +196,7 @@ fn param(e: &calcard::icalendar::ICalendarEntry, name: &str) -> String {
         .to_string()
 }
 
-fn guest(e: &calcard::icalendar::ICalendarEntry) -> Guest {
+pub(crate) fn guest(e: &calcard::icalendar::ICalendarEntry) -> Guest {
     let email = address(
         e.values
             .first()

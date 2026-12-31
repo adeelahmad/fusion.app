@@ -166,6 +166,16 @@ def browser(app, env, work, ids, post):
             note = next((n for n in app.api("GET", "/api/my-notes")[1]["notes"] if n["title"] == "Bean trellis plan"), {})
             check((todo, True) in linked(app, note.get("ref", "x0")), f"a new note, linked both ways ({note.get('ref')})")
 
+            # in a note too
+            page.goto(site + (note.get("href") or f"/notes/{note.get('ref')}"), wait_until="networkidle")
+            page.locator(".fu-notetwo [contenteditable=true]").last.click()
+            keys.type("First @Sow the beans", delay=50)
+            page.get_by_text("New to-do “Sow the beans”").click()
+            sown = until("a to-do made in a note", lambda: [t for t in app.api("GET", "/api/todos")[1]["todos"] if t["text"] == "Sow the beans"], len, 10)
+            until("the note's link", lambda: linked(app, note["ref"]), lambda v: (f"todo:{sown[0]['id']}", False) in v, 15)
+            check(True, "@ in a note makes a to-do that isn't there yet, and links it")
+            app.api("DELETE", f"/api/todos/{sown[0]['id']}")
+
             # an email: what's written here has the link, what's sent has the name
             page.goto(site + "/inbox?compose=1&to=foo@example.org&subject=Beans", wait_until="networkidle")
             message = page.get_by_role("textbox", name="Message", exact=True)

@@ -156,13 +156,17 @@ impl Own {
                 self.until = String::new();
             }
         }
-        if let Some(all) = b["remind"].as_array() {
+        let remind = &b["remind"];
+        if !remind.is_null() {
+            // (one number is a list of one)
+            let one = std::slice::from_ref(remind);
+            let all = remind.as_array().map_or(one, Vec::as_slice);
             self.remind = all
                 .iter()
-                .filter_map(serde_json::Value::as_i64)
-                .map(|m| m.clamp(-1440, 60 * 24 * 60) as i32)
-                .take(5)
-                .collect();
+                .map(|m| m.as_i64().map(|m| m.clamp(-1440, 60 * 24 * 60) as i32))
+                .collect::<Option<Vec<i32>>>()
+                .ok_or("remind: minutes before it starts, like [10] or [10, 1440]")?;
+            self.remind.truncate(5);
             self.remind.sort_unstable();
             self.remind.dedup();
         }

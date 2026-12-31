@@ -167,6 +167,10 @@ def by_api(app, home, account):
     st, v = app.api("GET", f"/api/my-notes/{note}/markdown")
     check(st == 200 and "42.50" in str(v), f"the note says it ({st} {str(v)[:200]})")
 
+    ran(app, b)
+    left = app.api("GET", "/api/approvals?state=pending")[1]["approvals"]
+    check(not left and agent(app, b)["state"] != "waiting", f"with nothing to do it asks nothing ({left})")
+
     # one that waits for something new
     st, v = app.api("POST", "/api/agents", {**bills, "title": "Watch bills", "starts": {"when": "new"}, "check": False, "may": ["tell", "todo"]})
     w = v["id"]
@@ -292,6 +296,8 @@ def pages(app, env):
             mail = page.locator("nav a[href='/inbox']").first
             mail.locator("[data-for=agent]").wait_for(timeout=40000)
             check(True, "a violet number on Mail while a letter waits for it")
+            # (a message moving by a view transition took what was pressed meanwhile)
+            check(page.evaluate("!('startViewTransition' in document)"), "a button can be pressed while a message comes or goes")
             Stand.slow = 40
             page.get_by_role("button", name="Do it now").click()
             mail.locator(".fu-railwork").wait_for(timeout=8000)

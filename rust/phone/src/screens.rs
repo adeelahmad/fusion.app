@@ -135,6 +135,10 @@ pub(crate) fn join(parts: impl IntoIterator<Item = String>) -> String {
 
 /// The call that answers an address of Fusion's own API with a picture. None: one a phone can't ask for.
 pub fn picture_call(address: &str) -> Option<String> {
+    if let Some(rest) = address.strip_prefix("/api/gallery/small/") {
+        let of = rest.split(['?', '/']).next().unwrap_or_default();
+        return Some(format!("photosmall?ref={}&side=1600&small=1", encode(of)));
+    }
     let rest = address.strip_prefix("/api/resources/")?;
     let parts: Vec<&str> = rest.split('/').collect();
     match parts[..] {
@@ -2122,6 +2126,10 @@ mod tests {
         assert_eq!(
             picture_call("/api/resources/x12/derivatives/9/file").as_deref(),
             Some("picture?id=x12&did=9&small=1")
+        );
+        assert_eq!(
+            picture_call("/api/gallery/small/x177?side=1280").as_deref(),
+            Some("photosmall?ref=x177&side=1600&small=1")
         );
         assert_eq!(picture_call("/api/settings"), None);
         assert_eq!(picture_call("https://elsewhere.example/x.jpg"), None);

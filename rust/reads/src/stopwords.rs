@@ -208,3 +208,134 @@ pub fn drop_from_query(words_: &[String]) -> Vec<String> {
         kept
     }
 }
+
+/// The words a question starts with (English, Roman Urdu, Hindi and Punjabi).
+const ASKING: [&str; 26] = [
+    "who", "whom", "whose", "what", "when", "where", "why", "which", "how", "kya", "kab", "kahan",
+    "kidhar", "kaun", "kon", "kis", "kyun", "kyon", "kaise", "kitna", "kitne", "kitni", "kithe",
+    "kadon", "kiwen", "kinna",
+];
+/// Words that ask only as the first of several.
+const MAYBE: [&str; 22] = [
+    "did",
+    "does",
+    "do",
+    "is",
+    "are",
+    "was",
+    "were",
+    "can",
+    "could",
+    "should",
+    "has",
+    "have",
+    "had",
+    "will",
+    "would",
+    "tell",
+    "explain",
+    "summarise",
+    "summarize",
+    "describe",
+    "compare",
+    "list",
+];
+/// Words that ask wherever they stand.
+const ANYWHERE: [&str; 40] = [
+    "kab",
+    "kahan",
+    "kidhar",
+    "kaun",
+    "kyun",
+    "kyon",
+    "kaise",
+    "kitna",
+    "kitne",
+    "kitni",
+    "kithe",
+    "kadon",
+    "kiwen",
+    "kinna",
+    "کیا",
+    "کب",
+    "کہاں",
+    "کدھر",
+    "کون",
+    "کیوں",
+    "کیسے",
+    "کتنا",
+    "کتنے",
+    "کتنی",
+    "کتھے",
+    "کدوں",
+    "کیویں",
+    "کنا",
+    "क्या",
+    "कब",
+    "कहाँ",
+    "कहां",
+    "कौन",
+    "क्यों",
+    "कैसे",
+    "कितना",
+    "कितने",
+    "ਕਦੋਂ",
+    "ਕਿੱਥੇ",
+    "ਕੌਣ",
+];
+
+/// Whether what was typed asks something, rather than names something to find.
+pub fn asks(q: &str) -> bool {
+    let q = q.trim();
+    if q.ends_with(['?', '؟', '？']) {
+        return q.split_whitespace().count() > 1;
+    }
+    let words: Vec<String> = q
+        .split_whitespace()
+        // (an operator isn't part of the question)
+        .filter(|w| !w.contains(':') && !w.starts_with('-'))
+        .map(|w| {
+            w.trim_matches(|c: char| c.is_ascii_punctuation())
+                .to_lowercase()
+        })
+        .filter(|w| !w.is_empty())
+        .collect();
+    let Some(first) = words.first() else {
+        return false;
+    };
+    let first = first.split(['\'', '’']).next().unwrap_or(first);
+    words.len() >= 3
+        && (ASKING.contains(&first) || words.iter().any(|w| ANYWHERE.contains(&w.as_str())))
+        || words.len() >= 4 && MAYBE.contains(&first)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn questions_and_searches() {
+        for q in [
+            "when did we sign the lease",
+            "what is the rent?",
+            "who's coming to the party",
+            "did Sara send the invoice",
+            "party kab hai",
+            "کرایہ کتنا ہے",
+            "how much was the caterer type:email",
+        ] {
+            assert!(asks(q), "{q}");
+        }
+        for q in [
+            "",
+            "lease",
+            "?",
+            "budget 2019..2023",
+            "will smith",
+            "who type:email",
+            "annual report pdf",
+        ] {
+            assert!(!asks(q), "{q}");
+        }
+    }
+}

@@ -229,8 +229,8 @@ pub fn signatures(file: &[u8]) -> Result<Vec<Signature>> {
         .collect()
 }
 
-/// Graph `n` of a `.tflite` file as an ONNX model's bytes, its inputs and outputs named as [`signatures`] says.
-pub fn to_onnx(file: &[u8], n: usize) -> Result<Vec<u8>> {
+/// Graph `n` of a `.tflite` file as an ONNX model, its inputs and outputs named as [`signatures`] says.
+pub fn to_onnx(file: &[u8], n: usize) -> Result<onnx::Onnx> {
     let m = Model::open(file)?;
     let graph = m.graph(n)?;
     let (_, inputs, outputs) = ends(&m, n)?;

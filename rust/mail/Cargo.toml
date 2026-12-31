@@ -32,7 +32,7 @@ fusion-signin = { path = "../signin" }
 getrandom = "0.3"
 tempfile = "3"
 # MIME (Apache-2.0 OR MIT): headers, bodies (HTML to text), attachments, encoded words
-mail-parser = { version = "0.11", default-features = false }
+mail-parser = { version = "0.11", default-features = false, features = ["full_encoding"] }
 # Outlook's .msg is an OLE compound file (MIT; already in the binary for documents)
 cfb = "0.16"
 # IMAP (MIT/Apache-2.0) over rustls with ring (both already in the binary), as anytopdf-imap pins it

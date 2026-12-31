@@ -97,7 +97,8 @@ that model isn’t on this computer, the page says where the text goes. Programs
 `{"job": "proofread", "text": "..."}` (or `short`, `points`), as events when they accept `text/event-stream`, and with
 `"by": "ai"` always with your own model.
 
-They are small models (200 million weights), so check names and numbers in a summary against the text.
+They are small models (200 million weights), so check names and numbers in a summary against the text. In **Make** and in notes Fusion checks
+them for you: a sentence that mixes things up gives way to the text's own.
 
 ## Decisions
 

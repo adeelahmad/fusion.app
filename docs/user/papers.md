@@ -31,6 +31,9 @@ Every answer has **Undo**. Nothing is ever filed until you say so. What waits is
 
 A file dropped on someone's page is taken as theirs, even when Fusion can't tell what it is.
 
+A name Fusion doesn't know yet is shown as **new in People**, and filing the document adds that person. Birth and marriage certificates and leases
+are also recognised in Spanish, French, German, Italian and Portuguese; other papers in those languages you name yourself with **Change**.
+
 ## See the document itself
 
 **People › Documents** shows every document by its first page. Choose one and the whole document opens beside the list, with whose it is,

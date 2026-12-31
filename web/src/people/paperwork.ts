@@ -57,8 +57,17 @@ export function whose(p: Paper): string[] {
   if (p.people.length) {
     return p.people;
   }
-  let on = p.unknown?.[0] || p.fields.find(f => f.key === 'name' && f.value)?.value;
-  return on ? [on === on.toUpperCase() ? on.toLowerCase().replace(/(^|[\s'-])\p{L}/gu, c => c.toUpperCase()) : on] : [];
+  let tidy = (n: string) => (n === n.toUpperCase() ? n.toLowerCase().replace(/(^|[\s'-])\p{L}/gu, c => c.toUpperCase()) : n);
+  if (p.unknown?.length) {
+    return p.unknown.map(tidy);
+  }
+  let on = p.fields.find(f => f.key === 'name' && f.value)?.value;
+  if (!on) {
+    return [];
+  }
+  // a lease names each tenant: "John Foo and Nora Bar" are two people
+  let each = on.split(/\s*(?:,|&|;|\sand\s)\s*/).filter(Boolean);
+  return (each.every(n => n.includes(' ')) ? each : [on]).map(tidy);
 }
 
 /** What a suggestion says, in a line: whose, where it goes, until when, and what it takes the place of. */
@@ -148,6 +157,10 @@ export function useAims(person: string | null, waiting: Paper[]) {
         try {
           let {item} = await get<{item: (Paper & {read: boolean}) | null}>(`/api/papers${qs({named: a.name})}`);
           a.item = item || undefined;
+          // added here by hand, and Fusion knows what it is: it waits to be filed whoever it names, and still does tomorrow
+          if (item?.read && item.type && !item.state) {
+            await post('/api/papers/look', {id: item.ref, added: true});
+          }
           if (item?.state === 'filed' || item?.state === 'no') {
             drop(a);
           }

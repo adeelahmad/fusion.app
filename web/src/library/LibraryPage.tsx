@@ -1,7 +1,7 @@
 // /resources?tab=all - Docs: every file, by the day it's from, as a list, pictures in a grid, a table or a
 // timeline, one kind at a time from the sections beside it. /capture/new is the same list by when files came in.
 // The rows and the card about one are the search results' own.
-import {ReactNode, useEffect, useState} from 'react';
+import {ReactNode, useEffect, useRef, useState} from 'react';
 import {ActionButton} from '@react-spectrum/s2/ActionButton';
 import {DialogContainer} from '@react-spectrum/s2/Dialog';
 import {Menu, MenuItem, MenuTrigger} from '@react-spectrum/s2/Menu';
@@ -174,11 +174,19 @@ export default function LibraryPage({added}: {added?: boolean}) {
   let [tag, setTag] = useState<Card | 'all' | null>(null);
   let batch = useBatch(() => res.reload());
   useEffect(() => picked.clear(), [url]);
+  let soon = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEvents(ev => {
     if (ev.type === 'watch.done' || ev.type === 'watch.file') {
       res.reload();
+    } else if (ev.type === 'resource.added') {
+      // (three hundred photos arrive as three hundred of these)
+      soon.current ??= setTimeout(() => {
+        soon.current = undefined;
+        res.reload();
+      }, 1500);
     }
   });
+  useEffect(() => () => clearTimeout(soon.current), []);
   // what was just added shows once it's in
   let adding = useAdding();
   useEffect(() => {

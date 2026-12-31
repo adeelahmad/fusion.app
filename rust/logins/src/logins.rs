@@ -425,7 +425,7 @@ impl Logins {
         site: Option<&str>,
         most: usize,
     ) -> Result<Vec<(Manager, Login)>, String> {
-        let words: Vec<String> = words.split_whitespace().map(str::to_lowercase).collect();
+        let words: Vec<String> = words.split_whitespace().map(plain).collect();
         let spot = match site.map(str::trim).filter(|s| !s.is_empty()) {
             Some(s) => {
                 let site = if s.contains("://") {
@@ -448,8 +448,8 @@ impl Logins {
                     .chain([l.user.as_str()])
                     .chain(l.sites.iter().map(|s| s.host.as_str()))
                     .collect::<Vec<_>>()
-                    .join(" ")
-                    .to_lowercase();
+                    .join(" ");
+                let text = plain(&text);
                 if words.iter().all(|w| text.contains(w))
                     && spot.as_ref().is_none_or(|s| s.takes(&l.sites))
                 {
@@ -762,6 +762,14 @@ fn check(spot: &Spot, login: &Login, what: What) -> Result<(), String> {
     if spot.takes(&login.sites) {
         return Ok(());
     }
+    if spot.only_wants_https(&login.sites) {
+        return Err(format!(
+            "This page came over plain http, where others on the way can read what's typed, and {} is saved for https. \
+             Fusion didn't type the {}.",
+            login.name,
+            what.said()
+        ));
+    }
     let of = match login.sites.as_slice() {
         [] => "has no website saved with it".to_string(),
         [one] => format!("is for {}", one.host),
@@ -773,4 +781,31 @@ fn check(spot: &Spot, login: &Login, what: What) -> Result<(), String> {
         spot.said(),
         what.said()
     ))
+}
+/// Small letters without their accents, so "backerei" finds "Bäckerei".
+fn plain(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for c in text.to_lowercase().chars() {
+        out.push(match c {
+            'á' | 'à' | 'â' | 'ä' | 'ã' | 'å' | 'ā' | 'ă' | 'ą' => 'a',
+            'ç' | 'ć' | 'č' => 'c',
+            'ď' => 'd',
+            'é' | 'è' | 'ê' | 'ë' | 'ē' | 'ė' | 'ę' | 'ě' => 'e',
+            'ğ' => 'g',
+            'í' | 'ì' | 'î' | 'ï' | 'ī' | 'ı' => 'i',
+            'ł' => 'l',
+            'ñ' | 'ń' | 'ň' => 'n',
+            'ó' | 'ò' | 'ô' | 'ö' | 'õ' | 'ø' | 'ō' | 'ő' => 'o',
+            'ř' => 'r',
+            'ś' | 'š' | 'ş' | 'ș' => 's',
+            'ť' | 'ț' => 't',
+            'ú' | 'ù' | 'û' | 'ü' | 'ū' | 'ů' | 'ű' => 'u',
+            'ý' | 'ÿ' => 'y',
+            'ź' | 'ż' | 'ž' => 'z',
+            // (an accent written as a letter of its own)
+            '\u{300}'..='\u{36f}' => continue,
+            c => c,
+        });
+    }
+    out
 }

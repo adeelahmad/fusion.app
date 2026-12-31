@@ -1,5 +1,5 @@
 //! `image.ocr` (P10, P11; ADR-046): which lines are kept, the results shape and the parent each frame's OCR names;
-//! then, with the models in `FUSION_TEST_OCRS_DIR`, the step reading a picture ffmpeg draws here.
+//! then, with the models in `FUSION_TEST_OCR_DIR`, the step reading a picture ffmpeg draws here.
 
 use std::path::PathBuf;
 use std::process::Command;
@@ -93,8 +93,8 @@ fn each_frame_is_one_result_under_its_keyframe() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn the_step_reads_a_picture() -> Result<()> {
-    let Some(models_from) = std::env::var_os("FUSION_TEST_OCRS_DIR").map(PathBuf::from) else {
-        eprintln!("skipped: FUSION_TEST_OCRS_DIR isn't set");
+    let Some(models_from) = std::env::var_os("FUSION_TEST_OCR_DIR").map(PathBuf::from) else {
+        eprintln!("skipped: FUSION_TEST_OCR_DIR isn't set");
         return Ok(());
     };
     let font = PathBuf::from("/usr/share/fonts/truetype/crosextra/Carlito-Regular.ttf");
@@ -106,7 +106,7 @@ async fn the_step_reads_a_picture() -> Result<()> {
     let (home, api) = fixture(&d)?;
     let to = models::dir_in(&home);
     std::fs::create_dir_all(&to).map_err(os)?;
-    for p in [models::DETECTION, models::RECOGNITION] {
+    for (p, _) in [models::FINDER, models::READER, models::LETTERS] {
         std::fs::copy(models_from.join(p.name), to.join(p.name)).map_err(os)?;
     }
     let slide = d.0.join("slide.png");

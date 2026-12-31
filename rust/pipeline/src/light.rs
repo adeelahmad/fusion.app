@@ -140,6 +140,9 @@ pub fn transcribe(
                     // (too short to hold a word)
                     if clip.len() >= parakeet::RATE as usize / 10 {
                         for h in parakeet::hear(&from, &[clip]).map_err(|e| e.0)? {
+                            let words = h.words.iter().map(|w| w.1.clone());
+                            let said: Vec<_> = words.zip(h.sure.iter().copied()).collect();
+                            whisper::doubt(&said, parakeet::DOUBT);
                             out.extend(later(sentence_lines(&h.words, b - a), a));
                         }
                     }

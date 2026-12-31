@@ -14,7 +14,7 @@ use axum::response::{IntoResponse, Response};
 pub const LOCAL_HOSTS: [&str; 4] = ["127.0.0.1", "localhost", "::1", "[::1]"];
 /// What goes to the API (request headers; X-Fusion beside X-Pytts, ADR-026), and what comes back (its
 /// answer's).
-const FORWARD: [&str; 14] = [
+const FORWARD: [&str; 16] = [
     "accept",
     "accept-encoding",
     "accept-language",
@@ -29,6 +29,9 @@ const FORWARD: [&str; 14] = [
     "x-pytts",
     "x-fusion",
     "user-agent",
+    // (a webhook's own token, and GitHub's way of signing)
+    "x-fusion-hook-token",
+    "x-hub-signature-256",
 ];
 const BACK: [&str; 12] = [
     "content-type",
@@ -54,7 +57,16 @@ const MISSING: &str = "<!doctype html><meta charset=utf-8><meta name=color-schem
 Releases come with it built.</p>
 <p>The API itself is running: <code>fusion search</code>, <code>fusion ai</code> and the other commands work.</p>";
 /// The forwarding prefixes (aiohttp's `* /api/{tail:.*}` and the like).
-pub const FORWARDED: [&str; 5] = ["/api/", "/media/", "/iiif/", "/public/", "/browser/v1/"];
+/// What other programs call is here too: they're given the page's own address (Webhooks, Apps that ask).
+pub const FORWARDED: [&str; 7] = [
+    "/api/",
+    "/media/",
+    "/iiif/",
+    "/public/",
+    "/browser/v1/",
+    "/library/v1/",
+    "/hooks/",
+];
 
 /// The web app's files as they were built when this binary was (web/dist; none when it wasn't
 /// built), so a binary copied anywhere still has them.

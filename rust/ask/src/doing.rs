@@ -90,6 +90,464 @@ const COUNTS: [(&str, usize); 10] = [
     ("last", usize::MAX),
 ];
 
+/// Whether a question isn't about what this look in the app shows: it names somebody or something the action neither
+/// says nor was given ("the budget for Kestrel" and the list of AI budgets; then the action is no answer at all:
+/// `Some(false)`), or none of its words are the action's (it still may be, if the files don't say: `Some(true)`).
+pub(crate) fn about_more(asked: &str, action: &str, args: &Value) -> Option<bool> {
+    /// Said of days, and of what Fusion runs on and holds: no name of the person's own.
+    const COMMON: [&str; 38] = [
+        "monday",
+        "tuesday",
+        "wednesday",
+        "thursday",
+        "friday",
+        "saturday",
+        "sunday",
+        "january",
+        "february",
+        "march",
+        "april",
+        "may",
+        "june",
+        "july",
+        "august",
+        "september",
+        "october",
+        "november",
+        "december",
+        "fusion",
+        "mac",
+        "computer",
+        "computers",
+        "machine",
+        "memory",
+        "ram",
+        "model",
+        "models",
+        "workflows",
+        "videos",
+        "pictures",
+        "recordings",
+        "voices",
+        "collections",
+        "labels",
+        "files",
+        "friends",
+        "anything",
+    ];
+    /// Relations a person is asked about by.
+    const KIN: [&str; 14] = [
+        "brother",
+        "sister",
+        "mother",
+        "father",
+        "mum",
+        "mom",
+        "dad",
+        "wife",
+        "husband",
+        "son",
+        "daughter",
+        "aunt",
+        "uncle",
+        "neighbour",
+    ];
+    let split = |t: &str| -> Vec<String> {
+        t.to_lowercase()
+            .split(|c: char| !c.is_alphanumeric())
+            .map(str::to_string)
+            .collect()
+    };
+    let (does, given) = (split(action), split(&args.to_string()));
+    let same = |t: &str, w: &str| {
+        let start: String = w
+            .chars()
+            .take(w.chars().count().saturating_sub(2).max(4))
+            .collect();
+        t == w || t.starts_with(&start) && start.len() > 3
+    };
+    let known = |w: &str| COMMON.contains(&w) || does.iter().any(|t| same(t, w));
+    let names: Vec<String> = asked
+        .split_whitespace()
+        .skip(1)
+        .map(|w| w.trim_matches(|c: char| !c.is_alphanumeric()))
+        .map(|w| {
+            w.strip_suffix("'s")
+                .or_else(|| w.strip_suffix("’s"))
+                .unwrap_or(w)
+        })
+        // (AI, PDF: said of many things)
+        .filter(|w| {
+            w.starts_with(char::is_uppercase) && w.contains(char::is_lowercase)
+                // (F28, QX7R2L)
+                || w.contains(|c: char| c.is_ascii_digit()) && w.contains(char::is_alphabetic)
+        })
+        .map(str::to_lowercase)
+        .collect();
+    // (what a small model puts in the arguments is the question's own words: only a name says they're right)
+    let known =
+        |w: &str| known(w) || names.iter().any(|n| n == w) && given.iter().any(|t| same(t, w));
+    let words = crate::research::main_words(asked);
+    // ("my brother's number": in a list of everybody's numbers a small model finds one for him too)
+    let kin = words
+        .iter()
+        .any(|w| KIN.contains(&w.as_str()) && !known(w) && !does.iter().any(|t| t == "family"));
+    if kin || names.iter().any(|w| !known(w)) {
+        return Some(false);
+    }
+    // (many things have a number, a name and a date: those say nothing of which)
+    let told = |w: &String| !matches!(w.as_str(), "number" | "name" | "date") && known(w);
+    (words.len() > 1 && !words.iter().any(told)).then_some(true)
+}
+
+fn said_by(m: &Value) -> Option<(bool, String)> {
+    let role = m["role"].as_str()?;
+    if !matches!(role, "user" | "assistant") || crate::outside::is_result(m) {
+        return None;
+    }
+    let t = crate::llm::text_of(&m["content"]);
+    let t = t.trim();
+    (!t.is_empty() && !t.starts_with("[used ")).then(|| (role == "user", t.to_string()))
+}
+
+/// The chat without the times this very question was asked, and what it was told then.
+pub(crate) fn besides(history: &[Value], now: &str) -> Vec<Value> {
+    let mut out = Vec::new();
+    let mut again = false;
+    for m in history {
+        if m["role"] == "user" {
+            again = said_by(m).is_some_and(|(_, q)| q.eq_ignore_ascii_case(now.trim()));
+        }
+        if !again {
+            out.push(m.clone());
+        }
+    }
+    out
+}
+
+/// What a short question goes on about: the questions before it, back to the last one that says enough by itself.
+pub(crate) fn topic(history: &[Value]) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for (_, q) in history.iter().rev().filter_map(said_by).filter(|m| m.0) {
+        let enough = crate::research::main_words(&q).len() > 1;
+        out.push(q.chars().take(200).collect());
+        if enough || out.len() == 3 {
+            break;
+        }
+    }
+    out.reverse();
+    out
+}
+
+/// What was said in this chat about these words, the newest of it, short. `now`, the question being asked, was asked
+/// before when it's in there: that answer didn't do.
+pub(crate) fn earlier(history: &[Value], words: &[String], now: &str) -> Option<String> {
+    let all: Vec<(bool, String)> = history.iter().filter_map(said_by).collect();
+    let about = |t: &str| {
+        let t = t.to_lowercase();
+        let has: Vec<&String> = words.iter().filter(|w| t.contains(w.as_str())).collect();
+        !has.is_empty()
+            && (has.len() * 2 >= words.len()
+                || has.iter().any(|w| w.contains(|c: char| c.is_ascii_digit())))
+    };
+    let cut = |t: &str, n: usize| t.chars().take(n).collect::<String>();
+    let mut out: Vec<String> = Vec::new();
+    let mut room = 1200usize;
+    // (a question goes with its answer)
+    for two in all.windows(2).rev().filter(|w| w[0].0 && !w[1].0) {
+        let (q, a) = (&two[0].1, &two[1].1);
+        if q.trim().eq_ignore_ascii_case(now.trim()) || !about(&format!("{q} {a}")) {
+            continue;
+        }
+        let said = format!("Asked: {}\nAnswered: {}", cut(q, 300), cut(a, 500));
+        let n = said.chars().count();
+        if n > room {
+            break;
+        }
+        room -= n;
+        out.push(said);
+    }
+    out.reverse();
+    (!out.is_empty()).then(|| out.join("\n\n"))
+}
+
+/// What's said to Fusion that no file has anything to do with.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Talk {
+    /// A greeting, thanks, or what it can do.
+    Hello,
+    /// Something to write.
+    Write,
+}
+
+pub(crate) fn small_talk(q: &str) -> Option<Talk> {
+    /// All of a greeting's words.
+    const GREETING: [&str; 40] = [
+        "hello",
+        "hi",
+        "hey",
+        "hiya",
+        "thanks",
+        "thank",
+        "you",
+        "thx",
+        "cheers",
+        "bye",
+        "goodbye",
+        "good",
+        "morning",
+        "afternoon",
+        "evening",
+        "night",
+        "ok",
+        "okay",
+        "great",
+        "perfect",
+        "nice",
+        "cool",
+        "yes",
+        "no",
+        "please",
+        "sorry",
+        "hallo",
+        "danke",
+        "hola",
+        "gracias",
+        "bonjour",
+        "merci",
+        "ciao",
+        "grazie",
+        "salam",
+        "shukriya",
+        "namaste",
+        "there",
+        "very",
+        "much",
+    ];
+    const ABOUT: [&str; 7] = [
+        "what can you do",
+        "who are you",
+        "what are you",
+        "how are you",
+        "how can you help",
+        "what do you do",
+        "help",
+    ];
+    const WRITES: [&str; 12] = [
+        "write",
+        "draft",
+        "translate",
+        "rewrite",
+        "rephrase",
+        "correct",
+        "proofread",
+        "suggest",
+        "compose",
+        "invent",
+        "tell me a joke",
+        "give me ideas",
+    ];
+    let low = q.trim().to_lowercase();
+    let words: Vec<&str> = low
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|w| !w.is_empty())
+        .collect();
+    let plain = words.join(" ");
+    if words.is_empty() {
+        // (a smiley)
+        (!q.is_ascii()).then_some(Talk::Hello)
+    } else if words.iter().all(|w| GREETING.contains(w)) || ABOUT.contains(&plain.as_str()) {
+        Some(Talk::Hello)
+    } else {
+        WRITES
+            .iter()
+            .any(|w| plain.strip_prefix(w).is_some_and(|r| r.starts_with(' ')))
+            .then_some(Talk::Write)
+    }
+}
+
+/// What Fusion can do, told as it is: a small model asked about itself makes it up. `acts` is off where it only answers
+/// (a chat bot, another app).
+pub(crate) fn can_do(q: &str, acts: bool) -> Option<&'static str> {
+    const ASKED: [&str; 6] = [
+        "what can you do",
+        "how can you help",
+        "what do you do",
+        "who are you",
+        "what are you",
+        "help",
+    ];
+    let q = q.trim().trim_end_matches(['?', '!', '.']).to_lowercase();
+    if !ASKED.contains(&q.as_str()) {
+        return None;
+    }
+    if !acts {
+        return Some(
+            "I’m Fusion’s assistant. Here I answer from your files, emails, notes, recordings and chats, and say which \
+             ones an answer came from: “When does my lease end?” I can also write a letter, a reply or a translation. \
+             To add or change something, ask in Fusion itself.",
+        );
+    }
+    Some(
+        "I’m Fusion’s assistant, on your own computer. I can:\n\n\
+         - **Answer from what you have**: files, emails, notes, recordings and chats. “When does my lease end?”\n\
+         - **Do things here**: “Add a to-do to call the plumber on Friday.” You can undo most things, and I ask \
+         first when you can’t\n\
+         - **Write**: a letter, a reply, a translation\n\n\
+         I say which files an answer came from, so you can check it.",
+    )
+}
+
+/// Something to be done, asked where Fusion only answers (a chat bot, another app): looked for in the files, it would
+/// be answered with whatever they say of varnish.
+pub(crate) fn only_answers(q: &str) -> Option<&'static str> {
+    const DOES: [&str; 13] = [
+        "add",
+        "delete",
+        "remove",
+        "rename",
+        "remind me",
+        "cancel",
+        "schedule",
+        "move",
+        "put",
+        "turn on",
+        "turn off",
+        "mark",
+        "send",
+    ];
+    let low = q.trim().to_lowercase();
+    let low = low.strip_prefix("please ").unwrap_or(&low);
+    let does = DOES
+        .iter()
+        .any(|w| low.strip_prefix(w).is_some_and(|r| r.starts_with(' ')));
+    (does && !low.ends_with('?')).then_some(
+        "I only answer questions here, so nothing was changed. Ask for that in Fusion itself, under Chats.",
+    )
+}
+
+/// A question about the world, not about the person or somebody they know: with nothing in their files, the model may
+/// say what it knows itself.
+pub(crate) fn of_the_world(q: &str) -> bool {
+    const STARTS: [&str; 16] = [
+        "what is a ",
+        "what is an ",
+        "what is the ",
+        "what are ",
+        "what does ",
+        "what causes ",
+        "how do ",
+        "how does ",
+        "how to ",
+        "how can ",
+        "why do ",
+        "why does ",
+        "why is ",
+        "why are ",
+        "explain ",
+        "define ",
+    ];
+    const OURS: [&str; 10] = [
+        "i", "my", "me", "mine", "we", "our", "ours", "us", "he", "she",
+    ];
+    let low = q
+        .trim()
+        .to_lowercase()
+        .replace("what's", "what is")
+        .replace("what’s", "what is");
+    STARTS.iter().any(|s| low.starts_with(s))
+        && !low
+            .split(|c: char| !c.is_alphanumeric())
+            .any(|w| OURS.contains(&w))
+}
+
+/// "How many documents do I have?": the kinds of file to count, and what one is called. The numbers are kept: a small
+/// model picks some other count and says it as if it were this one.
+pub(crate) fn how_many(q: &str) -> Option<(&'static [&'static str], &'static str)> {
+    let low = q.trim().trim_end_matches(['?', '.']).to_lowercase();
+    let what = low.strip_prefix("how many ")?;
+    let what = [" do i have", " have i got", " are there", " are here"]
+        .iter()
+        .find_map(|end| {
+            let whole = what
+                .strip_suffix(" in fusion")
+                .or(what.strip_suffix(" here"));
+            whole.unwrap_or(what).strip_suffix(end)
+        })?;
+    Some(match what {
+        "files" | "things" => (&[], "file"),
+        "documents" | "docs" => (&["document"], "document"),
+        "photos" | "pictures" | "images" => (&["image"], "picture"),
+        "videos" => (&["video"], "video"),
+        "web pages" | "webpages" => (&["webpage"], "web page"),
+        _ => return None,
+    })
+}
+
+/// 12345 as "12,345".
+pub(crate) fn thousands(n: u64) -> String {
+    let digits = n.to_string();
+    let mut out = String::new();
+    for (i, c) in digits.chars().enumerate() {
+        if i > 0 && (digits.len() - i).is_multiple_of(3) {
+            out.push(',');
+        }
+        out.push(c);
+    }
+    out
+}
+
+/// "Summarise the Kestrel project" is about what the files say of it; "summarise this" is about what's open.
+pub(crate) fn sums_up(q: &str) -> bool {
+    let low = q.trim().to_lowercase();
+    let Some((first, rest)) = low.split_once(' ') else {
+        return false;
+    };
+    let this = [
+        "this",
+        "these",
+        "that",
+        "it",
+        "file",
+        "recording",
+        "page",
+        "chat",
+        "selected",
+    ];
+    matches!(first, "summarise" | "summarize")
+        && !crate::research::main_words(rest).is_empty()
+        && !rest
+            .split(|c: char| !c.is_alphanumeric())
+            .any(|w| this.contains(&w) || w.parse::<u64>().is_ok())
+}
+
+/// What Fusion's own model reads for [`small_talk`].
+pub(crate) fn talk(q: &str, before: Vec<Value>) -> Vec<Value> {
+    let mut out = vec![
+        json!({"role": "system", "content": "You are Fusion's assistant, on the person's own computer. \
+        You answer questions from their files, notes, email, recordings and photos, and say where each answer comes from. \
+        You do things in the app when asked: add to-dos and calendar events, write notes and email drafts, find and \
+        sort files. In a greeting or thanks, reply with one short sentence. Asked to write something, write only that. \
+        Reply in the language of the message. Never say that you did something, and make nothing up about the person."}),
+    ];
+    out.extend(before);
+    out.push(json!({"role": "user", "content": q}));
+    out
+}
+
+/// The questions before this one and their answers, the last `n` of them, short, without what tools returned.
+pub(crate) fn last_turns(history: &[Value], n: usize) -> Vec<Value> {
+    let all: Vec<(bool, String)> = history.iter().filter_map(said_by).collect();
+    let mut out: Vec<Value> = Vec::new();
+    let cut = |t: &str, n: usize| t.chars().take(n).collect::<String>();
+    for two in all.windows(2).rev().filter(|w| w[0].0 && !w[1].0).take(n) {
+        out.push(json!({"role": "assistant", "content": cut(&two[1].1, 500)}));
+        out.push(json!({"role": "user", "content": cut(&two[0].1, 300)}));
+    }
+    out.reverse();
+    out
+}
+
 /// Which offered action a reply to [`offer`] picks: (its words, what was asked in the first place).
 pub fn taken(history: &[Value], reply: &str) -> Option<(String, String)> {
     let text = |m: &Value| crate::llm::text_of(&m["content"]).to_string();
@@ -488,9 +946,9 @@ fn rescued(
 /// The answer that asks for what's missing.
 pub fn ask_for(about: &str, missing: &[String]) -> String {
     format!(
-        "For that ({}), tell me {}.",
+        "Nothing is done yet. For that ({}), I need to know: {}. Ask again and say which.",
         about.trim_end_matches('.'),
-        missing.join(", and ")
+        missing.join(", ")
     )
 }
 
@@ -681,5 +1139,160 @@ mod tests {
             "{t}"
         );
         assert!(ask_for("Rename a collection", &["its new name".into()]).contains("its new name"));
+    }
+
+    #[test]
+    fn what_a_chat_is_about() {
+        let m = |role: &str, t: &str| json!({"role": role, "content": t});
+        let h = [
+            m("user", "Who serviced the boiler this year?"),
+            m("assistant", "Peter Lund."),
+            m("user", "When was that?"),
+            m("assistant", "On 14 October."),
+        ];
+        assert_eq!(
+            topic(&h),
+            ["Who serviced the boiler this year?", "When was that?"]
+        );
+        assert!(topic(&[]).is_empty());
+        assert_eq!(last_turns(&h, 2).len(), 4);
+        assert_eq!(last_turns(&h, 1)[0]["content"], "When was that?");
+        let said = earlier(&h, &["boiler".into()], "Who was it?").unwrap();
+        assert_eq!(
+            said,
+            "Asked: Who serviced the boiler this year?\nAnswered: Peter Lund."
+        );
+        assert_eq!(besides(&h, "when was that? "), h[..2]);
+        assert_eq!(earlier(&h, &["rent".into()], ""), None);
+        assert_eq!(
+            earlier(&h, &["boiler".into()], "who serviced the boiler this year?"),
+            None
+        );
+        assert_eq!(
+            earlier(&h, &["boiler".into(), "cost".into(), "much".into()], ""),
+            None
+        );
+        assert_eq!(
+            how_many("How many documents do I have?").map(|k| k.1),
+            Some("document")
+        );
+        assert_eq!(thousands(1_045_029), "1,045,029");
+        assert!(how_many("how many files are there in Fusion?").is_some());
+        assert!(how_many("How many people does Meeting Room A seat?").is_none());
+        assert!(sums_up("Summarise the Kestrel project"));
+        assert!(!sums_up("Summarise this recording") && !sums_up("summarize file 12"));
+        assert!(can_do("What can you do?", true).is_some());
+        assert!(can_do("What can you do with a lease", true).is_none());
+        for q in [
+            "What is the capital of France?",
+            "what’s the boiling point of water",
+        ] {
+            assert!(of_the_world(q), "{q}");
+        }
+        for q in [
+            "What is my rent?",
+            "Who is Carla Moreau?",
+            "How do I reset our boiler?",
+        ] {
+            assert!(!of_the_world(q), "{q}");
+        }
+        for q in [
+            "hello",
+            "Thanks!",
+            "thank you very much",
+            "What can you do?",
+        ] {
+            assert_eq!(small_talk(q), Some(Talk::Hello), "{q}");
+        }
+        assert_eq!(small_talk("🙂"), Some(Talk::Hello));
+        assert!(can_do("Help!", false).is_some_and(|t| t.contains("in Fusion itself")));
+        assert!(can_do("help", true).is_some_and(|t| t.contains("Do things here")));
+        assert!(only_answers("Please add a to-do to buy tar on Monday").is_some());
+        for q in [
+            "Add up the bills?",
+            "additional costs",
+            "Which rent did I move?",
+        ] {
+            assert_eq!(only_answers(q), None, "{q}");
+        }
+        assert_eq!(
+            small_talk("Write a birthday wish for Ann"),
+            Some(Talk::Write)
+        );
+        for q in ["", "rent", "What can you do about the rent?", "good boats"] {
+            assert_eq!(small_talk(q), None, "{q}");
+        }
+        assert!(
+            super::about_more(
+                "What does the code F28 mean?",
+                "meaning_index How much can be searched by meaning.",
+                &json!({})
+            )
+            .is_some()
+        );
+    }
+
+    #[test]
+    fn a_question_about_something_the_app_has_no_name_for() {
+        let about_more = |q: &str, a: &str, args: &Value| super::about_more(q, a, args).is_some();
+        let (budgets, none) = ("budgets The budgets the person set.", json!({}));
+        assert!(about_more(
+            "What is the budget for Kestrel now?",
+            budgets,
+            &none
+        ));
+        assert!(!about_more(
+            "What are my AI budgets in March?",
+            budgets,
+            &none
+        ));
+        assert!(!about_more(
+            "What is Anna's number?",
+            "contacts",
+            &json!({"q": "Anna"})
+        ));
+        let tones = "writing_tones The tones and prompt templates of the iPhone keyboard's pencil.";
+        assert!(about_more(
+            "when do I have to write the user guide by",
+            "documents_of",
+            &none
+        ));
+        assert!(about_more(
+            "What's the number of the water meter?",
+            tones,
+            &none
+        ));
+        assert!(!about_more("how busy is this machine", "memory", &none));
+        let filed = "documents_of Documents filed under people, each with its fields. Hidden numbers are never given.";
+        assert!(about_more(
+            "What's the number of the water meter?",
+            filed,
+            &json!({"person": "water meter"})
+        ));
+        let contacts = "contacts The people and companies you know, with their phone numbers.";
+        assert!(about_more(
+            "What is my brother's phone number?",
+            contacts,
+            &none
+        ));
+        assert!(!about_more(
+            "What is Anna's phone number?",
+            contacts,
+            &json!({"q": "Anna"})
+        ));
+    }
+
+    #[test]
+    fn the_question_before_without_what_tools_said() {
+        let h = [
+            json!({"role": "user", "content": "When does the lease end?"}),
+            json!({"role": "assistant", "content": "\n[used search_everything {}]"}),
+            json!({"role": "user", "content": "Result of a tool:\nmuch text"}),
+            json!({"role": "assistant", "content": "On 31 January 2028 [x14]."}),
+        ];
+        let two = last_turns(&h, 1);
+        assert_eq!(two[0]["content"], "When does the lease end?");
+        assert_eq!(two[1]["content"], "On 31 January 2028 [x14].");
+        assert!(last_turns(&h[..1], 1).is_empty());
     }
 }

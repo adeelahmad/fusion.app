@@ -276,6 +276,7 @@ fn question(db: &Db, g: &Group, want: &Want) -> Result<Option<Value>> {
         "dates" => concepts::date(&g.concept),
         // (their own words, not the tidied ones they were matched by)
         "facts" | "questions" | "descriptions" => label,
+        "sounds" => concepts::plain(&g.concept).to_string(),
         _ => g.concept.clone(),
     };
     let mut q = json!({

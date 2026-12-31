@@ -165,6 +165,9 @@ fn matching(word: &str) -> Option<String> {
     (!kept.is_empty()).then(|| format!("\"{kept}\"*"))
 }
 
+const SENT: &str = "SELECT p.inbox_id FROM mail_places p JOIN mail_folders f ON f.account = p.account \
+     AND f.name = p.folder WHERE f.role = 'sent' AND p.inbox_id IS NOT NULL";
+
 const WHEN: &str = "COALESCE(i.dated, i.at)";
 
 /// The query read. `off`: the reader's clock, in seconds east of UTC, for days.
@@ -257,6 +260,15 @@ impl Reader {
             })
         };
         let found = match key {
+            // (what the person sent is in a folder of sent mail, whichever of their addresses it's from)
+            Some("from") if low == "me" => part(&format!("i.id IN ({SENT})"), vec![]),
+            Some("to" | "cc") if low == "me" => part(
+                &format!(
+                    "(i.id NOT IN ({SENT}) AND EXISTS (SELECT 1 FROM (SELECT DISTINCT from_address AS a FROM mail_inbox \
+                     WHERE id IN ({SENT}) AND from_address LIKE '%@%') m WHERE i.people LIKE '%' || m.a || '%'))"
+                ),
+                vec![],
+            ),
             // (a whole address is that address: `ada@example.com` isn't `nada@example.com`)
             Some("from") if whole_address(word) => part(
                 "COALESCE(i.from_address, '') = ? COLLATE NOCASE",

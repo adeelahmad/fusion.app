@@ -85,6 +85,30 @@ pub(crate) async fn aside(f: impl FnOnce() -> Result<Value, String> + Send + 'st
     }
 }
 
+/// What an address calls its file, for a calendar that has no name of its own: `england-and-wales.ics` is "England and
+/// Wales". Only plain words: an address may be a secret, and part of it can be a key.
+fn file_name(url: &str) -> Option<String> {
+    let u = url::Url::parse(url).ok()?;
+    let stem = u.path_segments()?.next_back()?.strip_suffix(".ics")?;
+    let words = stem.replace(['-', '_'], " ");
+    let plain = words.len() <= 40
+        && words
+            .split(' ')
+            .all(|w| (1..=14).contains(&w.len()) && w.chars().all(|c| c.is_ascii_lowercase()));
+    if !plain || ["basic", "calendar", "ical", "ics", "public", "feed"].contains(&words.as_str()) {
+        return None;
+    }
+    let named = |(i, w): (usize, &str)| {
+        if i > 0 && ["and", "of", "the", "for", "in"].contains(&w) {
+            w.to_string()
+        } else {
+            w[..1].to_ascii_uppercase() + &w[1..]
+        }
+    };
+    let all: Vec<String> = words.split(' ').enumerate().map(named).collect();
+    Some(all.join(" "))
+}
+
 fn host(url: &str) -> String {
     url::Url::parse(url)
         .ok()
@@ -477,8 +501,8 @@ fn tell() -> Result<(), String> {
     Ok(())
 }
 
-/// Invitations in email that came since the last look.
-fn letters() -> Result<(), String> {
+/// Invitations in email that came since the last look; whether there were any, or answers.
+fn letters() -> Result<bool, String> {
     let api = added::api();
     let st = api.store().map_err(|e| e.message)?;
     let home = fusion_reads::api::home(&api);
@@ -494,8 +518,10 @@ fn letters() -> Result<(), String> {
         )
     };
     let me = mine(&home);
+    let mut any = false;
     loop {
         let got = invites::look(&st, &home, &parts, &me)?;
+        any |= got.found > 0 || !got.answers.is_empty();
         for (a, t) in got.answers {
             let who = t
                 .what
@@ -522,7 +548,36 @@ fn letters() -> Result<(), String> {
             break;
         }
     }
-    Ok(())
+    Ok(any)
+}
+
+/// Reads the invitations and answers that came; what goes wrong is logged.
+async fn invitations() {
+    let more = || match letters() {
+        Ok(true) => indexed(),
+        Ok(false) => Ok(()),
+        Err(e) => Err(e),
+    };
+    let done = tokio::task::spawn_blocking(more).await;
+    if let Err(e) = done.map_err(|e| e.to_string()).and_then(|d| d) {
+        fusion_reads::logs::warning(&format!("calendars: invitations: {e}"));
+    }
+}
+
+/// Waits for mail to change here (new mail, or what was done to it).
+async fn mailed(events: &mut Option<tokio::sync::broadcast::Receiver<String>>) {
+    use tokio::sync::broadcast::error::RecvError;
+    let Some(rx) = events else {
+        return std::future::pending().await;
+    };
+    loop {
+        match rx.recv().await {
+            Ok(e) if e.contains("mail.changed") => return,
+            Ok(_) => {}
+            Err(RecvError::Lagged(_)) => return,
+            Err(RecvError::Closed) => return std::future::pending().await,
+        }
+    }
 }
 
 pub fn router(state: AskState) -> Router<Original> {
@@ -558,23 +613,25 @@ pub fn router(state: AskState) -> Router<Original> {
         });
         now.spawn(async move {
             tokio::time::sleep(Duration::from_secs(30)).await;
+            let mut mail = crate::units::fusion_reads::published();
             loop {
                 if fusion_reads::rest::state().is_none() {
                     if let Err(e) = look(&s.ask.web_settings(), None, true).await {
                         fusion_reads::logs::warning(&format!("calendars: {e}"));
                     }
-                    let more = || letters().and_then(|()| indexed());
-                    match tokio::task::spawn_blocking(more).await {
-                        Ok(Ok(())) => {}
-                        Ok(Err(e)) => {
-                            fusion_reads::logs::warning(&format!("calendars: invitations: {e}"));
-                        }
-                        Err(e) => {
-                            fusion_reads::logs::warning(&format!("calendars: invitations: {e}"));
-                        }
+                    invitations().await;
+                }
+                // (an invitation or an answer shows as soon as its email is here)
+                let next = tokio::time::Instant::now() + Duration::from_secs(180);
+                while tokio::time::timeout_at(next, mailed(&mut mail))
+                    .await
+                    .is_ok()
+                {
+                    tokio::time::sleep(Duration::from_millis(500)).await;
+                    if fusion_reads::rest::state().is_none() {
+                        invitations().await;
                     }
                 }
-                tokio::time::sleep(Duration::from_secs(180)).await;
             }
         });
     }
@@ -951,7 +1008,7 @@ async fn add(
                 name: named(&body["name"])
                     .or_else(|| named(&json!(book.name)))
                     .unwrap_or_else(|| {
-                        let h = host(&url);
+                        let h = file_name(&url).unwrap_or_else(|| host(&url));
                         if h.is_empty() { "Calendar".into() } else { h }
                     }),
                 colour: body["colour"]
@@ -1455,6 +1512,23 @@ mod tests {
         );
         assert_eq!(address("example.com/a.ics"), "https://example.com/a.ics");
         assert_eq!(address("http://example.com/a"), "http://example.com/a");
+    }
+
+    #[test]
+    fn a_calendar_with_no_name_goes_by_its_file_never_by_a_key() {
+        let n = |u: &str| file_name(u);
+        assert_eq!(
+            n("https://www.example.org/holidays/england-and-wales.ics").as_deref(),
+            Some("England and Wales")
+        );
+        for u in [
+            "https://c.example.com/private-3f2a/basic.ics",
+            "https://c.example.com/k9f3aa81bc.ics",
+            "https://c.example.com/abcdefabcdefabcdefabcdef.ics",
+            "https://c.example.com/ics?u=1",
+        ] {
+            assert_eq!(n(u), None, "{u}");
+        }
     }
 
     #[test]

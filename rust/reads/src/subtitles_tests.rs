@@ -212,3 +212,19 @@ fn another_recordings_are_refused_and_nothing_changes() {
     assert!(put(&st, 1, "empty.srt", &[], Some(60.0)).is_err());
     assert_eq!(said(&st), was);
 }
+
+/// Many old files are in Windows' Western code page: its curly quotes and dashes are what's said, not control marks.
+#[test]
+fn an_old_windows_file_reads_right() {
+    let dir = std::env::temp_dir().join(format!("fusion-old-srt-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let p = dir.join("old.srt");
+    std::fs::write(
+        &p,
+        b"1\r\n00:00:01,000 --> 00:00:02,000\r\nDon\x92t wait \x96 \x93go\x94, caf\xe9 \x80 5\r\n",
+    )
+    .unwrap();
+    let said = parse(&read(&p).unwrap());
+    std::fs::remove_dir_all(&dir).unwrap();
+    assert_eq!(said[0].text, "Don’t wait – “go”, café € 5");
+}

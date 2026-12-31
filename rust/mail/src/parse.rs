@@ -3,7 +3,7 @@
 //! file names. Ported from anytopdf-builtin's `email.rs` (sniffing, safe attachment names), with the people kept as
 //! addresses and names apart, so they can be linked to Fusion's people.
 
-use mail_parser::{Address, HeaderValue, Message, MessageParser, MimeHeaders};
+use mail_parser::{Address, HeaderValue, Message, MessageParser, MimeHeaders, PartType};
 use serde::Serialize;
 
 /// Attachments beyond this many in one message are left out (counted in [`Email::dropped`]).
@@ -215,17 +215,59 @@ fn is_bulk(m: &Message<'_>) -> bool {
         || auto
 }
 
+/// Text sent as `format=flowed` (RFC 3676) with its paragraphs whole: a line that ends in a space goes on in the next
+/// one, when both are quoted as deep. The line over a signature is `-- `, which goes on nowhere.
+fn flowed(text: &str) -> String {
+    let deep = |l: &str| l.len() - l.trim_start_matches('>').len();
+    let mut out = String::with_capacity(text.len());
+    let mut before: Option<usize> = None;
+    for line in text.lines() {
+        let d = deep(line);
+        // (a space put before a line that would read as something else isn't the writer's)
+        let own = line[d..].strip_prefix(' ').unwrap_or(&line[d..]);
+        if before == Some(d) && own != "-- " {
+            out.push_str(own);
+        } else {
+            if !out.is_empty() {
+                out.push('\n');
+            }
+            out.push_str(&line[..d]);
+            if d > 0 && !own.is_empty() {
+                out.push(' ');
+            }
+            out.push_str(own);
+        }
+        before = (own.ends_with(' ') && own != "-- ").then_some(d);
+    }
+    out
+}
+
 fn body_of(m: &Message<'_>) -> String {
+    // (asked for its plain words, a mail that has only HTML gives them with the ends of its lines lost)
+    let written = m
+        .text_part(0)
+        .is_some_and(|p| matches!(p.body, PartType::Text(_)));
     let text = m
         .body_text(0)
-        .map(|t| t.trim().to_string())
+        .filter(|_| written)
+        .map(|t| {
+            let flows = m.text_part(0).is_some_and(|p| {
+                p.content_type()
+                    .and_then(|c| c.attribute("format"))
+                    .is_some_and(|f| f.eq_ignore_ascii_case("flowed"))
+            });
+            if flows {
+                flowed(&t).trim().to_string()
+            } else {
+                t.trim().to_string()
+            }
+        })
         .unwrap_or_default();
     if !text.is_empty() {
         return text;
     }
     m.body_html(0)
-        .map(|h| mail_parser::decoders::html::html_to_text(&h))
-        .map(|t| t.trim().to_string())
+        .map(|h| crate::html::to_text(&h))
         .unwrap_or_default()
 }
 
@@ -265,12 +307,20 @@ fn attachments_of(m: &Message<'_>) -> (Vec<Attachment>, usize) {
             .filter(|n| !n.is_empty())
             .map(str::to_string);
         let n = out.len() + 1;
-        let name = declared.as_deref().and_then(safe_name).unwrap_or_else(|| {
-            match extension_for(&mime, part.is_message()) {
+        // (a forwarded email is called what it's about)
+        let inner = part
+            .message()
+            .filter(|_| declared.is_none())
+            .and_then(|m| safe_name(&format!("{}.eml", m.subject()?.trim())))
+            .filter(|n| n != "eml");
+        let name = declared
+            .as_deref()
+            .and_then(safe_name)
+            .or(inner)
+            .unwrap_or_else(|| match extension_for(&mime, part.is_message()) {
                 Some(ext) => format!("attachment-{n}.{ext}"),
                 None => format!("attachment-{n}"),
-            }
-        });
+            });
         out.push(Attachment {
             name,
             declared,
@@ -477,7 +527,7 @@ Content-Type: multipart/mixed; boundary=x\r\n\r\n\
 --x--\r\n";
         let e = parse(raw).unwrap();
         let names: Vec<&str> = e.attachments.iter().map(|a| a.name.as_str()).collect();
-        assert_eq!(names, ["attachment-1.mp3", "attachment-2.eml"]);
+        assert_eq!(names, ["attachment-1.mp3", "inner.eml"]);
         let inner = parse(&e.attachments[1].data).unwrap();
         assert_eq!(inner.subject.as_deref(), Some("inner"));
     }
@@ -499,5 +549,39 @@ Content-Type: multipart/mixed; boundary=x\r\n\r\n\
         let s = safe_name(&long).unwrap();
         assert_eq!(s.chars().count(), MAX_NAME);
         assert!(s.ends_with(".pdf"));
+    }
+
+    #[test]
+    fn japanese_and_russian_mail_reads_right() {
+        let raw = b"From: ken@example.com\r\nSubject: =?ISO-2022-JP?B?GyRCJDMkcyRLJEEkTxsoQg==?=\r\nMIME-Version: 1.0\r\n\
+            Content-Type: text/plain; charset=ISO-2022-JP\r\n\r\n\x1b$B$3$s$K$A$O\x1b(B\r\n";
+        let e = parse(raw).unwrap();
+        assert_eq!(e.subject.as_deref(), Some("こんにちは"));
+        assert_eq!(e.body.trim(), "こんにちは");
+        let raw = b"From: ivan@example.com\r\nSubject: x\r\nContent-Type: text/plain; charset=koi8-r\r\n\r\n\xf0\xd2\xc9\xd7\xc5\xd4\r\n";
+        assert_eq!(parse(raw).unwrap().body.trim(), "Привет");
+    }
+
+    #[test]
+    fn an_html_only_bill_keeps_its_words_apart() {
+        let raw = b"From: a@example.com\r\nSubject: bill\r\nContent-Type: text/html\r\n\r\n\
+<table><tr><td>Water</td><td>412.50</td></tr><tr><td>Due</td><td>3 Feb</td></tr></table><div>Thanks</div><div>Shop</div>\r\n";
+        let body = parse(raw).unwrap().body;
+        let lines: Vec<String> = body
+            .lines()
+            .map(|l| l.split_whitespace().collect::<Vec<_>>().join(" "))
+            .filter(|l| !l.is_empty())
+            .collect();
+        assert_eq!(lines, ["Water 412.50", "Due 3 Feb", "Thanks", "Shop"]);
+    }
+
+    #[test]
+    fn flowed_text_has_whole_paragraphs() {
+        let raw = b"From: a@example.com\r\nSubject: x\r\nContent-Type: text/plain; charset=utf-8; format=flowed\r\n\r\n\
+Hello Helen, this is a long \r\nline that goes on.\r\n\r\nSecond.\r\n> quoted and \r\n> longer\r\n>> deeper \r\nmine\r\n-- \r\nTom\r\n";
+        assert_eq!(
+            parse(raw).unwrap().body,
+            "Hello Helen, this is a long line that goes on.\n\nSecond.\n> quoted and longer\n>> deeper \nmine\n-- \nTom"
+        );
     }
 }

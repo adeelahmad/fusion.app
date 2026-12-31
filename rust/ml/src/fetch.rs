@@ -89,6 +89,11 @@ pub fn not_waiting<T>(work: impl FnOnce() -> T) -> (T, Option<String>) {
     (out, STEP.take().flatten())
 }
 
+/// Whether this runs inside [`not_waiting`] already.
+pub fn is_not_waiting() -> bool {
+    STEP.with_borrow(Option::is_some)
+}
+
 /// A download that goes on by itself. None: still on its way; else how it ended, and when.
 struct Own {
     began: Instant,

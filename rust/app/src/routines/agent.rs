@@ -39,7 +39,7 @@ const DATASET: &str = "your-agent";
 const KIND: &str = "next_step";
 /// Which words the model is asked with (fusion-pilot's `run::system` and `run::prompt`). A model that learned others
 /// isn't used.
-const WORDING: u32 = 1;
+const WORDING: u32 = 2;
 /// Practice lessons in one training, how many are held aside to find the best round, and how many it's judged by
 /// next to the person's own. The person's own are learned three times.
 const PRACTICE: usize = 420;
@@ -425,6 +425,10 @@ impl Teacher for Agent {
         })
     }
 
+    fn practises(&self) -> bool {
+        true
+    }
+
     fn train(&self, st: &Store, home: &Path, job: &Job) -> fusion_config::Result<Taught> {
         if let Some(name) = &job.going_on
             && usable(home, name).is_some()
@@ -463,7 +467,7 @@ impl Teacher for Agent {
         write(&dir.join("made.json"), &m)?;
         let mut far = String::from("reading the tasks");
         let what = ("Teaching your agent", LONGEST);
-        match taught(own, what, &examples, &check, &mut place, job.stop, &mut far)? {
+        match taught(own, what, &examples, &check, &mut place, job, &mut far)? {
             Some(lora) => {
                 lora.save(&dir).map_err(|e| wrong(e.0))?;
                 (m.at, m.done) = (now(), true);
@@ -544,6 +548,25 @@ mod tested {
     }
     pub(crate) fn near(on: &Target, there: &[Target]) -> Option<usize> {
         nearly(on, there)
+    }
+    /// Every held-out step of the practice asked of `model`: the task, the right step, what it said, and whether that's right.
+    pub(crate) fn each(home: &Path, name: Option<&str>) -> Result<Vec<Value>, String> {
+        let _ = HOME.set(home.to_path_buf());
+        let model = match name {
+            Some(n) => format!("{PREFIX}{n}"),
+            None => crate::ask_model::asks_with(home).name.to_string(),
+        };
+        let apps = apps();
+        let mut out = Vec::new();
+        for l in practice::held_out(TO_JUDGE) {
+            let said = local_ai::line_as(&model, &l.question(&apps), WAIT)?;
+            let want = l
+                .step
+                .as_ref()
+                .map_or_else(|| "done".to_string(), fusion_routines::Step::said);
+            out.push(json!({"task": l.task, "did": l.did.len(), "right": l.right(&said), "want": want, "said": said}));
+        }
+        Ok(out)
     }
     pub(crate) fn to_teach(rows: &[Value]) -> (Vec<Example>, Vec<Example>, usize) {
         lessons(rows, &[])

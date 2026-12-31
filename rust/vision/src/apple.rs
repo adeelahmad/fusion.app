@@ -1,6 +1,6 @@
-//! macOS's own text recognition (the Vision framework, ADR-166), as a second reader beside ocrs: nothing to download,
+//! macOS's own text recognition (the Vision framework, ADR-166), as a second reader beside [`crate::signs`]: nothing to download,
 //! quick, good at handwriting and at photos of signs and pages. It runs on this Mac, with no account and no network.
-//! Anywhere else [`here`] says no and callers read with ocrs, so nothing in Fusion needs a Mac.
+//! Anywhere else [`here`] says no and callers read with that, so nothing in Fusion needs a Mac.
 
 use std::path::Path;
 

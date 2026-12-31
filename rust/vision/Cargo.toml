@@ -5,7 +5,7 @@ license = "MIT"
 edition = "2024"
 rust-version = "1.97"
 publish = false
-description = "Fusion's pictures (plan P10, P11; ADR-046): reading text on images and keyframes with ocrs (pure Rust on rten), its models downloaded on first use and pinned by checksum"
+description = "Fusion's pictures (plan P10, P11; ADR-046): reading text on images and keyframes with PaddleOCR's small models (pure Rust on rten), the models downloaded on first use and pinned by checksum"
 
 [dependencies]
 ocrs = "0.14"

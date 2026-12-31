@@ -18,7 +18,7 @@ kinds include *image*, an upload, a picture attached to an email. Nothing is sen
 | Objects | `image.detect` | everyday objects (80 kinds) with their boxes; "laptop" finds the picture | YOLOX, 36 MB |
 | Describe picture | `image.describe` | a short caption ("a man cooking in a kitchen"), searchable | BLIP, 271 MB |
 | Sensitive content | `image.moderate` | how likely nudity, violence or weapons are, so a flow or a dataset can leave flagged pictures out | 88 MB |
-| Read text (OCR) | `image.ocr` | the printed text on the picture, line by line, searchable; Latin letters, and Urdu and other scripts ([below](#text-in-other-scripts)) | ocrs, 12 MB; 8 to 17 MB a script |
+| Read text (OCR) | `image.ocr` | the printed text on the picture, line by line, searchable; Latin letters, and Urdu and other scripts ([below](#text-in-other-scripts)) | PP-OCRv6, 31 MB; 8 to 22 MB a script |
 | Index text by meaning | `text.embed` | the text read off the picture (and its caption, once written), kept for search by meaning, so Chats and `search_meaning` find a receipt or a sign whatever words you use | the Settings › Search and chats model (built-in: free) |
 
 The models download the first time a picture needs them, checked against a pinned checksum. Set
@@ -26,7 +26,8 @@ The models download the first time a picture needs them, checked against a pinne
 
 ## Text in other scripts
 
-*Read text (OCR)* reads Latin letters with ocrs. Each line it finds is also read by the recogniser of every script its
+*Read text (OCR)* reads Latin letters with PaddleOCR's PP-OCRv6, on printed pages, screens, signs and
+photos; on a photo it keeps only the words it's sure of. Each line it finds is also read by the recogniser of every script its
 **Scripts** setting asks for (PaddleOCR's PP-OCRv5 models, and for Gurmukhi Indic Tiny OCR, made from one of them; all run in Fusion, one download of
 8 to 22 MB per script),
 and the surest reading in that script's own letters replaces the Latin one:
@@ -103,7 +104,7 @@ picture from a watched folder, an upload, a screen recording).
 | Step | Node | What you get | Model (downloads once) |
 |---|---|---|---|
 | Keyframes | `video.keyframes` | a frame every 10 s and at each change of scene, near-repeats dropped | none (ffmpeg) |
-| Read text (OCR) | `image.ocr` | the text on each keyframe, searchable at its time, and by meaning (`text.embed`) | ocrs, 12 MB |
+| Read text (OCR) | `image.ocr` | the text on each keyframe, searchable at its time, and by meaning (`text.embed`) | PP-OCRv6, 31 MB |
 | What it shows | `image.embed` | CLIP on each keyframe, so picture search finds the moment | CLIP, 154 MB |
 | Lookalike hash | `image.phash` | a perceptual hash per keyframe: near-copies and Find duplicates | none |
 | Scenes | `video.scenes` | the video cut into scenes where a keyframe looks unlike the one before | none |

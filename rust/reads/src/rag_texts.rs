@@ -33,6 +33,8 @@ pub const IS_LIST: &str =
 
 /// About this many characters in a passage.
 pub const MAX_CHARS: usize = 1400;
+/// The most passages one file is given: some four million characters, a shelf of books.
+const MOST: usize = 4_000_000 / MAX_CHARS;
 
 /// The files' passages, made and kept.
 fn tables(con: &rusqlite::Connection) -> Result<()> {
@@ -184,7 +186,8 @@ pub fn passages(rows: &[Row], max_chars: usize) -> Vec<Passage> {
     out
 }
 
-/// A text cut into pieces of at most `max` characters, at whitespace where there is some.
+/// A text cut into pieces of at most `max` characters, at whitespace where there is some. The last two share what's left:
+/// a passage of one word is near everything, so it would come up in every search.
 fn cut(text: &str, max: usize) -> Vec<String> {
     let chars: Vec<char> = text.chars().collect();
     if chars.len() <= max {
@@ -193,10 +196,16 @@ fn cut(text: &str, max: usize) -> Vec<String> {
     let mut out = Vec::new();
     let mut start = 0;
     while start < chars.len() {
-        let mut end = (start + max).min(chars.len());
+        let rest = chars.len() - start;
+        let most = match rest {
+            r if r <= max => r,
+            r if r < 2 * max => r.div_ceil(2),
+            _ => max,
+        };
+        let mut end = start + most;
         if end < chars.len()
             && let Some(sp) = chars[start..end].iter().rposition(|c| c.is_whitespace())
-            && sp > max / 2
+            && sp > most / 2
         {
             end = start + sp;
         }
@@ -251,13 +260,36 @@ pub struct One {
     pub passages: usize,
 }
 
+/// The longest a file's passages wait for an answer being written.
+const ANSWER: std::time::Duration = std::time::Duration::from_secs(120);
+
 /// One file's passages made and embedded (again only when its text changed, or with `force`); a file with no
 /// text left has its passages taken away.
 pub fn build_one(st: &Store, emb: &Embedder, resource_id: i64, force: bool) -> Result<One> {
+    build_while(st, emb, resource_id, force, &mut |_, _| true).map(|o| o.unwrap_or_default())
+}
+
+/// How many passages are embedded and kept at a time.
+const BATCH: usize = 32;
+/// What a file's digest starts with while only some of its passages are kept.
+const PART: &str = "part:";
+
+/// Passages in, their vectors out.
+type Embed<'a> = &'a mut dyn FnMut(&[Passage]) -> Result<Vec<Vec<f32>>>;
+
+/// As [`build_one`], a few passages at a time: `go_on(done, of)` says whether to go on, and a long report stopped half
+/// way (None) goes on from there the next time, not from its first page.
+pub fn build_while(
+    st: &Store,
+    emb: &Embedder,
+    resource_id: i64,
+    force: bool,
+    go_on: &mut dyn FnMut(usize, usize) -> bool,
+) -> Result<Option<One>> {
     let rs = rows(st, resource_id)?;
     let head = head_of(st, resource_id)?;
     let dg = digest(&head, &rs);
-    let mut con = open(&emb.home)?;
+    let con = open(&emb.home)?;
     let kept: Option<String> = con
         .query_row(
             "SELECT digest FROM text_index WHERE model = ? AND resource_id = ?",
@@ -266,51 +298,117 @@ pub fn build_one(st: &Store, emb: &Embedder, resource_id: i64, force: bool) -> R
         )
         .ok();
     if !force && kept.as_deref() == Some(dg.as_str()) {
-        return Ok(One::default());
+        return Ok(Some(One::default()));
     }
-    let parts = passages(&rs, MAX_CHARS);
-    let texts: Vec<String> = parts
-        .iter()
-        .map(|p| {
-            if head.is_empty() {
-                p.text.clone()
-            } else {
-                format!("{head}\n{}", p.text)
-            }
-        })
-        .collect();
-    let vecs = emb.embed(&texts)?;
-    let tx = con.transaction().map_err(|e| sql_error(&e))?;
-    tx.execute(
-        "DELETE FROM text_chunks WHERE model = ? AND resource_id = ?",
-        rusqlite::params![emb.id, resource_id],
+    drop(con);
+    let part = format!("{PART}{dg}");
+    let resumed = kept.as_deref() == Some(part.as_str());
+    let mut parts = passages(&rs, MAX_CHARS);
+    // (one file can be a whole export; search by words still finds all of it)
+    parts.truncate(MOST);
+    build_parts(
+        &emb.home,
+        &emb.id,
+        resource_id,
+        (&dg, resumed),
+        &parts,
+        &mut |ps| {
+            let texts: Vec<String> = ps
+                .iter()
+                .map(|p| {
+                    if head.is_empty() {
+                        p.text.clone()
+                    } else {
+                        format!("{head}\n{}", p.text)
+                    }
+                })
+                .collect();
+            // (an answer somebody waits for goes first)
+            crate::rest::after_answers(ANSWER);
+            emb.embed(&texts)
+        },
+        go_on,
     )
-    .map_err(|e| sql_error(&e))?;
-    for (p, v) in parts.iter().zip(&vecs) {
-        let blob: Vec<u8> = v.iter().flat_map(|x| x.to_le_bytes()).collect();
+}
+
+/// A digest, and whether what's kept is the first part of the same passages.
+type Made<'a> = (&'a str, bool);
+
+fn build_parts(
+    home: &std::path::Path,
+    model: &str,
+    resource_id: i64,
+    (digest, resumed): Made<'_>,
+    parts: &[Passage],
+    embed: Embed<'_>,
+    go_on: &mut dyn FnMut(usize, usize) -> bool,
+) -> Result<Option<One>> {
+    let mut con = open(home)?;
+    let mut done: usize = if resumed {
+        con.query_row(
+            "SELECT COUNT(*) FROM text_chunks WHERE model = ? AND resource_id = ?",
+            rusqlite::params![model, resource_id],
+            |r| r.get::<_, i64>(0),
+        )
+        .map_err(|e| sql_error(&e))?
+        .try_into()
+        .unwrap_or(0)
+    } else {
+        0
+    };
+    if done > parts.len() {
+        done = 0;
+    }
+    // (what was kept of its earlier words stays found until the first of the new ones are in)
+    let mut fresh = done == 0;
+    loop {
+        if done < parts.len() && !go_on(done, parts.len()) {
+            return Ok(None);
+        }
+        let next = &parts[done..parts.len().min(done + BATCH)];
+        let vecs = if next.is_empty() {
+            Vec::new()
+        } else {
+            embed(next)?
+        };
+        let tx = con.transaction().map_err(|e| sql_error(&e))?;
+        if fresh {
+            tx.execute(
+                "DELETE FROM text_chunks WHERE model = ? AND resource_id = ?",
+                rusqlite::params![model, resource_id],
+            )
+            .map_err(|e| sql_error(&e))?;
+            fresh = false;
+        }
+        for (p, v) in next.iter().zip(&vecs) {
+            let blob: Vec<u8> = v.iter().flat_map(|x| x.to_le_bytes()).collect();
+            tx.execute(
+                "INSERT INTO text_chunks(model, resource_id, page, t0, kinds, text, vector) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                rusqlite::params![model, resource_id, p.page, p.t0, p.kinds, p.text, blob],
+            )
+            .map_err(|e| sql_error(&e))?;
+        }
+        done += next.len();
+        let whole = done >= parts.len();
+        let mark = if whole {
+            digest.to_string()
+        } else {
+            format!("{PART}{digest}")
+        };
         tx.execute(
-            "INSERT INTO text_chunks(model, resource_id, page, t0, kinds, text, vector) VALUES (?, ?, ?, ?, ?, ?, ?)",
-            rusqlite::params![emb.id, resource_id, p.page, p.t0, p.kinds, p.text, blob],
+            "INSERT INTO text_index(model, resource_id, digest, chunks, at) VALUES (?, ?, ?, ?, ?) \
+             ON CONFLICT(model, resource_id) DO UPDATE SET digest = excluded.digest, chunks = excluded.chunks, at = excluded.at",
+            rusqlite::params![model, resource_id, mark, done as i64, fusion_catalogue::clock::time()],
         )
         .map_err(|e| sql_error(&e))?;
+        tx.commit().map_err(|e| sql_error(&e))?;
+        if whole {
+            return Ok(Some(One {
+                made: true,
+                passages: parts.len(),
+            }));
+        }
     }
-    tx.execute(
-        "INSERT INTO text_index(model, resource_id, digest, chunks, at) VALUES (?, ?, ?, ?, ?) \
-         ON CONFLICT(model, resource_id) DO UPDATE SET digest = excluded.digest, chunks = excluded.chunks, at = excluded.at",
-        rusqlite::params![
-            emb.id,
-            resource_id,
-            dg,
-            parts.len() as i64,
-            fusion_catalogue::clock::time()
-        ],
-    )
-    .map_err(|e| sql_error(&e))?;
-    tx.commit().map_err(|e| sql_error(&e))?;
-    Ok(One {
-        made: true,
-        passages: parts.len(),
-    })
 }
 
 /// Where a vector is from (file, page, time), and the vector.
@@ -794,6 +892,24 @@ mod tests {
     }
 
     #[test]
+    fn no_passage_is_one_word_left_over() {
+        let text = format!("{}ladder.", "the lock is closed ".repeat(20));
+        for max in [100, 190, 380, 385] {
+            let p = cut(text.trim(), max);
+            assert!(p.iter().all(|x| x.chars().count() <= max), "{max}: {p:?}");
+            assert!(
+                p.iter().all(|x| x.chars().count() > max / 4),
+                "{max}: {p:?}"
+            );
+            assert_eq!(
+                p.join(" ").split_whitespace().count(),
+                text.split_whitespace().count()
+            );
+        }
+        assert_eq!(cut("short", 100), ["short"]);
+    }
+
+    #[test]
     fn rows_pack_into_passages() {
         let rs = vec![
             row("subject", None, "Invoice for March"),
@@ -868,5 +984,81 @@ mod tests {
         h.page = None;
         h.t0 = Some(75.0);
         assert_eq!(h.cite(), "[x12 @ 00:01:15]");
+    }
+
+    #[test]
+    fn a_long_report_stopped_halfway_goes_on_from_there() {
+        let home = std::env::temp_dir().join(format!("fusion-parts-{}", std::process::id()));
+        std::fs::create_dir_all(&home).unwrap();
+        let parts: Vec<Passage> = (0..80)
+            .map(|n| Passage {
+                page: Some(n),
+                t0: None,
+                kinds: "page".into(),
+                text: format!("page {n}"),
+            })
+            .collect();
+        let asked = std::cell::RefCell::new(Vec::new());
+        let mut embed = |ps: &[Passage]| {
+            asked.borrow_mut().push(ps[0].page.unwrap());
+            Ok(ps.iter().map(|_| vec![1.0f32, 0.0]).collect())
+        };
+        let kept = || -> (i64, String) {
+            open(&home)
+                .unwrap()
+                .query_row(
+                    "SELECT (SELECT COUNT(*) FROM text_chunks), digest FROM text_index",
+                    [],
+                    |r| Ok((r.get(0)?, r.get(1)?)),
+                )
+                .unwrap()
+        };
+        let one = build_parts(
+            &home,
+            "m",
+            7,
+            ("abc", false),
+            &parts,
+            &mut embed,
+            &mut |d, _| d < 32,
+        );
+        assert_eq!(one.unwrap(), None);
+        assert_eq!(kept(), (32, "part:abc".to_string()));
+        let one = build_parts(
+            &home,
+            "m",
+            7,
+            ("abc", true),
+            &parts,
+            &mut embed,
+            &mut |_, _| true,
+        );
+        assert_eq!(
+            one.unwrap(),
+            Some(One {
+                made: true,
+                passages: 80
+            })
+        );
+        assert_eq!(kept(), (80, "abc".to_string()));
+        assert_eq!(*asked.borrow(), [0, 32, 64]);
+        // other words now, and none at all: nothing of the old ones is left
+        build_parts(
+            &home,
+            "m",
+            7,
+            ("def", false),
+            &parts[..1],
+            &mut embed,
+            &mut |_, _| true,
+        )
+        .unwrap();
+        assert_eq!(kept(), (1, "def".to_string()));
+        build_parts(&home, "m", 7, ("", false), &[], &mut embed, &mut |_, _| {
+            true
+        })
+        .unwrap();
+        assert_eq!(kept().0, 0);
+        std::fs::remove_dir_all(&home).unwrap();
     }
 }

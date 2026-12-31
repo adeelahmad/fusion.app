@@ -513,7 +513,7 @@ pub fn thread(st: &Store, id: i64) -> Result<Value> {
                     o.insert("to".into(), json!(to));
                     o.insert("cc".into(), json!(cc));
                     o.insert("bcc".into(), json!(bcc));
-                    o.insert("quoted".into(), json!(own.len() < e.body.trim().len()));
+                    o.insert("quoted".into(), json!(threads::quotes(&e.body, &own)));
                     let body: String = own.chars().take(BODY_SHOWN).collect();
                     o.insert("body".into(), json!(body));
                 }

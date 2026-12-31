@@ -11,7 +11,7 @@ import {Act, List, PlacePage, Row, State} from '../place/parts';
 import {navigate, useLocation} from '../router';
 import {go} from '../shell/Shell';
 import {AgentForm} from './AgentForm';
-import {Agent, AgentOne, AgentRow, Agents, begin, BLANK, outcome, started, whenWords} from './model';
+import {Agent, AgentOne, AgentRow, Agents, begin, BLANK, outcome, singly, started, whenWords} from './model';
 import './agents.css';
 
 const enc = encodeURIComponent;
@@ -119,6 +119,8 @@ export function NewAgentPage() {
   let [busy, setBusy] = useState(false);
   let idea = new URLSearchParams(search).get('idea');
   let agent = idea ? all.data?.starters.find(s => s.id === idea)?.agent || BLANK : started() || BLANK;
+  // a job that's read as a whole needs the larger AI, where there's room for it
+  agent = {...agent, endpoint: agent.endpoint || (all.data && !singly(agent, all.data) && all.data.better) || ''};
   return (
     <PlacePage title="New agent" lead="Look it over. It’s off until you turn it on.">
       <ErrorNote error={all.error} onRetry={all.reload} />

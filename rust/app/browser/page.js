@@ -13,7 +13,7 @@ if (!globalThis.__fusionSave) {
     }
     return '';
   };
-  const title = () => meta('og:title') || document.title.trim() || location.hostname;
+  const title = () => meta('og:title') || document.title.trim() || document.querySelector('h1')?.textContent.trim().slice(0, 200) || location.hostname;
 
   /** What's selected, with the list, table or quote it's in around it. */
   const selection = () => {
@@ -31,6 +31,68 @@ if (!globalThis.__fusionSave) {
       shell.append(range.cloneContents());
       box.append(shell);
     }
+    return box.innerHTML;
+  };
+
+  /** What's inside a component (its shadow root), or a frame of the same site: a plain copy of the page leaves both out. */
+  const inner = e => {
+    try {
+      const root = e.shadowRoot || globalThis.chrome?.dom?.openOrClosedShadowRoot?.(e);
+      if (root) {
+        return root;
+      }
+    } catch {
+      // (not an element that can have one)
+    }
+    try {
+      // (a small one is an advert or a counter)
+      return e.localName === 'iframe' && e.offsetWidth > 200 && e.offsetHeight > 100 ? e.contentDocument?.body : null;
+    } catch {
+      return null;
+    }
+  };
+
+  /** Puts what's inside each of `live` into its copy in `made`, however deep. */
+  const fill = (live, made) => live.forEach((e, i) => {
+    const from = inner(e);
+    const to = made[i];
+    if (!from || !to) {
+      return;
+    }
+    const doc = to.ownerDocument;
+    const box = doc.createElement('div');
+    box.append(...[...from.childNodes].map(n => doc.importNode(n, true)));
+    fill([...from.querySelectorAll('*')], [...box.querySelectorAll('*')]);
+    if (e.localName === 'iframe') {
+      for (const x of box.querySelectorAll('[href], [src]')) {
+        const n = x.hasAttribute('href') ? 'href' : 'src';
+        try {
+          x.setAttribute(n, new URL(x.getAttribute(n), from.baseURI).href);
+        } catch {
+          x.removeAttribute(n);
+        }
+      }
+      to.replaceWith(box);
+      return;
+    }
+    // (what the page put between the component's tags goes where the component shows it)
+    for (const s of box.querySelectorAll('slot')) {
+      const own = [...to.childNodes].filter(n => (n.nodeType === 1 ? n.getAttribute('slot') || '' : '') === (s.getAttribute('name') || ''));
+      own.length ? s.replaceWith(...own) : s.replaceWith(...s.childNodes);
+    }
+    to.replaceChildren(...box.childNodes);
+  });
+
+  /** A copy of the page as it's seen, to read and to take apart. */
+  const copy = () => {
+    const doc = document.cloneNode(true);
+    fill([...document.querySelectorAll('*')], [...doc.querySelectorAll('*')]);
+    return doc;
+  };
+  const part = e => {
+    const box = document.implementation.createHTMLDocument('').createElement('div');
+    box.append(box.ownerDocument.importNode(e, true));
+    fill([e, ...e.querySelectorAll('*')], [...box.querySelectorAll('*')]);
     return box.innerHTML;
   };
 
@@ -191,11 +253,14 @@ if (!globalThis.__fusionSave) {
       }
       let main = '';
       try {
-        main = new Readability(document.cloneNode(true), {keepClasses: true}).parse()?.content || '';
+        main = new Readability(copy(), {keepClasses: true}).parse()?.content || '';
       } catch {
         main = '';
       }
-      const all = () => clean((document.querySelector('main, [role="main"]') || document.body).outerHTML);
+      const all = () => {
+        const doc = copy();
+        return clean((doc.querySelector('main, [role="main"]') || doc.body).outerHTML);
+      };
       let html = clean(main);
       // (a list of links or a shop's page has no article: then it's all of it)
       if (words(html).length < 200) {
@@ -211,7 +276,7 @@ if (!globalThis.__fusionSave) {
         return;
       }
       const called = more.title || title();
-      const html = clean(e.outerHTML);
+      const html = clean(part(e));
       if (!html) {
         return say('That part has nothing to read.', true);
       }

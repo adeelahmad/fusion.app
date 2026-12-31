@@ -12,7 +12,7 @@ use ort::session::Session;
 use ort::value::{DynValue, Tensor, TensorElementType};
 
 use crate::spm::Pieces;
-use crate::{MlError, Model, Result, litert};
+use crate::{MlError, Result, litert};
 
 /// What to do with a text.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -96,7 +96,7 @@ fn load(id: &'static str) -> Result<Shared> {
                 .ok_or_else(|| MlError(format!("the {id} model has no {name}")))?;
             Ok(fusion_litert::to_onnx(b, n)?)
         })?;
-        crate::session(Model::Bytes(&onnx), crate::vision::threads())
+        crate::session_of(onnx, crate::vision::threads())
     };
     let s = Arc::new(Mutex::new(Loaded {
         pieces,

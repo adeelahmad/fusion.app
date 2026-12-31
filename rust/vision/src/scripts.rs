@@ -1,10 +1,10 @@
 //! Reading lines in other scripts (ADR-132): Arabic script (Urdu, Shahmukhi Punjabi, Persian, Arabic, Pashto,
-//! Sindhi), Gurmukhi (Punjabi), Devanagari, Cyrillic, Greek, Korean, Thai, Tamil, Telugu, and Chinese/Japanese. ocrs still finds the
+//! Sindhi), Gurmukhi (Punjabi), Devanagari, Cyrillic, Greek, Korean, Thai, Tamil, Telugu, and Chinese/Japanese. [`crate::signs`] still finds the
 //! lines (its detector marks text of any script); each line is then also read by the PP-OCRv5 mobile recogniser of
 //! every script asked for (PaddleOCR, Apache-2.0, one ONNX file and its character list per script, 8 to 17 MB),
-//! run on rten like ocrs. PaddleOCR has none for Gurmukhi, so that one is Indic Tiny OCR (Apache-2.0, 22 MB): the same
+//! run on rten like it. PaddleOCR has none for Gurmukhi, so that one is Indic Tiny OCR (Apache-2.0, 22 MB): the same
 //! PP-OCRv5 mobile recogniser taught eleven Indian languages by its author (ADR-202). The reading that is surest and mostly in its own script's letters wins; a line none of
-//! them reads well keeps ocrs's Latin reading.
+//! them reads well keeps the first Latin reading.
 //!
 //! The files download on first use into `<home>/models/ocr-scripts/`, each pinned by revision, size and SHA-256.
 
@@ -265,12 +265,12 @@ pub const SCRIPTS: [Script; 10] = [
     },
 ];
 
-/// How sure a reading must be (the mean of its letters' probabilities) to replace ocrs's.
+/// How sure a reading must be (the mean of its letters' probabilities) to replace the first.
 pub const SURE: f32 = 0.75;
 /// The share of a reading's letters that must be its script's own.
 pub const OWN_LETTERS: f64 = 0.6;
 /// The same for a recogniser that reads Latin letters as well as its own (Indic Tiny OCR): a dictionary's line is
-/// mostly English with a Punjabi word or two, and ocrs would make nonsense of those.
+/// mostly English with a Punjabi word or two, and the first reader would make nonsense of those.
 const OWN_LETTERS_OF_BOTH: f64 = 0.1;
 /// The height a line is scaled to for the recognisers.
 const LINE_HEIGHT: u32 = 48;
@@ -482,12 +482,11 @@ fn unescape_double(s: &str) -> String {
 }
 
 /// Greedy CTC decoding of `[steps, classes]` probabilities: class 0 is the blank, class `k` is `dict[k - 1]`, the
-/// class after the list is a space. Returns the text and how sure it is (the mean probability of its characters).
-pub fn decode(probs: &[f32], classes: usize, dict: &[String]) -> (String, f32) {
-    let mut text = String::new();
-    let (mut sum, mut n) = (0f32, 0usize);
+/// class after the list is a space. Returns the letters, each with how sure it is.
+pub(crate) fn letters(probs: &[f32], classes: usize, dict: &[String]) -> Vec<(String, f32)> {
+    let mut out = Vec::new();
     let mut last = 0usize;
-    for step in probs.chunks(classes) {
+    for step in probs.chunks(classes.max(1)) {
         let (best, p) = step
             .iter()
             .copied()
@@ -497,17 +496,23 @@ pub fn decode(probs: &[f32], classes: usize, dict: &[String]) -> (String, f32) {
                 |a, (k, v)| if v > a.1 { (k, v) } else { a },
             );
         if best != 0 && best != last {
-            match dict.get(best - 1) {
-                Some(ch) => text.push_str(ch),
-                None => text.push(' '),
-            }
-            sum += p;
-            n += 1;
+            out.push((
+                dict.get(best - 1)
+                    .map_or_else(|| " ".to_string(), Clone::clone),
+                p,
+            ));
         }
         last = best;
     }
+    out
+}
+
+/// [`letters`] as a text and how sure it is (the mean probability of its characters).
+pub fn decode(probs: &[f32], classes: usize, dict: &[String]) -> (String, f32) {
+    let read = letters(probs, classes, dict);
+    let text: String = read.iter().map(|l| l.0.as_str()).collect();
     let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
-    (text, if n == 0 { 0.0 } else { sum / n as f32 })
+    (text, crate::signs::sure(&read))
 }
 
 /// A right-to-left line read left to right, put back in reading order: the order of its runs is reversed, and each
@@ -746,7 +751,7 @@ pub fn shared(dir: &Path, scripts: &[Wanted], download: bool) -> Vec<Reader> {
 }
 
 /// The best reading of a line: a script recogniser's when it is sure ([`SURE`]) and mostly its own letters
-/// ([`OWN_LETTERS`], fewer for one that reads Latin letters too), the surest such; else `None` (keep ocrs's).
+/// ([`OWN_LETTERS`], fewer for one that reads Latin letters too), the surest such; else `None` (keep the first).
 pub fn best(readings: &[(&Script, String, f32)]) -> Option<(String, &'static str)> {
     readings
         .iter()

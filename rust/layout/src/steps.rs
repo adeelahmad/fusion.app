@@ -103,6 +103,8 @@ impl LayoutStep {
                 )
                 .group(GROUP)
                 .role(Role::Extract)
+                // (minutes for a long document; what it says, and whose it is, needn't wait for that)
+                .can_wait()
                 .output(Port::new("layout", PortType::Json).doc(
                     "{pages, regions: [{id, label, text, page, box}], tables: [{rows}], pairs: [{key, value}], lines}",
                 ))

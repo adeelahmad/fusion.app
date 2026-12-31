@@ -48,7 +48,7 @@ sandbox = ["fusion-sandbox/sandbox"]
 
 [dev-dependencies]
 axum = "0.8"
-tokio = { version = "1", features = ["macros", "rt-multi-thread", "sync", "time", "net"] }
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "sync", "time", "net", "test-util"] }
 
 [workspace]
 

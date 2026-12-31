@@ -210,6 +210,19 @@ fn voices_fusion_put_under_a_name_are_asked_about_and_unnamed_ones_named_once() 
     assert!(matches!(left, Py::None), "no longer Anna's");
     last_undo(&api, &st)?;
     assert_eq!(state(&st)?, before);
+    // a recording where nothing was said, only heard, has nobody to name
+    db::exec(
+        &st,
+        "CREATE TEMP TABLE said AS SELECT id, text FROM segments",
+        &[],
+    )?;
+    db::exec(&st, "UPDATE segments SET text = '*Gunshot*'", &[])?;
+    assert!(ask(&WHOSE_VOICE, &st)?.is_empty());
+    db::exec(
+        &st,
+        "UPDATE segments SET text = (SELECT text FROM said WHERE said.id = segments.id)",
+        &[],
+    )?;
     let q = ask(&WHOSE_VOICE, &st)?;
     assert_eq!(q.len(), 1, "{q:?}");
     WHOSE_VOICE.answer(&st, number(&q[0]), &said("other", Some("Carl"), &q[0]))?;
@@ -290,6 +303,15 @@ fn faces_are_asked_about_the_same_way() -> Result<()> {
     let covered = q[0]["covers"]["finds"].as_i64();
     let s = IsPerson.answer(&st, n, &said("yes", None, &q[0]))?;
     assert_eq!(Some(s.settled), covered);
+    // (which clip they were shown is kept: it's what the Same or not? model learns from)
+    let guess = db::scalar(
+        &st,
+        "SELECT guess FROM confirm_answers ORDER BY id DESC LIMIT 1",
+        &[],
+    )?
+    .to_str();
+    let guess: Value = serde_json::from_str(&guess).map_err(|e| fail(e.to_string()))?;
+    assert_eq!(guess["shown"], json!(format!("f{}", faces[2])), "{guess}");
     assert!(ask(&IsPerson, &st)?.is_empty());
     last_undo(&api, &st)?;
     assert_eq!(state(&st)?, before);

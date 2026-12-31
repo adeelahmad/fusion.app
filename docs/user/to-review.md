@@ -31,7 +31,8 @@ Nothing is deleted: a find is "not confirmed yet", "confirmed" or "not in it". S
 In the search over what the nodes found, `confirmed:yes`, `confirmed:no` and `confirmed:waiting` show each.
 
 **What's in it**, on a file's page and in its details card, lists everything found in that file with the moment. An answer there is for that file
-only, and you can add what the models missed. **Look at older files** looks through what you had before Fusion did this by itself.
+only, and you can add what the models missed. **Look at older files**, under
+**What Fusion found**, looks through what you had before Fusion did this by itself, and looks again where a model got better.
 
 Chats, the assistant and connected AI apps can read these questions and pass on what you say. They're told never to answer for you.
 
@@ -44,6 +45,7 @@ Fusion takes voices and faces for people, and picks names out of what's said and
 - **Whose voice is this?** and **Who is this?** are the ones without a name. Type it once.
 - **Is Rivermead a place?** shows a line that says it. **No** takes the name out of the graph. **Something else** says what it is, or puts
   the name right.
+  Relatives and occasions on their own (Mother, Party) aren't asked about.
 - **Is this right: Anna works at the bakery?** is a link a model read in a text.
 
 What was in your graph before stays there. A name nobody confirmed says **Not confirmed yet** on its page and in the graph,
@@ -57,3 +59,8 @@ person's gender is asked once, for all of their files. They're made on this comp
 
 Switch either one off at the top of **What Fusion found**. Nothing new is guessed then, and nothing is asked. How often each is right is in
 [Models](../models.md#gender-and-feelings-how-often-theyre-right).
+
+### How often the rest is right
+
+Fusion says what people are doing, where they are, which words are names and what a sign says only when it's fairly sure: 8 to 9 times in 10
+it's right, and it says nothing about most photos. The numbers are in [Models](../models.md#doing-places-names-and-signs-how-often-theyre-right).

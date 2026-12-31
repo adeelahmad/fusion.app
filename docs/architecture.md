@@ -102,7 +102,7 @@ flowchart LR
 | Audio | `fusion-watch` (`rust/watch`) | Watched folders, here and on remotes |
 | Audio | `fusion-vitals` (`rust/vitals`) | CPU, memory, disk and GPU while work runs |
 | Media | `fusion-images` (`rust/images`) | Pictures: decode, EXIF, place, faces, CLIP, objects, captions |
-| Media | `fusion-vision` (`rust/vision`) | Text on images and keyframes (ocrs) |
+| Media | `fusion-vision` (`rust/vision`) | Text on images and keyframes (PP-OCRv6 on rten) |
 | Media | `fusion-documents` (`rust/documents`) | PDF, Office, OpenDocument, Markdown, HTML, EPUB |
 | Media | `fusion-mail` (`rust/mail`) | Watched IMAP accounts and the email nodes |
 | Learning | `fusion-datasets` (`rust/datasets`) | Datasets, versions, masking, export |

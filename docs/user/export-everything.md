@@ -19,6 +19,9 @@ changes.
     Other apps can open it, so it can't be locked, even when [your library is](encryption.md). It has your email, your notes, your
     documents with their numbers, and what's in your private vault. Keep it somewhere safe and delete it when you're done with it.
 
+If your private vault has a [passphrase of its own](encryption.md), open it first. What's in a locked vault can't be exported: the page
+says so before you start, and `What's missing.csv` in the export says it again.
+
 If it stops, because you stopped it, the computer went off or the drive was unplugged, export to the same place again. It goes on where it was. A
 finished export is never written over: the next one gets a new folder.
 

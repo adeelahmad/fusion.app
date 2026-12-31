@@ -171,7 +171,7 @@ fn file(st: &Store, id: i64, r: &Value, terms: &[String], chars: usize) -> Resul
         rows = db::all(
             st,
             &format!(
-                "SELECT t.text, t.t0, t.page FROM resource_fts JOIN resource_text t ON t.id = resource_fts.rowid \
+                "SELECT t.text, t.t0, t.page, t.kind FROM resource_fts JOIN resource_text t ON t.id = resource_fts.rowid \
                  WHERE resource_fts MATCH ? AND t.resource_id = ? ORDER BY {IS_LIST}, resource_fts.rank LIMIT 1"
             ),
             &[s(rl::search_fts(terms)), rid.clone()],
@@ -183,7 +183,7 @@ fn file(st: &Store, id: i64, r: &Value, terms: &[String], chars: usize) -> Resul
         rows = db::all(
             st,
             &format!(
-                "SELECT t.text, t.t0, t.page FROM resource_text t WHERE t.resource_id = ? AND t.page = ? \
+                "SELECT t.text, t.t0, t.page, t.kind FROM resource_text t WHERE t.resource_id = ? AND t.page = ? \
                  ORDER BY {IS_LIST}, t.id LIMIT 1"
             ),
             &[rid.clone(), Py::Int(page.into())],
@@ -193,11 +193,26 @@ fn file(st: &Store, id: i64, r: &Value, terms: &[String], chars: usize) -> Resul
         rows = db::all(
             st,
             &format!(
-                "SELECT t.text, t.t0, t.page FROM resource_text t WHERE t.resource_id = ? \
+                "SELECT t.text, t.t0, t.page, t.kind FROM resource_text t WHERE t.resource_id = ? \
                  ORDER BY {IS_LIST}, length(t.text) > 40 DESC, t.id LIMIT 1"
             ),
+            std::slice::from_ref(&rid),
+        )?;
+    }
+    // an email found by its subject alone: what it says is in its body
+    if rows
+        .first()
+        .is_some_and(|r| str_or_empty(db::at(r, "kind")) == "subject")
+    {
+        let body = db::all(
+            st,
+            "SELECT t.text, t.t0, t.page, t.kind FROM resource_text t WHERE t.resource_id = ? AND t.kind = 'body' \
+             AND trim(t.text) <> '' ORDER BY t.id LIMIT 1",
             &[rid],
         )?;
+        if !body.is_empty() {
+            rows = body;
+        }
     }
     let Some(row) = rows.first() else {
         return Ok((

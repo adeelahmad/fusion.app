@@ -74,6 +74,15 @@ pub trait Assist: Send + Sync {
     ) -> BoxFuture<'a, Option<Wanted>> {
         Box::pin(async { None })
     }
+    /// What the app can say by itself, exactly: the to-dos for a week, a day's calendar. The action it looked with, and
+    /// the answer. None: it's for a model.
+    fn known<'a>(&'a self, _asked: &'a str) -> BoxFuture<'a, Option<(String, String)>> {
+        Box::pin(async { None })
+    }
+    /// A call's days, put right by the days the person said: a small model counts "Friday" wrong.
+    fn on_days(&self, _name: &str, _asked: &str, args: Value) -> Value {
+        args
+    }
     /// The action offered in these words (its [`Choice::about`]).
     fn offered(&self, about: &str) -> Option<Choice>;
     /// One tool, in OpenAI's function shape.
@@ -127,6 +136,14 @@ impl Assist for InAsk {
         cancel: &'a CancellationToken,
     ) -> BoxFuture<'a, Option<Wanted>> {
         self.0.wanted(model, asked, cancel)
+    }
+
+    fn known<'a>(&'a self, asked: &'a str) -> BoxFuture<'a, Option<(String, String)>> {
+        self.0.known(asked)
+    }
+
+    fn on_days(&self, name: &str, asked: &str, args: Value) -> Value {
+        self.0.on_days(name, asked, args)
     }
 
     fn offered(&self, about: &str) -> Option<Choice> {

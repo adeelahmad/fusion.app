@@ -20,6 +20,8 @@ export function RuleForm({rule, folders, onSave, onCancel}: {rule: Rule; folders
   let [how, setHow] = useState<How>(rule.by === 'examples' ? 'taught' : rule.ask ? 'ai' : 'search');
   let [now, setNow] = useState(!rule.id);
   let [busy, setBusy] = useState(false);
+  let own = useApi<{folders: {name: string; shown: string}[]}>('/api/mail/boxes');
+  let shown = (name: string) => own.data?.folders?.find(f => f.name === name)?.shown || name;
   let where = r.put === 'move' ? `move:${r.folder}` : r.put;
   let [yes, no] = [r.yes || [], r.no || []];
   // what's sent: only what the way picked needs
@@ -70,7 +72,7 @@ export function RuleForm({rule, folders, onSave, onCancel}: {rule: Rule; folders
       }}>
         <option value="">Inbox, as usual</option>
         <option value="archive">Archive</option>
-        {[...new Set([...folders, ...(r.put === 'move' ? [r.folder] : [])])].map(f => <option key={f} value={`move:${f}`}>{f}</option>)}
+        {[...new Set([...folders, ...(r.put === 'move' ? [r.folder] : [])])].map(f => <option key={f} value={`move:${f}`}>{shown(f)}</option>)}
         <option value="spam">Spam</option>
         <option value="trash">Bin</option>
       </select></label>

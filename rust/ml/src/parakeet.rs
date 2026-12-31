@@ -5,8 +5,10 @@ use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock, PoisonError};
 
 use sherpa_onnx::{
-    OfflineModelConfig, OfflineRecognizer, OfflineRecognizerConfig, OfflineTransducerModelConfig,
+    OfflineModelConfig, OfflineRecognizer, OfflineRecognizerConfig, OfflineStream,
+    OfflineTransducerModelConfig,
 };
+use sherpa_onnx_sys as sys;
 
 use crate::textembed::{self, Pinned};
 use crate::{MlError, Result};
@@ -56,7 +58,12 @@ pub struct Heard {
     pub text: String,
     /// Each word, with when it starts, in seconds from the piece's start.
     pub words: Vec<(f64, String)>,
+    /// How likely each of `words` is (0 to 1): as its least likely piece. Empty where the model didn't say.
+    pub sure: Vec<f32>,
 }
+
+/// A word less likely than this may well be wrong: of the words under it in seven open recordings, half were.
+pub const DOUBT: f32 = 0.6;
 
 type Kept = Option<(OfflineRecognizer, fusion_memory::Resident)>;
 
@@ -142,9 +149,16 @@ pub fn hear(cache: &Path, pieces: &[&[f32]]) -> Result<Vec<Heard>> {
         let got = s
             .get_result()
             .ok_or_else(|| MlError("the speech model gave no answer".into()))?;
+        let words = words(&got.tokens, got.timestamps.as_deref().unwrap_or_default());
+        let sure = sure(&got.tokens, &likely(&s));
         out.push(Heard {
             text: got.text.trim().to_string(),
-            words: words(&got.tokens, got.timestamps.as_deref().unwrap_or_default()),
+            sure: if sure.len() == words.len() {
+                sure
+            } else {
+                Vec::new()
+            },
+            words,
         });
     }
     Ok(out)
@@ -165,6 +179,64 @@ fn words(tokens: &[String], times: &[f32]) -> Vec<(f64, String)> {
     out
 }
 
+/// How likely each word piece is, as a logarithm: in sherpa-onnx's answer, but left out of the crate's own reading of it.
+#[expect(
+    unsafe_code,
+    reason = "sherpa-onnx's crate leaves the likelihoods out of what it reads of the library's answer"
+)]
+fn likely(s: &OfflineStream) -> Vec<f32> {
+    const { assert!(size_of::<OfflineStream>() == size_of::<*const sys::OfflineStream>()) };
+    // SAFETY: an OfflineStream is one field, the C library's pointer (its size is checked above, and the crate's version
+    // is pinned by the lock file); `s` keeps it alive for as long as it's used here.
+    let stream = unsafe {
+        std::ptr::from_ref(s)
+            .cast::<*const sys::OfflineStream>()
+            .read()
+    };
+    // SAFETY: the stream was decoded just before; the text is the library's until it's given back below.
+    let answer = unsafe {
+        let c = sys::SherpaOnnxGetOfflineStreamResultAsJson(stream);
+        if c.is_null() {
+            return Vec::new();
+        }
+        let text = std::ffi::CStr::from_ptr(c).to_string_lossy().into_owned();
+        sys::SherpaOnnxDestroyOfflineStreamResultJson(c);
+        text
+    };
+    serde_json::from_str::<serde_json::Value>(&answer)
+        .ok()
+        .and_then(|a| {
+            let all = a.get("ys_log_probs")?.as_array()?;
+            all.iter().map(|p| Some(p.as_f64()? as f32)).collect()
+        })
+        .unwrap_or_default()
+}
+
+/// Each word's likelihood, put together as [`words`] puts the words: its least likely piece's, marks aside.
+fn sure(tokens: &[String], likely: &[f32]) -> Vec<f32> {
+    if tokens.len() != likely.len() {
+        return Vec::new();
+    }
+    let mut out: Vec<(bool, f32)> = Vec::new();
+    for (t, p) in tokens.iter().zip(likely) {
+        let starts = t.starts_with([' ', '▁']);
+        let t = t.trim_start_matches([' ', '▁']);
+        let p = if t.chars().any(char::is_alphanumeric) {
+            p.exp()
+        } else {
+            1.0
+        };
+        match out.last_mut() {
+            Some((some, least)) if !starts => {
+                *some |= !t.is_empty();
+                *least = least.min(p);
+            }
+            _ => out.push((!t.is_empty(), p)),
+        }
+    }
+    out.into_iter().filter(|w| w.0).map(|w| w.1).collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -179,5 +251,17 @@ mod tests {
                 .collect::<Vec<_>>(),
             ["Good", "morning,", "all"]
         );
+    }
+
+    #[test]
+    fn a_word_is_as_sure_as_its_least_sure_piece() {
+        let t = [" Good", " mor", "ning", ",", " all"].map(String::from);
+        let p = [0.9f32, 0.8, 0.5, 0.1, 1.0].map(f32::ln);
+        let got = sure(&t, &p);
+        assert_eq!(got.len(), words(&t, &[]).len());
+        for (a, b) in got.iter().zip([0.9, 0.5, 1.0]) {
+            assert!((a - b).abs() < 0.001, "{got:?}");
+        }
+        assert!(sure(&t, &p[1..]).is_empty());
     }
 }

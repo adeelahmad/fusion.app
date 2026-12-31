@@ -226,9 +226,13 @@ pub struct StepSpec {
     /// app's memory budget has room (ADR-053). None: it asks for nothing here (a model it loads asks itself).
     pub memory_mb: Option<u64>,
     /// Slow work that can wait: every run's other items go first, whatever came in when, so a new document is read
-    /// (and found by search) before the thousands before it have all their facts.
-    pub can_wait: bool,
+    /// (and found by its words) before the thousands before it have all their facts. 0: it doesn't wait; the higher,
+    /// the later it goes.
+    pub waits: u8,
 }
+
+/// The last [`StepSpec::waits`].
+pub const LAST: u8 = 2;
 
 /// Elements per shard when a step maps over an input.
 pub const MAP_CHUNK: usize = 256;
@@ -284,13 +288,19 @@ impl StepSpec {
             memo: true,
             gate: false,
             memory_mb: None,
-            can_wait: false,
+            waits: 0,
         }
     }
 
     /// Slow work that lets every run's other items go first.
     pub fn can_wait(mut self) -> StepSpec {
-        self.can_wait = true;
+        self.waits = LAST;
+        self
+    }
+
+    /// Work that makes a file better found: it lets the reading of every file go first, and goes before what can wait.
+    pub fn after_reading(mut self) -> StepSpec {
+        self.waits = 1;
         self
     }
 

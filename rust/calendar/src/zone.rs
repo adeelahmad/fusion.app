@@ -59,3 +59,34 @@ pub fn day(s: &str) -> Option<NaiveDate> {
         .then(|| NaiveDate::parse_from_str(s, "%Y-%m-%d").ok())
         .flatten()
 }
+
+/// The zone a city's clocks go by, when zones are called after it: "tokyo", "new york". Some big cities are only
+/// said of another's.
+pub fn of_city(city: &str) -> Option<Tz> {
+    const LIKE: [(&str, &str); 12] = [
+        ("san francisco", "los angeles"),
+        ("seattle", "los angeles"),
+        ("washington", "new york"),
+        ("boston", "new york"),
+        ("miami", "new york"),
+        ("california", "los angeles"),
+        ("beijing", "shanghai"),
+        ("munich", "berlin"),
+        ("hamburg", "berlin"),
+        ("barcelona", "madrid"),
+        ("milan", "rome"),
+        ("edinburgh", "london"),
+    ];
+    let low = city.trim().to_lowercase();
+    let low = LIKE
+        .iter()
+        .find(|(c, _)| *c == low)
+        .map_or(low.as_str(), |(_, z)| z);
+    chrono_tz::TZ_VARIANTS.iter().copied().find(|z| {
+        z.name()
+            .split_once('/')
+            .and_then(|(area, rest)| (area != "Etc").then(|| rest.rsplit('/').next()))
+            .flatten()
+            .is_some_and(|c| c.replace('_', " ").to_lowercase() == low)
+    })
+}

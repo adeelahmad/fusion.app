@@ -16,7 +16,6 @@ import {Picker, PickerItem} from '@react-spectrum/s2/Picker';
 import {Switch} from '@react-spectrum/s2/Switch';
 import {Slider} from '@react-spectrum/s2/Slider';
 import {SegmentedControl, SegmentedControlItem} from '@react-spectrum/s2/SegmentedControl';
-import {Form} from '@react-spectrum/s2/Form';
 import {ToastQueue} from '@react-spectrum/s2/Toast';
 import {style} from '@react-spectrum/s2/style' with {type: 'macro'};
 import {post, useApi, Collection} from '../api';
@@ -28,6 +27,7 @@ import {Prep, PrepOptions} from './PrepOptions';
 import {ErrorNote} from './Page';
 import {FieldInput} from '../pages/file/Details';
 import {NeedsAI} from './SetUpAI';
+import {EnterForm} from '../ui/EnterForm';
 
 /** Recordings to act on: some ids, a whole search (every match, not just a page) or a collection - those two
  * less any `except` (picked all, then a few left out). */
@@ -109,7 +109,7 @@ function ExportDialog({target, count}: {target: Target; count: number}) {
         <>
           <Heading slot="title">Export {plural(count, 'recording')}</Heading>
           <Content>
-            <Form onSubmit={e => e.preventDefault()}>
+            <EnterForm>
               <CheckboxGroup label="Transcripts as" value={formats} onChange={setFormats}>
                 {FORMATS.map(([id, label]) => <Checkbox key={id} value={id}>{label}</Checkbox>)}
               </CheckboxGroup>
@@ -119,7 +119,7 @@ function ExportDialog({target, count}: {target: Target; count: number}) {
                 <Radio value="wav">WAV</Radio>
               </RadioGroup>
               <TextField label="Name" value={title} onChange={setTitle} />
-            </Form>
+            </EnterForm>
             <BackgroundNote />
           </Content>
           <ButtonGroup>
@@ -177,7 +177,7 @@ function AddToCollectionDialog({target, count, onDone}: {target: Target; count: 
         <>
           <Heading slot="title">Add {plural(count, 'recording')} to a collection</Heading>
           <Content>
-            <Form onSubmit={e => e.preventDefault()}>
+            <EnterForm>
               {hasAny && (
                 <SegmentedControl aria-label="Which collection" selectedKey={mode} onSelectionChange={k => setMode(k as any)}>
                   <SegmentedControlItem id="existing">A collection you have</SegmentedControlItem>
@@ -194,7 +194,7 @@ function AddToCollectionDialog({target, count, onDone}: {target: Target; count: 
                   <TextArea label="What it's for (optional)" value={description} onChange={setDescription} />
                 </>
               )}
-            </Form>
+            </EnterForm>
             <ErrorNote error={error} />
           </Content>
           <ButtonGroup>
@@ -259,7 +259,7 @@ function EditDialog({target, count, onDone}: {target: Target; count: number; onD
         <>
           <Heading slot="title">Set a detail on {plural(count, 'recording')}</Heading>
           <Content>
-            <Form onSubmit={e => e.preventDefault()}>
+            <EnterForm>
               <Picker label="Detail" value={name} onChange={k => {
                 setName(String(k));
                 setValue(null);
@@ -267,7 +267,7 @@ function EditDialog({target, count, onDone}: {target: Target; count: number; onD
                 {all.map(x => <PickerItem key={x.name} id={x.name}>{x.label}</PickerItem>)}
               </Picker>
               <FieldInput f={f} value={value} onChange={setValue} label="Value (empty clears it)" />
-            </Form>
+            </EnterForm>
           </Content>
           <ButtonGroup>
             <Button variant="secondary" onPress={close}>Cancel</Button>
@@ -379,7 +379,7 @@ function ReprocessDialog({target, count, onDone}: {target: Target; count: number
         <>
           <Heading slot="title">Re-process {plural(count, 'recording')}</Heading>
           <Content>
-            <Form onSubmit={e => e.preventDefault()}>
+            <EnterForm>
               <CheckboxGroup label="Do" value={actions} onChange={setActions}>
                 {ACTIONS.map(([id, label, help]) => (
                   <Checkbox key={id} value={id}>
@@ -402,7 +402,7 @@ function ReprocessDialog({target, count, onDone}: {target: Target; count: number
               {actions.includes('transcribe') && (
                 <PrepOptions value={prep} onChange={setPrep} />
               )}
-            </Form>
+            </EnterForm>
             <BackgroundNote />
           </Content>
           <ButtonGroup>

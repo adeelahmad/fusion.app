@@ -1,7 +1,7 @@
-//! fusion-vision: Fusion's pictures (plan P10, P11; ADR-046). Reading the text on an image or a keyframe with
-//! [ocrs](https://github.com/robertknight/ocrs) (MIT/Apache-2.0, pure Rust on the rten runtime), so nothing is
-//! installed: its two models (text detection, line recognition; 12 MB together, ONNX) are downloaded on
-//! first use into `<home>/models/ocrs/`, pinned by size and SHA-256.
+//! fusion-vision: Fusion's pictures (plan P10, P11; ADR-046, ADR-229). Reading the text on an image or a keyframe with
+//! PaddleOCR's small models on [rten](https://github.com/robertknight/rten) (pure Rust) and
+//! [ocrs](https://github.com/robertknight/ocrs)'s layout analysis, so nothing is installed: the models (31 MB, ONNX)
+//! are downloaded on first use into `<home>/models/ocr/`, pinned by size and SHA-256.
 //!
 //! - [`models`]: the pinned files and their download;
 //! - [`ocr`]: the engine (loaded once a process) and [`ocr::Ocr::read_file`], the lines of text on a picture with their
@@ -12,6 +12,7 @@ pub mod apple;
 pub mod models;
 pub mod ocr;
 pub mod scripts;
+mod signs;
 
 use std::fmt;
 

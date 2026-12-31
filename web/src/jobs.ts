@@ -1,11 +1,15 @@
 // Long work (AI, exports, re-processing, transcription) runs as jobs on the API; their events stream over SSE.
 import {useCallback, useEffect, useRef, useState} from 'react';
 import {ToastQueue} from '@react-spectrum/s2/Toast';
-import {get, post, JobView} from './api';
+import {get, plainError, post, JobView} from './api';
 
 export interface JobEvent {
   type: string;
   [k: string]: any;
+}
+
+function inWords(job: JobView): JobView {
+  return job.error ? {...job, error: plainError(job.error)} : job;
 }
 
 /** Follow a job's events until it ends; resolves with the finished job (status, result, error). */
@@ -20,7 +24,7 @@ export function followJob(id: string, onEvent?: (ev: JobEvent) => void, signal?:
       done = true;
       es.close();
       try {
-        resolve(await get<JobView>(`/api/jobs/${encodeURIComponent(id)}`));
+        resolve(inWords(await get<JobView>(`/api/jobs/${encodeURIComponent(id)}`)));
       } catch (e) {
         reject(e);
       }
@@ -56,7 +60,7 @@ export function followJob(id: string, onEvent?: (ev: JobEvent) => void, signal?:
           let j = await get<JobView>(`/api/jobs/${encodeURIComponent(id)}`);
           if (j.status !== 'running') {
             done = true;
-            resolve(j);
+            resolve(inWords(j));
             return;
           }
         } catch (e) {
@@ -113,7 +117,7 @@ export function describe(ev: JobEvent): string {
       return 'Writing again from the start';
     case 'retry': {  // the whole action failed for now: Fusion tries it again by itself
       let mins = Math.max(1, Math.round(((ev.at || 0) * 1000 - Date.now()) / 60000));
-      return `Failed (${String(ev.error || '').slice(0, 90)}): trying again in about ${mins} min (${ev.attempt} of ${ev.of})`;
+      return `Failed (${plainError(ev.error).slice(0, 90)}): trying again in about ${mins} min (${ev.attempt} of ${ev.of})`;
     }
     case 'retrying':
       return `Trying again (${ev.attempt})`;

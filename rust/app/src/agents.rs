@@ -21,12 +21,16 @@ use axum::routing::{get, post};
 use fusion_agents::answer::{self, Act, Plan};
 use fusion_agents::gather::{self, Asked, Thing};
 use fusion_agents::kept::{self, Did, Kept, Time};
+use fusion_agents::one;
 use fusion_agents::settings::{self, Agent, first_line};
 use fusion_agents::words;
 use fusion_calendar::zone;
-use fusion_flow::step::{Class, Inputs, Role, Step, StepCtx, StepOutputs, StepSpec};
-use fusion_flow::{Flow, Port, PortType, RunId, RunOptions, Scope, StepError};
+use fusion_flow::step::{
+    Class, Inputs, Readiness, Role, Step, StepCtx, StepEnv, StepOutputs, StepSpec, Values,
+};
+use fusion_flow::{Flow, Port, PortType, ResourceView, RunId, RunOptions, Scope, StepError};
 use fusion_reads::api::Api;
+use fusion_steps::decide;
 use fusion_steps::files::FlowFiles;
 use serde_json::{Value, json};
 
@@ -328,6 +332,16 @@ async fn found(words: &str) -> Vec<(String, String)> {
         .collect()
 }
 
+/// How long what an agent looks at may be, for the AI it asks: what its prompt says around it left out.
+fn room(app: &fusion_steps::App, home: &Path, id: &str) -> Option<usize> {
+    let f = flow(home, id).ok()?;
+    let think = &f.nodes.iter().find(|n| n.step == "llm.prompt")?.params;
+    let around = think["prompt"].as_str().unwrap_or_default().chars().count()
+        + think["schema"].to_string().chars().count()
+        + 200;
+    Some(fusion_steps::llm::room(app, think)?.saturating_sub(around))
+}
+
 pub struct AgentLook {
     spec: StepSpec,
 }
@@ -357,7 +371,15 @@ impl Step for AgentLook {
         } else {
             found(&look.search).await
         };
+        let app = fusion_steps::app_of(ctx.env).cloned();
+        // (Fusion's own AI is asked about each thing by itself, so what it reads at once doesn't matter)
+        let singly = !look.stands() && one_at_a_time(&home, &flow).is_some();
         let got = work(move || {
+            // (more than its AI can read at once would stop it; what's left out comes the next time)
+            let most = app
+                .filter(|_| !singly)
+                .and_then(|app| room(&app, &home, &flow))
+                .map_or(most, |r| most.min(r.max(2000)));
             let k = kept::load(&home, &flow);
             let new = look.fresh(&api, &home, &k)?;
             if new.is_empty() && !look.stands() && !look.trying {
@@ -415,6 +437,276 @@ pub struct AgentPlan {
     spec: StepSpec,
 }
 
+/// The agent, when its AI is one of Fusion's own and it only looks at things that come in: it's asked about one at a
+/// time then (`fusion_agents::one`). None: its AI answers over everything at once, or it was changed on the canvas.
+fn one_at_a_time(home: &Path, id: &str) -> Option<Agent> {
+    let f = serde_json::to_value(flow(home, id).ok()?).ok()?;
+    let a = Agent::of(&f)?.ok()?;
+    if !a.singly() {
+        return None;
+    }
+    let cfg = added::api().cfg().ok()?;
+    let c = fusion_steps::llm::choose(&cfg, home, &json!({"endpoint": a.endpoint})).ok()?;
+    (c.provider == fusion_reads::llm::BUILTIN).then_some(a)
+}
+
+/// The most a few words take, in tokens.
+const FEW: i64 = 80;
+/// How sure the deciding model is of a letter that's what the job is about.
+const SURE: f64 = 0.47;
+
+/// Fusion's own models, asked one small thing at a time.
+struct OwnModels {
+    model: Arc<Mutex<fusion_steps::llm::Model>>,
+    cache: PathBuf,
+    stop: tokio_util::sync::CancellationToken,
+    rt: tokio::runtime::Handle,
+}
+
+fn few_words(
+    model: &Mutex<fusion_steps::llm::Model>,
+    said: &[(&str, String)],
+) -> Result<String, StepError> {
+    let messages: Vec<_> = said
+        .iter()
+        .map(|(who, what)| {
+            let what = fusion_ask::outside::neutral(what).into_owned();
+            fusion_steps::llm::message(who, what)
+        })
+        .collect();
+    let mut m = model.lock().unwrap_or_else(PoisonError::into_inner);
+    m.chat_up_to(&messages, FEW, "an agent").map(|r| r.0)
+}
+
+impl OwnModels {
+    /// How likely a letter is `this`, and each of the `others`.
+    fn likely(&self, letter: &str, this: &str, others: &[String]) -> Result<Vec<f64>, StepError> {
+        if self.stop.is_cancelled() {
+            return Err(StepError::cancelled());
+        }
+        let mut kinds = serde_json::Map::new();
+        let named = std::iter::once(this).chain(others.iter().map(String::as_str));
+        for k in std::iter::once("something else").chain(named) {
+            kinds.insert(k.to_string(), json!(""));
+        }
+        let wrong = |e: String| StepError::transient(e).with_kind("agent");
+        let q = decide::question_of(
+            "The job",
+            &json!({"type": "choice", "instructions": "What is this email about?", "criteria": kinds}),
+        )
+        .map_err(wrong)?;
+        let d = decide::decide(
+            &self.cache,
+            &decide::About::Text(letter.to_string()),
+            std::slice::from_ref(&q),
+            decide::By::Gliner,
+        )
+        .map_err(|e| wrong(e.0))?;
+        Ok(d.into_iter()
+            .next()
+            .map(|d| d.p.into_iter().skip(1).collect())
+            .unwrap_or_default())
+    }
+}
+
+impl one::Reader for OwnModels {
+    type Error = StepError;
+
+    fn ask(&mut self, said: &[(&'static str, String)]) -> Result<String, StepError> {
+        if self.stop.is_cancelled() {
+            return Err(StepError::cancelled());
+        }
+        few_words(&self.model, said)
+    }
+
+    fn is(&mut self, letter: &str, this: &str, others: &[String]) -> Result<bool, StepError> {
+        let p = self.likely(letter, this, &[])?;
+        if p.first().is_none_or(|p| *p < SURE) {
+            return Ok(false);
+        }
+        if others.is_empty() {
+            return Ok(true);
+        }
+        // (what the job says to skip only takes away: beside it, a letter that's right is a little less so)
+        let p = self.likely(letter, this, others)?;
+        let first = p.first().copied().unwrap_or(0.0);
+        Ok(p.iter().all(|x| *x <= first))
+    }
+
+    fn draft(&mut self, letter: i64) -> Result<one::Draft, StepError> {
+        let (model, stop) = (self.model.clone(), self.stop.clone());
+        // (why it stopped, as the engine takes it: whether to try again is in it)
+        let why: Arc<Mutex<Option<StepError>>> = Arc::default();
+        let kept = why.clone();
+        let few = move |how: String,
+                        over: String|
+              -> std::pin::Pin<
+            Box<dyn Future<Output = Result<String, Value>> + Send>,
+        > {
+            let (model, stop, kept) = (model.clone(), stop.clone(), kept.clone());
+            Box::pin(async move {
+                let said = if stop.is_cancelled() {
+                    Err(StepError::cancelled())
+                } else {
+                    few_words(&model, &[("system", how), ("user", over)])
+                };
+                said.map_err(|e| {
+                    let v = json!({"status": "failed", "message": e.message});
+                    *kept.lock().unwrap_or_else(PoisonError::into_inner) = Some(e);
+                    v
+                })
+            })
+        };
+        match self
+            .rt
+            .block_on(crate::mail_answer::for_agent(letter, &few))
+        {
+            Ok(None) => Ok(one::Draft::Nobody),
+            Ok(Some((text, false))) => Ok(one::Draft::Written(text)),
+            Ok(Some((hello, true))) => Ok(one::Draft::Open(hello)),
+            Err(v) => Err(why
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .take()
+                .unwrap_or_else(|| {
+                    StepError::transient(v["message"].as_str().unwrap_or("It stopped part way."))
+                        .with_kind("agent")
+                })),
+        }
+    }
+}
+
+/// "Ask a model" (`llm.prompt`), which asks for an agent one thing at a time when its AI is Fusion's own.
+struct Think {
+    inner: Arc<dyn Step>,
+}
+
+/// Counts up when what's asked one at a time changes, so an answer kept from before isn't taken.
+const ASKED: u32 = 1;
+
+#[async_trait::async_trait]
+impl Step for Think {
+    fn spec(&self) -> &StepSpec {
+        self.inner.spec()
+    }
+
+    fn fitted(&self, params: &Value) -> Option<Arc<dyn Step>> {
+        self.inner.fitted(params)
+    }
+
+    fn ready(&self, env: &StepEnv) -> Readiness {
+        self.inner.ready(env)
+    }
+
+    fn memory_mb(&self, params: &Value) -> Option<u64> {
+        self.inner.memory_mb(params)
+    }
+
+    fn lane(&self, params: &Value) -> String {
+        self.inner.lane(params)
+    }
+
+    fn memo_extra(
+        &self,
+        params: &Value,
+        resource: &ResourceView,
+        inputs: &Values,
+        env: &StepEnv,
+    ) -> Option<Value> {
+        let more = self.inner.memo_extra(params, resource, inputs, env);
+        if params["system"] == settings::SYSTEM {
+            return Some(json!({"model": more, "asked": ASKED}));
+        }
+        more
+    }
+
+    async fn run(&self, ctx: StepCtx<'_>, inputs: Inputs) -> Result<StepOutputs, StepError> {
+        if ctx.params["system"] == settings::SYSTEM {
+            // (nothing new: nothing to ask, and the nodes after it are left out)
+            if inputs.get("text").is_none_or(Value::is_null) {
+                return Ok(StepOutputs::default().value("json", Value::Null));
+            }
+            let (_, home) = host(&ctx)?;
+            let flow = flow_of(ctx.run)?;
+            if let Some(agent) = one_at_a_time(&home, &flow) {
+                return singly(&ctx, agent).await;
+            }
+        }
+        self.inner.run(ctx, inputs).await
+    }
+}
+
+/// What "Look at your things" put out in this run: the things it's about.
+fn looked_at(run: &RunId) -> Option<Value> {
+    let runner = fusion_flow::runner()?;
+    let of = fusion_flow::ItemFilter {
+        node: Some("look".into()),
+        ..Default::default()
+    };
+    let item = runner.items(run, &of, None, 1).ok()?.first()?.id;
+    let v = runner.item_values(run, item).ok()?;
+    Some(v["outputs"]["seen"].clone()).filter(Value::is_object)
+}
+
+/// An answer in the shape a model gives over everything, made one thing and one question at a time.
+async fn singly(ctx: &StepCtx<'_>, agent: Agent) -> Result<StepOutputs, StepError> {
+    let (api, home) = host(ctx)?;
+    let seen = looked_at(ctx.run).ok_or_else(|| {
+        StepError::permanent("What it looked at isn't kept with this run any more. Run it again.")
+            .with_kind("agent")
+    })?;
+    let app = fusion_steps::app_of(ctx.env)
+        .cloned()
+        .ok_or_else(|| StepError::permanent("an agent works in the app").with_kind("host"))?;
+    let (stop, rt) = (ctx.cancel.clone(), tokio::runtime::Handle::current());
+    let (things, _) = kept::shown(&seen);
+    tokio::task::spawn_blocking(move || {
+        let params = json!({"endpoint": agent.endpoint, "temperature": 0});
+        let model = fusion_steps::llm::Model::for_node(&app, &params)?;
+        let mut r = OwnModels {
+            model: Arc::new(Mutex::new(model)),
+            cache: decide::cache_of(&api),
+            stop,
+            rt,
+        };
+        let me = fusion_mail::settings::load(&home)
+            .accounts
+            .iter()
+            .find_map(|a| a.from_name.split_whitespace().next().map(str::to_string))
+            .unwrap_or_default();
+        let job = one::Job {
+            about: &agent.about,
+            may: &agent.may,
+            me: &me,
+            today: zone::today(zone::here()),
+        };
+        let mut words = |t: &Value| {
+            let kind = t["kind"].as_str().unwrap_or_default();
+            let said = api
+                .store()
+                .and_then(|st| gather::said(&st, &home, kind, t["id"].as_i64().unwrap_or(0)));
+            match said {
+                Ok(w) if !orders(&w) => w,
+                Ok(_) => String::new(),
+                Err(e) => {
+                    fusion_reads::logs::warning(&format!("agents: left out: {}", e.message));
+                    String::new()
+                }
+            }
+        };
+        let v = one::go(&job, &things, &mut words, &mut r)?;
+        let m = r.model.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut out = StepOutputs::default()
+            .value("text", json!(v.to_string()))
+            .value("model", m.about())
+            .value("json", v);
+        out.cost = m.cost();
+        Ok(out)
+    })
+    .await
+    .map_err(|e| StepError::crash(format!("the step's work stopped: {e}")))?
+}
+
 fn tell(home: &Path, flow: &str, run: &str, title: &str, body: &str) {
     let data = json!({"title": title, "body": body, "link": format!("/agents/{flow}"), "key": format!("agent:{run}")});
     fusion_reads::notify::post(home, "agent", &data.to_string());
@@ -433,8 +725,8 @@ impl Step for AgentPlan {
         let may = list(&ctx.params["may"]);
         let asks = ctx.params["asks"] == json!(true);
         let trying = ctx.params["try"] == json!(true);
-        let answer = inputs.get("answer").cloned().unwrap_or(Value::Null);
         let seen = inputs.get("seen").cloned().unwrap_or(Value::Null);
+        let answer = inputs.get("answer").cloned().unwrap_or(Value::Null);
         let (plan, words) = work(move || {
             let (things, keys) = kept::shown(&seen);
             let held: Vec<String> = seen["held"]
@@ -758,6 +1050,10 @@ impl Step for AgentDo {
 
 /// The nodes, for the app's catalogue.
 pub fn steps() -> Vec<Arc<dyn Step>> {
+    let think = fusion_steps::llm::steps()
+        .into_iter()
+        .find(|s| s.spec().kind == "llm.prompt")
+        .map(|inner| Arc::new(Think { inner }) as Arc<dyn Step>);
     let names = |all: &[(&str, &str, &str)]| -> Value {
         all.iter()
             .map(|(id, name, _)| ((*id).to_string(), json!(name)))
@@ -769,7 +1065,7 @@ pub fn steps() -> Vec<Arc<dyn Step>> {
     };
     let tries = json!({"type": "boolean", "default": false, "title": "Try it out",
                        "description": "Nothing is done and nothing is remembered; its page says what it would have done"});
-    vec![
+    let mut all: Vec<Arc<dyn Step>> = vec![
         Arc::new(AgentLook {
             spec: StepSpec::new("agent.look", 1, Class::Io)
                 .title("Look at your things")
@@ -835,7 +1131,9 @@ pub fn steps() -> Vec<Arc<dyn Step>> {
                 }}))
                 .memo(false),
         }),
-    ]
+    ];
+    all.extend(think);
+    all
 }
 
 // ------------------------------------------------------------------------------------------- the routes
@@ -920,14 +1218,36 @@ fn runs() -> Vec<fusion_flow::RunInfo> {
         .unwrap_or_default()
 }
 
+/// Whether a run failed, or a node of it did: the rest of it is done then, and nothing came of it.
+fn went_wrong(r: &fusion_flow::RunInfo) -> bool {
+    r.state == "failed"
+        || r.finished.is_some()
+            && r.counts.as_object().is_some_and(|nodes| {
+                nodes
+                    .values()
+                    .any(|n| n["failed"].as_i64().is_some_and(|n| n > 0))
+            })
+}
+
+/// What the node that failed said.
+fn why(r: &fusion_flow::RunInfo) -> Option<String> {
+    let of = fusion_flow::ItemFilter {
+        states: vec![fusion_flow::ItemState::Failed],
+        ..Default::default()
+    };
+    let run = fusion_flow::RunId(r.id.clone());
+    let items = fusion_flow::runner()?.items(&run, &of, None, 1).ok()?;
+    items.into_iter().next()?.error
+}
+
 /// How it stands: `off`, `on`, `working`, `waiting` (for a yes) or `stuck`.
 fn standing(f: &Flow, runs: &[fusion_flow::RunInfo], waits: Option<i64>) -> (String, Value) {
     let mut own = runs.iter().filter(|r| r.flow == f.id);
     let last = own.next();
     let going = last.is_some_and(|r| r.finished.is_none());
-    let error = last
-        .filter(|r| r.state == "failed")
-        .map(|r| json!({"run": r.id, "at": r.finished, "error": r.error}));
+    let error = last.filter(|r| went_wrong(r)).map(
+        |r| json!({"run": r.id, "at": r.finished, "error": r.error.clone().or_else(|| why(r))}),
+    );
     let state = if waits.is_some() {
         "waiting"
     } else if going {
@@ -982,6 +1302,11 @@ fn agent_json(home: &Path, f: &Flow, runs: &[fusion_flow::RunInfo], whole: bool)
         v["note"] = json!(k.note);
         let endpoint = v["agent"]["endpoint"].as_str().unwrap_or("").to_string();
         v["no_ai"] = json!(no_ai(home, &endpoint));
+        // (its job needs the larger one, and it asks the small one)
+        let whole = Agent::of(&serde_json::to_value(f).unwrap_or_default())
+            .and_then(Result::ok)
+            .is_some_and(|a| a.endpoint.is_empty() && !a.singly());
+        v["better"] = if whole { ais(home).1 } else { Value::Null };
     }
     Some(v)
 }
@@ -992,10 +1317,32 @@ fn kinds() -> Value {
             .map(|(id, name, about)| json!({"id": id, "name": name, "about": about}))
             .collect()
     };
-    json!({"looks": rows(&settings::LOOKS), "may": rows(&settings::POWERS), "brings": settings::BRINGS})
+    json!({"looks": rows(&settings::LOOKS), "may": rows(&settings::POWERS), "brings": settings::BRINGS,
+           "singly": settings::SINGLY})
 }
 
-/// `GET /api/agents`: `{agents, starters, looks, may, brings, no_ai}`.
+/// The AIs of Fusion's own an agent can be given beside the one in Settings, and which of them to take when that one
+/// is the small one and the job is read as a whole: it mixes things up then.
+fn ais(home: &Path) -> (Value, Value) {
+    let own: Vec<Value> = crate::mine::own_models()
+        .into_iter()
+        .map(|(id, title, _)| json!({"id": id, "label": title}))
+        .collect();
+    let small = added::api()
+        .cfg()
+        .ok()
+        .and_then(|cfg| fusion_steps::llm::choose(&cfg, home, &json!({})).ok())
+        .is_some_and(|c| {
+            c.provider == fusion_reads::llm::BUILTIN
+                && ["", fusion_reads::llm::BUILTIN_MODEL].contains(&c.model.as_str())
+        });
+    let better = crate::ask_model::larger()
+        .filter(|_| small)
+        .map(|(id, _, _)| id);
+    (json!(own), json!(better))
+}
+
+/// `GET /api/agents`: `{agents, starters, looks, may, brings, no_ai, ais, better}`.
 async fn all(State(s): State<AskState>, m: Method, h: HeaderMap) -> Response {
     if let Err(r) = s.guard.check(&m, &h) {
         return r.into_response();
@@ -1015,6 +1362,7 @@ async fn all(State(s): State<AskState>, m: Method, h: HeaderMap) -> Response {
             .map(|(id, about, a)| json!({"id": id, "about": about, "agent": a}))
             .collect();
         v["no_ai"] = json!(no_ai(&home, ""));
+        (v["ais"], v["better"]) = ais(&home);
         v["areas"] = json!(areas(&added::api(), &home));
         Ok(v)
     })
@@ -1081,7 +1429,14 @@ async fn create(
     aside(move || {
         let home = home();
         let a = match body["text"].as_str().filter(|_| body["about"].is_null()) {
-            Some(t) => words::read(t).checked()?,
+            // (nobody looks this one over first: with the AI that does it well, where there's one)
+            Some(t) => {
+                let mut a = words::read(t).checked()?;
+                if !a.singly() {
+                    a.endpoint = ais(&home).1.as_str().unwrap_or_default().to_string();
+                }
+                a
+            }
             None => asked(&body)?,
         };
         let files = FlowFiles::for_home(&home);

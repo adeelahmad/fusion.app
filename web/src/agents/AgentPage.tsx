@@ -78,7 +78,7 @@ export default function AgentPage({id}: {id: string}) {
   if (change && a.agent && kinds.data) {
     return (
       <PlacePage title={a.title} lead="Change what it’s told.">
-        <AgentForm agent={a.agent} kinds={kinds.data} busy={busy} onCancel={() => setChange(false)} onSave={async (v, tryIt) => {
+        <AgentForm agent={a.agent} made kinds={kinds.data} busy={busy} onCancel={() => setChange(false)} onSave={async (v, tryIt) => {
           setBusy(true);
           try {
             await saved(v, id, tryIt);
@@ -108,6 +108,13 @@ export default function AgentPage({id}: {id: string}) {
           <Act icon="close" onPress={() => setAsk(true)}>Delete</Act>
         </div>
         {!!a.no_ai && <NoAi why={a.no_ai} />}
+        {!!a.better && !a.no_ai && a.agent && (
+          <div className="fu-agentnote" role="status"><p><b>This job needs the larger AI.</b> It’s read as a whole, and the small one mixes things up then. The larger one is free and downloads once.</p>
+            <Act icon="bolt" onPress={() => void saved({...a!.agent!, endpoint: a!.better!}, id, false).then(() => {
+              told('It asks the larger AI from now on.');
+              reload();
+            }, oops)}>Use the larger one</Act></div>
+        )}
         {a.changed && <div className="fu-agentnote"><p>{a.changed}</p></div>}
         <div role="status">{a.state === 'working' && <p>{stateOf(a)} It’s reading what came in. This can take a few minutes on this computer.</p>}
           {a.state === 'waiting' && a.waits && <p>{stateOf(a)} <a href={a.waits} onClick={e => go(e, a!.waits!)}>See what it wants to do</a></p>}

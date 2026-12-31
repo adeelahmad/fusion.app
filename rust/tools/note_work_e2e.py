@@ -60,10 +60,12 @@ class Writer(FakeLLM):
     def reply(self, body):
         text = "\n".join(_content(m) for m in body.get("messages", []) if m.get("role") == "system")
         said = _content(body["messages"][-1])
-        if "about half as long" in text:
+        if "in about half the words" in text:
             return {"content": "The lake house needs **work**."}
         if "translate a text to French" in text:
             return {"content": "La maison du lac."}
+        if "Who comes?" in text + said:
+            return {"content": "The hedge is taller than the fence. Ben Foo comes on Friday."}
         if "What they ask" in text:
             return {"content": "| Room | Job |\n| --- | --- |\n| Kitchen | New tap |\n"}
         if "go on writing" in text:
@@ -127,6 +129,17 @@ def writing(page, app, site, shot):
     page.get_by_role("button", name="Replace").click(timeout=20000)
     t = holds(app, house, "| Kitchen", lacks=("Clean it in April",))
     check("| Kitchen" in t, "asked in your own words, the answer comes as a table")
+    line(page, "The hedge is taller")
+    page.locator(".fu-askai").click()
+    page.get_by_label("What should be done with it?").fill("Who comes?")
+    page.keyboard.press("Enter")
+    page.locator(".fu-notin").wait_for(timeout=20000)
+    t = page.locator(".fu-notin").inner_text()
+    check("Ben Foo comes on Friday." in t and "taller than the fence" not in t, "what isn't in the note is named before it's put in")
+    shot("3b-not-in-the-note")
+    page.get_by_role("button", name="Put it under").click()
+    t = holds(app, house, "Ben Foo comes on Friday. *(the AI’s)*")
+    check("Ben Foo comes on Friday. *(the AI’s)*" in t, "and marked as the AI's once it is")
     page.wait_for_timeout(500)
 
     # contents, and full width

@@ -12,7 +12,7 @@ import {Text} from '@react-spectrum/s2/Text';
 import {ToastQueue} from '@react-spectrum/s2/Toast';
 import {style} from '@react-spectrum/s2/style' with {type: 'macro'};
 import Clock from '@react-spectrum/s2/icons/Clock';
-import {post, useApi} from '../api';
+import {plainError, post, useApi} from '../api';
 import {ago} from '../format';
 import {useEvents} from '../events';
 import {JOBS_CHANGED, JOBS_OPEN, NOT_BACKGROUND} from '../jobs';
@@ -65,7 +65,7 @@ export function useJobs() {
 function JobItem({j, reload}: {j: JobRow; reload: () => void}) {
   let [tone, label] = j.retry ? ['warn', `Trying again ${inMinutes(j.retry.at)} (${j.retry.attempt} of ${j.retry.of})`]
     : j.status === 'running' ? ['info', 'Working'] : j.status === 'done' ? ['good', 'Done'] : j.status === 'failed' ? ['bad', 'Failed'] : ['grey', 'Stopped'];
-  let why = j.retry ? j.retry.error : j.status === 'failed' ? j.error : '';
+  let why = plainError(j.retry ? j.retry.error : j.status === 'failed' ? j.error : '');
   let again = async () => {
     try {
       await post(`/api/jobs/${j.id}/retry`);

@@ -1399,7 +1399,8 @@ pub fn all_of(st: &Store, a: &Asked) -> Result<Vec<i64>> {
     Ok(db::all(
         st,
         &format!(
-            "SELECT i.id FROM mail_inbox i WHERE {} ORDER BY i.id LIMIT ?",
+            "SELECT id FROM (SELECT i.id AS id, COALESCE(i.dated, i.at) AS t FROM mail_inbox i WHERE {} \
+             ORDER BY t DESC, i.id DESC LIMIT ?) ORDER BY t, id",
             c.sql.join(" AND ")
         ),
         &args,

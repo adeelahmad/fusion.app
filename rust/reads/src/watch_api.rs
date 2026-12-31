@@ -182,17 +182,7 @@ fn remote_folder(api: &Api, req: &Request) -> Result<Reply> {
             e
         }
     })?;
-    let exts: Vec<String> = match cfg.get("extensions") {
-        Py::List(l) | Py::Tuple(l) => l
-            .iter()
-            .map(|e| {
-                pycompat::lower(&e.to_str())
-                    .trim_start_matches('.')
-                    .to_string()
-            })
-            .collect(),
-        _ => Vec::new(),
-    };
+    let exts: Vec<String> = crate::sources::recordings(&cfg);
     let g = |r: &Py, k: &str| crate::py::get_or_none(r, k).clone();
     let files: Vec<&Py> = rows.iter().filter(|r| !g(r, "dir").truthy()).collect();
     let media: Vec<&Py> = files

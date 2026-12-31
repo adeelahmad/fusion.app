@@ -129,13 +129,30 @@ pub fn pdf_string(b: &[u8]) -> String {
     }
 }
 
+/// What programs write where nobody gave a title or an author: a list of files called "(anonymous)" says nothing.
+pub(crate) fn said_nothing(text: &str) -> bool {
+    let t = text.to_lowercase();
+    let t = t.trim_matches(['(', ')', '[', ']', ' ', '.']);
+    [
+        "anonymous",
+        "untitled",
+        "unspecified",
+        "unknown",
+        "no title",
+        "none",
+        "null",
+        "title",
+    ]
+    .contains(&t)
+}
+
 fn meta_of(pdf: &Pdf) -> Meta {
     let md = pdf.metadata();
     let s = |v: &Option<Box<[u8]>>| {
         v.as_deref()
             .map(pdf_string)
             .map(|t| t.trim_matches(char::from(0)).trim().to_string())
-            .filter(|t| !t.is_empty())
+            .filter(|t| !t.is_empty() && !said_nothing(t))
     };
     let when = |d: &Option<hayro::hayro_syntax::object::DateTime>| {
         d.as_ref().map(|d| {
@@ -152,7 +169,13 @@ fn meta_of(pdf: &Pdf) -> Meta {
         })
     };
     let mut m = Meta {
-        title: s(&md.title),
+        title: s(&md.title)
+            // (Word's printer: "Microsoft Word - Lease.docx")
+            .map(|t| {
+                t.strip_prefix("Microsoft Word - ")
+                    .map_or(t.clone(), str::to_string)
+            })
+            .filter(|t| !nothing(t)),
         author: s(&md.author),
         subject: s(&md.subject),
         keywords: s(&md.keywords)
@@ -273,4 +296,22 @@ impl Pages {
         RgbImage::from_raw(pw, ph, rgb)
             .ok_or_else(|| ReadError::broken(format!("page {n} didn't draw")))
     }
+}
+
+/// A title some program put there because nobody gave one.
+fn nothing(t: &str) -> bool {
+    let t = t.trim().to_lowercase();
+    [
+        "",
+        "untitled",
+        "(anonymous)",
+        "anonymous",
+        "unknown",
+        "document",
+        "document1",
+        "microsoft word",
+        "microsoft word - document1",
+        "title",
+    ]
+    .contains(&t.as_str())
 }

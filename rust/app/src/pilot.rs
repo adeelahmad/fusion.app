@@ -116,7 +116,7 @@ struct Line {
 struct Job {
     id: u64,
     task: String,
-    /// getting ready | working | asking | done | stuck | refused | stopped
+    /// getting ready | working | asking | done | unsure | stuck | refused | stopped
     state: &'static str,
     app: String,
     lines: Vec<Line>,
@@ -171,7 +171,9 @@ impl Person for Asker {
                 j.app = app;
                 j.state = "working";
             }
-            Event::Doing { said, .. } => j.lines.push(Line { said, failed: None }),
+            Event::Doing { said, .. } | Event::Reading { said } => {
+                j.lines.push(Line { said, failed: None })
+            }
             Event::Failed { why, .. } => {
                 if let Some(l) = j.lines.last_mut() {
                     l.failed = Some(why);
@@ -365,6 +367,14 @@ fn start(api: &Arc<Api>, task: &str, mcp: bool) -> std::result::Result<u64, Stri
             change(id, |j| {
                 (j.state, j.says) = match end {
                     End::Done { answer } => ("done", answer),
+                    End::Unsure { answer, why } => (
+                        "unsure",
+                        if answer.is_empty() {
+                            why
+                        } else {
+                            format!("{answer} ({why})")
+                        },
+                    ),
                     End::Stuck { why } => ("stuck", why),
                     End::Refused { step } => ("refused", format!("You said no to: {step}.")),
                     End::Stopped => ("stopped", String::new()),

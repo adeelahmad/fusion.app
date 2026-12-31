@@ -163,6 +163,8 @@ fn waiting(db: &Db, want: &Want) -> Result<Vec<Row>> {
                 later: *at(r, "later") != Py::None,
             }
         })
+        // ("Mother" and "Party" are in the graph for what's said of them: there's no name to say yes or no to)
+        .filter(|r| !fusion_reads::lines::is_plain_word(&r.name))
         .collect())
 }
 

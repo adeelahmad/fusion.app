@@ -57,6 +57,13 @@ struct Place {
     to: usize,
 }
 
+/// In SQL: somebody said it. *Gunshot* and [music] are a model's own notes about a sound.
+pub fn spoken(col: &str) -> String {
+    format!(
+        "(substr(trim({col}), 1, 1) NOT IN ('*', '[', '(', '♪') AND substr(trim({col}), -1) NOT IN ('*', ']', ')', '♪'))"
+    )
+}
+
 struct Group {
     /// The first of its doubts: the question's number.
     id: i64,
@@ -68,11 +75,12 @@ struct Group {
 
 /// The words that wait, the most doubted first.
 fn waiting(db: &Db, only: Option<i64>) -> Result<Vec<Group>> {
-    let this = only.map_or(String::new(), |m| format!(" WHERE media_id = {m}"));
+    let this = only.map_or(String::new(), |m| format!(" AND media_id = {m}"));
     let rows = db.dicts(
         &format!(
             "SELECT MIN(id) AS id, lower(trim(word, ?)) AS w, COUNT(*) AS n, COUNT(DISTINCT media_id) AS files \
-             FROM unsure_words{this} GROUP BY w"
+             FROM unsure_words WHERE {}{this} GROUP BY w",
+            spoken("word")
         ),
         &[t(AROUND)],
     )?;

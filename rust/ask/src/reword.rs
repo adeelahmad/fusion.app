@@ -105,7 +105,7 @@ impl Ask {
         .await
         .map_err(|_| "The model took more than 2 minutes, so it was stopped.".to_string())?
         .map_err(|e| {
-            if e.message.contains("model_loading") {
+            if e.starting {
                 "Fusion's own model is getting ready. The first time it downloads 1.1 GB, once. Try again in a few minutes.".to_string()
             } else if e.over_budget.is_some() {
                 e.message

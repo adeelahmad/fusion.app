@@ -459,6 +459,28 @@ impl rustls::client::danger::ServerCertVerifier for Pinned {
     }
 }
 
+/// What's wrong with a server's certificate, in words, when that's why a connection failed.
+fn vouched(e: &std::io::Error) -> Option<&'static str> {
+    use rustls::CertificateError as C;
+    let rustls::Error::InvalidCertificate(why) = e.get_ref()?.downcast_ref::<rustls::Error>()?
+    else {
+        return None;
+    };
+    Some(match why {
+        C::UnknownIssuer => {
+            "isn't one this computer trusts. If the server is your own, give its certificate file under \
+             \"Server and password\". If it isn't, don't go on: somebody may be in between."
+        }
+        C::Expired | C::ExpiredContext { .. } => {
+            "has run out. Whoever runs the server has to renew it."
+        }
+        C::NotValidForName | C::NotValidForNameContext { .. } => {
+            "is for another name. Check the server's name."
+        }
+        _ => return None,
+    })
+}
+
 /// Complete the handshake up front so certificate problems surface as connection errors.
 fn handshake(
     tcp: TcpStream,
@@ -472,7 +494,10 @@ fn handshake(
     while tls.conn.is_handshaking() {
         tls.conn
             .complete_io(&mut tls.sock)
-            .with_context(|| format!("TLS handshake with {host}"))?;
+            .map_err(|e| match vouched(&e) {
+                Some(why) => anyhow!("{host}'s certificate {why}"),
+                None => anyhow::Error::new(e).context(format!("TLS handshake with {host}")),
+            })?;
     }
     Ok(tls)
 }

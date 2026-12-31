@@ -4,7 +4,7 @@ Fusion learns from your corrections. Open **Teach › Models in use**. There is 
 
 | Loop | Your corrections | What it trains | Scored on |
 |---|---|---|---|
-| **Faces**, **Voices**, **Pictures** | Answers on [Same or not?](same-or-not.md) | A small adapter, on this computer, in seconds | Pairs AUC |
+| **Faces**, **Voices**, **Pictures** | Answers on [Same or not?](same-or-not.md). For faces and voices, also what you say about people on [To review](to-review.md) and in the [games](games.md): only the clip you were shown, never the ones settled with it | A small adapter, on this computer, in seconds | Pairs AUC |
 | **Search by meaning** | "Similar?" answers on Same or not? › Passages, and your similarity sets | An embedding adapter, on this computer | Pairs AUC |
 | **Reranking** | Picks on **Which passage answers?** | An embedding adapter, on this computer, from your picks and passage answers | How often your picked passage comes first |
 | **Speech model** | Lines you corrected or picked for the speech dataset | A Whisper LoRA, in Fusion's VM (or a node's, or a compute plugin's) | Word accuracy (1 − WER) on recordings it never saw |

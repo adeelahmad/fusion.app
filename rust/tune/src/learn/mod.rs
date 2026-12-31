@@ -633,6 +633,7 @@ fn put(st: &Store, r: &Run) -> Result<i64> {
 
 /// The owner's answers for a kind (skips left out) and, of them, those given after `since` (a time).
 pub fn corrections(st: &Store, kind: Kind, since: Option<f64>) -> Result<(i64, i64)> {
+    same::take_in(st, kind)?;
     if !schema::here(st)? || !same::has_table(st, "same_labels")? {
         return Ok((0, 0));
     }
@@ -855,7 +856,8 @@ pub fn turn(
         _ if opts.again || last.is_none() => 0,
         _ => 1,
     };
-    if total == 0 && !by_itself {
+    let practises = matches!(why, Why::Manual) && teacher::of(lp).is_some_and(|t| t.practises());
+    if total == 0 && !by_itself && !practises {
         return end(
             st,
             r,
@@ -880,6 +882,7 @@ pub fn turn(
         }
         r.version = match freeze(st, t.dataset()) {
             Ok(v) => v,
+            Err(_) if total == 0 && practises => None,
             Err(e) => return end(st, r, "failed", format!("the dataset: {}", e.message)),
         };
         r.dataset = Some(t.dataset().to_string());

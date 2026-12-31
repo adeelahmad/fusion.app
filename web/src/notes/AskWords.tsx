@@ -11,7 +11,7 @@ import {ToastQueue} from '@react-spectrum/s2/Toast';
 import {keep, kept} from '../kept';
 import type {Asking} from './asks';
 import {failed} from './model';
-import {ByModel, useWriting, WrittenOut} from './WriteWith';
+import {ByModel, NotInNote, useWriting, WrittenOut} from './WriteWith';
 
 /** What's asked, by its job's name in the API; `under`: what it writes goes after your words, not in their place. */
 const ASKS: [string, string, 'under'?][] = [
@@ -66,7 +66,7 @@ function Answer({asking, ask, back}: {asking: Asking; ask: Ask; back?: () => voi
   let w = useWriting({job: ask.job, text: asking.text, ...ask.more});
   let put = async (how: 'over' | 'under', close: () => void) => {
     try {
-      if (await (how === 'over' ? asking.over! : asking.under)(w.out.text)) {
+      if (await (how === 'over' ? asking.over! : asking.under)(w.out.marked || w.out.text)) {
         close();
       } else {
         ToastQueue.negative('Those words changed meanwhile. Copy this and paste it where you want it.', {timeout: 6000});
@@ -83,7 +83,8 @@ function Answer({asking, ask, back}: {asking: Asking; ask: Ask; back?: () => voi
           <Heading slot="title">{ask.name}</Heading>
           <Content>
             <WrittenOut w={w} />
-            <ByModel w={w} proof={ask.job === 'proofread'} />
+            <NotInNote w={w} />
+            <ByModel w={w} proof={ask.job === 'proofread'} found={ask.job === 'todos'} />
           </Content>
           <ButtonGroup>
             {back ? <Button variant="secondary" onPress={back}>Back</Button> : <Button variant="secondary" onPress={close}>Close</Button>}

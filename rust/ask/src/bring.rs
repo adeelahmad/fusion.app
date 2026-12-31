@@ -133,6 +133,51 @@ struct Here {
     batch: String,
 }
 
+/// What was said, a line each and who said it, however it was spaced: whose chat it is when a file says nothing else.
+fn words<'a>(said: impl Iterator<Item = (&'a str, &'a str)>) -> Vec<(String, String)> {
+    said.map(|(who, t)| {
+        (
+            who.to_string(),
+            t.split_whitespace().collect::<Vec<_>>().join(" "),
+        )
+    })
+    .filter(|(_, t)| !t.is_empty())
+    .collect()
+}
+
+/// The chats here by the first thing said in them.
+type ByWords = HashMap<String, Vec<i64>>;
+
+/// Whether a chat here says all of this one, word for word.
+fn said_here(cat: &Recordings, c: &Chat, by: &mut Option<ByWords>) -> Result<bool, String> {
+    let theirs = words(
+        c.messages
+            .iter()
+            .map(|m| (m.role.as_str(), m.text.as_str())),
+    );
+    let Some((_, first)) = theirs.first() else {
+        return Ok(false);
+    };
+    if by.is_none() {
+        let mut all = ByWords::new();
+        for h in cat.chat_heads(&Which::default())? {
+            let t = cat.first_words(h.id)?;
+            for (_, t) in words(std::iter::once(("", t.as_str()))) {
+                all.entry(t).or_default().push(h.id);
+            }
+        }
+        *by = Some(all);
+    }
+    for id in by.iter().filter_map(|b| b.get(first)).flatten() {
+        let had = cat.chat_history(*id)?;
+        // (it may have gone on here since)
+        if words(had.iter().map(|(w, t)| (w.as_str(), t.as_str()))).starts_with(&theirs) {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
 /// A picture's ending, from how it starts: exports leave it out.
 fn ending(head: &[u8]) -> Option<&'static str> {
     Some(match head {
@@ -320,10 +365,18 @@ impl Ask {
             ..Brought::default()
         };
         let mut failed: Option<String> = None;
+        let mut by_words = None;
         let mut n = 0;
         let mut one = |c: Chat, at: (u64, u64)| {
             n += 1;
-            if let Err(e) = self.bring_one(&cat, c, &mut here, &own, &mut beside, &mut out) {
+            if let Err(e) = self.bring_one(
+                &cat,
+                c,
+                &mut here,
+                (&own, &mut by_words),
+                &mut beside,
+                &mut out,
+            ) {
                 failed = Some(e);
                 return false;
             }
@@ -362,7 +415,7 @@ impl Ask {
         cat: &Recordings,
         c: Chat,
         here: &mut HashMap<(String, String), Here>,
-        own: &HashMap<i64, Vec<i64>>,
+        (own, by_words): (&HashMap<i64, Vec<i64>>, &mut Option<ByWords>),
         beside: &mut Files,
         out: &mut Brought,
     ) -> Result<(), String> {
@@ -386,6 +439,10 @@ impl Ask {
                     return Ok(());
                 }
             }
+        } else if c.app == App::Other && c.created <= 0.0 && said_here(cat, &c, by_words)? {
+            // (JSON Lines and ShareGPT are only what was said, as training wants it: no date, nor whose it is)
+            out.same += 1;
+            return Ok(());
         }
         let (chat, title, starred, batch) = match had {
             Some(h) => (

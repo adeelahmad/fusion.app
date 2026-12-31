@@ -79,6 +79,10 @@ jobs:
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5
         with:
+          # a name for each attempt: a re-run that finds two of the same name refuses to deploy
+          name: github-pages-${{ github.run_attempt }}
           path: _site
       - id: deployment
         uses: actions/deploy-pages@v5
+        with:
+          artifact_name: github-pages-${{ github.run_attempt }}

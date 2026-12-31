@@ -249,6 +249,10 @@ fn repeats(l: &mut Line, day: &mut Option<Weekday>) -> &'static str {
             _ => continue,
         };
         l.take(i, n);
+        // the 3rd of every month
+        if kind == "monthly" && i > 1 && nth(l.at(i - 2)).is_some() {
+            l.lead(i, &["of"]);
+        }
         return kind;
     }
     ""
@@ -321,6 +325,53 @@ fn day(l: &Line, i: usize, today: NaiveDate) -> Option<(NaiveDate, usize)> {
     None
 }
 
+/// The days a line says, in its order, each as its first and its last: "tomorrow" is one day, "this week" goes on to
+/// Sunday.
+pub fn days(line: &str, today: NaiveDate) -> Vec<(NaiveDate, NaiveDate)> {
+    let words: Vec<&str> = line.split_whitespace().collect();
+    let l = Line {
+        used: vec![false; words.len()],
+        low: words
+            .iter()
+            .map(|w| {
+                let w = w
+                    .trim_matches(|c: char| !c.is_alphanumeric())
+                    .to_lowercase();
+                let whose = w.strip_suffix("'s").or_else(|| w.strip_suffix("’s"));
+                whose.map_or(w.clone(), str::to_string)
+            })
+            .collect(),
+        words,
+    };
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < l.len() {
+        let (a, b) = (l.at(i), l.at(i + 1));
+        let found = match (a, b) {
+            ("this", "week") => Some(((today, coming(today, Weekday::Sun)), 2)),
+            ("next", "week") => {
+                let from = coming(today + Days::new(1), Weekday::Mon);
+                Some(((from, from + Days::new(6)), 2))
+            }
+            ("this" | "the", "weekend") => {
+                let sun = coming(today, Weekday::Sun);
+                Some(((coming(today, Weekday::Sat).min(sun), sun), 2))
+            }
+            // ("in 2 days" is one; "in May" says a month, and "a sun" is no Sunday)
+            _ if a.len() < 4 && weekday(a).is_some() => None,
+            _ => day(&l, i, today).map(|(d, n)| ((d, d), n)),
+        };
+        match found {
+            Some((d, n)) => {
+                out.push(d);
+                i += n;
+            }
+            None => i += 1,
+        }
+    }
+    out
+}
+
 /// "for 2 hours", "for 1.5 hours", "for 45 min": minutes.
 fn long(l: &Line, i: usize) -> Option<(i64, usize)> {
     if l.at(i) != "for" {
@@ -353,16 +404,35 @@ fn long(l: &Line, i: usize) -> Option<(i64, usize)> {
 }
 
 fn times(l: &mut Line) -> Option<(NaiveTime, Option<NaiveTime>)> {
+    // ("dinner at 7" is in the evening, "breakfast at 6" in the morning)
+    let says = |all: &[&str]| l.low.iter().any(|w| all.contains(&w.as_str()));
+    let part = if says(&["breakfast", "morning"]) {
+        'a'
+    } else if says(&[
+        "dinner", "supper", "drinks", "party", "evening", "tonight", "pub", "cinema", "theatre",
+        "concert", "gig",
+    ]) {
+        'p'
+    } else {
+        '?'
+    };
+    let figure = l.low.iter().any(|w| {
+        clock(w).is_some_and(|c| c.sure(w)) && w.starts_with(|c: char| c.is_ascii_digit())
+    });
     for i in 0..l.len() {
         let w = l.at(i).to_string();
         if w.is_empty() {
             continue;
         }
         let led = i > 0 && matches!(l.at(i - 1), "at" | "from" | "@");
-        // 1-2pm, 9:00–10:30
+        // (midnight mass 23:30: the figures say when)
+        if figure && !led && matches!(w.as_str(), "noon" | "midday" | "midnight") {
+            continue;
+        }
+        // 1-2pm, 9:00–10:30, 10-11.30
         if let Some((a, b)) = w.split_once(['-', '–'])
             && let (Some(x), Some(y)) = (clock(a), clock(b))
-            && (led || x.sure(a) || y.sure(b))
+            && (led || x.sure(a) || y.sure(b) || y.m > 0 && x.h < y.h)
         {
             l.take(i, 1);
             l.lead(i, &["at", "from", "@"]);
@@ -406,8 +476,377 @@ fn times(l: &mut Line) -> Option<(NaiveTime, Option<NaiveTime>)> {
         l.lead(i, &["at", "from", "@"]);
         return match y {
             Some(y) => pair(x, y).map(|(a, b)| (a, Some(b))),
-            None => Some((x.time()?, None)),
+            None => {
+                let mut x = x;
+                // 7 in the evening
+                let mut half = part;
+                if l.at(i + n) == "in" && l.at(i + n + 1) == "the" {
+                    half = match l.at(i + n + 2) {
+                        "morning" => 'a',
+                        "afternoon" | "evening" => 'p',
+                        _ => '?',
+                    };
+                    if half != '?' {
+                        l.take(i + n, 3);
+                    }
+                }
+                if x.half == '?' && (1..=11).contains(&x.h) && half != '?' {
+                    x.half = half;
+                }
+                Some((x.time()?, None))
+            }
         };
+    }
+    None
+}
+
+/// The hour in words or a number: "three", "3".
+fn hour(w: &str) -> Option<i64> {
+    match w {
+        "eleven" => Some(11),
+        "twelve" => Some(12),
+        "a" | "an" => None,
+        _ => count(w).filter(|n| (1..=12).contains(n)),
+    }
+}
+
+/// Which day of the month a weekday is: "first", "2nd", "last".
+fn which(w: &str) -> Option<i32> {
+    Some(match w {
+        "first" | "1st" => 1,
+        "second" | "2nd" => 2,
+        "third" | "3rd" => 3,
+        "fourth" | "4th" => 4,
+        "last" => -1,
+        _ => return None,
+    })
+}
+
+fn short(w: Weekday) -> &'static str {
+    ["MO", "TU", "WE", "TH", "FR", "SA", "SU"][w.num_days_from_monday() as usize]
+}
+
+/// That weekday of the first month it's still to come in.
+fn of_month(today: NaiveDate, n: i32, w: Weekday) -> Option<NaiveDate> {
+    (0..3).find_map(|k| {
+        let first = today.with_day(1)? + Months::new(k);
+        let d = if n > 0 {
+            coming(first, w) + Days::new(7 * u64::from(n.unsigned_abs() - 1))
+        } else {
+            let next = first + Months::new(1);
+            coming(next - Days::new(7), w)
+        };
+        (d >= today).then_some(d)
+    })
+}
+
+/// The ways people write a time, a stretch of days or a length, each put as the rest of this file reads it: "half past
+/// three" is "3:30", "3-5 Feb" is "3 Feb to 5 Feb", "14h" is "14:00", "an hour and a half" is "90 minutes".
+fn plain(line: &str) -> Vec<String> {
+    let mut all: Vec<String> = Vec::new();
+    for w in line.split_whitespace() {
+        // Mon/Thu, "Mon, Wed": each day a word of its own
+        let days: Vec<&str> = w.trim_end_matches(',').split(['/', '&', '+']).collect();
+        if days.len() > 1 && days.iter().all(|d| weekday(&d.to_lowercase()).is_some()) {
+            for (k, d) in days.iter().enumerate() {
+                if k > 0 {
+                    all.push("and".into());
+                }
+                all.push((*d).into());
+            }
+        } else {
+            all.push(w.into());
+        }
+    }
+    let low: Vec<String> = all
+        .iter()
+        .map(|w| {
+            w.trim_matches([',', ';', '.', '(', ')', '!'])
+                .to_lowercase()
+        })
+        .collect();
+    let at = |i: usize| low.get(i).map_or("", String::as_str);
+    let digits = |w: &str| !w.is_empty() && w.bytes().all(|b| b.is_ascii_digit());
+    let mut out: Vec<String> = Vec::new();
+    let mut i = 0;
+    while i < all.len() {
+        let before = if i > 0 { at(i - 1) } else { "" };
+        let (w, a, b) = (at(i), at(i + 1), at(i + 2));
+        // half past three, quarter to nine, ten past 4, a quarter past
+        let k = usize::from(w == "a" && a == "quarter");
+        let n = match at(i + k) {
+            "half" => Some(30),
+            "quarter" => Some(15),
+            w => count(w).filter(|n| k == 0 && matches!(n, 5 | 10 | 20)),
+        };
+        if let Some(n) = n
+            && matches!(at(i + k + 1), "past" | "to")
+            && (at(i + k + 1) == "past" || n < 30)
+            && (n % 15 == 0 || before == "at")
+            && let Some(h) = hour(at(i + k + 2))
+        {
+            let (h, m) = if at(i + k + 1) == "past" {
+                (h, n)
+            } else {
+                (if h == 1 { 12 } else { h - 1 }, 60 - n)
+            };
+            out.push(format!("{h}:{m:02}"));
+            i += k + 3;
+            continue;
+        }
+        if matches!(a, "o'clock" | "o’clock" | "oclock")
+            && let Some(h) = hour(w)
+        {
+            out.push(format!("{h}:00"));
+            i += 2;
+            continue;
+        }
+        // for an hour and a half, for 2 and a half hours
+        if before == "for" {
+            if matches!(w, "an" | "one" | "1")
+                && a == "hour"
+                && b == "and"
+                && at(i + 3) == "a"
+                && at(i + 4) == "half"
+            {
+                out.extend(["90".into(), "minutes".into()]);
+                i += 5;
+                continue;
+            }
+            if let Some(n) = count(w)
+                && a == "and"
+                && b == "a"
+                && at(i + 3) == "half"
+                && at(i + 4) == "hours"
+            {
+                out.extend([(n * 60 + 30).to_string(), "minutes".into()]);
+                i += 5;
+                continue;
+            }
+            // 1h30, 1h30m
+            if let Some((h, m)) = w.split_once('h')
+                && let m = m.trim_end_matches("min").trim_end_matches('m')
+                && digits(m)
+                && let (Ok(h), Ok(m)) = (h.parse::<i64>(), m.parse::<i64>())
+                && h < 24
+                && m < 60
+            {
+                out.extend([(h * 60 + m).to_string(), "minutes".into()]);
+                i += 1;
+                continue;
+            }
+        } else if !matches!(before, "in" | "every")
+            && let Some((h, m)) = w.split_once('h')
+            && digits(h)
+            && (m.is_empty() || digits(m) && m.len() == 2)
+            && h.parse::<u32>().is_ok_and(|h| h < 24)
+        {
+            // 14h, 14h30
+            out.push(format!("{h:0>2}:{:0>2}", m));
+            i += 1;
+            continue;
+        }
+        if let Some(h) = w.strip_suffix("ish").map(|h| h.trim_end_matches('-'))
+            && clock(h).is_some()
+        {
+            out.push(if h.contains([':', 'a', 'p']) {
+                h.into()
+            } else {
+                format!("{h}:00")
+            });
+            i += 1;
+            continue;
+        }
+        // 1.2.2027
+        if w.split('.').count() == 3 && w.split('.').all(digits) && w.len() >= 6 {
+            out.push(w.replace('.', "/"));
+            i += 1;
+            continue;
+        }
+        // 3-5 Feb, 3 - 5 Feb, 3 to 5 February 2027, Feb 3-5
+        let two = w
+            .split_once(['-', '–'])
+            .map(|(x, y)| (x, y, 1))
+            .or_else(|| matches!(a, "-" | "–" | "to").then_some((w, b, 3)));
+        if let Some((x, y, k)) = two
+            && let (Some(d), Some(e)) = (nth(x), nth(y))
+            && d < e
+        {
+            let after = month(at(i + k)).is_some();
+            let year = if after { year(at(i + k + 1)) } else { None };
+            let named = month(before).is_some() && (i < 2 || nth(at(i - 2)).is_none());
+            if after || named {
+                let m = if after { at(i + k) } else { before };
+                let y = year.map(|y| y.to_string());
+                if after {
+                    out.extend([d.to_string(), m.into()]);
+                } else {
+                    out.push(d.to_string());
+                }
+                out.extend(y.clone());
+                out.extend(["to".into(), e.to_string(), m.into()]);
+                out.extend(y.clone());
+                i += k + usize::from(after) + usize::from(y.is_some());
+                continue;
+            }
+        }
+        // till late says nothing a calendar can keep
+        if matches!(w, "till" | "until" | "til") && a == "late" {
+            i += 2;
+            continue;
+        }
+        if w == "@" && i > 0 && clock(a).is_none() {
+            out.push("at".into());
+            i += 1;
+            continue;
+        }
+        // Friday 4, at the end of the line: a time
+        if i + 1 == all.len()
+            && digits(w)
+            && (weekday(before).is_some() || matches!(before, "today" | "tomorrow" | "tmrw"))
+            && w.parse::<u32>().is_ok_and(|h| (1..=12).contains(&h))
+        {
+            out.push("at".into());
+        }
+        out.push(all[i].clone());
+        i += 1;
+    }
+    out
+}
+
+/// "in 30 minutes", "in an hour", "in half an hour": how many minutes from now, and how many words said it.
+fn soon(l: &Line, i: usize) -> Option<(i64, usize)> {
+    if l.at(i) != "in" {
+        return None;
+    }
+    if l.at(i + 1) == "half" && matches!(l.at(i + 2), "an" | "a") && l.at(i + 3) == "hour" {
+        return Some((30, 4));
+    }
+    let (n, unit) = match l.at(i + 1) {
+        w if w.ends_with("min") || w.ends_with("mins") => {
+            return Some((
+                w.trim_end_matches("mins")
+                    .trim_end_matches("min")
+                    .parse()
+                    .ok()?,
+                2,
+            ));
+        }
+        w => (count(w)?, l.at(i + 2)),
+    };
+    match unit {
+        "minute" | "minutes" | "min" | "mins" => Some((n, 3)),
+        "hour" | "hours" | "hr" | "hrs" => Some((n * 60, 3)),
+        _ => None,
+    }
+}
+
+/// The days of the week named one after another: "Monday, Wednesday and Friday"; and how many words named them.
+fn named(l: &Line, from: usize) -> (Vec<Weekday>, usize) {
+    let mut days = Vec::new();
+    let mut i = from;
+    while let Some(w) = weekday(l.at(i)) {
+        days.push(w);
+        i += 1;
+        if l.at(i) == "and" && weekday(l.at(i + 1)).is_some() {
+            i += 1;
+        }
+    }
+    (days, i - from)
+}
+
+/// The days a rule is on: what its first day is looked for by.
+enum Round {
+    Days(Vec<Weekday>),
+    Nth(i32, Weekday),
+    /// Every so many, from the day that's said.
+    From,
+}
+
+impl Round {
+    fn first(&self, from: NaiveDate) -> Option<NaiveDate> {
+        match self {
+            Round::Days(all) => all.iter().map(|w| coming(from, *w)).min(),
+            Round::Nth(n, w) => of_month(from, *n, *w),
+            Round::From => None,
+        }
+    }
+}
+
+/// How it repeats when no one word says it: days of the week, a weekday of the month, every so many.
+fn rule(l: &mut Line) -> Option<(String, Round)> {
+    let weekly = |days: &[Weekday]| {
+        let by: Vec<&str> = days.iter().map(|w| short(*w)).collect();
+        Some((
+            format!("FREQ=WEEKLY;BYDAY={}", by.join(",")),
+            Round::Days(days.to_vec()),
+        ))
+    };
+    let timed = l.low.iter().any(|w| clock(w).is_some_and(|c| c.sure(w)));
+    for i in 0..l.len() {
+        let every = matches!(l.at(i), "every" | "each");
+        // every first Thursday, the last Friday of every month
+        let k = i + usize::from(every);
+        if let (Some(n), Some(w)) = (which(l.at(k)), weekday(l.at(k + 1))) {
+            let tail = match (l.at(k + 2), l.at(k + 3), l.at(k + 4)) {
+                ("of", "every" | "each" | "the", "month") => 3,
+                ("monthly", ..) => 1,
+                ("every" | "each", "month", _) => 2,
+                _ if every && l.at(k) != "second" => 0,
+                _ => continue,
+            };
+            l.take(i, k - i + 2 + tail);
+            l.lead(i, &["the"]);
+            l.lead(i, &["on"]);
+            return Some((
+                format!("FREQ=MONTHLY;BYDAY={n}{}", short(w)),
+                Round::Nth(n, w),
+            ));
+        }
+        // every day except Sunday
+        if every && l.at(i + 1) == "day" && matches!(l.at(i + 2), "except" | "but") {
+            let (not, n) = named(l, i + 3);
+            if n > 0 {
+                let all = [
+                    Weekday::Mon,
+                    Weekday::Tue,
+                    Weekday::Wed,
+                    Weekday::Thu,
+                    Weekday::Fri,
+                    Weekday::Sat,
+                    Weekday::Sun,
+                ];
+                let days: Vec<Weekday> = all.into_iter().filter(|w| !not.contains(w)).collect();
+                l.take(i, 3 + n);
+                return weekly(&days);
+            }
+        }
+        if every && l.at(i + 1) == "weekend" {
+            l.take(i, 2);
+            return weekly(&[Weekday::Sat, Weekday::Sun]);
+        }
+        // every Monday and Thursday; Mon and Thu 6pm ("Monday and Tuesday" alone may be two days away)
+        let (days, n) = named(l, k);
+        if days.len() > 1 && (every || timed) {
+            l.take(i, k - i + n);
+            l.lead(i, &["on"]);
+            return weekly(&days);
+        }
+        // every 3 weeks, every 10 days
+        if every
+            && let Some(n) = count(l.at(i + 1)).filter(|n| (2..100).contains(n))
+            && let Some(unit) = match l.at(i + 2) {
+                "days" => Some("DAILY"),
+                "weeks" if n > 2 => Some("WEEKLY"),
+                "months" => Some("MONTHLY"),
+                "years" => Some("YEARLY"),
+                _ => None,
+            }
+        {
+            l.take(i, 3);
+            // (on the day that's said, or today)
+            return Some((format!("FREQ={unit};INTERVAL={n}"), Round::From));
+        }
     }
     None
 }
@@ -415,7 +854,8 @@ fn times(l: &mut Line) -> Option<(NaiveTime, Option<NaiveTime>)> {
 /// What a line says, as an event's form has it: `{title, start, end, place, repeats}`. `now`: the time where the owner
 /// is; `on`: the day they're looking at, for a line that says none.
 pub fn event(line: &str, now: NaiveDateTime, on: Option<NaiveDate>) -> Value {
-    let words: Vec<&str> = line.split_whitespace().collect();
+    let written = plain(line);
+    let words: Vec<&str> = written.iter().map(String::as_str).collect();
     let low: Vec<String> = words
         .iter()
         .map(|w| {
@@ -430,7 +870,32 @@ pub fn event(line: &str, now: NaiveDateTime, on: Option<NaiveDate>) -> Value {
     };
     let today = now.date();
     let mut each = None;
-    let kind = repeats(&mut l, &mut each);
+    let own = rule(&mut l);
+    let kind = if own.is_some() {
+        "custom"
+    } else {
+        repeats(&mut l, &mut each)
+    };
+    let mut until = None;
+    if !kind.is_empty() {
+        for i in 0..l.len() {
+            if matches!(l.at(i), "until" | "till")
+                && let Some((d, n)) = day(&l, i + 1, today)
+            {
+                until = Some(d);
+                l.take(i, n + 1);
+                break;
+            }
+        }
+    }
+    let mut from_now = None;
+    for i in 0..l.len() {
+        if let Some((n, k)) = soon(&l, i) {
+            from_now = Some(now + TimeDelta::minutes(n));
+            l.take(i, k);
+            break;
+        }
+    }
     let tonight = (0..l.len()).any(|i| l.at(i) == "tonight");
     let clocks = times(&mut l);
     let mut length = None;
@@ -471,15 +936,31 @@ pub fn event(line: &str, now: NaiveDateTime, on: Option<NaiveDate>) -> Value {
         first = Some(d);
         l.take(i, n);
         l.lead(i, &["the"]);
-        l.lead(i, &["on", "from", "starting", "this"]);
+        l.lead(i, &["on", "from", "starting", "this", "by"]);
         break;
     }
     // a time today that's gone by is tomorrow's; "Friday 6pm" said on a Friday morning is today
     let time = clocks
         .map(|c| c.0)
+        .or_else(|| from_now.map(|t| t.time()))
         .or(NaiveTime::from_hms_opt(19, 0, 0).filter(|_| tonight));
     let start = first
-        .or_else(|| each.map(|w| coming(today, w)))
+        .or_else(|| from_now.map(|t| t.date()))
+        .or_else(|| {
+            // (this week's, unless its time today has gone by)
+            let gone = time.is_some_and(|t| t <= now.time());
+            let round = match (&own, each) {
+                (Some((_, r)), _) => r,
+                (None, Some(w)) => &Round::Days(vec![w]),
+                _ => return None,
+            };
+            let d = round.first(today)?;
+            if gone && d == today {
+                round.first(today + Days::new(1))
+            } else {
+                Some(d)
+            }
+        })
         .unwrap_or_else(|| match (on, time) {
             (Some(d), _) => d,
             (None, Some(t)) if t <= now.time() => today + Days::new(1),
@@ -538,7 +1019,15 @@ pub fn event(line: &str, now: NaiveDateTime, on: Option<NaiveDate>) -> Value {
             (start.to_string(), end.to_string())
         }
     };
-    json!({"title": title, "start": from, "end": to, "place": place, "repeats": kind})
+    let mut out =
+        json!({"title": title, "start": from, "end": to, "place": place, "repeats": kind});
+    if let Some((r, _)) = own {
+        out["rule"] = json!(r);
+    }
+    if let Some(d) = until {
+        out["until"] = json!(d.to_string());
+    }
+    out
 }
 
 #[cfg(test)]
@@ -554,9 +1043,9 @@ mod tests {
         let v = event(line, now, None);
         let s = |k: &str| v[k].as_str().unwrap().to_string();
         let mut out = format!("{} | {}..{}", s("title"), s("start"), s("end"));
-        for k in ["place", "repeats"] {
-            if !s(k).is_empty() {
-                out += &format!(" | {}", s(k));
+        for k in ["place", "repeats", "rule", "until"] {
+            if let Some(x) = v[k].as_str().filter(|x| !x.is_empty()) {
+                out += &format!(" | {x}");
             }
         }
         out
@@ -650,6 +1139,126 @@ mod tests {
     }
 
     #[test]
+    fn other_ways_people_put_it() {
+        for (line, is) in [
+            (
+                "Kick-off 8 Jan 10-11.30",
+                "Kick-off | 2027-01-08T10:00..2027-01-08T11:30",
+            ),
+            (
+                "Coffee w/ Tom @ Bean House tmrw 4",
+                "Coffee w/ Tom | 2026-12-31T16:00..2026-12-31T17:00 | Bean House",
+            ),
+            (
+                "Book club first Thursday of every month 8pm",
+                "Book club | 2027-01-07T20:00..2027-01-07T21:00 | custom | FREQ=MONTHLY;BYDAY=1TH",
+            ),
+            (
+                "Payday the last Friday of the month",
+                "Payday | 2027-01-29..2027-01-29 | custom | FREQ=MONTHLY;BYDAY=-1FR",
+            ),
+            ("Holiday 20-27 July", "Holiday | 2027-07-20..2027-07-27"),
+            (
+                "Conference 3-5 Feb in Bergen",
+                "Conference in Bergen | 2027-02-03..2027-02-05",
+            ),
+            ("Camp Aug 3-5 2027", "Camp | 2027-08-03..2027-08-05"),
+            (
+                "Call Marcus in 30 minutes",
+                "Call Marcus | 2026-12-30T10:30..2026-12-30T11:30",
+            ),
+            (
+                "Call Marcus in an hour",
+                "Call Marcus | 2026-12-30T11:00..2026-12-30T12:00",
+            ),
+            (
+                "Dinner at Grace's on 2 January at 7",
+                "Dinner | 2027-01-02T19:00..2027-01-02T20:00 | Grace's",
+            ),
+            (
+                "Run at 7 in the evening on Friday",
+                "Run | 2027-01-01T19:00..2027-01-01T20:00",
+            ),
+            (
+                "Haircut next Wednesday at half past three",
+                "Haircut | 2027-01-06T15:30..2027-01-06T16:30",
+            ),
+            (
+                "Vet 1 Feb 2027 at quarter to nine",
+                "Vet | 2027-02-01T08:45..2027-02-01T09:45",
+            ),
+            (
+                "Yoga every Monday and Thursday at 6pm",
+                "Yoga | 2026-12-31T18:00..2026-12-31T19:00 | custom | FREQ=WEEKLY;BYDAY=MO,TH",
+            ),
+            (
+                "Yoga Mon/Wed/Fri 6pm until 31 March",
+                "Yoga | 2026-12-30T18:00..2026-12-30T19:00 | custom | FREQ=WEEKLY;BYDAY=MO,WE,FR | 2027-03-31",
+            ),
+            (
+                "Choir every Tuesday 7pm until 30 June",
+                "Choir | 2027-01-05T19:00..2027-01-05T20:00 | weekly | 2027-06-30",
+            ),
+            (
+                "Gym every day except Sunday 7am",
+                "Gym | 2026-12-31T07:00..2026-12-31T08:00 | custom | FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR,SA",
+            ),
+            (
+                "Water the ferns every 3 weeks",
+                "Water the ferns | 2026-12-30..2026-12-30 | custom | FREQ=WEEKLY;INTERVAL=3",
+            ),
+            (
+                "Vet 1.2.2027 11:00",
+                "Vet | 2027-02-01T11:00..2027-02-01T12:00",
+            ),
+            (
+                "New Year's Eve party tomorrow 9pm till late",
+                "New Year's Eve party | 2026-12-31T21:00..2026-12-31T22:00",
+            ),
+            (
+                "Meeting at 14h",
+                "Meeting | 2026-12-30T14:00..2026-12-30T15:00",
+            ),
+            (
+                "Drinks 5ish Friday",
+                "Drinks | 2027-01-01T17:00..2027-01-01T18:00",
+            ),
+            (
+                "Rent 3rd of every month",
+                "Rent | 2027-01-03..2027-01-03 | monthly",
+            ),
+            ("Pay tax by 31 January", "Pay tax | 2027-01-31..2027-01-31"),
+            (
+                "Midnight mass 24 December 23:30",
+                "Midnight mass | 2027-12-24T23:30..2027-12-25T00:30",
+            ),
+            (
+                "Physio Friday 1pm for an hour and a half",
+                "Physio | 2027-01-01T13:00..2027-01-01T14:30",
+            ),
+            (
+                "Physio Friday 1pm for 1h30",
+                "Physio | 2027-01-01T13:00..2027-01-01T14:30",
+            ),
+            ("Read 1984 on Sunday", "Read 1984 | 2027-01-03..2027-01-03"),
+            (
+                "Call 555-0199 at 3pm",
+                "Call 555-0199 | 2026-12-30T15:00..2026-12-30T16:00",
+            ),
+            (
+                "Tidy Mum and Dad's half of the garage",
+                "Tidy Mum and Dad's half of the garage | 2026-12-30..2026-12-30",
+            ),
+            (
+                "Back to back 3 to 5 reviews",
+                "Back to back 3 to 5 reviews | 2026-12-30..2026-12-30",
+            ),
+        ] {
+            assert_eq!(said(line), is, "{line}");
+        }
+    }
+
+    #[test]
     fn anything_at_all_is_a_line() {
         let now = NaiveDate::from_ymd_opt(2027, 1, 31)
             .unwrap()
@@ -680,6 +1289,37 @@ mod tests {
                     || v["title"] == "",
                 "{a}: {v}"
             );
+        }
+    }
+}
+
+#[cfg(test)]
+mod days_tests {
+    use super::*;
+
+    #[test]
+    fn days_as_people_say_them() {
+        let wed = NaiveDate::from_ymd_opt(2026, 12, 30).unwrap();
+        for (line, want) in [
+            ("buy varnish on Friday", "2027-01-01"),
+            ("dinner with Greta tomorrow at 19:00", "2026-12-31"),
+            ("what's on tomorrow?", "2026-12-31"),
+            ("what is Friday's plan", "2027-01-01"),
+            ("this week", "2026-12-30 2027-01-03"),
+            ("next week?", "2027-01-04 2027-01-10"),
+            ("the weekend", "2027-01-02 2027-01-03"),
+            ("on 5 January and 7 January", "2027-01-05, 2027-01-07"),
+            ("in 2 days", "2027-01-01"),
+            ("the sun may shine", ""),
+        ] {
+            let said: Vec<String> = days(line, wed)
+                .iter()
+                .map(|(a, b)| match a == b {
+                    true => a.to_string(),
+                    false => format!("{a} {b}"),
+                })
+                .collect();
+            assert_eq!(said.join(", "), want, "{line}");
         }
     }
 }

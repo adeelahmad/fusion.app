@@ -16,7 +16,7 @@ fusion-resources = { path = "../resources" }
 # the engine (the nodes) and the app's handle on the API (fusion-steps' App, file_of, the OCR helpers)
 fusion-flow = { path = "../flow" }
 fusion-steps = { path = "../steps" }
-# OCR (ocrs, pure Rust; ADR-046): pages with no text layer
+# OCR (fusion-vision, pure Rust; ADR-046, ADR-229): pages with no text layer
 fusion-vision = { path = "../vision" }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
@@ -44,7 +44,7 @@ pulldown-cmark = { version = "0.13", default-features = false }
 # HTML (ISC; already in the binary)
 scraper = "0.29"
 # pages saved by Chrome (.mhtml, MIME) and Safari (.webarchive, a property list); both already in the binary
-mail-parser = { version = "0.11", default-features = false }
+mail-parser = { version = "0.11", default-features = false, features = ["full_encoding"] }
 plist = { version = "1", default-features = false }
 # plain text in any encoding (Apache-2.0 OR MIT; encoding_rs already in the binary)
 encoding_rs = "0.8"

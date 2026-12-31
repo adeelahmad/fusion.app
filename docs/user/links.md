@@ -9,7 +9,7 @@ workflows, datasets, days (`@tomorrow`, `@3 March`), to-dos, birthdays, folders,
 it, @ shows what you opened lately. Names come first, then files with those words inside them.
 
 Pick with the arrow keys and Enter, or click. **Esc** leaves the @ as you typed it. If what you want isn't there yet,
-pick **New to-do** or **New note** at the end of the list, and it's made and linked.
+pick **New to-do**, **New event** or **New note** at the end of the list, and it's made and linked.
 
 ## Where it works
 

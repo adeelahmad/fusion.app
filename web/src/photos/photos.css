@@ -77,7 +77,8 @@
 /* ---------------------------------------------------------------- one photo */
 /* What Fusion says (and its Undo) shows over an open photo too. */
 [data-react-aria-top-layer] { z-index: 60; }
-.fu-viewer { position: fixed; inset: 0; z-index: 45; background: #0B0B0B; color: #F4F4F4; font-family: var(--fu-font); font-size: 1rem; }
+/* no z-index: what's opened from it (an album, a link) comes after it on the page, so above it */
+.fu-viewer { position: fixed; inset: 0; background: #0B0B0B; color: #F4F4F4; font-family: var(--fu-font); font-size: 1rem; }
 .fu-vwmodal, .fu-vwbox { height: 100%; width: 100%; outline: none; }
 .fu-vwbox > .fu-vwbox { display: grid; grid-template-columns: minmax(0, 1fr); background: #0B0B0B; }
 .fu-vwbox[data-info] { grid-template-columns: minmax(0, 1fr) 400px; }
@@ -91,7 +92,7 @@
 .fu-vwtool[aria-pressed="true"] { background: rgba(255, 255, 255, .22); }
 .fu-vwtool[aria-pressed="true"][aria-label="Not a favourite"] path { fill: currentColor; }
 .fu-viewer button:focus-visible { outline: 3px solid #8AA6FF; outline-offset: 2px; }
-.fu-vwstage { position: absolute; inset: 0; display: grid; place-items: center; touch-action: none; overflow: hidden; }
+.fu-vwstage { position: absolute; inset: 0; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); place-items: center; touch-action: none; overflow: hidden; }
 .fu-vwstage > img, .fu-vwstage > video { max-width: 100%; max-height: 100%; width: 100%; height: 100%; object-fit: contain; user-select: none; -webkit-user-select: none; transition: transform .18s ease-out; }
 .fu-vwstage[data-drag] > img { transition: none; }
 .fu-vwstage[data-zoomed] { cursor: grab; }

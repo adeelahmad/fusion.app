@@ -33,6 +33,9 @@ use tokio::io::{AsyncBufReadExt, BufReader};
 
 pub type Log = Arc<dyn Fn(&str) + Send + Sync>;
 pub type OnEvent = Arc<dyn Fn(Dict) + Send + Sync>;
+/// What a run may take whatever else is loaded: the speech models, the voices' and what a long recording holds.
+const RUN_NEEDS: u64 = 4 * fusion_memory::GIB;
+
 /// The command a run is: (the list file, known voices only) -> argv.
 pub type Command = Arc<dyn Fn(&Watcher, &str, bool, &[String]) -> Vec<String> + Send + Sync>;
 
@@ -313,15 +316,7 @@ impl Watcher {
 
     /// The settings' own list of recording types (lower case, without the dot).
     fn recordings(&self) -> Vec<String> {
-        fusion_reads::py::iter_or_empty(Some(self.ctx.cfg.get("extensions")))
-            .unwrap_or_default()
-            .iter()
-            .map(|e| {
-                pycompat::lower(&e.to_str())
-                    .trim_start_matches('.')
-                    .to_string()
-            })
-            .collect()
+        SRC::recordings(&self.ctx.cfg)
     }
 
     /// Whether a speech model is set up for a run: a file, an `hf:` model or one Fusion names itself (`large-v3`,
@@ -625,12 +620,7 @@ impl Watcher {
             inputs: vec![path_of(f)],
             ignore,
             // (the folder's kinds add their types, ADR-060; none named: the settings' list as before)
-            extensions: SRC::SourceRules::from_options(&o).extensions(
-                &fusion_reads::py::iter_or_empty(Some(self.ctx.cfg.get("extensions")))?
-                    .iter()
-                    .map(Py::to_str)
-                    .collect::<Vec<_>>(),
-            ),
+            extensions: SRC::SourceRules::from_options(&o).extensions(&self.recordings()),
             include_hidden: self.ctx.cfg.get("include_hidden").truthy(),
             filters: Filters::new(&cfg, None)?,
             output_suffixes: &fusion_reads::outputs::OUTPUT_SUFFIXES,
@@ -2349,8 +2339,8 @@ impl Watcher {
         c.env("PYTHONUNBUFFERED", "1");
         c.envs(N::node_env());
         // under Fusion's memory limit (ADR-053) the run gets what's free now as its own limit (its models wait
-        // or say so); no limit, nothing set
-        if let Some(share) = fusion_memory::share_for_child() {
+        // or say so), and always enough for a speech model; no limit, nothing set
+        if let Some(share) = fusion_memory::share_with(RUN_NEEDS) {
             c.env(fusion_memory::ENV, (share / fusion_memory::MIB).to_string());
         }
         // how far it slows down while the computer is busy with something else, unless a person waits for it
@@ -2359,6 +2349,7 @@ impl Watcher {
         {
             c.env(fusion_reads::limit::EASE_ENV, p);
         }
+        c.env(fusion_reads::limit::APP_ENV, std::process::id().to_string());
         c.stdin(std::process::Stdio::null());
         c.stdout(std::process::Stdio::piped());
         c.stderr(match err {

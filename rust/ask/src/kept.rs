@@ -71,6 +71,8 @@ pub struct Which {
     pub starred: bool,
     /// Only the chats about nothing in particular (not a recording's or a collection's).
     pub own: bool,
+    /// Only this one.
+    pub id: Option<i64>,
 }
 
 /// The part of a text around the first word found in it.
@@ -160,6 +162,7 @@ impl Recordings {
                     from: more["from"].clone(),
                 }
             })
+            .filter(|h| w.id.is_none_or(|id| h.id == id))
             .filter(|h| !w.starred || h.starred)
             .filter(|h| w.source.is_empty() || h.app() == w.source)
             .collect())

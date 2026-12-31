@@ -2,7 +2,7 @@
 //!
 //! Whisper gives each piece of a word a likelihood. A word under [`DOUBT`] is kept with the words around it, not with
 //! its line: lines are split, merged and moved afterwards, and a word is found again by its neighbours. A word that was
-//! corrected isn't found any more, so its underline goes by itself.
+//! corrected isn't found any more, so its underline goes by itself. Parakeet says how likely its words are too.
 //!
 //! The table is the catalogue extension `fusion_unsure`, made with the first doubtful word.
 
@@ -73,8 +73,9 @@ pub struct Unsure {
     pub p: f64,
 }
 
-/// The doubtful words of a line, from its words and how likely each is.
-pub fn doubtful(words: &[(String, f32)]) -> Vec<Unsure> {
+/// The doubtful words of a line, from its words and how likely each is. `under`: how likely a word is that isn't
+/// doubted, as models don't count alike ([`DOUBT`] is Whisper's).
+pub fn doubtful(words: &[(String, f32)], under: f32) -> Vec<Unsure> {
     let at = |i: Option<usize>| {
         i.and_then(|i| words.get(i))
             .map(|w| w.0.clone())
@@ -83,7 +84,7 @@ pub fn doubtful(words: &[(String, f32)]) -> Vec<Unsure> {
     words
         .iter()
         .enumerate()
-        .filter(|(_, (w, p))| *p < DOUBT && w.chars().any(char::is_alphanumeric))
+        .filter(|(_, (w, p))| *p < under && w.chars().any(char::is_alphanumeric))
         .map(|(i, (w, p))| Unsure {
             word: w.clone(),
             before: at(i.checked_sub(1)),
@@ -176,7 +177,7 @@ mod tests {
             ("noon.", 0.3),
         ]
         .map(|(w, p)| (w.to_string(), p));
-        let d = doubtful(&heard);
+        let d = doubtful(&heard, DOUBT);
         assert_eq!(d.len(), 2);
         assert_eq!(
             d[0],

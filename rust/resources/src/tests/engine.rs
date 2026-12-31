@@ -488,6 +488,56 @@ fn a_batch_is_all_or_nothing_and_files_survive_a_retry() -> Result<()> {
     Ok(())
 }
 
+/// A newer version of a step that looks again takes the place of what the older one found there, and of nothing else.
+#[test]
+fn a_newer_version_takes_the_older_ones_place() -> Result<()> {
+    let h = super::fixture("engine-older")?;
+    let (st, out) = outputs_for(&h)?;
+    let (a, b) = (
+        picture(&st, "/photos/a.jpg")?,
+        picture(&st, "/photos/b.jpg")?,
+    );
+    let look = |resource: i64, item: i64, step: &str, version: u32, label: &str| {
+        let outputs = StepOutputs {
+            derivatives: vec![NewDerivative {
+                kind: "objects".into(),
+                key: format!("{step} {label}"),
+                data: Some(json!([{"label": label, "confidence": 0.9}])),
+                ..NewDerivative::default()
+            }],
+            facts: vec![NewFacts {
+                source: FactSource::Embedded,
+                data: json!({"objects": {label: 1}}),
+                confidence: None,
+            }],
+            ..StepOutputs::default()
+        };
+        let mut c = ran(resource, item, None, h.dir.0.join("work"), outputs);
+        c.step = step.into();
+        c.version = version;
+        out.commit(&[c]).map_err(fail)
+    };
+    look(a, 1, "image.detect", 1, "kite")?;
+    look(b, 2, "image.detect", 1, "kite")?;
+    look(a, 3, "vision.faces", 1, "face")?;
+    look(a, 4, "vision.faces", 2, "face again")?;
+    look(a, 5, "image.detect", 2, "bird")?;
+    let keys = |id: i64| -> Result<String> {
+        let all = "SELECT group_concat(key, ', ') FROM (SELECT key FROM derivatives WHERE resource_id = ? ORDER BY id)";
+        Ok(scalar(&st, all, &[int(id)])?.to_str())
+    };
+    assert_eq!(
+        keys(a)?,
+        "vision.faces face, vision.faces face again, image.detect bird"
+    );
+    assert_eq!(keys(b)?, "image.detect kite", "another file's stay");
+    let facts =
+        "SELECT COUNT(*) FROM resource_facts WHERE resource_id = ? AND producer = 'image.detect@1'";
+    assert_eq!(n(&st, facts, &[int(a)])?, 0);
+    assert_eq!(n(&st, facts, &[int(b)])?, 1);
+    Ok(())
+}
+
 /// Exactly once (ADR-035): a commit the engine makes again for the same run and item (the app stopped after this
 /// transaction, before flows.db's) writes nothing twice and returns the same children; the ledger gives the engine
 /// the item's values back at start; a memo hit's row has none (the engine looks it up again).

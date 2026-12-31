@@ -501,7 +501,10 @@ fn people(st: &Store, t: &Typed, out: &mut Found) {
     .iter()
     .map(|r| {
         let name = s(r, "name");
-        let score = t.score(&name);
+        // their first name is theirs whole: "Nora" is Nora Bar before it's a topic called Nora
+        let first = name.split_whitespace().next().unwrap_or_default();
+        let whole = t.score(first) > 99.0;
+        let score = t.score(&name).max(if whole { 97.0 } else { 0.0 });
         // the person is what a name typed means before the files that have it
         (if score > 0.0 { score + 4.0 } else { 0.0 }, json!({
             "key": format!("person:{name}"), "kind": "person", "group": "People", "title": name, "icon": "people",

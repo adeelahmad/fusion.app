@@ -77,9 +77,10 @@ pub const TYPES: &[Type] = &[
     kind!("driving_licence", "Driving licence", "identity", true, &["name", "number", "born", "issued", "expires", "address"],
         ["driver licence" 1.0, "driver license" 1.0, "driver's licence" 1.0, "driver's license" 1.0, "driving licence" 1.0, "driving license" 1.0, "licence no" 0.3]),
     kind!("birth_certificate", "Birth certificate", "identity", false, &["name", "number", "born", "issued"],
-        ["birth certificate" 1.0, "certificate of birth" 1.0, "registration of birth" 0.6, "registry of births" 0.7]),
+        ["birth certificate" 1.0, "certificate of birth" 1.0, "registration of birth" 0.6, "registry of births" 0.7,
+         "certificado de nacimiento" 1.0, "acta de nacimiento" 1.0, "acte de naissance" 1.0, "geburtsurkunde" 1.0, "certificato di nascita" 1.0, "certidão de nascimento" 1.0]),
     kind!("marriage_certificate", "Marriage certificate", "legal", false, &["name", "number", "issued"],
-        ["marriage certificate" 1.0, "certificate of marriage" 1.0, "nikah nama" 1.0, "nikahnama" 1.0]),
+        ["marriage certificate" 1.0, "certificate of marriage" 1.0, "certificado de matrimonio" 1.0, "acta de matrimonio" 1.0, "acte de mariage" 1.0, "heiratsurkunde" 1.0, "nikah nama" 1.0, "nikahnama" 1.0]),
     kind!("citizenship", "Citizenship certificate", "identity", false, &["name", "number", "born", "issued"],
         ["citizenship certificate" 1.0, "certificate of citizenship" 1.0, "certificate of australian citizenship" 1.0, "certificate of naturalisation" 1.0, "certificate of naturalization" 1.0]),
     kind!("id_card", "ID card", "identity", true, ID,
@@ -99,9 +100,9 @@ pub const TYPES: &[Type] = &[
     kind!("enrolment", "School enrolment", "education", false, &["name", "year", "school", "issued"],
         ["confirmation of enrolment" 1.0, "enrolment form" 0.9, "enrollment form" 0.9, "enrolment confirmation" 1.0, "school enrolment" 0.8, "offer of enrolment" 1.0]),
     kind!("lease", "Home lease", "home", true, &["name", "address", "starts", "expires", "amount", "issuer"],
-        ["residential tenancy agreement" 1.0, "tenancy agreement" 1.0, "lease agreement" 1.0, "rental agreement" 1.0, "residential lease" 1.0, "tenant" 0.3, "landlord" 0.3, "rental provider" 0.3, "bond" 0.1, "lease" 0.3]),
+        ["residential tenancy agreement" 1.0, "tenancy agreement" 1.0, "lease agreement" 1.0, "rental agreement" 1.0, "contrato de arrendamiento" 1.0, "contrat de location" 1.0, "mietvertrag" 1.0, "residential lease" 1.0, "tenant" 0.3, "landlord" 0.3, "rental provider" 0.3, "bond" 0.1, "lease" 0.3]),
     kind!("home_insurance", "Home insurance", "home", true, &["name", "number", "address", "starts", "expires", "issuer"],
-        ["home insurance" 0.8, "contents insurance" 0.8, "renters insurance" 0.9, "certificate of insurance" 0.4, "policy schedule" 0.3, "policy number" 0.2]),
+        ["home insurance" 0.8, "period of insurance" 0.2, "contents insurance" 0.8, "renters insurance" 0.9, "certificate of insurance" 0.4, "policy schedule" 0.3, "policy number" 0.2]),
     kind!("vehicle_insurance", "Car insurance", "vehicle", true, &["name", "number", "plate", "starts", "expires", "issuer"],
         ["car insurance" 0.8, "motor insurance" 0.8, "vehicle insurance" 0.8, "comprehensive car" 0.6, "certificate of insurance" 0.3, "policy schedule" 0.2, "policy number" 0.2]),
     kind!("vehicle_registration", "Car registration", "vehicle", true, &["name", "plate", "expires", "amount"],
@@ -163,6 +164,10 @@ pub const FIELDS: &[Field] = &[
             "student's name",
             "student name",
             "student",
+            "name of pupil",
+            "pupil's name",
+            "pupil name",
+            "pupil",
             "name of patient",
             "patient's name",
             "patient name",
@@ -198,7 +203,11 @@ pub const FIELDS: &[Field] = &[
             "applicant",
             "holder's name",
             "holder",
-            "name"
+            "name",
+            "nombre completo",
+            "nombre",
+            "nom et prénom",
+            "nome"
         ]
     ),
     field!(
@@ -248,6 +257,7 @@ pub const FIELDS: &[Field] = &[
         true,
         [
             "tax file number",
+            "tax number",
             "tfn",
             "national insurance number",
             "social security number",
@@ -275,7 +285,12 @@ pub const FIELDS: &[Field] = &[
             "d.o.b",
             "dob",
             "born on",
-            "born"
+            "born",
+            "fecha de nacimiento",
+            "date de naissance",
+            "geburtsdatum",
+            "data di nascita",
+            "data de nascimento"
         ]
     ),
     field!(
@@ -442,7 +457,10 @@ pub const FIELDS: &[Field] = &[
             "property address",
             "rental address",
             "premises",
-            "address"
+            "insured address",
+            "property insured",
+            "address",
+            "property"
         ]
     ),
     field!(
@@ -623,6 +641,38 @@ fn read_value(kind: &str, text: &str) -> Option<(String, bool)> {
     }
 }
 
+/// A label for a number further along its line: "Type P  Code NOR  Passport No. N4471830".
+static ALONG: LazyLock<Vec<(&'static str, Regex)>> = LazyLock::new(|| {
+    FIELDS
+        .iter()
+        .filter(|f| f.kind == "id")
+        .map(|f| {
+            let words = alternatives(f.labels);
+            let r = re(&format!(r"(?i)\s(?:{words})\s*(?:[:#]|\.\s?|$)\s*(.*)$"));
+            (f.key, r)
+        })
+        .collect()
+});
+
+/// A number whose label is further along its line, or at the end of the line above it, as a
+/// passport's top row has it.
+fn number_along(key: &str, lines: &[&str]) -> Option<(String, bool)> {
+    let (_, r) = ALONG.iter().find(|(k, _)| *k == key)?;
+    lines.iter().enumerate().find_map(|(i, l)| {
+        let rest = r.captures(l)?.get(1)?.as_str().trim();
+        let said = if rest.is_empty() {
+            lines.get(i + 1)?.split_whitespace().next_back()?
+        } else {
+            rest
+        };
+        number(said).map(|v| (v, true))
+    })
+}
+
+/// Money, as a receipt has it: "TOTAL  15.55" needs no colon.
+static PRICE: LazyLock<Regex> =
+    LazyLock::new(|| re(r"^\s*(?:[$£€]|[A-Z]{3}\s)?\s?\d[\d,. ]*[.,]\d{2}\b"));
+
 /// A field's value: beside its label, else on one of the next two lines.
 fn value_of(kind: &str, r: &Regex, lines: &[&str]) -> Option<(String, bool)> {
     for (i, l) in lines.iter().enumerate() {
@@ -634,7 +684,7 @@ fn value_of(kind: &str, r: &Regex, lines: &[&str]) -> Option<(String, bool)> {
             let marked = l[..l.len() - rest.len()]
                 .trim_end()
                 .ends_with([':', '#', '=']);
-            if (marked || kind != "text")
+            if (marked || kind != "text" || PRICE.is_match(beside))
                 && let Some(v) = read_value(kind, beside)
             {
                 return Some(v);
@@ -771,13 +821,33 @@ pub fn fields(id: &str, defs: &[Def], text: &str, today: &str) -> Vec<Value> {
             .then(|| Regex::new(&label(&[d.label.as_str()])).ok())
             .flatten()
             .and_then(|r| value_of(&d.kind, &r, &lines));
-        if let Some((value, sure)) =
-            own.or_else(|| known.and_then(|(_, r)| value_of(&d.kind, r, &lines)))
+        if let Some((value, sure)) = own
+            .or_else(|| known.and_then(|(_, r)| value_of(&d.kind, r, &lines)))
+            .or_else(|| number_along(&d.key, &lines))
         {
             out.push(made(d, value, sure));
         }
     }
     let has = |k: &str| defs.iter().find(|d| d.key == k);
+    // "Period of insurance: from 1 March 2026 to 28 February 2027", which has no label for either day
+    if let (Some(a), Some(b)) = (has("starts"), has("expires"))
+        && !out.iter().any(|x| x.key == "expires")
+        && let Some((from, to)) = span(text)
+    {
+        if !out.iter().any(|x| x.key == "starts") {
+            out.push(made(a, from.0, from.1));
+        }
+        out.push(made(b, to.0, to.1));
+    }
+    // "between Harbour Lettings Ltd (the Landlord) and John Foo and Nora Bar (the Tenants)"
+    for (key, r) in [("name", &*TENANTS), ("issuer", &*LANDLORD)] {
+        if let Some(f) = has(key)
+            && !out.iter().any(|x| x.key == key)
+            && let Some(v) = party(text, r)
+        {
+            out.push(made(f, v, true));
+        }
+    }
     let t = type_of(id);
     let id_like = t.is_some_and(|t| t.section == "identity" || t.id == "visa");
     if id_like
@@ -823,6 +893,57 @@ pub fn fields(id: &str, defs: &[Def], text: &str, today: &str) -> Vec<Value> {
     }
     out.sort_by_key(|x| defs.iter().position(|d| d.key == x.key));
     out
+}
+
+/// A day written out, or in numbers.
+const DAY: &str = r"\d{1,2}(?:st|nd|rd|th)?\s+(?:of\s+)?\p{L}{3,9}\.?,?\s+\d{4}|\p{L}{3,9}\s+\d{1,2}(?:st|nd|rd|th)?,?\s+\d{4}|\d{4}-\d{1,2}-\d{1,2}|\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}";
+static SPAN: LazyLock<Regex> = LazyLock::new(|| {
+    re(&format!(
+        r"(?i)\b({DAY})\s*(?:(?:and\s+)?(?:to|until|till|through|ending(?:\s+on)?|ends(?:\s+on)?|expiring(?:\s+on)?)|[-–—])\s*({DAY})\b"
+    ))
+});
+type Day = (String, bool);
+
+/// The first two days a text says something runs between.
+fn span(text: &str) -> Option<(Day, Day)> {
+    let head: String = text.chars().take(6000).collect();
+    SPAN.captures_iter(&head).find_map(|c| {
+        let day = |i: usize| dates::parse(&c[i].split_whitespace().collect::<Vec<_>>().join(" "));
+        let (a, b) = (day(1)?, day(2)?);
+        (dates::number(&a.0)? < dates::number(&b.0)?).then_some((a, b))
+    })
+}
+
+static TENANTS: LazyLock<Regex> = LazyLock::new(|| {
+    re(
+        r#"(?i)[(]\s*(?:the\s+|together,?\s+the\s+)?["“']?(?:tenants?|lessees?|renters?|employee|insured|policy\s?holders?)["”']?\s*[)]"#,
+    )
+});
+static LANDLORD: LazyLock<Regex> = LazyLock::new(|| {
+    re(
+        r#"(?i)[(]\s*(?:the\s+)?["“']?(?:landlord|lessor|rental\s+provider|employer|insurer)["”']?\s*[)]"#,
+    )
+});
+static BETWEEN: LazyLock<Regex> =
+    LazyLock::new(|| re(r"(?i)[):;]|\b(?:between|by|with|parties)\b"));
+
+/// Who a contract says is "(the Tenant)": the names just before it.
+fn party(text: &str, role: &Regex) -> Option<String> {
+    let head: String = text.chars().take(6000).collect();
+    let end = role.find(&head)?.start();
+    let before = &head[..end];
+    let from = BETWEEN.find_iter(before).last().map_or(0, |m| m.end());
+    let said = before[from..]
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ");
+    let said = said
+        .trim_start_matches("and ")
+        .trim_matches(|c: char| c.is_whitespace() || ",.".contains(c));
+    let named = said.chars().next().is_some_and(char::is_uppercase)
+        && said.split_whitespace().count() <= 14
+        && !said.chars().any(|c| c.is_ascii_digit());
+    if named { words(said) } else { None }
 }
 
 fn made(f: &Def, value: String, sure: bool) -> Value {
@@ -969,6 +1090,7 @@ static SECRETS: LazyLock<Regex> = LazyLock::new(|| {
         "medicare no",
         "medicare card number",
         "tax file number",
+        "tax number",
         "tfn",
         "national insurance number",
         "social security number",

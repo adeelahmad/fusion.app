@@ -9,7 +9,7 @@ import {Btn, Check, Pills} from '../ui/fusion';
 export type Job = 'proofread' | 'short' | 'points';
 export interface Piece {kind: 'same' | 'out' | 'in'; text: string}
 export interface Model {name: string; from: string; local: boolean}
-interface Said {type: string; text?: string; status?: string; message?: string; pieces?: Piece[]; model?: Model; language?: string | null}
+interface Said {type: string; text?: string; status?: string; message?: string; pieces?: Piece[]; model?: Model; language?: string | null; own?: string[]; marked?: string; swapped?: number; note?: string}
 
 /** A POST answered as server-sent events, each given to `on` as it comes. */
 export async function streamed(path: string, body: unknown, signal: AbortSignal, on: (v: Said) => void) {

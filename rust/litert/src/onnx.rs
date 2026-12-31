@@ -65,8 +65,26 @@ pub struct Graph {
     initializers: Vec<Msg>,
     inputs: Vec<Msg>,
     outputs: Vec<Msg>,
+    weights: Vec<u8>,
     next: usize,
 }
+
+/// A model written out: the graph, and its larger tensors beside it, each once. Inside the graph they would be copied
+/// with every message that holds them, and again by whoever reads it: a model of 1 GB took five to load.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Onnx {
+    /// The `ModelProto`, which says where in [`Onnx::weights`] each large tensor is.
+    pub graph: Vec<u8>,
+    /// What the graph calls the file [`WEIGHTS`].
+    pub weights: Vec<u8>,
+}
+
+/// The name the graph gives the file its larger tensors are in.
+pub const WEIGHTS: &str = "weights";
+/// Tensors under this many bytes stay in the graph (shapes and the like, which whoever loads it wants at hand).
+const LARGE: usize = 4096;
+/// Where a tensor beside the graph may start (a page: what loads it may map it).
+const PAGE: usize = 4096;
 
 fn value_info(name: &str, kind: i32, dims: &[Dim]) -> Msg {
     let mut shape = Msg::default();
@@ -112,7 +130,24 @@ impl Graph {
         }
         t.int(2, i64::from(kind));
         t.data(8, name.as_bytes());
-        t.data(9, raw);
+        if raw.len() < LARGE {
+            t.data(9, raw);
+        } else {
+            let at = self.weights.len().next_multiple_of(PAGE);
+            self.weights.resize(at, 0);
+            self.weights.extend_from_slice(raw);
+            for (key, value) in [
+                ("location", WEIGHTS.to_string()),
+                ("offset", at.to_string()),
+                ("length", raw.len().to_string()),
+            ] {
+                let mut e = Msg::default();
+                e.data(1, key.as_bytes());
+                e.data(2, value.as_bytes());
+                t.msg(13, &e);
+            }
+            t.int(14, 1);
+        }
         self.initializers.push(t);
     }
 
@@ -185,8 +220,8 @@ impl Graph {
         out
     }
 
-    /// The model's bytes.
-    pub fn finish(self) -> Vec<u8> {
+    /// The model, written out.
+    pub fn finish(self) -> Onnx {
         let mut g = Msg::default();
         for n in &self.nodes {
             g.msg(1, n);
@@ -211,6 +246,9 @@ impl Graph {
             o.int(2, version);
             m.msg(8, &o);
         }
-        m.0
+        Onnx {
+            graph: m.0,
+            weights: self.weights,
+        }
     }
 }

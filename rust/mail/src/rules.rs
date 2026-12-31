@@ -506,6 +506,19 @@ fn look(api: &Arc<Api>, id: i64, mailbox: &str, account: &Account) -> Result<Rul
     })
 }
 
+/// Whether a message still waits for what a model says of it.
+pub fn asking(api: &Api, id: i64) -> bool {
+    let look = || {
+        let st = api.store()?;
+        db::one(
+            &st,
+            "SELECT 1 FROM mail_inbox WHERE id = ? AND ruled < 0",
+            &[Py::Int(id.into())],
+        )
+    };
+    look().is_ok_and(|r| r.is_some())
+}
+
 fn ruled(st: &Store, id: i64, at: f64) -> Result<()> {
     db::exec(
         st,
@@ -611,6 +624,8 @@ pub fn ask(api: &Arc<Api>) {
 
 fn waiting(api: &Arc<Api>) -> Result<()> {
     let st = api.store()?;
+    // (a home that never had an account has no Inbox yet)
+    crate::people::ensure(&st)?;
     let home = fusion_reads::api::home(api);
     while let Some(m) = db::one(
         &st,

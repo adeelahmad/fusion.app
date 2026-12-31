@@ -49,6 +49,8 @@ struct Now {
     judged: Option<Dict>,
     copier: bool,
     answered: Option<Instant>,
+    /// A recording is going; without one, what holds the work back may be an answer being written.
+    recording: bool,
     /// What was last told to the pages.
     told: String,
 }
@@ -61,6 +63,7 @@ static NOW: Mutex<Now> = Mutex::new(Now {
     judged: None,
     copier: false,
     answered: None,
+    recording: false,
     told: String::new(),
 });
 
@@ -89,7 +92,7 @@ fn write(path: &Path, text: &str) -> std::io::Result<()> {
 /// How far to go: as far as the judge says, but not when it's switched off or a person said to go on anyway (unless
 /// the computer is about to run out of memory or battery, or is too hot), and one thing at a time at least for what
 /// was just asked for.
-fn wanted(level: Level, on: bool, go_on: bool, asked: bool, recording: bool) -> Ease {
+fn wanted(level: Level, on: bool, go_on: bool, asked: bool, needed: bool) -> Ease {
     if !on {
         return Ease::Full;
     }
@@ -102,8 +105,9 @@ fn wanted(level: Level, on: bool, go_on: bool, asked: bool, recording: bool) -> 
         Level::Half => Ease::Half,
         Level::Full => Ease::Full,
     };
-    // (a recording needs the processor when it needs it: one thing at a time beside it)
-    if recording { ease.max(Ease::One) } else { ease }
+    // (a recording needs the processor when it needs it, and so does Fusion's own model with somebody waiting for its
+    // answer: one thing at a time beside them)
+    if needed { ease.max(Ease::One) } else { ease }
 }
 
 /// Starts looking.
@@ -149,9 +153,10 @@ fn look(api: &Arc<Api>, pace: &PathBuf) {
         n.on,
         n.go_on.is_some(),
         rest::asked_within(ASKED),
-        recording,
+        recording || fusion_ask::research::answering(),
     );
     n.judged = Some(judged);
+    n.recording = recording;
     let was = n.ease;
     if ease != was {
         if was == Ease::Full || ease == Ease::Full {
@@ -266,7 +271,11 @@ fn view(n: &Now) -> Dict {
             .as_ref()
             .is_none_or(|d| !d.get_str("text").is_some_and(Py::truthy))
     {
-        text = "A recording is going".into();
+        text = if n.recording {
+            "A recording is going".into()
+        } else {
+            "Fusion’s AI is answering you".into()
+        };
     }
     if !text.is_empty() {
         text.push('.');
@@ -281,7 +290,11 @@ fn view(n: &Now) -> Dict {
     d.insert(s("held"), Py::Bool(n.ease >= Ease::Still));
     let why = match judged("why") {
         _ if easy => Py::None,
-        Py::None => s("recording"),
+        Py::None => s(if n.recording {
+            "recording"
+        } else {
+            "answering"
+        }),
         w => w,
     };
     d.insert(s("why"), why);
@@ -381,6 +394,7 @@ mod tests {
             judged: Some(judged),
             copier: false,
             answered: None,
+            recording: false,
             told: String::new(),
         };
         let v = view(&n);

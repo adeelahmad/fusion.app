@@ -8,9 +8,9 @@ use std::time::{Duration, Instant};
 
 use fusion_routines::ears::{self, Ears, invented as someone};
 use fusion_routines::heard;
-use fusion_routines::lesson::{From, Lesson, left};
+use fusion_routines::lesson::{From, Lesson, follows, left};
 use fusion_routines::listen::Listener;
-use fusion_routines::routine::{Line, MOST_STEPS, Routine};
+use fusion_routines::routine::{self, Line, MOST_STEPS, Routine};
 use fusion_routines::{Screen, Step};
 use serde_json::{Value, json};
 
@@ -51,6 +51,7 @@ impl Draft {
                 task: r.goal.clone(),
                 did: did.to_vec(),
                 changed: Vec::new(),
+                effects: Vec::new(),
                 screen: screen.clone(),
                 answer: if step.is_none() {
                     self.answer.clone()
@@ -77,6 +78,7 @@ impl Draft {
         {
             out.push(one(&did, last, s, &[]));
         }
+        follows(&mut out);
         out
     }
 }
@@ -241,12 +243,15 @@ fn hear(
         ..Draft::default()
     };
     for (i, s) in all.into_iter().enumerate() {
+        let mut turned = None;
         if let Some(screen) = l.screens.range(..=s.from).next_back() {
+            turned = routine::turned(&s.step, screen.1);
             d.screens.insert(i + 1, (**screen.1).clone());
         }
         d.lines.push(Line {
             n: i + 1,
             step: s.step,
+            turned,
         });
     }
     d

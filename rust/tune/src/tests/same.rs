@@ -480,3 +480,87 @@ fn the_upgrade_is_safe_twice() {
         assert!(same::has_table(&st, t).unwrap(), "{t}");
     }
 }
+
+/// What's said about faces on Review and in the games counts as an answer here: the clip that was shown beside the
+/// person's own examples, never the ones settled with it, and an answer taken back takes its pair with it.
+#[test]
+fn answers_on_review_teach_faces() {
+    let h = fixture("same-found").unwrap();
+    let truth = faces(&h);
+    let st = h.api.store().unwrap();
+    let sql = |q: &str| fusion_reads::db::exec(&st, q, &[]).unwrap();
+    let anna = fusion_reads::db::scalar(&st, "SELECT name FROM voices ORDER BY id LIMIT 1", &[])
+        .unwrap()
+        .to_str();
+    // (as rust/confirm keeps them)
+    sql(
+        "CREATE TABLE confirm_answers (id INTEGER PRIMARY KEY AUTOINCREMENT, ask TEXT, answer TEXT, value TEXT, guess TEXT, \
+         before TEXT, undone REAL)",
+    );
+    sql(
+        "CREATE TABLE confirm_marks (k TEXT PRIMARY KEY, a REAL NOT NULL, b INTEGER NOT NULL, note TEXT)",
+    );
+    let of = |p: usize, k: usize| truth.iter().filter(|t| t.1 == p).nth(k).unwrap().0;
+    let say = |answer: &str, shown: i64, left: &[i64], settled: &[i64]| {
+        let left: Vec<String> = left.iter().map(|i| format!("f{i}")).collect();
+        let was: Vec<_> = settled.iter().map(|i| json!({"id": i})).collect();
+        fusion_reads::db::exec(
+            &st,
+            "INSERT INTO confirm_answers(ask, answer, guess, before) VALUES ('person', ?, ?, ?)",
+            &[
+                Py::Str(answer.into()),
+                Py::Str(
+                    json!({"value": anna, "shown": format!("f{shown}"), "left_out": left})
+                        .to_string(),
+                ),
+                Py::Str(json!({"was": {"faces": was}}).to_string()),
+            ],
+        )
+        .unwrap();
+    };
+    let n = |v: &serde_json::Value| (v["same"].as_i64(), v["not_same"].as_i64());
+    assert_eq!(
+        n(&same::counts(&st, Kind::Face).unwrap()),
+        (Some(0), Some(0))
+    );
+    // yes to one of theirs, with a second settled beside it and somebody else's picked out; no to a third person's
+    say(
+        "yes",
+        of(0, 2),
+        &[of(1, 2)],
+        &[of(0, 2), of(0, 3), of(1, 2)],
+    );
+    say("no", of(2, 0), &[], &[]);
+    fusion_reads::db::commit(&st).unwrap();
+    assert_eq!(
+        n(&same::counts(&st, Kind::Face).unwrap()),
+        (Some(1), Some(2))
+    );
+    assert_eq!(
+        crate::learn::corrections(&st, Kind::Face, None).unwrap(),
+        (3, 3)
+    );
+    let said = same::answered(&st, Kind::Face).unwrap();
+    let settled = format!("f{}", of(0, 3));
+    for a in &said {
+        assert!(a.a_ref != settled && a.b_ref != settled, "{a:?}");
+        assert_eq!(
+            a.same,
+            person_of(&truth, &a.a_ref) == person_of(&truth, &a.b_ref),
+            "{a:?}"
+        );
+        assert_eq!(a.why, "found");
+    }
+    // read once; taken back: gone
+    assert_eq!(same::answered(&st, Kind::Face).unwrap().len(), 3);
+    sql("UPDATE confirm_answers SET undone = 1 WHERE answer = 'yes'");
+    fusion_reads::db::commit(&st).unwrap();
+    assert_eq!(
+        n(&same::counts(&st, Kind::Face).unwrap()),
+        (Some(0), Some(1))
+    );
+    assert_eq!(
+        n(&same::counts(&st, Kind::Voice).unwrap()),
+        (Some(0), Some(0))
+    );
+}

@@ -174,7 +174,7 @@ export function readAttachment(f: File): Promise<AskAttachment> {
 }
 
 export interface AskSource {
-  kind: 'recording' | 'web' | 'file' | 'conversation';
+  kind: 'recording' | 'document' | 'web' | 'file' | 'conversation';
   id?: number;
   about?: string;
   media_id?: number | null;

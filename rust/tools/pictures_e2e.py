@@ -147,7 +147,7 @@ def main():
         names = {Path(r[1]).name: r[0] for r in rows}
         invoice, bars = names.get("invoice.png"), names.get("bars.png")
         check(invoice and bars, f"both pictures are catalogued ({rows})")
-        # first use downloads the models (CLIP, YOLOX, BLIP, the nudity model, ocrs): give it time
+        # first use downloads the models (CLIP, YOLOX, BLIP, the nudity model, OCR): give it time
         for rid, name in ((invoice, "invoice.png"), (bars, "bars.png")):
             states = until(f"{name} looked at", lambda: items_of(app, rid), finished, 1500, 2)
             check(all_done(states), f"{name}: every step ran by itself ({states})")

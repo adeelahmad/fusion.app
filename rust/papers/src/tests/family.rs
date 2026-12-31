@@ -57,7 +57,7 @@ fn one_answer_reads_both_ways() {
         ("wife", "partner"),
         ("aunt", "niece or nephew"),
         ("doctor", "patient"),
-        ("chess rival", "knows each other"),
+        ("chess rival", "acquaintance"),
     ] {
         let who = format!("Ann {w}");
         tie(&h, "Sam Rivers", &who, w);

@@ -1,5 +1,5 @@
 """Punjabi in Gurmukhi read off a picture and a scan (ADR-215), with the real app and the real models (downloaded on
-first use into the copy's home; or PUNJABI_E2E_MODELS, a models folder that has `ocrs/` and `ocr-scripts/`). The files
+first use into the copy's home; or PUNJABI_E2E_MODELS, a models folder that has `ocr/` and `ocr-scripts/`). The files
 are invented, in rust/vision/tests/pictures. Nobody says they are Punjabi:
 
 - both are put in a watched folder and looked at by the built-in workflows by themselves;

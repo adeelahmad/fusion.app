@@ -54,9 +54,18 @@ pub struct Cited {
     pub files: Vec<FileSource>,
     #[serde(default)]
     pub chats: Vec<ChatSource>,
+    /// Files that aren't recordings (documents, emails, pictures), by the number in `x12`.
+    #[serde(default)]
+    pub things: Vec<(i64, String)>,
 }
 
 impl Cited {
+    pub fn thing(&mut self, id: i64, name: &str) {
+        if !self.things.iter().any(|(i, _)| *i == id) {
+            self.things.push((id, name.to_string()));
+        }
+    }
+
     pub fn recording(&mut self, id: i64, name: &str) {
         if !self.recordings.iter().any(|(i, _)| *i == id) {
             self.recordings.push((id, name.to_string()));

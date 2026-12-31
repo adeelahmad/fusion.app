@@ -192,14 +192,7 @@ impl FolderFilter {
         };
         let min_size = limit(get("min_size"), cfg.get("min_size"))?;
         let max_size = limit(get("max_size"), cfg.get("max_size"))?;
-        let recordings: Vec<String> = list_of(cfg.get("extensions"))
-            .iter()
-            .map(|e| {
-                pycompat::lower(&e.to_str())
-                    .trim_start_matches('.')
-                    .to_string()
-            })
-            .collect();
+        let recordings: Vec<String> = crate::sources::recordings(cfg);
         let rules = crate::sources::SourceRules::from_options(options);
         let extensions = rules.extensions(&recordings);
         let only = clean_patterns(&get("only"));

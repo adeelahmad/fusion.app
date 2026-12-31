@@ -187,3 +187,108 @@ fn a_photographed_passport_is_read() {
     assert_eq!(value(&r, "name"), "Theo Hartley");
     assert_eq!(r.names, ["Theo Hartley"]);
 }
+
+#[test]
+fn a_lease_in_prose_names_its_tenants_and_its_days() {
+    let r = read(
+        "lease_final_v2 (1).pdf",
+        "RESIDENTIAL TENANCY AGREEMENT\nThis lease is made on 1 July 2026 between Harbour Lettings Ltd (the Landlord) \
+         and John Foo and\nNora Bar (the Tenants).\nProperty: 8 Quay Lane, Port Ellery.\nThe term is twelve months \
+         beginning on 1 July 2026 and ending on 30 June 2027.\nRent: 1,450 dollars per month",
+        TODAY,
+    )
+    .unwrap();
+    assert_eq!(r.kind.id, "lease");
+    assert_eq!(r.names, ["John Foo", "Nora Bar"]);
+    assert_eq!(value(&r, "issuer"), "Harbour Lettings Ltd");
+    assert_eq!(value(&r, "address"), "8 Quay Lane, Port Ellery.");
+    assert_eq!(value(&r, "starts"), "2026-07-01");
+    assert_eq!(value(&r, "expires"), "2027-06-30");
+}
+
+#[test]
+fn an_insurance_says_its_days_in_one_line() {
+    let r = read(
+        "home insurance 2026.pdf",
+        "Home insurance\nPolicy schedule\nPolicy holder: John Foo\nPeriod of insurance: from 1 March 2026 to 28 February 2027",
+        TODAY,
+    )
+    .unwrap();
+    assert_eq!(value(&r, "starts"), "2026-03-01");
+    assert_eq!(value(&r, "expires"), "2027-02-28");
+    // two days the wrong way round aren't a period
+    let r = read(
+        "home insurance.pdf",
+        "Home insurance\nPolicy schedule\nchanged 1 March 2026 to 28 February 2025",
+        TODAY,
+    )
+    .unwrap();
+    assert_eq!(value(&r, "expires"), "");
+}
+
+#[test]
+fn a_pupil_and_a_birth_certificate_in_spanish() {
+    let r = read(
+        "Lily report autumn.docx",
+        "School report - Autumn term 2026\nPupil: Lily Foo    Class: 2B    School: Ellery Primary\nMaths\tB+",
+        TODAY,
+    )
+    .unwrap();
+    assert_eq!(r.names, ["Lily Foo"]);
+    let r = read(
+        "acta.pdf",
+        "CERTIFICADO DE NACIMIENTO\nNombre: Tomas Bar\nFecha de nacimiento: 21 de mayo de 2015\nMadre: Nora Bar",
+        TODAY,
+    )
+    .unwrap();
+    assert_eq!(
+        (r.kind.id, r.names[0].as_str()),
+        ("birth_certificate", "Tomas Bar")
+    );
+    assert_eq!(value(&r, "born"), "2015-05-21");
+    assert_eq!(
+        dates::parse("3 juillet 2026"),
+        Some(("2026-07-03".into(), true))
+    );
+    assert_eq!(
+        dates::parse("3. Dezember 2026"),
+        Some(("2026-12-03".into(), true))
+    );
+}
+
+#[test]
+fn a_receipt_needs_no_colons() {
+    let r = read(
+        "receipt.jpg",
+        "RECEIPT\nCORNER GROCER\nBread 3.40\nTOTAL  15.55\nCard ****2210",
+        TODAY,
+    )
+    .unwrap();
+    assert_eq!((r.kind.id, value(&r, "amount")), ("receipt", "15.55"));
+}
+
+#[test]
+fn a_passport_number_is_read_from_the_middle_of_its_line() {
+    for top in [
+        "Type P Code NOR Passport No. N4471830",
+        "Type  Code  Passport No.\nP  NOR  N4471830",
+    ] {
+        let text = format!(
+            "REPUBLIC OF NORLAND PASSPORT\n{top}\nSurname FOO\nGiven names JOHN ALBERT\nDate of birth 14 MAR 1984\nDate of expiry 02 FEB 2027"
+        );
+        let r = read("IMG_2231.jpg", &text, TODAY).unwrap();
+        assert_eq!((r.kind.id, value(&r, "number")), ("passport", "N4471830"));
+        assert_eq!(value(&r, "expires"), "2027-02-02");
+    }
+}
+
+#[test]
+fn an_insurance_with_its_days_in_a_sentence() {
+    let r = read(
+        "policy.pdf",
+        "Home Insurance Policy Schedule\nInsurer: Bluewater Mutual\nPolicyholder: Nora Bar\nPolicy number: BW-203311\nPeriod of insurance: from 5 January 2025 to 4 January 2026\nBuildings and contents, 8 Quay Lane. Premium 612.00",
+        TODAY,
+    )
+    .unwrap();
+    assert_eq!(value(&r, "expires"), "2026-01-04");
+}

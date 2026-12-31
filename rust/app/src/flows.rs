@@ -458,10 +458,11 @@ fn backfill_languages(api: Arc<Api>) {
                     let st = api.store().map_err(|e| e.to_string())?;
                     let (mut found, mut names) = (0, 0);
                     let work = fusion_reads::rest::begin("finding files' languages");
-                    for _ in 0..20 {
+                    // (a few at a time: somebody may ask something meanwhile)
+                    for _ in 0..120 {
                         work.hold();
-                        let l = fusion_resources::language::backfill(&st, 300).map_err(|e| e.message)?;
-                        let n = fusion_resources::reader::graph_backfill(&st, 50).map_err(|e| e.message)?;
+                        let l = fusion_resources::language::backfill(&st, 50).map_err(|e| e.message)?;
+                        let n = fusion_resources::reader::graph_backfill(&st, 8).map_err(|e| e.message)?;
                         let num = |v: &pycompat::Py, k: &str| {
                             fusion_reads::db::i(fusion_reads::py::get_or_none(v, k)).unwrap_or(0)
                         };
@@ -581,8 +582,14 @@ fn meaning_catch_up(api: &Arc<Api>, all: bool) -> Result<Vec<String>, String> {
             if off_here(api, "meaning") {
                 return Ok(lines);
             }
-            match fusion_reads::rag_texts::build_one(&st, &emb, x, false) {
-                Ok(o) => {
+            // (between a long report's passages too: it waits, and stops, like everything else in the background)
+            let made = fusion_reads::rag_texts::build_while(&st, &emb, x, false, &mut |_, _| {
+                work.hold();
+                !off_here(api, "meaning")
+            });
+            match made {
+                Ok(None) => return Ok(lines),
+                Ok(Some(o)) => {
                     files += usize::from(o.made);
                     passages += o.passages as i64;
                 }

@@ -67,14 +67,32 @@ export function ClipView({clip, mark, quiet, alt = ''}: {clip: Clip; mark?: stri
   );
 }
 
-/** A picture filling its card, as close to the box as fits without losing any of it. */
+/** A picture filling its card. What's asked about is in the middle and most of what's seen, so that in a crowd it's clear
+ *  whose face it is. */
 function Close({src, box, alt, onGone}: {src: string; box: Clip['box']; alt: string; onGone: () => void}) {
-  let style = {};
-  if (box) {
-    let [x, y, w, h] = box;
-    let zoom = Math.min(3, Math.max(1, 0.7 / Math.max(w, h, 0.01)));
-    let c = [x + w / 2, y + h / 2].map(v => `${Math.min(100, Math.max(0, v * 100))}%`).join(' ');
-    style = {objectPosition: c, transformOrigin: c, transform: `scale(${zoom})`};
-  }
-  return <img className="gm-pic" src={src} alt={alt} style={style} draggable={false} onError={onGone} />;
+  let [part, setPart] = useState<React.CSSProperties | null>(null);
+  let look = (img: HTMLImageElement) => {
+    let {naturalWidth: w, naturalHeight: h} = img;
+    let {clientWidth: cw, clientHeight: ch} = img.parentElement!;
+    if (!box || !w || !h || !cw || !ch) {
+      setPart({});
+      return;
+    }
+    let shape = cw / ch;
+    // (the part that's shown: no larger than the picture, and never so small that it's a blur)
+    let tall = Math.max(box[3] * h, box[2] * w / shape, 60) * 1.5;
+    tall = Math.min(tall, h, w / shape);
+    let wide = tall * shape;
+    let left = Math.min(Math.max(0, (box[0] + box[2] / 2) * w - wide / 2), w - wide);
+    let top = Math.min(Math.max(0, (box[1] + box[3] / 2) * h - tall / 2), h - tall);
+    setPart({
+      position: 'absolute', maxWidth: 'none', objectFit: 'fill', width: `${w / wide * 100}%`, height: `${h / tall * 100}%`,
+      left: `${-left / wide * 100}%`, top: `${-top / tall * 100}%`
+    });
+  };
+  return (
+    <span className="gm-part">
+      <img className="gm-pic" src={src} alt={alt} style={part || {visibility: box ? 'hidden' : undefined}} draggable={false} onError={onGone} onLoad={e => look(e.currentTarget)} />
+    </span>
+  );
 }

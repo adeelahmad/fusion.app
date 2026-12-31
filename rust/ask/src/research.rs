@@ -4,12 +4,14 @@
 //! run goes on from where it was. A model that can't be reached after its retries hands over to the
 //! fallback model; when none can answer, the run ends with what it found.
 
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tokio_util::sync::CancellationToken;
 
+use crate::doing::Talk;
 use crate::llm::{Call, Client, Endpoint, Reply};
 use crate::retry::{Failure, short};
 use crate::settings::SearchKinds;
@@ -122,6 +124,9 @@ pub struct State {
     pub question: bool,
     /// Something it read gives orders to an AI: every change asks first from then on (ADR-214).
     pub wary: bool,
+    /// A look in the app that a question was near, tried when the files don't answer it.
+    #[serde(skip)]
+    pub instead: Option<(crate::assist::Choice, Value)>,
 }
 
 /// How a run keeps within the model's context and its token budget, beyond its steps and minutes. The chat runs
@@ -223,7 +228,7 @@ const OWN_MODEL_TOOLS: [&str; 7] = [
 
 /// The words of a question worth searching for: at most eight, without the everyday ones (English and Roman Urdu)
 /// or anything the search would read as more than a word.
-fn main_words(question: &str) -> Vec<String> {
+pub(crate) fn main_words(question: &str) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     for w in question.split(|c: char| !c.is_alphanumeric()) {
         let low = w.to_lowercase();
@@ -275,6 +280,90 @@ fn tagged(question: &str) -> (Vec<(&'static str, Value)>, String) {
     said.push_str(rest);
     calls.truncate(3);
     (calls, said)
+}
+
+/// The files that aren't recordings an answer cites (`[x12]`, `[x12 p.3]`), each once.
+pub(crate) fn cited_things(answer: &str) -> Vec<i64> {
+    let mut out = Vec::new();
+    for part in answer.split("[x").skip(1) {
+        let (inside, closed) = part.split_once(']').map_or(("", false), |(i, _)| (i, true));
+        let id = inside.split(' ').next().unwrap_or_default();
+        if let Ok(id) = id.parse::<i64>()
+            && closed
+            && !out.contains(&id)
+        {
+            out.push(id);
+        }
+    }
+    out
+}
+
+/// How a found file is cited: `[#3 @ 00:00:42]`, `[x12 p.3]`.
+fn cite(s: &Value) -> String {
+    let r = s["ref"].as_str().unwrap_or_default();
+    match (r.strip_prefix('m'), s["t0"].as_f64(), s["page"].as_i64()) {
+        (Some(id), t, _) => format!("[#{id} @ {}]", crate::recordings::hms(t.unwrap_or(0.0))),
+        (None, _, Some(p)) => format!("[{r} p.{p}]"),
+        _ => format!("[{r}]"),
+    }
+}
+
+/// How many questions Fusion's own model is answering now.
+static WRITING: AtomicUsize = AtomicUsize::new(0);
+
+/// (background work stands still while it's there)
+struct Writing {
+    _held: fusion_reads::rest::Answering,
+}
+
+impl Writing {
+    fn new() -> Writing {
+        WRITING.fetch_add(1, Ordering::Relaxed);
+        Writing {
+            _held: fusion_reads::rest::answering(),
+        }
+    }
+}
+
+impl Drop for Writing {
+    fn drop(&mut self) {
+        WRITING.fetch_sub(1, Ordering::Relaxed);
+    }
+}
+
+/// Whether a person waits for Fusion's own model, which needs the processor that background work has.
+pub fn answering() -> bool {
+    WRITING.load(Ordering::Relaxed) > 0
+}
+
+/// How much of what was found Fusion's own model reads (it reads slowly without a graphics card), and how much it writes.
+const OWN_READS: usize = 3500;
+const OWN_WRITES: u64 = 400;
+/// "How many recordings...", "the latest emails": a list of what's here, which the tools give and a search doesn't.
+const LISTING: [&str; 7] = [
+    "how many", "list", "latest", "newest", "recent", "oldest", "summar",
+];
+const THINGS: [&str; 9] = [
+    "recording",
+    "file",
+    "document",
+    "photo",
+    "picture",
+    "video",
+    "email",
+    "note",
+    "people",
+];
+
+/// ("How many people does the meeting room seat" is about a room: more is said than what to list)
+fn lists_what_is_here(q: &str) -> bool {
+    LISTING.iter().any(|w| q.contains(w))
+        && THINGS.iter().any(|w| q.contains(w))
+        && main_words(q)
+            .iter()
+            .filter(|w| !LISTING.iter().chain(&THINGS).any(|l| w.contains(l)))
+            .count()
+            < 3
 }
 
 /// How many actions a larger model is given at once (it finds the others itself).
@@ -847,6 +936,24 @@ impl Run<'_> {
         let mut asked = self.options.question.clone();
         let taken = crate::doing::taken(&self.history, &asked)
             .and_then(|(about, first)| assist.offered(&about).map(|c| (c, first)));
+        if taken.is_none() {
+            if let Some((kinds, one)) = crate::doing::how_many(&asked)
+                && let Some(said) = self.counted(st, assist, kinds, one).await
+            {
+                return Some(Ok(said));
+            }
+            if let Some((name, said)) = assist.known(&asked).await {
+                st.calls += 1;
+                (self.emit)(
+                    json!({"type": "tool", "name": name, "args": {}, "n": st.calls, "of": self.options.steps}),
+                );
+                (self.emit)(json!({"type": "result", "name": name, "text": short(&said, 4000)}));
+                return Some(Ok(said));
+            }
+            if crate::doing::sums_up(&asked) && self.answers_from_files() {
+                return None;
+            }
+        }
         let mut others = Vec::new();
         let choice = if let Some((c, first)) = taken {
             asked = first;
@@ -854,10 +961,25 @@ impl Run<'_> {
         } else if let Some(wanted) = assist.wanted(&self.model, &asked, &self.cancel).await {
             return match wanted {
                 Wanted::Nothing => None,
+                // ("what does the note say?": the files are looked in before the person is asked which)
+                Wanted::Missing(..) if crate::answer::asks(&asked) && self.answers_from_files() => {
+                    None
+                }
                 Wanted::Missing(about, missing) => {
                     Some(Ok(crate::doing::ask_for(&about, &missing)))
                 }
-                Wanted::Calls(calls) => Some(self.act_on(st, &asked, &calls).await),
+                Wanted::Calls(mut calls) => {
+                    for (c, args) in &mut calls {
+                        *args = assist.on_days(&c.name, &asked, args.take());
+                    }
+                    match self.left_to_files(assist, &asked, &calls) {
+                        Some(perhaps) => {
+                            st.instead = calls.into_iter().next().filter(|_| perhaps);
+                            None
+                        }
+                        None => Some(self.act_on(st, &asked, &calls).await),
+                    }
+                }
             };
         } else {
             match assist.meant(&asked).await {
@@ -925,7 +1047,73 @@ impl Run<'_> {
                 }
             }
         };
-        Some(self.act_on(st, &asked, &[(choice, args)]).await)
+        let args = assist.on_days(&choice.name, &asked, args);
+        let calls = [(choice, args)];
+        if let Some(perhaps) = self.left_to_files(assist, &asked, &calls) {
+            st.instead = calls.into_iter().next().filter(|_| perhaps);
+            return None;
+        }
+        Some(self.act_on(st, &asked, &calls).await)
+    }
+
+    /// How many files of these kinds there are, in words. None: the app can't say.
+    async fn counted(
+        &mut self,
+        st: &mut State,
+        assist: &dyn crate::assist::Assist,
+        kinds: &[&str],
+        one: &str,
+    ) -> Option<String> {
+        const NAME: &str = "resource_kinds";
+        assist.spec(NAME)?;
+        let turn = crate::assist::Turn {
+            chat: None,
+            note: self.emit,
+            cancel: &self.cancel,
+            small: false,
+            wary: st.wary,
+        };
+        let text = assist.call(&turn, NAME, &json!({})).await.ok()?;
+        let all: Value = serde_json::from_str(&text[text.find('{')?..]).ok()?;
+        let n: u64 = all["kinds"]
+            .as_array()?
+            .iter()
+            .filter(|k| {
+                let kind = k["kind"].as_str().unwrap_or_default();
+                kinds.is_empty() || kinds.contains(&kind)
+            })
+            .filter_map(|k| k["count"].as_u64())
+            .sum();
+        st.calls += 1;
+        (self.emit)(
+            json!({"type": "tool", "name": NAME, "args": {}, "n": st.calls, "of": self.options.steps}),
+        );
+        (self.emit)(json!({"type": "result", "name": NAME, "text": short(&text, 4000)}));
+        Some(match n {
+            0 => format!("You have no {one}s in Fusion yet."),
+            1 => format!("You have one {one} in Fusion."),
+            n => format!("You have {} {one}s in Fusion.", crate::doing::thousands(n)),
+        })
+    }
+
+    /// Whether a question that a look in the app was picked for is about the person's files instead, and then whether
+    /// the look may still answer it when they don't.
+    fn left_to_files(
+        &self,
+        assist: &dyn crate::assist::Assist,
+        asked: &str,
+        calls: &[(crate::assist::Choice, Value)],
+    ) -> Option<bool> {
+        let [(choice, args)] = calls else {
+            return None;
+        };
+        if !choice.reads || !self.answers_from_files() {
+            return None;
+        }
+        let spec = assist.spec(&choice.name).unwrap_or_default();
+        let says = spec["function"]["description"].as_str().unwrap_or_default();
+        let action = format!("{} {} {says}", choice.name, choice.about);
+        crate::doing::about_more(asked, &action, args)
     }
 
     /// Does these, in order, and has the model say what came of them. One that isn't done stops the rest.
@@ -1088,8 +1276,255 @@ impl Run<'_> {
         }
     }
 
+    fn talks(&self) -> Option<Talk> {
+        let o = self.options;
+        let alone = !self.continuing
+            && o.attached.is_empty()
+            && o.collection_id.is_none()
+            && o.file_id.is_none()
+            && tagged(&o.question).0.is_empty();
+        alone
+            .then(|| crate::doing::small_talk(&o.question))
+            .flatten()
+    }
+
+    /// An answer no model wrote.
+    fn told(&mut self, st: &mut State, said: &str) -> End {
+        (self.emit)(json!({"type": "text", "text": said}));
+        st.endpoint = self.endpoint.id.clone();
+        st.model = self.model.clone();
+        st.answer = said.into();
+        st.phase = "done".into();
+        (self.save)(st);
+        End::Done
+    }
+
+    /// Fusion's own model just answers: looking in the files for "thanks" finds rubbish, and takes a minute.
+    async fn talk(&mut self, st: &mut State) -> End {
+        let acts = self.sources.assist.is_some();
+        if let Some(said) = crate::doing::can_do(&self.options.question, acts) {
+            return self.told(st, said);
+        }
+        let before = crate::doing::last_turns(&self.history, 1);
+        let messages = crate::doing::talk(self.options.question.trim(), before);
+        let piece = |p: &str| (self.emit)(json!({"type": "text", "text": p}));
+        let call = Call {
+            messages: &messages,
+            tools: None,
+            max_tokens: Some(OWN_WRITES),
+            on_text: Some(&piece),
+            label: "answer",
+        };
+        let said = self
+            .client
+            .chat(&self.endpoint, &self.model, call, &self.cancel, self.emit)
+            .await;
+        match said {
+            Ok(r) => {
+                st.tokens += r.input_tokens + r.output_tokens;
+                st.endpoint = self.endpoint.id.clone();
+                st.model = self.model.clone();
+                st.answer = crate::llm::strip_think(&r.content).trim().to_string();
+                st.phase = "done".into();
+                (self.save)(st);
+                End::Done
+            }
+            Err(e) if e.cancelled => End::Stopped,
+            Err(e) => failed(e),
+        }
+    }
+
+    /// A question to Fusion's own model that its tools would only slow down: nothing is tagged, attached or left out,
+    /// and it isn't after a list of what's here.
+    fn answers_from_files(&self) -> bool {
+        let o = self.options;
+        let q = o.question.to_lowercase();
+        let (tags, _) = tagged(&o.question);
+        crate::service::can_find()
+            && !self.continuing
+            && o.attached.is_empty()
+            && o.collection_id.is_none()
+            && o.file_id.is_none()
+            && o.dirs.is_empty()
+            && o.search.words
+            && o.search.meaning
+            && self.sources.scope.is_none()
+            && tags.is_empty()
+            // ("when was that?" is about what was asked before it)
+            && (!main_words(&o.question).is_empty()
+                || crate::answer::asks(&o.question)
+                    && !crate::doing::topic(&self.history).is_empty())
+            && !lists_what_is_here(&q)
+    }
+
+    /// Answers a question the way a search does: the best files are found first, and the model writes from them alone,
+    /// in one go. A small model does that well; choosing tools and reading what they return, it often misses what it
+    /// was given. False: nothing here can find files so.
+    async fn look_in_files(&mut self, st: &mut State) -> Result<bool, Failure> {
+        let question = self.options.question.trim();
+        // (asked before, it goes on from what was said besides: its last answer would only be said again)
+        let history = crate::doing::besides(&self.history, question);
+        // "and when does it end?" is looked for with the words of the questions before it
+        let mut asked = question.to_string();
+        let mut turns = 1;
+        if main_words(question).len() < 3 {
+            let topic = crate::doing::topic(&history);
+            turns = topic.len().max(1);
+            asked = [topic.join(" ").as_str(), question].join(" ").trim().into();
+        }
+        let before = crate::doing::last_turns(&history, turns);
+        let args = json!({"query": asked});
+        (self.emit)(
+            json!({"type": "tool", "name": "search_everything", "args": args, "n": st.calls + 1, "of": self.options.steps}),
+        );
+        let found = match crate::service::find(&asked, OWN_READS).await {
+            Some(Ok(l)) => l,
+            Some(Err(e)) => {
+                (self.emit)(json!({"type": "result", "name": "search_everything", "text": e}));
+                return Ok(false);
+            }
+            None => return Ok(false),
+        };
+        st.calls += 1;
+        let mut cites: Vec<String> = found.iter().map(cite).collect();
+        let text = found
+            .iter()
+            .zip(&cites)
+            .map(|(s, c)| {
+                let t = |k: &str| s[k].as_str().unwrap_or_default().trim();
+                format!("{} · cite as {c}\n{}", t("title"), t("text"))
+            })
+            .collect::<Vec<_>>()
+            .join("\n\n");
+        (self.emit)(
+            json!({"type": "result", "name": "search_everything", "text": short(&text, 4000)}),
+        );
+        self.heed(st, &text);
+        st.notes
+            .push(format!("### search_everything {args}\n{text}"));
+        let id = format!("first{}", st.calls);
+        st.messages.push(json!({"role": "assistant", "content": null, "tool_calls": [
+            {"id": id, "type": "function", "function": {"name": "search_everything", "arguments": args.to_string()}}]}));
+        st.messages
+            .push(json!({"role": "tool", "tool_call_id": id, "content": text}));
+        // (what this chat says about it counts too: a chat from another app may be gone on with)
+        let mut reads = found.clone();
+        if let Some(said) = crate::doing::earlier(&history, &main_words(question), question) {
+            let chat = json!({"title": "Earlier in this chat", "type": "chat", "text": said});
+            reads.insert(0, chat);
+            cites.insert(0, String::new());
+        }
+        let mut answer = None;
+        if reads
+            .iter()
+            .any(|s| s["text"].as_str().is_some_and(|t| !t.is_empty()))
+        {
+            let show = crate::answer::Showing::new(self.emit);
+            let piece = |p: &str| show.piece(p);
+            let note = |v: Value| {
+                if v["type"] == "restart" {
+                    show.again();
+                }
+                (self.emit)(v);
+            };
+            let messages = crate::answer::messages(question, &reads, &before);
+            let call = Call {
+                messages: &messages,
+                tools: None,
+                max_tokens: Some(OWN_WRITES),
+                on_text: Some(&piece),
+                label: "answer",
+            };
+            let r = self
+                .client
+                .chat(&self.endpoint, &self.model, call, &self.cancel, &note)
+                .await?;
+            st.tokens += r.input_tokens + r.output_tokens;
+            answer = crate::answer::said(&r.content, &reads);
+        }
+        let nearest = |of: &[usize]| {
+            of.iter()
+                .filter_map(|n| cites.get(n - 1))
+                .filter(|c| !c.is_empty())
+                .cloned()
+                .collect::<Vec<_>>()
+                .join(", ")
+        };
+        st.answer = match answer {
+            Some((mut text, used)) => {
+                for n in &used {
+                    text = text.replace(&format!("[{n}]"), &nearest(&[*n]));
+                }
+                text = text.trim_end().to_string();
+                // (it may name the files as it was given them)
+                let named = cites
+                    .iter()
+                    .any(|c| !c.is_empty() && text.contains(c.as_str()));
+                if used.is_empty() && !named && !found.is_empty() {
+                    let files: Vec<usize> = (1..=cites.len())
+                        .filter(|n| !cites[n - 1].is_empty())
+                        .take(3)
+                        .collect();
+                    text.push_str(&format!("\n\nClosest passages: {}", nearest(&files)));
+                } else if !used.is_empty() && nearest(&used).is_empty() {
+                    text.push_str("\n\nThat’s from earlier in this chat.");
+                }
+                text
+            }
+            None if st.instead.is_some() => {
+                let look = st.instead.take().into_iter().collect::<Vec<_>>();
+                self.act_on(st, question, &look).await?
+            }
+            None if found.is_empty() && crate::doing::of_the_world(question) => {
+                let messages = crate::doing::talk(question, Vec::new());
+                let call = Call {
+                    messages: &messages,
+                    tools: None,
+                    max_tokens: Some(OWN_WRITES),
+                    on_text: None,
+                    label: "answer",
+                };
+                let r = self
+                    .client
+                    .chat(&self.endpoint, &self.model, call, &self.cancel, self.emit)
+                    .await?;
+                st.tokens += r.input_tokens + r.output_tokens;
+                let said = crate::llm::strip_think(&r.content);
+                format!(
+                    "Your files don’t say. This is what the AI knows by itself, so check it if it matters:\n\n{}",
+                    said.trim()
+                )
+            }
+            None if found.is_empty() => {
+                "I found nothing about that in your files. Try other words.".into()
+            }
+            None => {
+                // (it may be there and the model missed it: what the best one says, as it says it)
+                let cites: Vec<&String> = cites.iter().filter(|c| !c.is_empty()).collect();
+                let says = found[0]["snippet"].as_str().unwrap_or_default();
+                let says = short(&says.split_whitespace().collect::<Vec<_>>().join(" "), 240);
+                let others = cites.iter().skip(1).take(2).map(|c| c.as_str());
+                let others = match others.collect::<Vec<_>>().join(", ") {
+                    o if o.is_empty() => o,
+                    o => format!("\n\nAlso close: {o}"),
+                };
+                let first = cites[0];
+                match says.is_empty() {
+                    true => format!(
+                        "I couldn’t find the answer in your files. The closest is {first}.{others}"
+                    ),
+                    false => format!(
+                        "I’m not sure your files answer this. The closest is {first}, which says:\n\n> {says}{others}"
+                    ),
+                }
+            }
+        };
+        Ok(true)
+    }
+
     pub async fn go(&mut self, st: &mut State) -> End {
         let o = self.options;
+        let _writing = (self.endpoint.provider == fusion_reads::llm::BUILTIN).then(Writing::new);
         let started = Instant::now();
         let minutes = Duration::from_secs(u64::from(o.minutes.max(1)) * 60);
         let mut specs = tools::specs(self.sources);
@@ -1106,6 +1541,9 @@ impl Run<'_> {
                     .to_string()
             };
             if self.endpoint.provider == fusion_reads::llm::BUILTIN && !o.planned() {
+                if self.talks() == Some(Talk::Hello) {
+                    return self.talk(st).await;
+                }
                 if !st.question {
                     if let Some(done) = self.act(st, a.as_ref()).await {
                         if self.cancel.is_cancelled() {
@@ -1160,6 +1598,16 @@ impl Run<'_> {
                     .is_some_and(|n| OWN_MODEL_TOOLS.contains(&n))
             });
         }
+        if own && st.phase.is_empty() {
+            if self.talks().is_some() {
+                return self.talk(st).await;
+            }
+            if self.sources.assist.is_none()
+                && let Some(said) = crate::doing::only_answers(&self.options.question)
+            {
+                return self.told(st, said);
+            }
+        }
         if st.phase.is_empty() {
             st.endpoint = self.endpoint.id.clone();
             st.model = self.model.clone();
@@ -1182,7 +1630,23 @@ impl Run<'_> {
                 "research"
             }
             .into();
-            if own && !self.continuing {
+            if own && self.answers_from_files() && !self.own_notes(st) {
+                match self.look_in_files(st).await {
+                    Ok(true) => {
+                        st.phase = if o.report { "report" } else { "done" }.into();
+                    }
+                    Ok(false) => self.look_first(st, &specs).await,
+                    Err(e) if e.cancelled => {
+                        (self.save)(st);
+                        return End::Stopped;
+                    }
+                    Err(e) => {
+                        st.phase.clear();
+                        (self.save)(st);
+                        return failed(e);
+                    }
+                }
+            } else if own && !self.continuing && st.calls == 0 {
                 self.look_first(st, &specs).await;
             }
             (self.save)(st);
@@ -1990,5 +2454,16 @@ mod tests {
         assert!(m[1]["content"].as_str().unwrap().len() < 700);
         assert_eq!(m[4]["content"].as_str().unwrap().len(), 5000);
         assert_eq!(m[0]["content"], "rules");
+    }
+
+    #[test]
+    fn the_files_an_answer_cites() {
+        assert_eq!(
+            cited_things("It ends in June [x12 p.3], and in July [x7][x12]. [x9 [xy]"),
+            [12, 7]
+        );
+        assert_eq!(cite(&json!({"ref": "m3", "t0": 42.0})), "[#3 @ 00:00:42]");
+        assert_eq!(cite(&json!({"ref": "x12", "page": 3})), "[x12 p.3]");
+        assert_eq!(cite(&json!({"ref": "x12", "page": null})), "[x12]");
     }
 }

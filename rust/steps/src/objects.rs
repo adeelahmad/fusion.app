@@ -188,7 +188,7 @@ pub struct Detect {
 impl Detect {
     fn new() -> Detect {
         Detect {
-            spec: StepSpec::new("image.detect", 1, Class::Cpu)
+            spec: StepSpec::new("image.detect", 2, Class::Cpu)
                 .title("Objects")
                 .doc(
                     "Finds everyday objects in the picture (people, cars, cups, laptops, dogs...: 80 kinds) with \

@@ -421,6 +421,14 @@ pub fn reply_as(
         .map_err(|e| e.0)
 }
 
+/// What the model is told before the ask.
+fn told(messages: &[Value]) -> &str {
+    messages
+        .first()
+        .and_then(|m| m["content"].as_str())
+        .unwrap_or_default()
+}
+
 /// One line from a model for the next step on this Mac (ADR-218): Gemma 4, or Fusion's own larger one. The prompt
 /// stays in memory, so that the next step reads only what's new in it.
 pub fn line(gemma: bool, messages: &[Value], wait: std::time::Duration) -> Result<String, String> {
@@ -433,7 +441,7 @@ pub fn line(gemma: bool, messages: &[Value], wait: std::time::Duration) -> Resul
     let mut said = String::new();
     let mut piece = |p: &str| {
         said.push_str(p);
-        !fusion_pilot::step::enough(&said)
+        !fusion_pilot::step::enough(told(messages), &said)
     };
     if gemma {
         let until = std::time::Instant::now() + wait;
@@ -479,7 +487,7 @@ pub fn line_as(
         .answer_as(name)?
         .generate(&chat::render(messages, &[]), &sample, &mut |p| {
             said.push_str(p);
-            !fusion_pilot::step::enough(&said)
+            !fusion_pilot::step::enough(told(messages), &said)
         })
         .map(|r| r.text)
         .map_err(|e| e.0)
@@ -531,11 +539,15 @@ fn asked(body: &Value) -> Result<Asked, String> {
         .map(|n| n.max(1.0) as usize)
         .unwrap_or(1024);
     let d = Sample::default();
-    // (a name that isn't one of yours or Gemma's is Fusion's own model's, as it always was)
+    // (a name that isn't one of yours, Gemma's or the larger one's is Fusion's own model's, as it always was)
     let model = body
         .get("model")
         .and_then(Value::as_str)
-        .filter(|m| m.starts_with(crate::mine::PREFIX) || *m == gemma4::MODEL)
+        .filter(|m| {
+            m.starts_with(crate::mine::PREFIX)
+                || *m == gemma4::MODEL
+                || chat::OWN.iter().any(|o| o.name == *m)
+        })
         .unwrap_or(chat::MODEL)
         .to_string();
     Ok(Asked {
@@ -647,27 +659,23 @@ async fn completions(
         return error(StatusCode::NOT_FOUND, &e);
     }
     let (ready, waiting) = if a.model == gemma4::MODEL {
-        (
-            ensure_gemma(),
-            "Gemma 4 is downloading (3.4 GB, once); Fusion tries again by itself",
-        )
+        (ensure_gemma(), "Gemma 4 is downloading (3.4 GB, once)")
     } else {
         let own = runs_on(&a.model);
         (
             ensure_loaded(own),
             if own.name == chat::MODEL {
-                "Fusion's own model is getting ready (the first time it downloads, 1.1 GB, once); \
-                 Fusion tries again by itself"
+                "Fusion's own model is getting ready (the first time it downloads, 1.1 GB, once)"
             } else {
-                "Fusion's larger model is getting ready (the first time it downloads, 2.5 GB, once); \
-                 Fusion tries again by itself"
+                "Fusion's larger model is getting ready (the first time it downloads, 2.5 GB, once)"
             },
         )
     };
     match ready {
         Ok(true) => {}
         Ok(false) => {
-            let mut r = error(StatusCode::SERVICE_UNAVAILABLE, waiting);
+            let waiting = format!("{waiting}; {}", fusion_reads::llm::COMES_BY_ITSELF);
+            let mut r = error(StatusCode::SERVICE_UNAVAILABLE, &waiting);
             r.headers_mut()
                 .insert(header::RETRY_AFTER, header::HeaderValue::from_static("20"));
             return r;
@@ -861,6 +869,16 @@ mod tests {
             calls_in(gemma4::MODEL, "<|tool_call>call:f{n:1}<tool_call|>").1,
             vec![("f".to_string(), json!({"n": 1}))]
         );
+        // the larger one is asked when it's picked, and not the small one in its name
+        for (name, is) in [
+            (chat::MODEL_4B, chat::MODEL_4B),
+            (chat::MODEL, chat::MODEL),
+            ("gpt-4o", chat::MODEL),
+        ] {
+            let a = asked(&json!({"model": name, "messages": [{"role": "user", "content": "Hi"}]}));
+            assert_eq!(a.map(|a| a.model).unwrap_or_default(), is);
+            assert_eq!(runs_on(name).name, is);
+        }
         assert!(asked(&json!({"messages": []})).is_err());
         let Ok(a) = asked(&json!({"messages": [{"role": "user", "content": "Hi"}],
             "tools": [{"type": "function", "function": {"name": "f"}}], "tool_choice": "none"}))

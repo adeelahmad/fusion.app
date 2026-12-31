@@ -168,7 +168,8 @@ def browse(app, base):
         shot(page, "ready")
         box.press("Enter")
         j = until("dark mode", jobs, lambda js: js and js[0]["state"] == "done", 30)[0]
-        check(j["state"] == "done" and len(j["lines"]) == 3, f"done in three steps ({[x['said'] for x in j['lines']]})")
+        check(j["state"] == "done" and j["lines"][0]["said"] == "Open System Settings" and "Dark" in j["lines"][-1]["said"],
+              f"it finds the page itself, and it's done ({[x['said'] for x in j['lines']]})")
         page.get_by_text("Done before").wait_for()
         check(page.get_by_text(j["lines"][-1]["said"]).count() >= 1, "the steps are on the page")
 

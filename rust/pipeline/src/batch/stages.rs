@@ -908,6 +908,16 @@ impl Batch {
         result
     }
 
+    /// Whether Silero, asked about the whole file, heard next to no speech in it (false when it wasn't asked).
+    fn hardly_any_speech(&self, job: &Job) -> bool {
+        let st = job.st.borrow();
+        !st.use_vad
+            && st.spans.as_deref().is_some_and(|spans| {
+                let heard = spans.iter().map(|(a, b)| b - a).sum::<i64>() as f64;
+                heard / f64::from(A::SR) < super::HARDLY_ANY_SPEECH_S
+            })
+    }
+
     /// How much of a file's prepared audio is transcribed, counting pieces still on the GPU.
     pub fn file_fraction(job: &Job) -> f64 {
         let st = job.st.borrow();
@@ -1015,16 +1025,20 @@ impl Batch {
             }
         } else {
             let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<i32>();
+            let noise = self.hardly_any_speech(job);
             let mut task = tokio::task::spawn_blocking(move || {
                 whisper::with_doubts(|| {
-                    whisper::transcribe(
-                        &o,
-                        &samples,
-                        move |pct| {
-                            let _ = tx.send(pct);
-                        },
-                        None,
-                    )
+                    let (heard, sure) = whisper::with_sureness(|| {
+                        whisper::transcribe(
+                            &o,
+                            &samples,
+                            move |pct| {
+                                let _ = tx.send(pct);
+                            },
+                            None,
+                        )
+                    });
+                    heard.map(|h| if noise { sure_lines(h, &sure) } else { h })
                 })
             });
             loop {
@@ -1111,6 +1125,24 @@ fn read_pieces(prepared: &Path, pieces: &[(i64, i64)]) -> fusion_config::Result<
     Ok(out)
 }
 
+/// The lines Whisper was sure enough of over a noise, and said once: what it makes up comes again and again. All of them when it didn't say how sure it was of each.
+fn sure_lines(heard: Vec<Seg>, sure: &[f32]) -> Vec<Seg> {
+    if heard.len() != sure.len() {
+        return heard;
+    }
+    let key = |l: &Seg| fusion_reads::text::normalise_key(&l.2);
+    let mut times: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
+    for l in &heard {
+        *times.entry(key(l)).or_default() += 1;
+    }
+    heard
+        .into_iter()
+        .zip(sure)
+        .filter(|(l, p)| **p >= super::SURE_OVER_NOISE && times.get(&key(l)) == Some(&1))
+        .map(|(line, _)| line)
+        .collect()
+}
+
 /// The words a piece wasn't sure of, in the file's `info` until they're saved ([`DOUBTS`]).
 fn add_doubts(info: &mut Dict, doubts: &[fusion_reads::unsure::Unsure]) {
     let mut all = match info.remove_str(DOUBTS) {
@@ -1140,6 +1172,19 @@ pub(super) const DOUBTS: &str = "_unsure";
 mod tests {
     use super::*;
     use std::rc::Rc;
+
+    #[test]
+    fn over_noise_only_sure_lines_are_kept() {
+        let l = |t: &str| (Some(0.0), Some(1.0), t.to_string());
+        let heard = vec![l("I'm going to go."), l("Mind the step.")];
+        assert_eq!(
+            sure_lines(heard.clone(), &[0.4, 0.8]),
+            [l("Mind the step.")]
+        );
+        assert_eq!(sure_lines(heard.clone(), &[0.4]), heard);
+        let again = vec![l("So, let's go."), l("So let's go")];
+        assert!(sure_lines(again, &[0.8, 0.9]).is_empty());
+    }
 
     #[test]
     fn whisper_cli_progress_lines() {

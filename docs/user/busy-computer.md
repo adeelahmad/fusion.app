@@ -20,6 +20,8 @@ Every 2 seconds, from the same readings as [Monitor](monitor.md):
 Fusion's own work doesn't count, nor what the programs it started do, nor a local model server (Ollama, LM Studio, llama.cpp)
 while it answers Fusion. So Fusion never slows down because of itself.
 
+While Fusion's own AI writes an answer for you, background work stands still, so the answer has the whole computer.
+
 It goes down one step at a time, and only when a reading stays up for 10 seconds, so opening a page changes nothing. It
 comes back one step at a time, each after a minute of calm. If the computer gets busy again right away, the next wait is
 twice as long, up to 15 minutes, so it doesn't keep starting and stopping.

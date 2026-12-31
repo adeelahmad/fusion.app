@@ -5,7 +5,7 @@
 
 use ort::session::Session;
 
-use crate::{MlError, Model, Result};
+use crate::{MlError, Result};
 
 /// What every such model's id starts with.
 pub const PREFIX: &str = "mp-";
@@ -29,7 +29,7 @@ pub(crate) fn with<T>(id: &str, f: impl FnOnce(&[u8]) -> Result<T>) -> Result<T>
 }
 
 /// The ONNX form of the first graph of model `id`.
-fn onnx(id: &str) -> Result<Vec<u8>> {
+fn onnx(id: &str) -> Result<fusion_litert::Onnx> {
     with(id, |b| Ok(fusion_litert::to_onnx(b, 0)?))
 }
 
@@ -57,7 +57,7 @@ pub(crate) fn tables(id: &str) -> Result<Option<Vec<crate::vision::Named>>> {
 
 /// Model `id`, ready to run.
 pub(crate) fn session(id: &str, threads: usize) -> Result<Session> {
-    crate::session(Model::Bytes(&onnx(id)?), threads)
+    crate::session_of(onnx(id)?, threads)
 }
 
 #[cfg(test)]
@@ -102,7 +102,7 @@ mod tests {
         if fusion_litert::signatures(b)?.len() > 1 {
             return Ok("a language model, tested in slm.rs".into());
         }
-        let mut s = crate::session(Model::Bytes(&fusion_litert::to_onnx(b, 0)?), 4)?;
+        let mut s = crate::session_of(fusion_litert::to_onnx(b, 0)?, 4)?;
         let mut feed: Vec<(String, ort::value::DynValue)> = Vec::new();
         for i in s.inputs() {
             let shape: Vec<usize> = i

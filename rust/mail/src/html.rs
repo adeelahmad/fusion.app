@@ -556,9 +556,44 @@ pub fn of_text(text: &str) -> String {
 
 /// HTML as plain words.
 pub fn to_text(html: &str) -> String {
-    mail_parser::decoders::html::html_to_text(html)
-        .trim()
-        .to_string()
+    // (the reader ends a line only at <br> and </p>: the other blocks end theirs too, and paragraphs stand apart)
+    let mut h = html.replace("<li>", "<li>- ").replace("</p>", "</p><br>");
+    for block in [
+        "div",
+        "li",
+        "h1",
+        "h2",
+        "h3",
+        "h4",
+        "tr",
+        "blockquote",
+        "ul",
+        "ol",
+        "figcaption",
+        "figure",
+        "section",
+        "header",
+        "time",
+        "table",
+    ] {
+        let end = format!("</{block}>");
+        h = h.replace(&end, &format!("{end}<br>"));
+    }
+    for cell in ["</td>", "</th>"] {
+        h = h.replace(cell, &format!(" {cell}"));
+    }
+    let text = mail_parser::decoders::html::html_to_text(&h);
+    let mut out = String::with_capacity(text.len());
+    let mut empty = 0;
+    for l in text.trim().lines() {
+        let l = l.trim_end();
+        empty = if l.is_empty() { empty + 1 } else { 0 };
+        if empty < 2 {
+            out.push_str(l);
+            out.push('\n');
+        }
+    }
+    out.trim().to_string()
 }
 
 #[cfg(test)]
@@ -640,8 +675,8 @@ mod tests {
             "<p>Hi &lt;Ada&gt;,</p><p>see <a href=\"https://e.example/a?b=1&amp;c=2\">https://e.example/a?b=1&amp;c=2</a>.<br>Bye</p>"
         );
         assert_eq!(
-            to_text("<p>One</p><p>Two</p>").replace("\n\n", "\n"),
-            "One\nTwo"
+            to_text("<p>One</p><div>Two</div><div>Three</div><ul><li>Four</li></ul>"),
+            "One\n\nTwo\nThree\n- Four"
         );
         assert_eq!(
             written(

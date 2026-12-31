@@ -1973,6 +1973,45 @@ async fn fusions_own_model_starts_from_what_was_found() {
         said.starts_with("In Lahore.\n\nClosest passages: [#"),
         "{said}"
     );
+
+    // where the app can find the best files itself, the model answers from them alone, in one go
+    fusion_ask::service::set_finder(|q, _| {
+        if !q.contains("rent") {
+            return Err("not looked for here".into());
+        }
+        Ok(vec![
+            json!({"ref": "x14", "type": "document", "title": "Lease", "page": 2, "snippet": "The rent is 900.",
+                   "text": "The rent is 900 crowns a month."}),
+            json!({"ref": "m1", "type": "recording", "title": "A call", "t0": 13.0, "text": "We talked about rent."}),
+        ])
+    });
+    let ask = async |question: &str, chat: Option<i64>, say: &'static str| {
+        script.lock().unwrap().main.push_back(Say::Answer(say));
+        let out = h
+            .ask
+            .start(&json!({"question": question, "chat_id": chat}))
+            .await
+            .unwrap();
+        let (_, view) = finish(&h.ask, out["run"].as_str().unwrap()).await;
+        assert_eq!(view["status"], "done", "{view}");
+        (out["chat_id"].as_i64(), view["result"].clone())
+    };
+    let before = script.lock().unwrap().seen.len();
+    let (chat, v) = ask("How much is the rent?", None, "[1] The rent is 900 crowns.").await;
+    assert_eq!(v["answer"], "The rent is 900 crowns. [x14 p.2]");
+    let last = script.lock().unwrap().seen.last().cloned().unwrap();
+    assert_eq!(script.lock().unwrap().seen.len(), before + 1);
+    assert!(tool_names(&last).is_empty());
+    assert!(last.to_string().contains("The rent is 900 crowns a month."));
+    // the question before it is what "it" means, for the search and for the model
+    let (_, v) = ask("And when is it due?", chat, "NO ANSWER").await;
+    let said = v["answer"].as_str().unwrap();
+    assert!(
+        said.contains("The closest is [x14 p.2]") && said.contains("> The rent is 900."),
+        "{said}"
+    );
+    let last = script.lock().unwrap().seen.last().cloned().unwrap();
+    assert!(last.to_string().contains("How much is the rent?"), "{last}");
 }
 
 /// Asks, and waits for the answer.

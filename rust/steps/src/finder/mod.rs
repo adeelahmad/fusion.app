@@ -42,6 +42,12 @@ use serde_json::{Value, json};
 const FUSION: f64 = 60.0;
 /// A list found by meaning counts for this much of a list found by words: the owner's own words come first.
 const MEANING: f64 = 0.5;
+/// And one found by some of the words, when no file has them all, for this much.
+const SOME: f64 = 0.7;
+/// Of those, only files that match at least this much as well as the best one.
+const NEARLY: f64 = 0.5;
+/// A question that fewer files than this hold every word of is looked for by some of them too.
+const FEW: usize = 10;
 /// How much closer the best passage may be than the last one shown (its score times this).
 const NEAR_ENOUGH: f64 = 0.85;
 /// The most files each kind of meaning adds.
@@ -111,6 +117,8 @@ pub struct Ask {
     pub meaning: bool,
     /// "big videos from last month" read as what it asks for ([`plain`]), not as five words.
     pub plain: bool,
+    /// Plain words behind these operators ([`plain`] put them there): when no file has every word, some of them do.
+    pub loose: bool,
     /// relevance (''), newest, oldest, added (what came in last, first), or one of [`BY`].
     pub sort: String,
     /// With nothing asked, everything (a library to look through), not nothing.
@@ -184,6 +192,7 @@ impl Ask {
             words: by != "meaning",
             meaning: by != "words",
             plain: q("plain") != "0",
+            loose: false,
             sort,
             every: matches!(q("every").as_str(), "1" | "true"),
             page: req.int_query("page", 1)?.clamp(1, 1000) as usize,
@@ -358,6 +367,17 @@ fn beside_the_words(n: &Py) -> Option<Py> {
         return kept.map(|k| dict([("any", list(k))]));
     }
     n.truthy().then(|| n.clone())
+}
+
+/// The rule with any of its words enough, not every one; what's beside them must still hold.
+fn some_of(r: &Read) -> Py {
+    let words = r
+        .words
+        .iter()
+        .map(|w| cond("search", "contains", w.as_str()));
+    let mut nodes = vec![dict([("any", list(words.collect::<Vec<_>>()))])];
+    nodes.extend(beside_the_words(&r.rule));
+    all_of(nodes)
 }
 
 fn mentions(n: &Py, field: &str) -> bool {
@@ -714,12 +734,21 @@ fn found_files(st: &Store, a: &Ask, r: &Read, rule: &Py) -> Result<Vec<FileRow>>
     if !a.sort.is_empty() || r.words.is_empty() || !fts_here(st)? {
         return Ok(rows);
     }
+    let best = telling(st, &r.words)?;
+    // (the date's order stays among equals: a stable sort)
+    let score = |id: &i64| best.get(id).copied().unwrap_or(0.0);
+    rows.sort_by(|x, y| score(&x.0).total_cmp(&score(&y.0)));
+    Ok(rows)
+}
+
+/// How well each file's text matches the words, the rare ones counting most (lower is better, as SQLite ranks).
+fn telling(st: &Store, words: &[String]) -> Result<HashMap<i64, f64>> {
     let mut best: HashMap<i64, f64> = HashMap::new();
     for row in db::rows(
         st,
         "SELECT t.resource_id, resource_fts.rank FROM resource_fts JOIN resource_text t ON t.id = resource_fts.rowid \
          WHERE resource_fts MATCH ?",
-        &[s(rl::search_fts(&r.words))],
+        &[s(rl::search_fts(words))],
     )? {
         if let (Some(id), Some(score)) = (row.first().and_then(db::i), row.get(1).and_then(number))
         {
@@ -727,10 +756,7 @@ fn found_files(st: &Store, a: &Ask, r: &Read, rule: &Py) -> Result<Vec<FileRow>>
             *b = b.min(score);
         }
     }
-    // (the date's order stays among equals: a stable sort)
-    let score = |id: &i64| best.get(id).copied().unwrap_or(0.0);
-    rows.sort_by(|x, y| score(&x.0).total_cmp(&score(&y.0)));
-    Ok(rows)
+    Ok(best)
 }
 
 /// What meaning adds, and why it doesn't when it doesn't.
@@ -1095,7 +1121,7 @@ fn like(api: &Api, st: &Arc<Store>, one: Doc) -> Result<Lists> {
     Ok(out)
 }
 
-/// The results for the page: files with every word, or, when there are none, files with any of them (`any` says so).
+/// The results for the page. Files with every word, or, when there are none, files with some of them (`any` says so).
 pub fn page(api: &Api, st: &Arc<Store>, a: &Ask) -> Result<Value> {
     if a.plain
         && !a.exact
@@ -1104,30 +1130,7 @@ pub fn page(api: &Api, st: &Arc<Store>, a: &Ask) -> Result<Value> {
     {
         return Ok(found);
     }
-    let found = find(api, st, a)?;
-    if found["tabs"][0]["count"] != 0 || a.exact || rl::has_operators(&a.q) {
-        return Ok(found);
-    }
-    let words: Vec<String> = pycompat::split_words(a.q.trim_end_matches(['?', '؟', '？']))
-        .into_iter()
-        .map(str::to_string)
-        .collect();
-    let words = fusion_reads::stopwords::drop_from_query(&words);
-    if words.len() < 2 {
-        return Ok(found);
-    }
-    let mut any = a.clone();
-    any.q = words.join(" OR ");
-    any.meaning = false; // (asked already, of the whole of it)
-    let mut out = find(api, st, &any)?;
-    if out["tabs"][0]["count"] == 0 {
-        return Ok(found);
-    }
-    for k in ["q", "people", "things", "chips", "dropped", "meaning"] {
-        out[k] = found[k].clone();
-    }
-    out["any"] = json!(true);
-    Ok(out)
+    find(api, st, a)
 }
 
 /// A search in plain words, read as what it asks for. None: there's nothing in it but words, or nothing was found that
@@ -1145,9 +1148,14 @@ fn in_plain_words(api: &Api, st: &Arc<Store>, a: &Ask) -> Result<Option<Value>> 
     let Some(p) = plain::read(&a.q, chrono::Local::now().date_naive(), &people) else {
         return Ok(None);
     };
+    let words = plain::Plain {
+        words: fusion_reads::stopwords::drop_from_query(&p.words),
+        ..p.clone()
+    };
     let read = Ask {
-        q: p.query(),
+        q: words.query(),
         plain: false,
+        loose: true,
         sort: if a.sort.is_empty() {
             p.sort.to_string()
         } else {
@@ -1157,7 +1165,9 @@ fn in_plain_words(api: &Api, st: &Arc<Store>, a: &Ask) -> Result<Option<Value>> 
         ..a.clone()
     };
     let mut out = find(api, st, &read)?;
-    if out["tabs"][0]["count"] == 0 {
+    // (a question's "this year" is about what a file says, not when the file is from, unless one of those says it all)
+    let guessed = out["any"] == true && fusion_reads::stopwords::asks(&a.q);
+    if out["tabs"][0]["count"] == 0 || guessed {
         return Ok(None);
     }
     let mut chips: Vec<Value> = out["chips"]
@@ -1231,7 +1241,8 @@ pub fn find(api: &Api, st: &Arc<Store>, a: &Ask) -> Result<Value> {
     fusion_resources::schema::ensure(st)?;
     let mut found = Found::default();
     let mut lists = Vec::new();
-    let r = read(st, a)?;
+    let mut r = read(st, a)?;
+    let mut any = false;
     let mut variants = Vec::new();
     let mut looked = None;
     let alike = related(&a.q).and_then(Doc::parse);
@@ -1251,10 +1262,52 @@ pub fn find(api: &Api, st: &Arc<Store>, a: &Ask) -> Result<Value> {
         {
             return show::nothing(a);
         }
-        let (recordings, q) = found_recordings(st, a, &r)?;
-        looked = Some(q);
+        let (mut recordings, mut q) = found_recordings(st, a, &r)?;
         if a.words || r.words.is_empty() {
-            let files = found_files(st, a, &r, &r.rule)?;
+            let mut files = found_files(st, a, &r, &r.rule)?;
+            // a question is rarely all in one file, word for word, and the one that has every word may not be the one
+            // that answers it: the files with the most telling of its words too
+            let none = recordings.is_empty() && files.is_empty();
+            let few = recordings.len() + files.len() < FEW;
+            let mut some = (Vec::new(), Vec::new());
+            if (none || few && fusion_reads::stopwords::asks(&a.q))
+                && !a.exact
+                && (r.plain || a.loose)
+                && r.words.len() > 1
+            {
+                let rule = some_of(&r);
+                let strict = std::mem::replace(&mut r.rule, rule);
+                let (heard, how) = found_recordings(st, a, &r)?;
+                let mut more = found_files(st, a, &r, &r.rule)?;
+                if a.sort.is_empty() && fts_here(st)? {
+                    // (one common word of a question is in half the library: only what says nearly as much as the best)
+                    let said = telling(st, &r.words)?;
+                    let of = |f: &FileRow| said.get(&f.0).copied().unwrap_or(0.0);
+                    let best = more.iter().map(of).fold(0.0, f64::min);
+                    more.retain(|f| of(f) <= best * NEARLY);
+                }
+                r.rule = strict;
+                if none {
+                    any = !heard.is_empty() || !more.is_empty();
+                    (recordings, files, q) = (heard, more, how);
+                } else {
+                    some = (heard, more);
+                }
+            }
+            let all = recordings.len();
+            recordings.extend(
+                some.0
+                    .into_iter()
+                    .filter(|m| !recordings.iter().any(|x| x.id == m.id))
+                    .collect::<Vec<_>>(),
+            );
+            let every = files.len();
+            files.extend(
+                some.1
+                    .into_iter()
+                    .filter(|f| !files.iter().any(|x| x.0 == f.0))
+                    .collect::<Vec<_>>(),
+            );
             for m in &recordings {
                 found.known.insert(
                     Doc::Recording(m.id),
@@ -1276,9 +1329,15 @@ pub fn find(api: &Api, st: &Arc<Store>, a: &Ask) -> Result<Value> {
                 );
             }
             found.by_words = found.known.keys().copied().collect();
-            found.list(recordings.iter().map(|m| Doc::Recording(m.id)), 1.0);
-            found.list(files.iter().map(|f| Doc::File(f.0)), 1.0);
+            let weight = if any { SOME } else { 1.0 };
+            let (all, more) = recordings.split_at(all);
+            found.list(all.iter().map(|m| Doc::Recording(m.id)), weight);
+            found.list(more.iter().map(|m| Doc::Recording(m.id)), SOME);
+            let (every, more) = files.split_at(every);
+            found.list(every.iter().map(|f| Doc::File(f.0)), weight);
+            found.list(more.iter().map(|f| Doc::File(f.0)), SOME);
         }
+        looked = Some(q);
         // by date, it's what the words match: a passage that's only close would come first for being new
         if a.words && !a.sort.is_empty() {
             ByMeaning {
@@ -1321,10 +1380,14 @@ pub fn find(api: &Api, st: &Arc<Store>, a: &Ask) -> Result<Value> {
         .collect();
     if !terms.is_empty() {
         for (d, k) in &found.known {
-            if terms.iter().all(|t| k.named.contains(t.as_str()))
+            let named = terms
+                .iter()
+                .filter(|t| k.named.contains(t.as_str()))
+                .count();
+            if (named == terms.len() || any && named * 2 >= terms.len())
                 && let Some(x) = found.score.get_mut(d)
             {
-                *x += 1.0 / FUSION;
+                *x += named as f64 / terms.len() as f64 / FUSION;
             }
         }
     }
@@ -1405,7 +1468,7 @@ pub fn find(api: &Api, st: &Arc<Store>, a: &Ask) -> Result<Value> {
             card["added"] = json!(d.and_then(|d| added.get(&d)));
         }
     }
-    Ok(json!({
+    let mut out = json!({
         "q": a.q,
         "tab": a.tab,
         "tabs": language::TABS.iter().map(|(id, label)| json!({
@@ -1425,7 +1488,11 @@ pub fn find(api: &Api, st: &Arc<Store>, a: &Ask) -> Result<Value> {
         "variants": variants,
         "warning": r.warning,
         "meaning": {"state": meaning.state, "problem": meaning.problem, "closest": meaning.closest && found.by_words.is_empty() && total > 0},
-    }))
+    });
+    if any {
+        out["any"] = json!(true);
+    }
+    Ok(out)
 }
 
 // ------------------------------------------------------------------------------------------------ the routes

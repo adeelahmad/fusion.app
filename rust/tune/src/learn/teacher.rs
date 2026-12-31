@@ -8,8 +8,10 @@
 //! A training may take longer than a night: a teacher told to stop says [`Taught::Paused`], and the same run carries
 //! on where it was the next time ([`Job::going_on`]).
 
+use std::cell::Cell;
 use std::path::Path;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, RwLock, TryLockError};
+use std::time::{Duration, Instant};
 
 use fusion_catalogue::Store;
 use fusion_config::Result;
@@ -28,7 +30,12 @@ pub struct Job<'a> {
     pub going_on: Option<String>,
     /// Looked at between steps: true, and the training puts away what it has and answers [`Taught::Paused`].
     pub stop: &'a dyn Fn() -> bool,
+    /// Told how far it is, in words for the person ("120 of 1516 steps"), as often as it likes.
+    pub far: &'a dyn Fn(&str),
 }
+
+/// How often how far a training is gets written down, at most.
+const TOLD_EVERY: Duration = Duration::from_secs(10);
 
 /// How a training went.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -52,6 +59,11 @@ pub trait Teacher: Send + Sync {
     fn gather(&self, st: &Store, home: &Path, stop: &dyn Fn() -> bool) -> Result<usize> {
         let _ = (st, home, stop);
         Ok(0)
+    }
+    /// Whether it has examples of its own to practise on, so that it can be taught, when asked to, before there's
+    /// anything of the person's.
+    fn practises(&self) -> bool {
+        false
     }
     fn train(&self, st: &Store, home: &Path, job: &Job) -> Result<Taught>;
     /// The model `name` (None: as it comes) on the version's held-out examples: a score from 0 to 1 for each, always
@@ -179,10 +191,26 @@ fn teach(
 ) -> Result<Run> {
     let teacher = needed(lp)?;
     let stop = || super::stopping(by_night);
+    // how far it is, on the run where the pages look, now and then
+    let (going, told) = (r.clone(), Cell::new(None::<Instant>));
+    let far = |note: &str| {
+        if told.get().is_some_and(|t| t.elapsed() < TOLD_EVERY) {
+            return;
+        }
+        told.set(Some(Instant::now()));
+        let now = Run {
+            note: Some(note.into()),
+            ..going.clone()
+        };
+        if let Err(e) = put(st, &now) {
+            log::warn!("learning: how far it is wasn't written: {}", e.message);
+        }
+    };
     let job = Job {
         version: r.version,
         going_on: r.candidate.clone(),
         stop: &stop,
+        far: &far,
     };
     let paused = |mut r: Run, note: String| -> Result<Run> {
         r.note = Some(note);

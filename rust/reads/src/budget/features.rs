@@ -260,7 +260,7 @@ pub const FEATURES: &[Feature] = &[
         switch: Switch::Here,
         off: "Words in new pictures and scans aren't read, so search doesn't find them.",
         steps: &["image.ocr", "doc.ocr"],
-        downloads: &["models/ocrs/", "models/ocr-scripts/"],
+        downloads: &["models/ocr/", "models/ocrs/", "models/ocr-scripts/"],
         ..NOTHING
     },
     Feature {

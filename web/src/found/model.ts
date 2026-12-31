@@ -56,9 +56,9 @@ export const LOOKS: Record<string, string[]> = {
   audio: ['sounds', 'heard', 'recording-place'],
   document: ['document'], webpage: ['web-page'], email: ['email']
 };
-/** …and those run over the whole library for files from before it looked by itself (the older ones have buttons of
- * their own on Search). */
-export const OLDER = ['happening', 'heard', 'sounds', 'recording-place'];
+/** …and those run over the whole library for files from before it looked by itself. What a workflow already found in a
+ * file is kept, so running one again only does what's new in it (the dates in older documents and pictures). */
+export const OLDER = ['happening', 'heard', 'sounds', 'recording-place', 'document', 'pictures', 'video-frames'];
 
 export const href = (c: Clip) => {
   let at = c.t0 != null ? `?t=${Math.floor(c.t0)}` : '';

@@ -217,9 +217,21 @@ fn read(p: &Path) -> Result<String> {
         [0xfe, 0xff, rest @ ..] => wide(rest, u16::from_be_bytes),
         _ => match String::from_utf8(raw) {
             Ok(t) => t,
-            Err(e) => e.into_bytes().iter().map(|b| char::from(*b)).collect(),
+            Err(e) => e.into_bytes().iter().map(|b| western(*b)).collect(),
         },
     })
+}
+
+/// A byte of Windows' Western code page, where the curly quotes and dashes are.
+fn western(b: u8) -> char {
+    const HIGH: [char; 32] = [
+        '€', '\u{81}', '‚', 'ƒ', '„', '…', '†', '‡', 'ˆ', '‰', 'Š', '‹', 'Œ', '\u{8d}', 'Ž',
+        '\u{8f}', '\u{90}', '‘', '’', '“', '”', '•', '–', '—', '˜', '™', 'š', '›', 'œ', '\u{9d}',
+        'ž', 'Ÿ',
+    ];
+    b.checked_sub(0x80)
+        .and_then(|i| HIGH.get(usize::from(i)))
+        .map_or_else(|| char::from(b), |c| *c)
 }
 
 fn wide(raw: &[u8], of: fn([u8; 2]) -> u16) -> String {

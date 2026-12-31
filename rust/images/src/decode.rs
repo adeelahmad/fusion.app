@@ -427,6 +427,19 @@ pub fn small(bytes: &[u8], side: u32) -> Option<Vec<u8>> {
     jpeg(&img, 80, icc)
 }
 
+/// The part of a picture a box is about (x, y, width, height, each in 0..1): a square around it with a little to
+/// spare, no larger than the picture, as [`small`] gives a whole one.
+pub fn near(bytes: &[u8], [x, y, w, h]: [f32; 4], side: u32) -> Option<Vec<u8>> {
+    let (img, icc) = shown(bytes, 4096)?;
+    let (iw, ih) = (img.width() as f32, img.height() as f32);
+    let most = iw.min(ih);
+    let square = ((w * iw).max(h * ih) * 1.5).max(60.0).min(most);
+    let left = ((x + w / 2.0) * iw - square / 2.0).clamp(0.0, iw - square);
+    let top = ((y + h / 2.0) * ih - square / 2.0).clamp(0.0, ih - square);
+    let part = img.crop_imm(left as u32, top as u32, square as u32, square as u32);
+    jpeg(&fit(part, side), 80, icc)
+}
+
 /// A picture as a JPEG with the colour profile it was made with; what's see-through stands on white.
 pub fn jpeg(img: &DynamicImage, quality: u8, icc: Option<Vec<u8>>) -> Option<Vec<u8>> {
     use image::ImageEncoder as _;
@@ -538,6 +551,29 @@ pub(crate) mod tests {
         let out = image::load_from_memory(&small(&png, 300).unwrap()).unwrap();
         assert_eq!((out.width(), out.height()), (300, 100));
         assert!(small(b"not a picture", 300).is_none());
+    }
+
+    /// A small box near an edge comes back as a square of its own, the box in it whole.
+    #[test]
+    fn near_shows_the_part_that_is_asked_about() {
+        let mut img = RgbImage::from_pixel(1000, 600, Rgb([10, 10, 200]));
+        for (x, y) in (900..1000).flat_map(|x| (0..100).map(move |y| (x, y))) {
+            img.put_pixel(x, y, Rgb([200, 10, 10]));
+        }
+        let mut png = Vec::new();
+        DynamicImage::ImageRgb8(img)
+            .write_to(&mut std::io::Cursor::new(&mut png), ImageFormat::Png)
+            .unwrap();
+        let at = [0.9, 0.0, 0.1, 100.0 / 600.0];
+        let out = image::load_from_memory(&near(&png, at, 480).unwrap())
+            .unwrap()
+            .to_rgb8();
+        assert_eq!((out.width(), out.height()), (150, 150));
+        assert!(out.get_pixel(100, 40).0[0] > 150, "the box");
+        assert!(out.get_pixel(10, 140).0[2] > 150, "what's around it");
+        // (a box as large as the picture gives all that a square holds)
+        let all = image::load_from_memory(&near(&png, [0.0, 0.0, 1.0, 1.0], 480).unwrap());
+        assert_eq!(all.unwrap().width(), 480);
     }
 
     #[test]

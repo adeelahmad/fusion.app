@@ -21,6 +21,7 @@ pub mod laya;
 pub mod litert;
 pub mod models;
 pub mod music;
+pub mod names;
 pub mod parakeet;
 mod pocket;
 #[expect(
@@ -325,6 +326,10 @@ fn build(model: &Model<'_>, threads: usize, plain: bool) -> Result<Session> {
     Ok(match model {
         Model::File(p) => b.commit_from_file(p)?,
         Model::Bytes(bytes) => b.commit_from_memory(bytes)?,
+        Model::Apart(graph, weights) => b
+            .with_external_initializer_file_in_memory(fusion_litert::WEIGHTS, weights.clone())
+            .map_err(|e| err(&e))?
+            .commit_from_memory(graph)?,
     })
 }
 
@@ -342,6 +347,14 @@ fn runtime() -> String {
 pub enum Model<'a> {
     File(&'a Path),
     Bytes(&'a [u8]),
+    /// A graph and, beside it, its larger tensors (`fusion_litert::Onnx`).
+    Apart(&'a [u8], std::sync::Arc<[u8]>),
+}
+
+/// A session for a converted model. (The weights go to ONNX Runtime as they are, never through the graph's own bytes.)
+pub fn session_of(model: fusion_litert::Onnx, threads: usize) -> Result<Session> {
+    let fusion_litert::Onnx { graph, weights } = model;
+    session(Model::Apart(&graph, weights.into()), threads)
 }
 
 #[cfg(test)]

@@ -382,6 +382,21 @@ fn day(
         let n = usize::try_from(i(at(&r, "n")).unwrap_or(0)).unwrap_or(0);
         f.came.insert(at(&r, "kind").to_str(), n);
     }
+    // (every email that came, not only those kept as files)
+    if has(st, "mail_inbox")? {
+        let n = db::one(
+            st,
+            &format!(
+                "SELECT COUNT(*) AS n FROM mail_inbox i WHERE i.dated >= ?1 AND i.dated < ?2 AND {}",
+                fusion_calendar::invites::received(st)?
+            ),
+            &[Py::Float(from), Py::Float(to)],
+        )?
+        .and_then(|r| i(at(&r, "n")))
+        .unwrap_or(0);
+        f.came
+            .insert("email".into(), usize::try_from(n).unwrap_or(0));
+    }
     Ok(())
 }
 

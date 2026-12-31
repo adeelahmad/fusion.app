@@ -415,7 +415,7 @@ export function Compose({begin, accounts, onClose, onChange, onAgain}: {
             </ul>
           )}
           {linking && (
-            <form className="fu-maillink" onSubmit={e => { e.preventDefault(); e.stopPropagation(); linked(); }}>
+            <form className="fu-mailline" onSubmit={e => { e.preventDefault(); e.stopPropagation(); linked(); }}>
               <label htmlFor={`${id}-link`}>Link to</label>
               <input id={`${id}-link`} value={href} autoFocus placeholder="example.com" onChange={e => setHref(e.target.value)} onKeyDown={e => {
                 if (e.key === 'Escape') {
@@ -428,7 +428,7 @@ export function Compose({begin, accounts, onClose, onChange, onAgain}: {
             </form>
           )}
           {naming !== null && (
-            <form className="fu-maillink" onSubmit={e => { e.preventDefault(); e.stopPropagation(); keepIt(naming!.trim()); }}>
+            <form className="fu-mailline" onSubmit={e => { e.preventDefault(); e.stopPropagation(); keepIt(naming!.trim()); }}>
               <label htmlFor={`${id}-name`}>Template’s name</label>
               <input id={`${id}-name`} value={naming} autoFocus onChange={e => setNaming(e.target.value)} onKeyDown={e => {
                 if (e.key === 'Escape') {

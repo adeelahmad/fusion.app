@@ -92,13 +92,14 @@ def browser(app, env, work, cid):
             page.on("pageerror", lambda e: errors.append(str(e)))
             page.goto(f"{site}/?token={app.token}", wait_until="networkidle")
             page.goto(f"{site}/collections/{cid}")
+            page.get_by_role("tab", name="Recordings").click()
             try:
                 page.locator("table.fu-rtable").first.wait_for(timeout=30000)
             except Exception:
                 page.screenshot(path=str(shots / "0-fail.png"))
                 raise
             page.wait_for_timeout(800)
-            check(page.get_by_role("button", name=re.compile(r"^Jobs")).count() == 0, "no Jobs button while nothing runs")
+            check(page.get_by_role("button", name=re.compile(r"^Jobs, \d+ running")).count() == 0, "Jobs says nothing is running")
             page.get_by_role("checkbox", name="Select every recording on this page").first.click(force=True)
             page.get_by_role("region", name="Selected recordings").get_by_role("button", name="Re-process").click()
             dialog = page.get_by_role("dialog")
@@ -152,6 +153,7 @@ def browser(app, env, work, cid):
 
             # a quick one: ends with what it did
             page.goto(f"{site}/collections/{cid}")
+            page.get_by_role("tab", name="Recordings").click()
             page.locator("table.fu-rtable").first.wait_for(timeout=30000)
             page.get_by_role("checkbox", name="Select every recording on this page").first.click(force=True)
             page.get_by_role("region", name="Selected recordings").get_by_role("button", name="Re-process").click()

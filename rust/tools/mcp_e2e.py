@@ -338,6 +338,7 @@ def ui(app, token, theirs):
         sec.screenshot(path=str(WORK / "3-named-form.png"))
         check(True, "ui: the named tunnel's form shows")
         ui_acts(page, app, theirs)
+        errors = [e for e in errors if not (" 401 " in e and e.endswith("/api/info"))]  # (asked before it is signed in)
         check(not errors, f"ui: no console errors {errors[:3]}")
         b.close()
         web.send_signal(signal.SIGTERM)

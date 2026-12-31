@@ -276,7 +276,7 @@ fn a_keepass_file() {
         ),
         (1, 1, 0)
     );
-    assert_eq!(s.logins.find("NADIA bak", None, 10).unwrap().len(), 1);
+    assert_eq!(s.logins.find("NÁDIA bak", None, 10).unwrap().len(), 1);
     // what's listed never has a password in it
     assert!(!serde_json::to_string(&all).unwrap().contains(WORD));
 

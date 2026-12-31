@@ -1,5 +1,6 @@
 // Page scaffolding shared by every screen: a heading row with actions, sections, empty and error states.
 import {ReactNode} from 'react';
+import {plainError} from '../api';
 import {Content} from '@react-spectrum/s2/Content';
 import {Heading} from '@react-spectrum/s2/Heading';
 import {InlineAlert} from '@react-spectrum/s2/InlineAlert';
@@ -69,7 +70,7 @@ export function ErrorNote({error, onRetry}: {error: {message: string} | string |
   if (!error) {
     return null;
   }
-  let message = typeof error === 'string' ? error : error.message;
+  let message = plainError(typeof error === 'string' ? error : error.message);
   return (
     <InlineAlert variant="negative">
       <Heading>That didn't work</Heading>

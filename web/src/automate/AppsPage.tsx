@@ -14,7 +14,7 @@ import {Btn} from '../ui/fusion';
 import './apps.css';
 
 type Picks = 'own' | 'gemma' | 'connected';
-type JobState = 'getting ready' | 'working' | 'asking' | 'done' | 'stuck' | 'refused' | 'stopped';
+type JobState = 'getting ready' | 'working' | 'asking' | 'done' | 'unsure' | 'stuck' | 'refused' | 'stopped';
 interface Job {id: number; task: string; state: JobState; app: string; lines: {said: string; failed?: string}[]; says?: string; question?: [number, string]; began: number; took?: number}
 export interface Apps {on: boolean; picks: Picks; mcp: boolean; works_here: boolean; allowed: boolean; sees: boolean; here: boolean; busy: boolean; own_ready: boolean; gemma_ready: boolean; jobs: Job[]}
 
@@ -26,7 +26,7 @@ const MODELS: {id: Picks; label: string; about: string}[] = [
 const TRY = ['Turn on dark mode', 'Make a new note that says Buy stamps', 'Open the Downloads folder in Finder'];
 const SAYS: Record<JobState, [string, 'good' | 'wait' | 'bad' | 'off']> = {
   'getting ready': ['Getting ready', 'wait'], working: ['Working', 'wait'], asking: ['Asks you', 'wait'], done: ['Done', 'good'],
-  stuck: ['Didn’t manage', 'bad'], refused: ['You said no', 'off'], stopped: ['Stopped', 'off']
+  unsure: ['Not sure', 'wait'], stuck: ['Didn’t manage', 'bad'], refused: ['You said no', 'off'], stopped: ['Stopped', 'off']
 };
 const oops = (e: any) => {
   ToastQueue.negative(e?.message || String(e));
@@ -35,12 +35,12 @@ const oops = (e: any) => {
 function Steps({job}: {job: Job}) {
   return (
     <>
+      {job.says && <p className="fu-appsays">{job.says}</p>}
       {job.lines.length > 0 && (
         <ol className="fu-appsteps">
           {job.lines.map((l, i) => <li key={i} data-failed={!!l.failed || undefined}>{l.said}{l.failed && <span>{l.failed}</span>}</li>)}
         </ol>
       )}
-      {job.says && <p className="fu-appsays">{job.says}</p>}
     </>
   );
 }
@@ -121,7 +121,7 @@ export function AppsPage() {
 
       {st.works_here && (
         <List title="How it works">
-          <Row title="Let Fusion use my apps" meta="It’s good at short tasks in one app, and it can be wrong, even when it says it’s done: have a look after. It asks you before it sends, buys or deletes anything, and it never reads or fills in a password. What’s on the screen isn’t kept."
+          <Row title="Let Fusion use my apps" meta="It’s good at short tasks in one app. It checks before it says it’s done, and says when it isn’t sure. It can still be wrong: have a look after. It asks you before it sends, buys or deletes anything, and it never reads or fills in a password. What’s on the screen isn’t kept."
             end={<Switch aria-label="Let Fusion use my apps" isSelected={st.on} isDisabled={busy || !st.here} onChange={on => act(() => put('/api/pilot/settings', {on}))} />} />
           {st.on && st.allowed && !st.sees && (
             <Row title="See buttons that have no name" meta="Some apps don’t say what a button is. With macOS’s permission to see the screen, Fusion reads the words on it and knows common icons. The picture never leaves this computer and isn’t kept."

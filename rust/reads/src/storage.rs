@@ -1665,15 +1665,7 @@ pub trait FolderFilter {
 }
 
 fn extensions(cfg: &Settings) -> HashSet<String> {
-    crate::py::iter_or_empty(Some(cfg.get("extensions")))
-        .unwrap_or_default()
-        .iter()
-        .map(|e| {
-            pycompat::lower(&e.to_str())
-                .trim_start_matches('.')
-                .to_string()
-        })
-        .collect()
+    crate::sources::recordings(cfg).into_iter().collect()
 }
 
 /// Folders a watched remote's listing leaves out: code and build trees, never recordings.

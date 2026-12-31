@@ -71,6 +71,7 @@ const TOOL_LABELS: Record<string, string> = {
   search_recordings: 'Searching the recordings',
   search_words: 'Searching the words',
   search_meaning: 'Searching by meaning',
+  search_everything: 'Searching everything',
   what_it_learned_from: 'Looking at what it learned from',
   graph_find: 'Looking in the graph',
   graph_walk: 'Walking the graph',
@@ -240,6 +241,7 @@ const NARROW = 720;
 
 function Sources({sources}: {sources: AskSource[]}) {
   let recs = sources.filter(s => s.kind === 'recording');
+  let docs = sources.filter(s => s.kind === 'document');
   let web = sources.filter(s => s.kind === 'web');
   let files = sources.filter(s => s.kind === 'file');
   let talks = sources.filter(s => s.kind === 'conversation');
@@ -248,6 +250,7 @@ function Sources({sources}: {sources: AskSource[]}) {
       <SourceList>
         {[
           ...recs.map(s => <SourceListItem key={`r${s.id}`} href={`/file/${s.id}`}>{`#${s.id} ${s.name}`}</SourceListItem>),
+          ...docs.map(s => <SourceListItem key={`x${s.id}`} href={`/resource/x${s.id}`}>{`x${s.id} ${s.name}`}</SourceListItem>),
           ...web.map(s => <SourceListItem key={`w${s.n}`} href={s.url} target="_blank" rel="noreferrer">{`W${s.n} ${s.title || s.url}`}</SourceListItem>),
           ...files.map(s => <SourceListItem key={`f${s.n}`}>{`F${s.n} ${s.path}${s.lines?.length ? ` (line ${s.lines.slice(0, 5).join(', ')})` : ''}`}</SourceListItem>),
           ...talks.map(s => <SourceListItem key={`c${s.n}`} href={conversationHref(s)}>{`C${s.n} ${s.title || 'An earlier chat'}${s.about && s.about !== 'Ask' && s.about !== 'Chats' ? ` (${s.about})` : ''}`}</SourceListItem>)
@@ -758,6 +761,13 @@ export function AskPanel({suggestions = [], initial, chat, height = 640, onAnswe
       setHead(mine);
     }
   }, [mine]);
+  // one opened from a link, a search or the last visit may be further down than the list goes
+  let far = page && chatId != null && !mine && !hist.loading;
+  useEffect(() => {
+    if (far) {
+      get<{chats: ChatHead[]}>(`/api/ask/history?id=${chatId}&own=1`).then(r => r.chats[0] && setHead(r.chats[0]), () => {});
+    }
+  }, [far, chatId]);
   let gone = (ids: number[]) => {
     if (chatId != null && ids.includes(chatId)) {
       startNew();

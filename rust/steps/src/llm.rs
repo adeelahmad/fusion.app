@@ -253,6 +253,12 @@ pub fn choose(cfg: &Settings, home: &Path, params: &Value) -> Result<Choice, Ste
     choose_for(cfg, home, params, None)
 }
 
+/// How many characters a prompt may have for the model these params pick. None: it can't be said now.
+pub fn room(app: &App, params: &Value) -> Option<usize> {
+    let mut m = Model::for_node(app, params).ok()?;
+    usize::try_from(m.budget()).ok()
+}
+
 /// The model a bulk node's params pick (ADR-123): `endpoint: "cheap"` is the cheap model; a node that names no
 /// model of its own takes it too when it is on for the node's `task` (`names`, `labels`, `qa`, `rank`) and ready.
 pub fn choose_for(
@@ -305,20 +311,24 @@ pub fn choose_for(
         let (provider, base, model, key) = cheap::for_node(home);
         (named, provider, base, model, key)
     } else if !named.is_empty() && named != "main" {
-        let Some((e, key)) = ask_endpoint(home, &named) else {
+        if let Some((e, key)) = ask_endpoint(home, &named) {
+            (
+                named,
+                e.provider.trim().to_lowercase(),
+                e.base_url,
+                e.model,
+                key,
+            )
+        } else if let Some(model) = fusion_reads::llm::own_named(&named) {
+            let own = fusion_reads::llm::BUILTIN.to_string();
+            (named, own, String::new(), model, String::new())
+        } else {
             return Err(StepError::blocked(
                 server,
-                format!("there's no model endpoint `{named}` in Settings › Ask › Models"),
+                format!("there's no model endpoint `{named}` in Settings › Models"),
             )
             .with_kind("no endpoint"));
-        };
-        (
-            named,
-            e.provider.trim().to_lowercase(),
-            e.base_url,
-            e.model,
-            key,
-        )
+        }
     } else {
         (
             "main".to_string(),
@@ -516,6 +526,7 @@ impl Model {
 ///   server answers (ADR-029);
 /// - a rate limit (429, or the provider saying so in a stream): after the server's Retry-After (the engine's waits
 ///   when it gives none);
+/// - Fusion's own model still being fetched or loaded: looked at again in a while, however long that takes;
 /// - 5xx, a connection lost after it was made, a timeout, an answer cut off or too slow: transient;
 /// - an API key refused (401), or a model the server doesn't have (404): blocked on it;
 /// - any other 4xx, and what trying again can't mend: permanent.
@@ -560,6 +571,10 @@ pub fn llm_failure(e: &LlmError, server: &str) -> StepError {
     }
     if e.status == 404 && low.contains("model") {
         return StepError::blocked(format!("{server}:model"), m).with_kind("no model");
+    }
+    if e.status == 503 && m.contains(fusion_reads::llm::COMES_BY_ITSELF) {
+        // (loaded in seconds; the engine's waits after a failure are minutes, and there are three)
+        return StepError::pending(5, m).with_kind("getting ready");
     }
     if e.retryable || e.status >= 500 {
         let kind = if e.status >= 500 {

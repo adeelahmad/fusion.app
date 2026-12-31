@@ -331,14 +331,18 @@ def out_and_back(app, env, work):
         f = work / f"out-{fmt}.{'jsonl' if fmt == 'jsonl' else 'json'}"
         f.write_bytes(b)
         check(st == 200 and len(b) > 200, f"{n} chats out as {fmt}")
-        if fmt in ("chatgpt", "json"):
-            st, r = bring(app, f)
-            check(st == 200 and r["added"] == 0, f"and back in, nothing twice: {r['says']}")
+        st, r = bring(app, f)
+        check(st == 200 and r["added"] == 0, f"and back in, nothing twice: {r['says']}")
     app.stop()
     con = sqlite3.connect(app.home / "pytts.db")
     before = con.execute("SELECT count(*) FROM chats").fetchone()[0]
     con.close()
-    p = subprocess.run([str(base.RUST), "chats", "import", str(work / "out-sharegpt.json")], env=env, capture_output=True, text=True, timeout=60)
+    # (the same questions asked otherwise are other chats)
+    other = json.loads((work / "out-sharegpt.json").read_text())
+    for c in other:
+        next(m for m in c["conversations"] if m["from"] == "human")["value"] += " Once more, please."
+    (work / "other-sharegpt.json").write_text(json.dumps(other))
+    p = subprocess.run([str(base.RUST), "chats", "import", str(work / "other-sharegpt.json")], env=env, capture_output=True, text=True, timeout=60)
     con = sqlite3.connect(app.home / "pytts.db")
     after = con.execute("SELECT count(*) FROM chats").fetchone()[0]
     con.close()

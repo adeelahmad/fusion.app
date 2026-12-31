@@ -388,6 +388,8 @@ function Picture({p, step, onClose, first, last}: {p: Photo; step: (by: number) 
     }
   };
 
+  // the small one from the page stands in until the big one is made: never a black screen
+  let [here, setIn] = useState('');
   // looked at closely: the whole photo, every pixel of it
   let src = small(p, sideFor());
   let every = `/api/gallery/full/${p.r}?v=${p.z}`;
@@ -409,7 +411,8 @@ function Picture({p, step, onClose, first, last}: {p: Photo; step: (by: number) 
       onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
       {bad ? <p className="fu-vwbad">This photo couldn’t be shown. It’s still in your library: <button type="button" onClick={() => save([p])}>download it</button>.</p>
         : <img key={p.r} src={sharp || src} alt={spoken(p)} draggable={false} onError={() => (sharp ? setSharp('') : setBad(true))}
-          style={{transform: at, opacity: drag?.y ? Math.max(.3, 1 - drag.y / 500) : undefined}} />}
+          onLoad={() => setIn(p.r)}
+          style={{transform: at, opacity: drag?.y ? Math.max(.3, 1 - drag.y / 500) : undefined, background: here === p.r ? undefined : `center / contain no-repeat url("${small(p, 320)}")`}} />}
       {live && <video src={`/api/gallery/live/${p.r}`} autoPlay playsInline onEnded={() => setLive(false)} onError={() => {
         setLive(false);
         ToastQueue.negative('This browser doesn’t play the moving part of this photo.');

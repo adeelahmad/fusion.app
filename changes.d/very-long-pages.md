@@ -1,0 +1,2 @@
+- **Very long pages no longer hold everything else up.** Finding names and dates in one saved page of millions of characters took days, and other work waited for it. It takes minutes now. Names and search by meaning read the first four million characters of a file; search by words still finds all of it.
+- **Dates and places late in a long document are found.** After a few thousand characters without one, the rest of that page's dates and places were missed. Files read from now on have them all.

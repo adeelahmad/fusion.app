@@ -9,7 +9,7 @@ import {SearchField} from '@react-spectrum/s2/SearchField';
 import {Switch} from '@react-spectrum/s2/Switch';
 import {ToastQueue} from '@react-spectrum/s2/Toast';
 import {style} from '@react-spectrum/s2/style' with {type: 'macro'};
-import {post, useApi} from '../api';
+import {api, post, useApi} from '../api';
 import {plural} from '../format';
 import {Loading} from '../components/Page';
 import {fileInto} from '../pages/HomesPage';
@@ -327,7 +327,9 @@ function FoundHead() {
   let older = async () => {
     setBusy(true);
     try {
-      for (let f of OLDER) {
+      // (a workflow switched off stays off)
+      let {flows} = await api<{flows: {id: string; enabled: boolean}[]}>('/api/flows');
+      for (let f of OLDER.filter(id => flows.some(x => x.id === id && x.enabled))) {
         await post(`/api/flows/${f}/runs`, {scope: {by: 'all'}, backfill: true});
       }
       ToastQueue.info('Looking at your older files in the background. Questions come up here as it goes.', {timeout: 6000});
@@ -373,7 +375,8 @@ export default function ReviewPage() {
       </div>
       <nav className="fu-reviewparts" aria-label="What is waiting">
         {link(null, 'Everything', total)}
-        {PARTS.filter(([p]) => count(p) > 0 || p === part).map(([p, label]) => link(p, label, count(p)))}
+        {/* (what's found keeps its place with nothing waiting: looking at older files starts there) */}
+        {PARTS.filter(([p]) => count(p) > 0 || p === part || p === 'found').map(([p, label]) => link(p, label, count(p)))}
       </nav>
       {part === 'found' && <FoundHead />}
       <section aria-label={part ? PARTS.find(([p]) => p === part)![1] : 'Everything waiting'} className="fu-asks">

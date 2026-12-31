@@ -1,0 +1,329 @@
+# What a line of a note says: "+ " something somebody still has to do, "- " anything else. The classifier in
+# todo_lesson.json is fitted to these: python3 -I rust/tools/note_asks/teach.py. Invented; none is from rust/tools/note_asks/*.json.
++ Anna will send the invoice tomorrow.
++ I need to buy milk.
++ buy a new lamp for the spare room
++ We have to repaint the fence before winter.
++ Peter said he'd call the electrician.
++ Don't forget to lock the greenhouse.
++ Could someone feed the hens on Sunday?
++ Rita to write up the interviews.
++ The gutter needs cleaning.
++ I promised to lend Tom the ladder.
++ He asked me to look after his dog on Sunday.
++ The gas bill has to be paid by the 5th.
++ ask Joan about the parking permit
++ I still haven't replied to Martin.
++ We agreed to meet the builder on Friday.
++ She'll drop off the parcel tonight.
++ I'm supposed to hand in the essay next week.
++ fix the leaking tap
++ Need more printer paper.
++ I should thank Alice for the cake.
++ return library DVDs by Friday
++ The application must be in by 1 May.
++ Remember to charge the camera.
++ Oscar is going to check the numbers.
++ still missing: nails, glue, a brush
++ That window wants replacing before the winter.
++ The coach wants me to run three times a week.
++ If we take the job we must hire two more people.
++ Two of the pages were wrong and should be printed again.
++ These labels are out of date and need changing.
++ Someone has to take over the newsletter from Joan.
++ We have to find a new cleaner now that Rosie has left.
++ I've still got her umbrella, must give it back.
++ I borrowed a tent from Owen and should return it.
++ She asked for her casserole dish back.
++ He'd like his tools back by the weekend.
++ The lease will have to be put in both our names.
++ The website still shows the old address, that has to be put right.
++ Ian still has to finish the drawings.
++ The heater doesn't work, so get someone to look at it.
++ pick up dry cleaning
++ email the accountant re: tax
++ Eve collecting the keys Monday
++ Oscar on drinks, Eve on music for Saturday
++ call dentist!!
++ sort out travel insurance
++ TODO check the backup
++ to do: hoover the car
++ Action: Joan to update the risk list.
++ Action for me, book the train.
++ Martin will let us know by Monday.
++ I told her I'd find the recipe.
++ I said I'd think it over and ring her on Tuesday.
++ We owe him an answer by the end of the week.
++ They're waiting for our decision.
++ We're waiting for my signature on the contract, so sign it.
++ He needs the measurements from me by noon.
++ The report is due on Friday.
++ Deadline for the tax return is 31 January.
++ Homework has to be handed in on Thursday.
++ The dog is due for her injections next month, make an appointment.
++ Take one tablet every morning for two weeks.
++ Feed the starter every day until Sunday.
++ Practise the scales every evening.
++ Exercise the ankle three times a day.
++ go back to the bank with the papers
++ I want to try the other route one evening to see how long it takes.
++ I'd like to visit the archive again and look at the maps.
++ I have to look up when the bridge was finished.
++ Check whether the hall has a projector.
++ Find out how much a skip costs.
++ Eve will read the draft when it's ready.
++ My brother will take Mum to the airport on the 9th.
++ The council will mend the pavement before June.
++ The shop is sending a replacement, let me know when it comes.
++ They will send the certificate by post.
++ The agent will ring back tomorrow.
++ Joan starts on the wiring tomorrow.
++ Oscar is bringing the chairs.
++ Rita is making the posters.
++ Peter's writing the introduction.
++ The plan is for Eve to talk to the school.
++ It was decided to replace the pump, Ian to get a price.
++ It was agreed that everybody pays 10 pounds by the 1st.
++ We must cut the budget by a tenth.
++ I ought to tidy the attic.
++ I'd better tell the landlord.
++ Tell the kids that supper is at six.
++ Let Rosie know the time has changed.
++ Somebody must warn the driver.
++ Please send me the photos.
++ Can you check the spelling?
++ Would you book a table for six?
++ Order at least 20 more.
++ Get the clock mended.
++ Have the brakes looked at.
++ Move the sofa into the back room.
++ Cancel the magazine.
++ Renew the parking permit, it runs out in March.
++ Sign up for the first aid course.
++ Print the tickets.
++ Invite the neighbours.
++ Update the price list before Monday.
++ Learn the second verse by Friday.
++ Cut the last scene, it's too long.
++ Rewrite the ending.
++ The minutes have to be sent round.
++ The boat must be out of the water by October.
++ The smoke detectors have to be checked every year, this is the month.
++ Rosie is stuck with the form and needs help.
++ Ian is still trying to solve the printer problem.
++ I haven't told Dad yet.
++ I haven't paid for the course yet.
++ We still don't have a photographer.
++ No reply to his letter yet, must write.
++ The old phone is to be recycled.
++ Voy a comprar el pan mañana.
++ Hay que pagar la factura antes del lunes.
++ Elena va a llamar al médico.
++ Tenemos que limpiar el garaje.
++ Pedro mandará los planos el martes.
++ No olvidar las llaves.
++ Ich muss noch den Arzt anrufen.
++ Peter bringt morgen den Schlüssel.
++ Wir müssen die Heizung reparieren lassen.
++ Clara soll den Bericht schreiben.
++ Karl schickt uns bis Freitag die Rechnung.
++ Milch kaufen
++ Il faut réserver la salle.
++ Je dois rendre le livre à Paul.
++ Claire va appeler le plombier.
++ Luc enverra les photos demain.
++ Ne pas oublier de fermer le gaz.
++ Nous devons trouver un nouveau local.
++ Devo comprare i biglietti.
++ Bisogna chiamare l'idraulico.
++ Marco manderà il preventivo domani.
++ Preciso de pagar a renda.
++ A Rita vai ligar ao banco amanhã.
++ Ik moet de huur nog betalen.
++ Jan belt morgen de garage.
++ Muszę zadzwonić do banku.
++ Trzeba kupić farbę.
++ Мне нужно купить билеты.
++ Анна завтра отправит письмо.
++ Kirayı ödemem lazım.
++ يجب أن أتصل بالطبيب غدا.
++ मुझे कल बिल भरना है।
++ mujhe kal bill bharna hai
++ مجھے کل بل بھرنا ہے۔
++ 明天要给医生打电话。
++ 来週までにレポートを出さなければならない。
+- Anna sent the invoice yesterday.
+- The milk costs 2 pounds.
+- The spare room has a high ceiling.
+- We painted the fence last summer.
+- Peter called the electrician and it's sorted.
+- The greenhouse is locked.
+- It was a lovely evening.
+- The meeting ended at nine.
+- The gutter was cleaned in March.
+- Tom gave me back the ladder.
+- His dog is called Bruno.
+- The gas bill is already paid.
+- Joan has the keys.
+- Martin replied on Monday.
+- The builder has worked here for ten years.
+- The parcel came this morning.
+- Her essay got a good mark.
+- The tap is made of brass.
+- There are thirty people in the running club.
+- Alice baked a cake.
+- The museum was built in 1902.
+- The shop opens at 9.
+- I felt tired all day.
+- Prices went up by 4 percent.
+- total 340
+- tickets: paid
+- The bus leaves at 7:15 and gets in at noon.
+- We decided against a new logo.
+- Decided: no more meetings on Mondays.
+- The trains run every hour in summer.
+- My brother is on holiday next week.
+- Rosie is away from the 3rd to the 9th.
+- It would have been nice to stay longer.
+- It might be nice to go to the coast one day.
+- Would love to live by the sea.
+- Present: Anna, Peter, Rita
+- Apologies: Oscar
+- Running club, 4 March
+- Team meeting, 9 November
+- Notes from the workshop
+- Meeting with the architect
+- House
+- Garden.
+- Shopping
+- Monday
+- To do
+- Next meeting Tuesday 14:00.
+- The next meeting is on 6 May at half past seven.
+- The meeting closed at 21:15.
+- The wedding is on 12 August.
+- The show is on 9 April at the town theatre.
+- The course starts on Monday and lasts six weeks.
+- We land at 14:20 on the 3rd.
+- The hotel is booked, we arrive on the 8th.
+- We're closed on Good Friday.
+- walls: Soft Grey, doors: white
+- curtains blue, carpet dark green
+- size 42, black
+- 4 chairs, 2 tables, 1 lamp
+- 48,300 km on the clock
+- all in 1,150
+- 60 a head
+- The room is 95 a night with breakfast.
+- He wants 450 for the bike.
+- She asks 20 an hour and won't take less.
+- Rent goes up to 800 in March.
+- The fee will be 30 next year.
+- 62 percent said the food was good.
+- 41 percent would like a later start.
+- We had 96 visitors, fewer than in May.
+- Sales were 8,200 in June.
+- About eighty people came.
+- Most of them heard about it on the radio.
+- They'd like more buses in the evening.
+- He'd like her to learn the piano one day.
+- She thinks he should be in a higher class.
+- Joan is happy with the new colour.
+- Ian isn't pleased but he went along with it.
+- Eve thinks the roof looks fine.
+- Everybody liked the soup.
+- He looks well.
+- She has a cold.
+- The ankle is only bruised.
+- Temperature 37.2, pulse 64.
+- The doctor is pleased with me.
+- I stopped taking the drops.
+- I gave up sugar in January.
+- The painter came on Thursday, all done.
+- The carpets came, one too few.
+- New brakes fitted in May, 210.
+- The boiler was serviced in October.
+- The licence has been renewed.
+- The posters are printed, Rita did it.
+- The roof is finished and cost less than planned.
+- The minutes were approved.
+- We thanked Joan for all her work.
+- Owen resigned as chairman.
+- Two people left and one joined.
+- Oscar has already booked the train.
+- Rita has paid for the tickets.
+- I finished the drawings and sent them to Ian.
+- I posted the first part to Eve in June and she enjoyed it.
+- I read half of the magazine on the train.
+- We watched a film and went to bed early.
+- Walked by the river and saw a heron.
+- We had lunch at the new place.
+- Planted the onions behind the wall.
+- Paid the plumber, 85.
+- Phoned Mum, she's fine.
+- Martin rang about the car.
+- Spoke to the bank.
+- Waited for an hour.
+- The snails ate the beans again.
+- The path is worse than last year.
+- The files are in the blue folder.
+- The spare key is under the pot.
+- The house is near the station.
+- Three rooms, a garden and a garage.
+- The bathroom is new.
+- The noise comes from the pump.
+- Oscar has the van.
+- same songs as last time
+- Somebody suggested a raffle, nothing decided.
+- We talked about a new sign but didn't agree.
+- The blue ones sell best.
+- The title of the play is The Long Summer.
+- The hero goes back to the farm in the end.
+- The bridge was opened in 1911 by the mayor.
+- The river is 80 kilometres long and flows into the sea at the town.
+- Swallows fly to Africa in autumn.
+- Water boils at a lower temperature on a mountain.
+- The factory made shoes until 1970 and then it was closed.
+- In winter the boat goes only once a day.
+- When it's cold the birds sit close together.
+- My grandfather used to tell us stories by the fire.
+- I used to swim every morning.
+- Maybe it's because we're getting older.
+- I've been wondering why the days go so fast.
+- The children laughed about the hat all evening.
+- The lilacs are out.
+- Not a great day.
+- Everything went well.
+- Fine by me.
+- El pan estaba muy bueno.
+- La factura ya está pagada.
+- El concierto fue precioso.
+- Reunión del equipo, 3 de marzo.
+- El coche costó 4.000 euros.
+- Der Arzt war sehr nett.
+- Der Schlüssel liegt auf dem Tisch.
+- Die Heizung ist repariert.
+- Treffen am Dienstag.
+- Das Konzert war schön.
+- Die Miete liegt bei 700 Euro.
+- La salle est grande.
+- Le livre raconte la vie de Paul.
+- Le plombier est venu lundi.
+- Réunion du 4 mars.
+- Le club compte 60 membres.
+- I biglietti sono già comprati.
+- La cena era ottima.
+- A renda já está paga.
+- O jantar foi bom.
+- De huur is betaald.
+- Het was een mooie dag.
+- Bank był zamknięty.
+- Билеты уже куплены.
+- Вечер был прекрасный.
+- Kira ödendi.
+- كان العشاء لذيذا.
+- बिल भर दिया है।
+- bill kal bhar diya tha
+- بل ادا ہو گیا ہے۔
+- 昨天给医生打过电话了。
+- レポートはもう出した。

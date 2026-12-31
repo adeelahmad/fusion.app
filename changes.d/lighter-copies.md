@@ -1,0 +1,1 @@
+- Lighter backups on a Mac: before each backup and each hourly copy of the catalogue, Fusion copied its databases in full, gigabytes each time. On a Mac's own disk those copies now take no room and almost no writing.

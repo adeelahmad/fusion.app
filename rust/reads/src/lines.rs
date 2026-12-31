@@ -3,7 +3,7 @@
 //! (people, family, places, money, dates and times, occasions, numbers, phones, emails, links: rules
 //! and word lists for Roman Urdu and English).
 
-use std::sync::LazyLock;
+use std::sync::{LazyLock, Mutex, PoisonError};
 
 use fusion_catalogue::Store;
 use fusion_config::Result;
@@ -189,6 +189,17 @@ static OCCASION: LazyLock<Option<Re>> = LazyLock::new(|| {
     )
 });
 
+/// The pattern of the people's names, kept from one line to the next: a library's names take longer to compile than a
+/// line takes to read.
+fn names_pattern(pattern: String) -> Option<Re> {
+    static LAST: Mutex<Option<Re>> = Mutex::new(None);
+    let mut last = LAST.lock().unwrap_or_else(PoisonError::into_inner);
+    if last.as_ref().is_none_or(|r| r.pattern != pattern) {
+        *last = compiled(pattern, IGNORECASE);
+    }
+    last.clone()
+}
+
 /// Things a line mentions: [{kind, text, emoji, start, end}] in order, none overlapping (start and
 /// end in characters).
 pub fn mentions(text: &str, people: &[String]) -> Vec<Py> {
@@ -243,8 +254,7 @@ pub fn mentions(text: &str, people: &[String]) -> Vec<Py> {
                     .collect::<Vec<_>>()
                     .join("|")
             );
-            let rx = pycompat::re::compile(&pattern, IGNORECASE).ok();
-            add("person", rx.as_ref(), 0);
+            add("person", names_pattern(pattern).as_ref(), 0);
         }
     }
     add("person", HONORIFIC.as_ref(), 1);
@@ -265,6 +275,15 @@ pub fn mentions(text: &str, people: &[String]) -> Vec<Py> {
             ])
         })
         .collect()
+}
+
+/// Whether that's all it says: a relative or an occasion ("Mother", "Party"), which is nobody's name.
+pub fn is_plain_word(text: &str) -> bool {
+    [&*FAMILY, &*OCCASION].into_iter().flatten().any(|rx| {
+        rx.find_iter(text)
+            .first()
+            .is_some_and(|m| m.start == 0 && m.end == text.len())
+    })
 }
 
 fn norm(kind: &str, text: &str) -> String {
@@ -527,6 +546,13 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_relative_alone_is_a_plain_word() {
+        assert!(is_plain_word("Mother") && is_plain_word("Party") && is_plain_word("cousin"));
+        assert!(!is_plain_word("Aunt Rosa") && !is_plain_word("Peter") && !is_plain_word(""));
+        assert!(!is_plain_word("Party of Five"));
+    }
+
+    #[test]
     fn every_pattern_compiles() {
         for rx in [
             &*MONEY,
@@ -543,6 +569,27 @@ mod tests {
             &*OCCASION,
         ] {
             assert!(rx.is_some());
+        }
+    }
+}
+
+#[cfg(test)]
+mod long {
+    use super::*;
+
+    /// What's said far into a long text is found too.
+    #[test]
+    fn far_into_a_long_text() {
+        for n in [500, 2_000, 10_000] {
+            let text = format!(
+                "{}on 12 June 2024 at 5 pm in London for £500",
+                "and so ".repeat(n)
+            );
+            let kinds: Vec<String> = mentions(&text, &["Sara".into()])
+                .iter()
+                .map(|m| crate::py::get_or_none(m, "kind").to_str())
+                .collect();
+            assert_eq!(kinds, ["date", "number", "time", "place", "money"], "{n}");
         }
     }
 }

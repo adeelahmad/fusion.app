@@ -1,0 +1,1 @@
+- **Tasks you showed Fusion are surer.** A task that turns something on leaves it on when it's done twice, and a press or a field that shows no change ends as "Not sure it's done", with where to look, not as "Done". An agent taught before this has to be taught again. Docs: `docs/user/train-your-own-agent.md`.

@@ -200,8 +200,8 @@ li[data-unread] .fu-mailline b, li[data-unread] .fu-maildate { font-weight: 700;
 .fu-mailgoes li span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fu-mailgoes small { color: var(--fu-ink-2); }
 .fu-mailgoes button { display: grid; place-items: center; width: 28px; height: 28px; border: 0; border-radius: 8px; background: none; color: var(--fu-ink-2); cursor: pointer; }
-.fu-maillink { display: flex; align-items: center; gap: 8px; padding: 6px 16px; }
-.fu-maillink input { flex: 1; min-width: 0; height: 36px; padding: 0 10px; border: 1px solid var(--fu-ink-3); border-radius: 8px; background: var(--fu-surface); color: var(--fu-ink); font: 1rem var(--fu-font); }
+.fu-mailline { display: flex; align-items: center; gap: 8px; padding: 6px 16px; }
+.fu-mailline input { flex: 1; min-width: 0; height: 36px; padding: 0 10px; border: 1px solid var(--fu-ink-3); border-radius: 8px; background: var(--fu-surface); color: var(--fu-ink); font: 1rem var(--fu-font); }
 .fu-maildrafting { flex: 0 1 auto; max-height: 60%; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; margin: 0 12px; padding: 12px; border: 1px solid var(--fu-line); border-radius: 14px; background: var(--fu-surface); }
 .fu-maildrafting form { align-self: stretch; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .fu-maildrafting label { flex: 1 1 60%; font-weight: 600; font-size: .9375rem; }

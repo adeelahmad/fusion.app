@@ -44,6 +44,7 @@ pub mod graph_dupes;
 pub mod graph_edit;
 pub mod graph_groups;
 pub mod graph_links;
+pub mod graph_names;
 pub mod graph_ops;
 pub mod graph_review;
 pub mod graph_walk;

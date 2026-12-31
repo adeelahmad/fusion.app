@@ -1078,3 +1078,13 @@ fn a_document_is_shown_as_its_pages_its_rows_or_its_words() {
     std::fs::write(d.0.join("a.bin"), [0u8, 1, 2, 3]).unwrap();
     assert_eq!(look("a.bin", 100).unwrap_err().kind, "unsupported");
 }
+
+#[test]
+fn a_title_that_says_nothing_is_no_title() {
+    for t in ["(anonymous)", "untitled", "Unspecified", "[unknown]"] {
+        assert!(crate::pdf::said_nothing(t), "{t}");
+    }
+    for t in ["Anonymous sources", "Lease", "The title deed"] {
+        assert!(!crate::pdf::said_nothing(t), "{t}");
+    }
+}

@@ -39,8 +39,23 @@ const RETRY_STATUS: [u16; 12] = [408, 409, 425, 429, 500, 502, 503, 504, 520, 52
 pub const BUILTIN: &str = "fusion";
 /// The model it runs (fusion-candle's chat::MODEL).
 pub const BUILTIN_MODEL: &str = "qwen2.5-1.5b-instruct";
+/// How what its server says ends while a model's files come or it's loaded (503): it answers in a while, by itself.
+pub const COMES_BY_ITSELF: &str = "Fusion tries again by itself";
 /// The tokens it reads at most, prompt and reply together (fusion-candle's chat::CONTEXT).
 pub const BUILTIN_CONTEXT: u64 = 8192;
+
+/// The names of Fusion's own other models (the larger one, those you taught) by their endpoints' ids.
+type OwnNamed = fn(&str) -> Option<String>;
+static OWN_NAMED: std::sync::OnceLock<OwnNamed> = std::sync::OnceLock::new();
+
+pub fn set_own_named(f: OwnNamed) {
+    let _ = OWN_NAMED.set(f);
+}
+
+/// The model of Fusion's own an endpoint's id stands for. None: it's none of them.
+pub fn own_named(id: &str) -> Option<String> {
+    OWN_NAMED.get().and_then(|f| f(id))
+}
 
 /// Starts (once) the loopback server that answers for Fusion's own model: its base URL and the key it takes.
 pub type BuiltinServer = fn() -> Result<(String, String), String>;

@@ -42,6 +42,8 @@ impl Embed {
                 )
                 .group("search")
                 .role(Role::Extract)
+                // (a long report takes minutes: the next file's words, pages and names come first, and facts after it)
+                .after_reading()
                 .input(
                     Port::new("after", PortType::Any)
                         .optional()
@@ -87,6 +89,7 @@ impl Step for Embed {
         let paid = ctx.params["paid"].as_bool().unwrap_or(false);
         let force = ctx.params["force"].as_bool().unwrap_or(false);
         let rid = ctx.resource.id;
+        let stop = ctx.cancel.clone();
         let done = blocking(&ctx, move || {
             let emb = Embedder::new(&cfg, &home)
                 .map_err(|e| StepError::permanent(e.message).with_kind("no model"))?;
@@ -100,9 +103,16 @@ impl Step for Embed {
                     ),
                 ));
             }
-            rag_texts::build_one(&st, &emb, rid, force)
-                .map(|o| (o.passages, String::new()))
-                .map_err(|e| StepError::transient(format!("search by meaning: {}", e.message)))
+            let mut go_on = |_: usize, _: usize| !stop.is_cancelled();
+            match rag_texts::build_while(&st, &emb, rid, force, &mut go_on) {
+                Ok(Some(o)) => Ok((o.passages, String::new())),
+                // (what's kept so far is where it goes on from)
+                Ok(None) => Err(StepError::cancelled()),
+                Err(e) => Err(StepError::transient(format!(
+                    "search by meaning: {}",
+                    e.message
+                ))),
+            }
         })
         .await?;
         (ctx.progress)(1.0);

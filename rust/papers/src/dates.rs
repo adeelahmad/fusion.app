@@ -8,6 +8,21 @@ const MONTHS: [&str; 12] = [
     "jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec",
 ];
 
+/// How other languages' months start, where it isn't as in English: Spanish, French, German, Italian, Portuguese.
+const ELSEWHERE: [(u32, &[&str]); 11] = [
+    (1, &["ene", "gen"]),
+    (2, &["fév", "fev", "feb"]),
+    (3, &["mär", "mrz"]),
+    (4, &["abr", "avr"]),
+    (5, &["mai", "mag"]),
+    (6, &["jui", "giu"]),
+    (7, &["lug"]),
+    (8, &["ago", "aoû", "aou"]),
+    (9, &["set"]),
+    (10, &["okt", "ott", "out"]),
+    (12, &["dic", "déc", "dez"]),
+];
+
 #[expect(clippy::expect_used, reason = "patterns written here, tested")]
 fn re(p: &str) -> Regex {
     Regex::new(p).expect("a pattern that compiles")
@@ -18,15 +33,31 @@ static YMD: LazyLock<Regex> =
 static NUM: LazyLock<Regex> =
     LazyLock::new(|| re(r"^\D{0,3}(\d{1,2})[-/. ](\d{1,2})[-/. ](\d{4}|\d{2})\b"));
 static DMY: LazyLock<Regex> = LazyLock::new(|| {
-    re(r"(?i)^\D{0,3}(\d{1,2})(?:st|nd|rd|th)?[-/. ]*([a-z]{3,9})[a-z/. ,'-]*?(\d{4}|\d{2})\b")
+    re(
+        r"(?i)^\D{0,3}(\d{1,2})(?:st|nd|rd|th)?[-/. ]*(?:(?:de|of|di) +)?(\p{L}{3,10})[\p{L}/. ,'-]*?(\d{4}|\d{2})\b",
+    )
 });
 static MDY: LazyLock<Regex> = LazyLock::new(|| {
     re(r"(?i)^(?:[a-z]{3,9}, *)?([a-z]{3,9})\.? +(\d{1,2})(?:st|nd|rd|th)?,? +(\d{4})\b")
 });
 
 fn month(word: &str) -> Option<u32> {
-    let w: String = word.to_lowercase().chars().take(3).collect();
-    MONTHS.iter().position(|m| *m == w).map(|i| i as u32 + 1)
+    let word = word.to_lowercase();
+    // June and July start alike in French
+    if word.starts_with("juil") {
+        return Some(7);
+    }
+    let w: String = word.chars().take(3).collect();
+    MONTHS
+        .iter()
+        .position(|m| *m == w)
+        .map(|i| i as u32 + 1)
+        .or_else(|| {
+            ELSEWHERE
+                .iter()
+                .find(|(_, of)| of.contains(&w.as_str()))
+                .map(|(m, _)| *m)
+        })
 }
 
 fn days_in(y: i64, m: u32) -> u32 {

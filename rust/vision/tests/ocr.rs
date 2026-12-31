@@ -1,4 +1,4 @@
-//! Reading real text: needs the two models in `FUSION_TEST_OCRS_DIR` (checked against their pins), ffmpeg and a
+//! Reading real text: needs the three model files in `FUSION_TEST_OCR_DIR` (checked against their pins), ffmpeg and a
 //! font to draw the picture with; without them the test says so and passes.
 
 use std::path::{Path, PathBuf};
@@ -48,8 +48,8 @@ fn picture(dir: &Path, font: &Path) -> Option<PathBuf> {
 
 #[test]
 fn reads_the_lines_on_a_slide() {
-    let Some(dir) = std::env::var_os("FUSION_TEST_OCRS_DIR").map(PathBuf::from) else {
-        eprintln!("skipped: FUSION_TEST_OCRS_DIR isn't set");
+    let Some(dir) = std::env::var_os("FUSION_TEST_OCR_DIR").map(PathBuf::from) else {
+        eprintln!("skipped: FUSION_TEST_OCR_DIR isn't set");
         return;
     };
     assert!(
@@ -57,7 +57,7 @@ fn reads_the_lines_on_a_slide() {
         "the models aren't in {}",
         dir.display()
     );
-    for p in [models::DETECTION, models::RECOGNITION] {
+    for (p, _) in [models::FINDER, models::READER, models::LETTERS] {
         assert_eq!(
             models::sha256_of(&dir.join(p.name)).ok().as_deref(),
             Some(p.sha256)

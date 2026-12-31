@@ -157,6 +157,8 @@ function AddAccount({onAdded}: {onAdded: () => void}) {
   let [test, setTest] = useState<TestResult | null>(null);
   let [found, setFound] = useState<Servers | null>(null);
   let domain = domainOf(user);
+  // "mail.example.com:993" says the port too
+  let typed = /^(.+?):(\d{1,5})$/.exec(host.trim());
   let servers = found?.domain === domain ? found : null;
   let shownHost = hostTouched ? host : servers?.host || guessHost(user);
   // a domain Fusion doesn't know is looked up once the address is typed: only the domain is asked about
@@ -175,7 +177,7 @@ function AddAccount({onAdded}: {onAdded: () => void}) {
     setTest(null);
     try {
       let r = await post<{account: MailAccount; test: TestResult | null}>('/api/mail/accounts', {
-        user: user.trim(), host: shownHost.trim(), secret, whole: true, ...(servers && !hostTouched ? {port: servers.port, tls: servers.tls, smtp: servers.smtp} : {})
+        user: user.trim(), secret, whole: true, ...(hostTouched && typed ? {host: typed[1], port: Number(typed[2])} : {host: shownHost.trim()}), ...(servers && !hostTouched ? {port: servers.port, tls: servers.tls, smtp: servers.smtp} : {})
       });
       setTest(r.test);
       if (r.test?.ok !== false) {
@@ -202,7 +204,7 @@ function AddAccount({onAdded}: {onAdded: () => void}) {
       </div>
       {servers && !hostTouched && <span className="fu-muted" role="status">{FOUND[servers.by].replace('{it}', servers.provider || domain).replace('{domain}', domain)}</span>}
       <span className="fu-muted">Gmail, iCloud, Outlook and Yahoo need an app password (made in the account’s security settings), not your usual one. Every folder comes in, newest first. Your mail stays on the server too.</span>
-      {test && !test.ok && <InlineAlert variant="negative"><Heading>Saved, but it can’t log in yet</Heading><Content>{test.error}</Content></InlineAlert>}
+      {test && !test.ok && <InlineAlert variant="negative"><Heading>Saved, but it can’t log in yet</Heading><Content>{test.error} Put the password or the server right above and press “Watch this inbox” again.</Content></InlineAlert>}
     </form>
   );
 }
@@ -284,43 +286,18 @@ function Account({a, kinds, flows, reload}: {a: MailAccount; kinds: string[]; fl
         {kinds.filter(k => k !== 'mailbox' && k !== 'sequence').map(k => <Checkbox key={k} value={k}>{KIND_LABEL[k] || k}</Checkbox>)}
       </CheckboxGroup>
       <Disclosure>
-        <DisclosureTitle>Flows, senders and more</DisclosureTitle>
+        <DisclosureTitle>Server and password</DisclosureTitle>
         <DisclosurePanel>
           <div className={style({display: 'flex', flexDirection: 'column', gap: 12})}>
-            <div className={style({display: 'flex', gap: 12, flexWrap: 'wrap'})}>
-              {flows.map(f => (
-                <Picker key={f.id} label={f.title || f.id} value={flowState(f.id)} onChange={k => setFlow(f.id, String(k))} styles={style({width: 200})}>
-                  <PickerItem id="default">As the flow says</PickerItem>
-                  <PickerItem id="on">Always run</PickerItem>
-                  <PickerItem id="off">Never run</PickerItem>
-                </Picker>
-              ))}
-            </div>
-            <div className={style({display: 'flex', gap: 16, flexWrap: 'wrap'})}>
-              <Switch isSelected={a.backfill} onChange={v => save({backfill: v})}>Take the mail already there</Switch>
-              <Switch isSelected={a.mark_seen} onChange={v => save({mark_seen: v})}>Mark taken mail as read</Switch>
-            </div>
-            <form onSubmit={e => { e.preventDefault(); save({allow_from: allow.split(/[,\s]+/).map(x => x.trim()).filter(Boolean)}); }} className={style({display: 'flex', gap: 8, alignItems: 'end', flexWrap: 'wrap'})}>
-              <TextField label="Only from these senders or domains (empty: everyone)" value={allow} onChange={setAllow} styles={style({width: 420})} />
-              {allow !== a.allow_from.join(', ') && <Button type="submit" variant="secondary">Save</Button>}
-            </form>
-            <MoreFolders a={a} save={save} />
-            <TextField label="Server to send through (empty: worked out)" description="For what you write, and for sending yourself what Fusion made" placeholder="smtp.example.com:465" defaultValue={a.smtp || ''} styles={style({width: 420})}
-              onBlur={e => { let v = (e.target as HTMLInputElement).value.trim(); if (v !== (a.smtp || '')) { save({smtp: v}); } }} />
             <div className={style({display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'end'})}>
-              <TextField label="Folder" defaultValue={a.mailbox} onBlur={e => { let v = (e.target as HTMLInputElement).value.trim(); if (v && v !== a.mailbox) { save({mailbox: v}); } }} />
-              <TextField label="Move taken mail to (empty: leave it)" defaultValue={a.move_to || ''} onBlur={e => { let v = (e.target as HTMLInputElement).value.trim(); if (v !== (a.move_to || '')) { save({move_to: v || null}); } }} />
-              <NumberField label="Biggest message (MB)" value={a.max_message_mb} minValue={1} step={1} onChange={v => Number.isFinite(v) && v !== a.max_message_mb && save({max_message_mb: v})} />
-              <NumberField label="Look every (minutes)" value={a.poll_minutes} minValue={1} maxValue={25} step={1} onChange={v => Number.isFinite(v) && v !== a.poll_minutes && save({poll_minutes: v})} />
-            </div>
-            <div className={style({display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'end'})}>
+              <TextField label="Server" defaultValue={a.host} styles={style({width: 260})} onBlur={e => { let v = (e.target as HTMLInputElement).value.trim(); let m = /^(.+?):(\d{1,5})$/.exec(v); if (v && v !== a.host) { save(m ? {host: m[1], port: Number(m[2])} : {host: v}); } }} />
               <Picker label="Security" value={a.tls} onChange={k => save({tls: k as MailAccount['tls']})} styles={style({width: 200})}>
                 <PickerItem id="implicit">TLS (usual)</PickerItem>
                 <PickerItem id="starttls">STARTTLS</PickerItem>
                 <PickerItem id="none">None (this computer only)</PickerItem>
               </Picker>
               <TextField label="Certificate file, PEM (a server of your own)" defaultValue={a.ca_file || ''} onBlur={e => { let v = (e.target as HTMLInputElement).value.trim(); if (v !== (a.ca_file || '')) { save({ca_file: v || null}); } }} styles={style({width: 320})} />
-              <NumberField label="Port (0: the usual)" value={a.port} minValue={0} maxValue={65535} step={1} onChange={v => Number.isFinite(v) && v !== a.port && save({port: v})} />
+              <NumberField label="Port (0: the usual)" formatOptions={{useGrouping: false}} value={a.port} minValue={0} maxValue={65535} step={1} onChange={v => Number.isFinite(v) && v !== a.port && save({port: v})} />
               <Picker label="Sign in with" value={a.auth} onChange={k => save({auth: k as MailAccount['auth']})} styles={style({width: 200})}>
                 <PickerItem id="password">A password</PickerItem>
                 <PickerItem id="oauth2">An OAuth2 token</PickerItem>
@@ -331,6 +308,40 @@ function Account({a, kinds, flows, reload}: {a: MailAccount; kinds: string[]; fl
                   {secret && <Button type="submit" variant="secondary">Save</Button>}
                 </form>
               )}
+            </div>
+            <TextField label="Server to send through (empty: worked out)" description="For what you write, and for sending yourself what Fusion made" placeholder="smtp.example.com:465" defaultValue={a.smtp || ''} styles={style({width: 420})}
+              onBlur={e => { let v = (e.target as HTMLInputElement).value.trim(); if (v !== (a.smtp || '')) { save({smtp: v}); } }} />
+          </div>
+        </DisclosurePanel>
+      </Disclosure>
+      <Disclosure>
+        <DisclosureTitle>Senders, folders and flows</DisclosureTitle>
+        <DisclosurePanel>
+          <div className={style({display: 'flex', flexDirection: 'column', gap: 12})}>
+            <div className={style({display: 'flex', gap: 16, flexWrap: 'wrap'})}>
+              <Switch isSelected={a.backfill} onChange={v => save({backfill: v})}>Take the mail already there</Switch>
+              <Switch isSelected={a.mark_seen} onChange={v => save({mark_seen: v})}>Mark taken mail as read</Switch>
+            </div>
+            <form onSubmit={e => { e.preventDefault(); save({allow_from: allow.split(/[,\s]+/).map(x => x.trim()).filter(Boolean)}); }} className={style({display: 'flex', gap: 8, alignItems: 'end', flexWrap: 'wrap'})}>
+              <TextField label="Only from these senders or domains (empty: everyone)" value={allow} onChange={setAllow} styles={style({width: 420})} />
+              {allow !== a.allow_from.join(', ') && <Button type="submit" variant="secondary">Save</Button>}
+            </form>
+            <MoreFolders a={a} save={save} />
+            <div className={style({display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'end'})}>
+              <TextField label="Folder" defaultValue={a.mailbox} onBlur={e => { let v = (e.target as HTMLInputElement).value.trim(); if (v && v !== a.mailbox) { save({mailbox: v}); } }} />
+              <TextField label="Move taken mail to (empty: leave it)" defaultValue={a.move_to || ''} onBlur={e => { let v = (e.target as HTMLInputElement).value.trim(); if (v !== (a.move_to || '')) { save({move_to: v || null}); } }} />
+              <NumberField label="Biggest message (MB)" value={a.max_message_mb} minValue={1} step={1} onChange={v => Number.isFinite(v) && v !== a.max_message_mb && save({max_message_mb: v})} />
+              <NumberField label="Look every (minutes)" value={a.poll_minutes} minValue={1} maxValue={25} step={1} onChange={v => Number.isFinite(v) && v !== a.poll_minutes && save({poll_minutes: v})} />
+            </div>
+            <span className="fu-muted">What each workflow does with email from this account</span>
+            <div className={style({display: 'flex', gap: 12, flexWrap: 'wrap'})}>
+              {flows.map(f => (
+                <Picker key={f.id} label={f.title || f.id} value={flowState(f.id)} onChange={k => setFlow(f.id, String(k))} styles={style({width: 200})}>
+                  <PickerItem id="default">As the flow says</PickerItem>
+                  <PickerItem id="on">Always run</PickerItem>
+                  <PickerItem id="off">Never run</PickerItem>
+                </Picker>
+              ))}
             </div>
           </div>
         </DisclosurePanel>

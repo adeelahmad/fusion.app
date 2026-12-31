@@ -11,7 +11,7 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use fusion_ask::calls;
 use fusion_ask::service::Did as Run;
@@ -574,7 +574,7 @@ impl Teacher for Asks {
             &examples,
             &check,
             &mut place,
-            job.stop,
+            job,
             &mut far,
         )? {
             Some(lora) => {
@@ -676,14 +676,28 @@ fn means_the_same(way: &str, r: &practice::Request) -> bool {
     said(way) == said(&r.asked)
 }
 
-/// The teaching itself, for `what`: what it's called in the memory list, and the most tokens of one example. None: told to stop (`place` has where it was, once it was learning).
+/// How long the `left` steps take when `done` of them took `took`: ", about 2 hours left at most" (it ends sooner when
+/// more steps don't make it better). Nothing before there's enough to go by.
+fn time_left(done: usize, took: Duration, left: usize) -> String {
+    if done < 5 {
+        return String::new();
+    }
+    let minutes = took.as_secs_f64() / done as f64 * left as f64 / 60.0;
+    match minutes.ceil() as u64 {
+        0..=1 => ", about a minute left at most".into(),
+        m @ 2..=89 => format!(", about {m} minutes left at most"),
+        m => format!(", about {} hours left at most", (m + 30) / 60),
+    }
+}
+
+/// The teaching itself, for `what`: what it's called in the memory list, and the most tokens of one example. None: told to stop by `job` (`place` has where it was, once it was learning).
 pub fn taught(
     own: &Own,
     what: (&str, usize),
     examples: &[Example],
     check: &[Example],
     place: &mut Option<Place>,
-    stop: &dyn Fn() -> bool,
+    job: &Job,
     far: &mut String,
 ) -> fusion_config::Result<Option<fusion_candle::qwen::Lora>> {
     let (weights, tokenizer) = local_ai::files_of(own).map_err(wrong)?;
@@ -706,13 +720,22 @@ pub fn taught(
         longest: what.1,
         ..Plan::of(examples.len())
     };
+    let mut since = None;
     let mut step = |s: Step| {
         match s {
-            Step::Reading(i, n) => *far = format!("read {i} of {n} examples"),
-            Step::Learning { done, of, .. } => *far = format!("{done} of {of} steps"),
+            Step::Reading(i, n) => {
+                *far = format!("read {i} of {n} examples");
+                (job.far)(far);
+            }
+            Step::Learning { done, of, .. } => {
+                *far = format!("{done} of {of} steps");
+                let (first, at) = *since.get_or_insert_with(|| (done, Instant::now()));
+                let left = time_left(done - first, at.elapsed(), of.saturating_sub(done));
+                (job.far)(&format!("{far}{left}"));
+            }
             Step::Checked { .. } => {}
         }
-        !stop()
+        !(job.stop)()
     };
     let mut on_cpu = false;
     loop {

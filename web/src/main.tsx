@@ -2,6 +2,9 @@ import '@react-spectrum/s2/page.css';
 import {StrictMode} from 'react';
 import {createRoot} from 'react-dom/client';
 import {App} from './App';
+import {tidyToasts} from './toasts';
+
+tidyToasts();
 
 // Errors in the app go to the API's log (System > Logs > api.log), a few at most.
 let reported = 0;

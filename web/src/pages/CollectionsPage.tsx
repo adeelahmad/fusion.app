@@ -7,7 +7,6 @@ import {Heading} from '@react-spectrum/s2/Heading';
 import {Content} from '@react-spectrum/s2/Content';
 import {ButtonGroup} from '@react-spectrum/s2/ButtonGroup';
 import {TextField} from '@react-spectrum/s2/TextField';
-import {Form} from '@react-spectrum/s2/Form';
 import {Text} from '@react-spectrum/s2/Text';
 import {Badge} from '@react-spectrum/s2/Badge';
 import {ToastQueue} from '@react-spectrum/s2/Toast';
@@ -28,6 +27,7 @@ import {TYPE} from '../search/model';
 import {KINDS, countWords, Things} from '../collections/model';
 import '../collections/collections.css';
 import {Line} from '../shell/icons';
+import {EnterForm} from '../ui/EnterForm';
 
 type Counts = Things['counts'];
 
@@ -133,11 +133,11 @@ export function NewCollectionDialog({onMade}: {
         <>
           <Heading slot="title">New collection</Heading>
           <Content>
-            <Form onSubmit={e => e.preventDefault()}>
+            <EnterForm>
               <TextField label="Name" value={name} onChange={setName} isRequired autoFocus
                 description={name.trim() ? `In the side bar: #${channel(name)}` : undefined} />
               <MentionArea label="What it's for (optional)" value={description} onChange={setDescription} />
-            </Form>
+            </EnterForm>
             <div className={style({marginTop: 16})}>
               <span className={style({font: 'heading-sm'})}>Rules (optional: leave empty to pick things by hand)</span>
               <RuleBuilder text="" onChange={t => setRules(t)} />

@@ -90,6 +90,7 @@ const SMALL: &[&str] = &[
     "sface",
     "clip-vision",
     "clip-text",
+    "siglip2-vision",
     "yolox",
     "owlv2",
     "nsfw-vit",
@@ -97,6 +98,8 @@ const SMALL: &[&str] = &[
     "gaze",
     "slimsam-encoder",
     "slimsam-decoder",
+    "names-english",
+    "names-many",
 ];
 
 type Kept = (Shared, fusion_memory::Resident);

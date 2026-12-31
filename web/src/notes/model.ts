@@ -22,6 +22,10 @@ export const failed = (e: any) => void ToastQueue.negative(e?.message || String(
 const fresh = new Set<string>();
 export const isFresh = (ref: string) => fresh.has(ref);
 export const settled = (ref: string) => fresh.delete(ref);
+/** Made in a collection or inside another note: it stays when left empty, but its name is still what's typed next. */
+const unnamed = new Set<string>();
+export const nameNext = (ref: string) => unnamed.add(ref);
+export const wantsName = (ref: string) => unnamed.delete(ref) || fresh.has(ref);
 
 export interface NewNote {title?: string; text?: string; parent?: string; icon?: string; template?: string}
 /** A new note, opened. */

@@ -8,16 +8,17 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use fusion_pilot::run::{self, Broke, Event, Person};
-use fusion_pilot::{Desk, Screen, Step, Target};
+use fusion_pilot::{Desk, Role, Screen, Step, Target};
 use serde::Serialize;
 
-use crate::lesson::{From, Lesson, left};
-use crate::routine::Line;
+use crate::lesson::{From, Lesson, follows, left};
+use crate::routine::{Line, turned_now};
 
 /// How long an answer is waited for.
 pub const WAIT: Duration = Duration::from_secs(30 * 60);
 /// Looks for a thing that isn't there yet, half a second apart.
 pub const PATIENCE: usize = 20;
+const HALF: Duration = Duration::from_millis(500);
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
 #[serde(tag = "state", rename_all = "lowercase")]
@@ -42,6 +43,10 @@ pub enum State {
     /// A login comes from the person's password manager: they unlock it, or say yes, there.
     Login,
     Done,
+    /// It says it's done, and its check at the end didn't find it so.
+    Unsure {
+        why: String,
+    },
     Failed {
         why: String,
     },
@@ -50,7 +55,10 @@ pub enum State {
 
 impl State {
     pub fn over(&self) -> bool {
-        matches!(self, State::Done | State::Failed { .. } | State::Stopped)
+        matches!(
+            self,
+            State::Done | State::Unsure { .. } | State::Failed { .. } | State::Stopped
+        )
     }
 }
 
@@ -313,6 +321,85 @@ pub struct Task<'a> {
     pub patience: usize,
 }
 
+/// Whether the switch a step presses is how it was left when the task was shown. It's waited for if it isn't there yet.
+fn already(
+    line: &Line,
+    step: &Step,
+    patience: usize,
+    desk: &mut Watched<'_>,
+    stop: &Playing,
+) -> bool {
+    let (Some(want), Step::Press { on, .. }) = (line.turned, step) else {
+        return false;
+    };
+    for i in 0..=patience {
+        if stop.stopped() {
+            return false;
+        }
+        let Ok(s) = desk.screen() else { return false };
+        if s.find(on).is_some() {
+            return turned_now(on, &s) == Some(want);
+        }
+        if i < patience {
+            std::thread::sleep(HALF);
+        }
+    }
+    false
+}
+
+/// Why a step that was done may not have worked: what it was done to shows nothing of it.
+fn doubt(
+    step: &Step,
+    before: &Screen,
+    last: bool,
+    desk: &mut Watched<'_>,
+    stop: &Playing,
+) -> Option<String> {
+    let on = match step {
+        Step::Press { on, .. } if last && on.role == Role::Button => on,
+        Step::Type {
+            on: Some(on),
+            text,
+            secret: false,
+            ..
+        } if !text.trim().is_empty() => on,
+        _ => return None,
+    };
+    // (an app may take a moment to show it)
+    for _ in 0..4 {
+        if stop.stopped() {
+            return None;
+        }
+        let s = desk.screen().ok()?;
+        let fine = match step {
+            Step::Type { text, .. } => {
+                let was = before.find(on).and_then(|i| before.elements.get(i));
+                let is = s.find(on).and_then(|i| s.elements.get(i));
+                // (a field that never says what's in it is no reason to doubt)
+                match (was, is) {
+                    (Some(w), Some(i)) => {
+                        i.secret
+                            || w.value != i.value
+                            || i.value.trim() == text.trim()
+                            || i.value.is_empty()
+                    }
+                    _ => true,
+                }
+            }
+            _ => s.window != before.window || !s.changes(before).is_empty(),
+        };
+        if fine {
+            return None;
+        }
+        std::thread::sleep(HALF);
+    }
+    Some(format!(
+        "{}: nothing on the screen changed after it. Have a look at {}.",
+        step.said(),
+        before.app
+    ))
+}
+
 /// Does it. The end is told in `playing` too.
 pub fn play(
     task: &Task<'_>,
@@ -330,16 +417,30 @@ pub fn play(
         before: Vec::new(),
     };
     let mut from = 0;
+    let mut doubts: Option<String> = None;
     let end = loop {
         // one at a time, so that the page says which it's at
         if from >= steps.len() {
-            break State::Done;
+            break match doubts {
+                Some(why) => State::Unsure { why },
+                None => State::Done,
+            };
         }
         let said = steps[from].said();
         playing.set(|n| {
             (n.at, n.done, n.said) = (from, from, said);
             n.state = State::Doing;
         });
+        if already(
+            &task.lines[from],
+            &steps[from],
+            task.patience,
+            &mut desk,
+            playing,
+        ) {
+            from += 1;
+            continue;
+        }
         let did: Vec<Step> = desk.before.iter().map(|b| b.1.clone()).collect();
         let last = desk.before.last().map(|b| b.0.clone());
         let to_do = left(&steps[from..]);
@@ -348,6 +449,7 @@ pub fn play(
                 task: task.goal.to_string(),
                 did: did.clone(),
                 changed: Vec::new(),
+                effects: Vec::new(),
                 screen: screen.clone(),
                 step: Some(step),
                 left: to_do.clone(),
@@ -366,6 +468,11 @@ pub fn play(
                 // (what a password manager typed is no lesson)
                 if let Some((s, step)) = desk.before.get(before..).and_then(<[_]>::last) {
                     went.lessons.push(lesson(s, step.clone(), From::Done));
+                    let (s, step) = (s.clone(), step.clone());
+                    let last = from + 1 == steps.len();
+                    if doubts.is_none() {
+                        doubts = doubt(&step, &s, last, &mut desk, playing);
+                    }
                 }
                 from += 1;
             }
@@ -420,6 +527,7 @@ pub fn play(
                 task: task.goal.to_string(),
                 did: desk.before.iter().map(|b| b.1.clone()).collect(),
                 changed: Vec::new(),
+                effects: Vec::new(),
                 screen: s,
                 step: None,
                 left: String::new(),
@@ -468,6 +576,7 @@ pub fn attempt(
             task: task.goal.to_string(),
             did: did.clone(),
             changed: Vec::new(),
+            effects: Vec::new(),
             screen,
             step: Some(step.clone()),
             left: String::new(),
@@ -484,8 +593,10 @@ pub fn attempt(
     for (i, l) in lessons.iter_mut().enumerate() {
         l.left = left(&did[i..]);
     }
+    follows(&mut lessons);
     let (state, answer) = match end {
         run::End::Done { answer } => (State::Done, answer),
+        run::End::Unsure { answer, why } => (State::Unsure { why }, answer),
         run::End::Stuck { why } => (State::Failed { why }, String::new()),
         run::End::Refused { .. } | run::End::Stopped => (State::Stopped, String::new()),
     };

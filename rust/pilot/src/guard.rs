@@ -191,6 +191,25 @@ const BROWSERS: &[&str] = &[
     "org.chromium.chromium",
 ];
 
+const MAIL: &[&str] = &[
+    "com.apple.mail",
+    "com.microsoft.outlook",
+    "org.mozilla.thunderbird",
+    "com.readdle.smartemail-mac",
+    "com.readdle.sparkdesktop",
+    "it.bloop.airmail2",
+];
+
+/// Whether an app is for email.
+pub fn mails(screen: &Screen) -> bool {
+    of(MAIL, &screen.id)
+}
+
+/// Whether an app is for writing to people.
+pub fn chats(screen: &Screen) -> bool {
+    of(CHATS, &screen.id)
+}
+
 fn of(list: &[&str], id: &str) -> bool {
     let id = id.to_lowercase();
     list.iter().any(|a| id == *a)

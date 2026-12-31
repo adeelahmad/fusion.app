@@ -15,7 +15,7 @@
 //! - **Programs Fusion starts** get the OS's own limit where there is one that works ([`limit_pid`]):
 //!   RLIMIT_DATA on Linux, a Job Object on Windows. macOS enforces neither RLIMIT_AS nor RLIMIT_DATA, so
 //!   there they're held to the budget by the accounting alone. A transcription run in its own process gets
-//!   what's free as its own limit ([`ENV`], [`share_for_child`]).
+//!   what's free as its own limit, enough for its speech model whatever else is loaded ([`ENV`], [`share_with`]).
 //!
 //! - **Caches that keep no [`Resident`]** say how to let them go with [`also`], so they're unloaded too.
 //!
@@ -449,6 +449,19 @@ impl Budget {
         (limit > 0).then(|| limit.saturating_sub(self.used(&mut b)))
     }
 
+    /// The limit a process that needs `least` gets: what's free now once models nobody uses have made room, and never
+    /// under `least` (or two thirds of the limit). Its limit stays what it was at its start, so one started while
+    /// everything here was in use would wait for room that never comes, long after there is plenty (None: no limit).
+    pub fn share(&self, least: u64) -> Option<u64> {
+        let limit = self.config().limit;
+        if limit == 0 {
+            return None;
+        }
+        let least = least.min(limit / 3 * 2);
+        self.evict(|me| me.fits(least), &|_| true);
+        self.free().map(|f| f.max(least))
+    }
+
     /// The limit, what's in use, the models kept, the work running and waiting, what was refused lately.
     pub fn status(&self) -> Value {
         let mut b = lock(&self.book);
@@ -608,6 +621,11 @@ pub fn try_admit(what: &str, bytes: u64) -> Result<Lease, NoRoom> {
 /// The limit a process Fusion starts gets: what's free now, at least 256 MB (None: no limit).
 pub fn share_for_child() -> Option<u64> {
     GLOBAL.free().map(|f| f.max(256 * MIB))
+}
+
+/// The limit a process that needs at least `least` gets ([`Budget::share`]).
+pub fn share_with(least: u64) -> Option<u64> {
+    GLOBAL.share(least)
 }
 
 /// The limit this process was given by the one that started it ([`ENV`]), if any.

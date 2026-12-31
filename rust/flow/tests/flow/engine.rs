@@ -1289,6 +1289,33 @@ async fn map_over_in_shards() {
     rig.runner.stop(Duration::from_secs(1)).await;
 }
 
+/// A step that keeps nothing and has no memo writes nothing to the catalogue, but a later version of it does: what an
+/// older version found there may have to go.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_later_version_says_so_when_it_found_nothing() {
+    let look = |kind: &str, version: u32| {
+        let spec = StepSpec::new(kind, version, Class::Cpu)
+            .input(Port::new("resource", PortType::Resource))
+            .output(Port::new("out", PortType::Json))
+            .memo(false);
+        Fake::new(spec, Behave::Echo)
+    };
+    let rig = Rig::start("later", &[look("first", 1), look("second", 2)], |_| {});
+    rig.put(json!({
+        "format": 1, "id": "later", "triggers": ["manual"],
+        "nodes": [{"id": "a", "step": "first"}, {"id": "b", "step": "second"}], "edges": []
+    }));
+    rig.res.add(view(1, "document", Some("m")));
+    let run = rig.run("later", ids(1..=1));
+    until(5.0, "the run to end", || rig.info(&run).state == "done").await;
+    let said: Vec<String> = {
+        let commits = rig.store.commits.lock().unwrap();
+        commits.iter().map(|c| c.node.clone()).collect()
+    };
+    assert_eq!(said, ["b"]);
+    rig.runner.stop(Duration::from_secs(1)).await;
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn events_coalesced() {
     let clock = ManualClock::new(2000.0);

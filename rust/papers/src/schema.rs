@@ -19,7 +19,7 @@ CREATE TABLE IF NOT EXISTS papers (
   title TEXT, note TEXT,
   old INTEGER,                     -- 1 replaced, 0 still good, as the owner says; NULL: worked out from its dates
   seen TEXT,                       -- the expiry the owner has been told about: soon|expired and the day
-  by TEXT NOT NULL,                -- you | rule
+  by TEXT NOT NULL,                -- you | rule | added (suggested, of a file put here by hand)
   score REAL, why TEXT,            -- why it was suggested, in plain words (never a sensitive value)
   sig TEXT,                        -- what its text was when it was looked at
   created REAL NOT NULL, updated REAL NOT NULL);

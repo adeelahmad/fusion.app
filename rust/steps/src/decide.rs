@@ -679,6 +679,24 @@ fn said(weights: &[Vec<f32>], bias: &[f32], row: &[f32]) -> Vec<f64> {
         .collect()
 }
 
+/// Whether the model that reads meaning has been fetched.
+pub fn here(cache: &Path) -> bool {
+    cache
+        .join(format!("models--{}", GEMMA.replace('/', "--")))
+        .is_dir()
+}
+
+/// The meaning of some short texts, as vectors of length one.
+pub fn embedded(cache: &Path, texts: &[String]) -> MlResult<Vec<Vec<f32>>> {
+    embed(cache, texts)
+}
+
+/// How likely each answer of a [`Lesson`] is for each of some short texts, read together.
+pub fn by_lesson(cache: &Path, lesson: &Lesson, texts: &[String]) -> MlResult<Vec<Vec<f64>>> {
+    let v = embed(cache, texts)?;
+    Ok(v.into_iter().map(|v| lesson.of(&[v])).collect())
+}
+
 /// The question's classifier, fitted the first time it's asked.
 pub fn lesson(cache: &Path, q: &Question) -> MlResult<Arc<Lesson>> {
     if let Some(l) = &q.lesson {

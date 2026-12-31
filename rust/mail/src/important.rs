@@ -573,10 +573,24 @@ fn tell(api: &Arc<Api>, id: i64, mailbox: &str, account: &settings::Account) -> 
     Ok(())
 }
 
-fn who_of(e: &Email) -> String {
-    e.from.first().map_or_else(
-        || "Someone".to_string(),
-        |w| cut(w.name.as_deref().unwrap_or(&w.address), 60),
+/// Who it's from: the name they write under, else the one Fusion knows this address by.
+fn who_of(st: &Store, e: &Email) -> String {
+    let Some(w) = e.from.first() else {
+        return "Someone".to_string();
+    };
+    let known = || {
+        let r = db::one(
+            st,
+            "SELECT v.name FROM mail_addresses a JOIN voices v ON v.id = a.voice_id WHERE a.address = lower(?)",
+            &[Py::Str(w.address.clone())],
+        )
+        .ok()??;
+        Some(fusion_reads::py::str_or_empty(at(&r, "name"))).filter(|n| !n.is_empty())
+    };
+    let name = w.name.clone().filter(|n| !n.trim().is_empty());
+    cut(
+        &name.or_else(known).unwrap_or_else(|| w.address.clone()),
+        60,
     )
 }
 
@@ -588,7 +602,10 @@ fn notice(api: &Arc<Api>, home: &Path, row: &Dict, e: &Email, j: &Judged, late: 
     } else {
         format!("email:{id}")
     };
-    let who = who_of(e);
+    let who = match api.store() {
+        Ok(st) => who_of(&st, e),
+        Err(_) => "Someone".to_string(),
+    };
     let about = cut(e.subject.as_deref().unwrap_or("(no subject)"), 120);
     let body = match j.why.first() {
         Some(w) => format!("{about}\n{w}"),

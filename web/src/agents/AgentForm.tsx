@@ -4,7 +4,7 @@ import {Switch} from '@react-spectrum/s2/Switch';
 import {useApi} from '../api';
 import {DAYS} from '../flows/model';
 import {Check, Pills} from '../ui/fusion';
-import {Agent, Kind, Kinds, Starts} from './model';
+import {Agent, Kind, Kinds, singly, Starts} from './model';
 import '../briefing/briefing.css';
 import './agents.css';
 
@@ -20,14 +20,26 @@ function Picks({label, all, picked, set}: {label: string; all: Kind[]; picked: s
   );
 }
 
-export function AgentForm({agent, kinds, busy, onSave, onCancel}: {
-  agent: Agent; kinds: Kinds; busy: boolean; onSave: (a: Agent, tryIt: boolean) => void; onCancel: () => void;
+export function AgentForm({agent, made, kinds, busy, onSave, onCancel}: {
+  agent: Agent; made?: boolean; kinds: Kinds; busy: boolean; onSave: (a: Agent, tryIt: boolean) => void; onCancel: () => void;
 }) {
   let [a, setA] = useState(agent);
   let id = useId();
   let ask = useApi<any>('/api/ask/settings');
   let others: {id: string; label: string; model: string}[] = (ask.data?.settings || ask.data)?.models?.endpoints || [];
-  let set = (v: Partial<Agent>) => setA(x => ({...x, ...v}));
+  others = [...kinds.ais.map(o => ({...o, model: ''})), ...others];
+  let small = !!kinds.better && !a.endpoint && !singly(a, kinds);
+  let [chose, setChose] = useState(!!made);
+  let set = (v: Partial<Agent>) => setA(x => {
+    let y = {...x, ...v};
+    // the AI goes with the job until somebody picks one
+    return chose || 'endpoint' in v || !kinds.better || ![kinds.better, ''].includes(y.endpoint) || singly(x, kinds) === singly(y, kinds) ? y
+      : {...y, endpoint: singly(y, kinds) ? '' : kinds.better};
+  });
+  let pick = (endpoint: string) => {
+    setChose(true);
+    set({endpoint});
+  };
   let s = a.starts;
   let when = (v: Partial<Starts>) => set({starts: {...s, ...v}});
   let brings = a.looks.some(l => kinds.brings.includes(l));
@@ -94,11 +106,14 @@ export function AgentForm({agent, kinds, busy, onSave, onCancel}: {
       {(others.length > 0 || a.endpoint) && (
         <section>
           <label className="fu-agentlabel" htmlFor={`${id}m`}>Which AI it asks</label>
-          <div><select id={`${id}m`} value={a.endpoint} onChange={e => set({endpoint: e.target.value})}>
+          <div><select id={`${id}m`} value={a.endpoint} onChange={e => pick(e.target.value)}>
             <option value="">The one in Settings › Models</option>
             {others.map(o => <option key={o.id} value={o.id}>{o.label || o.model || o.id}</option>)}
           </select></div>
-          <p>A small AI mixes letters up. A larger one does this job better; it's slower on an ordinary computer.</p>
+          {small ? <p role="status"><b>This job needs the larger AI.</b> It’s read as a whole, and the small one in Settings mixes things up then. The larger one is free and downloads once.{' '}
+            <button type="button" className="fu-link" onClick={() => pick(kinds.better!)}>Use the larger one</button></p>
+            : singly(a, kinds) ? <p>Fusion’s own AIs read one thing at a time for this job, so the small one does it well.</p>
+              : <p>This job is read as a whole. A larger AI does that better; it’s slower on an ordinary computer.</p>}
         </section>
       )}
       <div className="fu-agentrow">

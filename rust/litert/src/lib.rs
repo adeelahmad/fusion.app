@@ -15,6 +15,7 @@ mod flat;
 mod onnx;
 
 pub use convert::{Signature, signatures, to_onnx};
+pub use onnx::{Onnx, WEIGHTS};
 
 /// Why a file can't be read or converted, in words.
 #[derive(Debug, Clone, PartialEq, Eq)]

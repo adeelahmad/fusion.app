@@ -24,7 +24,7 @@ import {Thumb} from '../search/ResultRow';
 import {RunOnFiles} from '../search/RunOnFiles';
 import {TagFiles} from '../search/TagFiles';
 import {go, useMedia} from '../shell/Shell';
-import type {Note} from '../notes/model';
+import {nameNext, type Note} from '../notes/model';
 import {Line} from '../shell/icons';
 import {MenuButton, Pills, PopButton} from '../ui/fusion';
 import {AddThings} from './AddThings';
@@ -406,6 +406,7 @@ export function Things({id, name, since, onChanged}: {id: number; name: string; 
     });
     if (made) {
       collectionsChanged();
+      nameNext(made.ref);
       navigate(made.href);
     }
   };

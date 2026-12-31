@@ -157,6 +157,17 @@ impl Recordings {
             .map(|m| opt_str(&m, "name"))
     }
 
+    /// The title or name of a file that isn't a recording.
+    pub fn thing_name(&self, id: i64) -> Option<String> {
+        self.rows(
+            "SELECT COALESCE(NULLIF(title, ''), name, '') AS name FROM resources WHERE id = ?",
+            &[int(id)],
+        )
+        .ok()?
+        .first()
+        .map(|r| opt_str(r, "name"))
+    }
+
     fn voices_in(&self, id: i64) -> Result<HashMap<String, String>, String> {
         Ok(self
             .rows(
@@ -648,14 +659,7 @@ impl Recordings {
         }
         let mut found: Vec<Said> = Vec::new();
         for &id in files {
-            let name = self
-                .rows(
-                    "SELECT COALESCE(NULLIF(title, ''), name, '') AS name FROM resources WHERE id = ?",
-                    &[int(id)],
-                )?
-                .first()
-                .map(|r| opt_str(r, "name"))
-                .unwrap_or_default();
+            let name = self.thing_name(id).unwrap_or_default();
             let mut seen = vec![false; words.len()];
             let mut mark = |t: &str| {
                 let low = t.to_lowercase();

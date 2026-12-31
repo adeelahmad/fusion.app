@@ -18,6 +18,8 @@ import {unsafeHTML} from 'lit/directives/unsafe-html.js';
 import * as Y from 'yjs';
 import '@toeverything/theme/style.css';
 import {byName, Found, FoundGroup, inFiles, inGroups} from '../mention/find';
+import {MAKES} from '../mention/make';
+import {failed} from './model';
 import {embeds, pathOf, refOf} from '../mention/refs';
 import {lineSvg, type LineIcon} from '../shell/icons';
 import {ASK, type Asking, type Heading, MAKE, type Making} from './asks';
@@ -239,7 +241,10 @@ function linkMenus() {
     }, () => {});
     return [...now, ...later, ...(query ? [{name: 'Or', items: [{
       key: 'plain', name: `Keep “${trigger}${query}” as it is`, icon: icon('close'), action: () => write(trigger + query)
-    }]}] : [])];
+    }]}] : []), ...(!put && trigger === '@' && query.trim().length > 1 ? [{name: 'New', items: MAKES.map(m => ({
+      key: `make:${m.kind}`, name: `${m.name} “${query.trim()}”`, icon: icon(m.icon),
+      action: () => m.make(query.trim()).then(f => write(`@${f.name}`, address(f)), failed)
+    }))}] : [])];
   };
   return {triggerKeys: ['@', '#'] as [string, ...string[]], convertTriggerKey: false, getMenus};
 }
@@ -334,6 +339,8 @@ export interface Mounted {
   heard: (f: () => void) => () => void;
   /** A mind map of the page's headings and lists, drawn on its canvas; false: there's nothing to draw it from. */
   mindMap: () => boolean;
+  /** The cursor in its title, to name it and go on; or, for a day's note, after what's written already. */
+  begin: (at?: 'end') => void;
   /** This window's name in what it saves: an event with it is its own. */
   by: string;
 }
@@ -365,8 +372,35 @@ function sent(doc: Doc, page: PageState, mode: 'page' | 'edgeless', by: string) 
   return JSON.stringify({state: b64.to(Y.encodeStateAsUpdate(doc.spaceDoc)), text: read.text, title: read.title, mode,
     links: read.links, doc_id: page.doc_id, by, sha: page.sha});
 }
-const putPage = (target: string, body: string) => fetch(`/api/pages/${target}`, {method: 'PUT', credentials: 'same-origin', body,
+const putPage = (target: string, body: string, keepalive = false) => fetch(`/api/pages/${target}`, {method: 'PUT', credentials: 'same-origin', body, keepalive,
   headers: {...H, 'Content-Type': 'application/json'}});
+/** The most a browser still sends for a window that's closing. */
+const LAST_WORDS = 60_000;
+
+/** Pages closed while Fusion couldn't be reached, by what they are: sent until they're kept. Nothing written is dropped
+ * because Fusion was starting again. */
+const owed = new Map<string, string>();
+let asking: ReturnType<typeof setTimeout> | undefined;
+function owe(target: string, body: string) {
+  owed.set(target, body);
+  asking ??= setTimeout(async () => {
+    asking = undefined;
+    for (let [t, b] of [...owed]) {
+      // (an answer, even a no, is the end of it: it's only silence that's asked again)
+      if (await putPage(t, b).then(r => r.status < 500, () => false) && owed.get(t) === b) {
+        owed.delete(t);
+      }
+    }
+    for (let [t, b] of [...owed].slice(0, 1)) {
+      owe(t, b);
+    }
+  }, 2000);
+}
+window.addEventListener('beforeunload', e => {
+  if (owed.size) {
+    e.preventDefault();
+  }
+});
 
 /** A new note filled with blocks taken from another page, and kept. */
 export async function fill(target: string, title: string, blocks: BlockSnapshot[]) {
@@ -500,6 +534,7 @@ export async function mount(host: HTMLElement, page: PageState, defaultTitle: st
   let saving: Promise<void> = Promise.resolve();
   let dirty = false;
   let gone = false;
+  let fails = 0;
   let by = crypto.getRandomValues(new Uint32Array(2)).join('-');
   let save = async () => {
     timer = null;
@@ -522,23 +557,64 @@ export async function mount(host: HTMLElement, page: PageState, defaultTitle: st
       if (said?.state) {
         Y.applyUpdate(doc.spaceDoc, b64.from(said.state), REMOTE);  // (written elsewhere meanwhile)
       }
+      fails = 0;
       onSaved(true);
     } catch (err: any) {
       dirty = true;
-      onSaved(false, err.message || String(err));
+      // (a fetch that gets no answer at all throws a TypeError, whose words are the browser's own)
+      onSaved(false, err instanceof TypeError ? 'Fusion isn’t answering. What you typed is kept here, and saved when it’s back' : err.message || String(err));
+      if (!closed) {
+        arm(Math.min(30_000, 1500 * 2 ** fails++));  // (nobody has to write another word for it to be tried again)
+      }
     }
   };
-  let later = (_?: Uint8Array, origin?: unknown) => {
-    if (origin === REMOTE) {
-      return;
-    }
-    dirty = true;
+  let closed = false;
+  let arm = (ms: number) => {
     if (timer) {
       clearTimeout(timer);
     }
     timer = setTimeout(() => {
       saving = saving.then(save);
-    }, 800);
+    }, ms);
+  };
+  /** Kept now, when there's anything to keep. */
+  let now = () => {
+    if (timer) {
+      clearTimeout(timer);
+      timer = null;
+    }
+    if (dirty) {
+      saving = saving.then(save);
+    }
+    return saving;
+  };
+  // the window is left or closed in the second before a save: what was written last goes with it
+  let onHide = () => {
+    if (document.visibilityState === 'hidden') {
+      void now();
+    }
+  };
+  let onLeave = () => {
+    if (dirty && !gone) {
+      let body = sent(doc, page, mode, by);
+      void putPage(page.target, body, body.length < LAST_WORDS).catch(() => {});
+    }
+  };
+  let onAsk = (e: BeforeUnloadEvent) => {
+    if (dirty && !gone && (fails || sent(doc, page, mode, by).length >= LAST_WORDS)) {
+      void now();
+      e.preventDefault();
+    }
+  };
+  document.addEventListener('visibilitychange', onHide);
+  window.addEventListener('pagehide', onLeave);
+  window.addEventListener('beforeunload', onAsk);
+  let later = (_?: Uint8Array, origin?: unknown) => {
+    if (origin === REMOTE) {
+      return;
+    }
+    dirty = true;
+    arm(800);
   };
   doc.spaceDoc.on('update', later);
   let [into] = page.added?.length ? doc.getBlockByFlavour('affine:note') : [];
@@ -598,25 +674,29 @@ export async function mount(host: HTMLElement, page: PageState, defaultTitle: st
       later();
     },
     async flush() {
-      if (timer) {
-        clearTimeout(timer);
-        timer = null;
-        saving = saving.then(save);
-      }
-      await saving;
+      await now();
+    },
+    begin(at) {
+      type Rich = HTMLElement & {inlineEditor?: {focusEnd: () => void} | null};
+      let last = at && [...editor.querySelectorAll<Rich>('affine-paragraph rich-text, affine-list rich-text')].pop();
+      (last || editor.querySelector<Rich>('doc-title rich-text'))?.inlineEditor?.focusEnd();
     },
     destroy() {
       doc.spaceDoc.off('update', later);
       host.removeEventListener('click', onClick, true);
       host.removeEventListener('paste', onPaste, true);
       host.removeEventListener('keydown', onKey, true);
-      if (timer) {
-        clearTimeout(timer);
-        timer = null;
-        saving = saving.then(save);
-      }
+      document.removeEventListener('visibilitychange', onHide);
+      window.removeEventListener('pagehide', onLeave);
+      window.removeEventListener('beforeunload', onAsk);
+      closed = true;
+      now();
       editor.remove();
-      return saving.finally(() => collection.dispose?.());
+      return saving.then(() => {
+        if (dirty && !gone) {
+          owe(page.target, sent(doc, page, mode, by));
+        }
+      }).finally(() => collection.dispose?.());
     }
   };
 }

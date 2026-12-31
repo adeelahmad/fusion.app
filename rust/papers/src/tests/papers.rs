@@ -431,3 +431,34 @@ fn a_file_just_added_is_found_by_its_name() {
     assert_eq!(v["item"]["kind"], "document", "{v}");
     assert!(!v.to_string().contains("EX1112223"), "{v}");
 }
+
+#[test]
+fn a_payslip_added_by_hand_waits_though_nobody_on_it_is_known() {
+    let h = home("");
+    let st = h.api.store().unwrap();
+    let id = file(
+        &st,
+        "document",
+        "payslip_oct.pdf",
+        "PAYSLIP\nEmployer: Northwind Boats Ltd\nEmployee: John Foo\nPay period: October 2026\nNet pay 3,981.20",
+    );
+    assert_eq!(
+        look(&h)["waiting"],
+        0,
+        "one found by itself isn't brought up"
+    );
+    let (s, v) = call(
+        &h,
+        "POST /api/papers/look",
+        &[],
+        &json!({"id": id, "added": true}).to_string(),
+    );
+    assert_eq!((s, &v["waiting"]), (200, &json!(1)), "{v}");
+    // someone new in People has everything looked at again: it still waits
+    person(&st, "Nora Bar");
+    assert_eq!(look(&h)["waiting"], 1);
+    assert_eq!(
+        papers(&h, &[("state", "waiting")])["items"][0]["type"],
+        "payslip"
+    );
+}

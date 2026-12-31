@@ -22,7 +22,7 @@ interface Part {id: string; name: string; about: string; off: string | null}
 interface Sizes {kept: number; kept_files: number; own: number; own_files: number; email: number; models: number; databases: number}
 interface Asked {to: string; without: string[]; with: string[]; own_files: boolean}
 interface Last {folder: string; to: string; state: 'done' | 'stopped' | 'failed'; wanted: Asked; started: string; finished?: string; files?: number; bytes?: number; missing?: number; error?: string}
-interface Everything {parts: Part[]; sizes: Sizes; places: {path: string; free: number | null}[]; locked: boolean; space: string; last: Last | null; job: string | null}
+interface Everything {parts: Part[]; sizes: Sizes; places: {path: string; free: number | null}[]; locked: boolean; vault_locked: number; space: string; last: Last | null; job: string | null}
 
 const column = style({display: 'flex', flexDirection: 'column', gap: 16, maxWidth: 640});
 const row = style({display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center'});
@@ -110,6 +110,12 @@ export default function ExportEverythingPage() {
                   <span className={under}>{`${count(d.sizes.own_files, 'file', 'files')}, ${size(d.sizes.own)}. Without them, the export says where each one is.${d.sizes.kept_files > 0 ? ` What only Fusion has (${count(d.sizes.kept_files, 'file', 'files')}, ${size(d.sizes.kept)}) is always copied.` : ''}`}</span>
                 </div>
               )}
+              {d.vault_locked > 0 && !left.has('files') && (
+                <InlineAlert variant="notice">
+                  <Heading>Your private vault is locked</Heading>
+                  <Content>{`The ${d.vault_locked === 1 ? 'file' : `${d.vault_locked.toLocaleString()} files`} in it won’t be in the export. To have ${d.vault_locked === 1 ? 'it' : 'them'} too, open the vault in `}<Link href="/system/backups">Backups</Link>{' first.'}</Content>
+                </InlineAlert>
+              )}
               <div className={row}>
                 <Button type="submit" variant="accent" isDisabled={!to.trim()}>Export everything</Button>
                 <span className={small}>{`About ${size(weight(d.sizes, left, own))}${d.space ? `, from ${d.space}. Each namespace is exported on its own` : ''}`}</span>
@@ -133,7 +139,7 @@ export default function ExportEverythingPage() {
         {asking && d && (
           <AlertDialog variant="warning" title={d.locked ? 'The export won’t be locked' : 'Anyone who gets the export can read it'} primaryActionLabel="Export everything" cancelLabel="Cancel"
             onPrimaryAction={() => void begin(asking!)}>
-            {`${d.locked ? 'Your library is locked, but the copy has to be readable for other apps to open it. Anyone' : 'Anyone'} who gets that folder or drive can read your email, notes, documents with their numbers, and what’s in your private vault. Keep it somewhere safe, and delete it when you’re done with it.`}
+            {`${d.locked ? 'Your library is locked, but the copy has to be readable for other apps to open it. Anyone' : 'Anyone'} who gets that folder or drive can read your email, notes${d.vault_locked ? ' and documents with their numbers' : ', documents with their numbers, and what’s in your private vault'}. Keep it somewhere safe, and delete it when you’re done with it.`}
           </AlertDialog>
         )}
       </DialogContainer>

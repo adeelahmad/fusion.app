@@ -259,6 +259,13 @@ export function every(rule: string): Every | null {
 export const ruleOf = (e: Every) => [`FREQ=${e.unit}`, e.n > 1 && `INTERVAL=${e.n}`, e.unit === 'WEEKLY' && e.on.length && `BYDAY=${[...e.on].sort().map(d => CODES[d]).join(',')}`].filter(Boolean).join(';');
 export const UNITS: Record<Every['unit'], string> = {DAILY: 'day', WEEKLY: 'week', MONTHLY: 'month', YEARLY: 'year'};
 
+const NTH: Record<string, string> = {1: 'first', 2: 'second', 3: 'third', 4: 'fourth', '-1': 'last'};
+/** "FREQ=MONTHLY;BYDAY=1TH": "Every month on the first Thursday". */
+function monthly(rule: string): string {
+  let m = /^FREQ=MONTHLY;BYDAY=(-?\d)([A-Z]{2})$/.exec(rule);
+  return m && NTH[m[1]] ? `Every month on the ${NTH[m[1]]} ${DAYS[CODES.indexOf(m[2])]}` : 'In its own way';
+}
+
 /** "Every 3 weeks on Monday and Friday, until 30 June 2027". */
 export function repeatsOf(f: Pick<Form, 'repeats' | 'rule' | 'until' | 'count'>): string {
   if (!f.repeats) {
@@ -267,7 +274,7 @@ export function repeatsOf(f: Pick<Form, 'repeats' | 'rule' | 'until' | 'count'>)
   let e = f.repeats === 'custom' ? every(f.rule) : null;
   let days = e?.on.map(d => DAYS[d]) || [];
   let how = f.repeats !== 'custom' ? REPEATS.find(([v]) => v === f.repeats)?.[1] || 'Yes'
-    : e ? `Every ${e.n > 1 ? `${e.n} ${UNITS[e.unit]}s` : UNITS[e.unit]}${days.length ? ` on ${days.length > 1 ? `${days.slice(0, -1).join(', ')} and ` : ''}${days[days.length - 1]}` : ''}` : 'In its own way';
+    : e ? `Every ${e.n > 1 ? `${e.n} ${UNITS[e.unit]}s` : UNITS[e.unit]}${days.length ? ` on ${days.length > 1 ? `${days.slice(0, -1).join(', ')} and ` : ''}${days[days.length - 1]}` : ''}` : monthly(f.rule);
   return `${how}${f.count ? `, ${f.count} times` : f.until ? `, until ${longDay(f.until)} ${f.until.slice(0, 4)}` : ''}`;
 }
 

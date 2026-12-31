@@ -358,6 +358,31 @@ pub fn a(name: &str) -> String {
     format!("{} {name}", if vowel { "an" } else { "a" })
 }
 
+/// Sounds of one thing, which say "a": the sound of an alarm, but of rain.
+const ONE_OF: &[&str] = &[
+    "alarm",
+    "siren",
+    "car horn",
+    "beep",
+    "clock",
+    "engine",
+    "phone ringing",
+    "guitar",
+    "piano",
+    "bell",
+    "door",
+    "doorbell",
+    "baby crying",
+    "vacuum cleaner",
+    "chainsaw",
+    "whistle",
+    "violin",
+    "flute",
+    "trumpet",
+    "gunshot",
+    "bee",
+];
+
 const MONTHS: [&str; 12] = [
     "January",
     "February",
@@ -393,12 +418,25 @@ pub fn date(key: &str) -> String {
     said.unwrap_or_else(|| key.to_string())
 }
 
+/// A sound's name as people would say it: the sound model's own list has "bee, wasp, etc." and "filing (rasp)".
+pub fn plain(name: &str) -> &str {
+    let end = name.find([',', '(']).unwrap_or(name.len());
+    let short = name[..end].trim();
+    if short.is_empty() { name } else { short }
+}
+
 /// The question about a group, over a clip that's seen, heard or read. `name`: the person's, where it's about one.
 pub fn question(topic: &str, concept: &str, clip: &str, name: Option<&str>) -> String {
     let heard = clip == "sound";
+    let concept = if topic == "sounds" {
+        plain(concept)
+    } else {
+        concept
+    };
     match topic {
         "things" if heard => format!("Can you hear {}?", a(concept)),
         "things" | "places" => format!("Is this {}?", a(concept)),
+        "sounds" if ONE_OF.contains(&concept) => format!("Is this the sound of {}?", a(concept)),
         "sounds" => format!("Is this the sound of {concept}?"),
         "actions" => format!("Is someone {concept} here?"),
         // ("tomorrow" doesn't say the day it means)
@@ -431,6 +469,18 @@ pub fn one_person(who: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_sound_of_one_thing_says_a() {
+        assert_eq!(
+            question("sounds", "alarm", "sound", None),
+            "Is this the sound of an alarm?"
+        );
+        assert_eq!(
+            question("sounds", "rain", "sound", None),
+            "Is this the sound of rain?"
+        );
+    }
 
     #[test]
     fn seen_and_heard_are_one_thing() {

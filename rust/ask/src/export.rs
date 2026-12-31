@@ -622,6 +622,7 @@ fn demote(md: &str, to: usize) -> String {
 pub fn source_line(s: &Value) -> Option<String> {
     Some(match s["kind"].as_str()? {
         "recording" => format!("#{} {}", s["id"], s["name"].as_str().unwrap_or_default()),
+        "document" => format!("x{} {}", s["id"], s["name"].as_str().unwrap_or_default()),
         "web" => format!(
             "W{} {} <{}>",
             s["n"],

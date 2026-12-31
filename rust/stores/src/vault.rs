@@ -459,17 +459,18 @@ fn put_back(h: &Here, a: &About, to: Option<&Path>) -> Result<PathBuf> {
     let all = (|| {
         for ((file, _, sum), d) in files.iter().zip(&dests) {
             let from = root(&h.home).join(&a.folder).join(file);
-            let write = || -> std::io::Result<()> {
+            let mut write = || -> std::io::Result<()> {
                 let mut c = door::open(&from)?;
                 let mut out = std::fs::File::options()
                     .write(true)
                     .create_new(true)
                     .open(d)?;
+                // (only a file made here is taken away again)
+                done.push(d);
                 std::io::copy(&mut c, &mut out)?;
                 out.set_modified(std::fs::metadata(&from)?.modified()?)?;
                 out.sync_all()
             };
-            done.push(d);
             write().map_err(|e| os(&e, d))?;
             let back = std::fs::File::open(d)
                 .and_then(sha256_of)

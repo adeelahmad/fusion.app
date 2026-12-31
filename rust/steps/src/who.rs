@@ -66,6 +66,18 @@ struct May {
     row: Dict,
 }
 
+impl May {
+    /// What the Same or not? models call it (`f3`, `s12`); a speaker a workflow found has no name there.
+    fn key(&self) -> String {
+        let of = match self.of {
+            In::Face => 'f',
+            In::Speaker => 's',
+            In::Print => 'v',
+        };
+        format!("{of}{}", self.id)
+    }
+}
+
 /// A person to be asked about, with a print to compare.
 struct Person {
     id: i64,
@@ -519,6 +531,12 @@ impl Kind for IsPerson {
         .ok_or_else(|| {
             value_error("that question has changed since it was asked: ask for the next one")
         })?;
+        // (the clips the person was shown and said aren't them: what's learnt from, with the one asked about)
+        let left: Vec<String> = refs
+            .iter()
+            .filter(|m| said.answer == "yes" && said.leave_out.contains(&m.id))
+            .map(|m| m.key())
+            .collect();
         let mut before = json!({"mark": id});
         let settled: Vec<&May> = match said.answer.as_str() {
             "yes" => {
@@ -588,7 +606,8 @@ impl Kind for IsPerson {
                     topic: "people",
                     answer: &said.answer,
                     value: said.value.as_deref(),
-                    guess: json!({"value": p.name, "confidence": c.alike, "node": if face { "image.faces" } else { "voices" }}),
+                    guess: json!({"value": p.name, "confidence": c.alike, "node": if face { "image.faces" } else { "voices" },
+                                  "shown": c.key(), "left_out": left}),
                     settled: settled.len() as i64,
                     files: files(&settled),
                     before,
@@ -890,12 +909,15 @@ impl Whose {
             )?
         } else {
             let music = fusion_reads::audioclass::not_music("sp.media_id");
+            // (a recording of a dog or a bell has "speakers" too, and nobody in it to name)
+            let words = fusion_confirm::words::spoken("sg.text");
             db::all(
                 st,
                 &format!(
                     "SELECT sp.voice_id AS g, sp.id, sp.media_id, sp.label, sp.seconds, sp.voice_id, 1 AS auto, m.name AS file, \
                      m.title, m.has_video FROM speakers sp JOIN voices v ON v.id = sp.voice_id JOIN media m ON m.id = \
-                     sp.media_id WHERE v.auto = 1 AND {music} ORDER BY sp.voice_id, sp.seconds DESC, sp.id"
+                     sp.media_id WHERE v.auto = 1 AND {music} AND EXISTS (SELECT 1 FROM segments sg WHERE sg.media_id = \
+                     sp.media_id AND {words}) ORDER BY sp.voice_id, sp.seconds DESC, sp.id"
                 ),
                 &[],
             )?
@@ -1011,7 +1033,7 @@ impl Kind for Whose {
                     topic: "people",
                     answer: &said.answer,
                     value: said.value.as_deref(),
-                    guess: Value::Null,
+                    guess: json!({"shown": l.first().map(|m| m.key())}),
                     settled: n,
                     files: if n > 0 { files(&l) } else { 0 },
                     before,

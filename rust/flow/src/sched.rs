@@ -1448,7 +1448,9 @@ impl Sched {
                 }
                 let shadow = self.is_shadow(&r.run);
                 let values = out.values.clone();
-                let commit = if shadow || (out.values_only() && r.memo.is_none()) {
+                // (a later version that found nothing still says so: what an older one found may have to go)
+                let nothing = out.values_only() && r.memo.is_none() && r.version == 1;
+                let commit = if shadow || nothing {
                     None
                 } else {
                     Some(Commit {
@@ -3529,7 +3531,10 @@ impl Sched {
             .flat_map(|r| r.plan.nodes.iter().map(|n| n.lane.clone()))
             .collect();
         // every run's work first, then what can wait
-        for (lane, late) in lanes.iter().flat_map(|l| [(l, false), (l, true)]) {
+        for (lane, late) in lanes
+            .iter()
+            .flat_map(|l| (0..=crate::step::LAST).map(move |w| (l, w)))
+        {
             for round in 0..8 {
                 let mut any = false;
                 for (_, _, run_id) in &order {
@@ -3668,25 +3673,25 @@ impl Sched {
         *self.sh.view.lock().unwrap_or_else(PoisonError::into_inner) = view;
     }
 
-    /// Ready items of a run's lane by id: those of steps that can wait (`late`), or all the others.
-    fn candidates(&self, lane: &str, run: &str, n: usize, late: bool) -> Res<Vec<Candidate>> {
+    /// Ready items of a run's lane by id: those of steps that wait this long (`late`; 0: that don't).
+    fn candidates(&self, lane: &str, run: &str, n: usize, late: u8) -> Res<Vec<Candidate>> {
         // the nodes whose work can wait
         let waiting: Vec<&str> = self.runs.get(run).map_or_else(Vec::new, |r| {
             r.plan
                 .nodes
                 .iter()
-                .filter(|x| x.spec().can_wait)
+                .filter(|x| x.spec().waits > 0 && (late == 0 || x.spec().waits == late))
                 .map(|x| x.id.as_str())
                 .collect()
         });
         if waiting.is_empty() {
-            return if late {
+            return if late > 0 {
                 Ok(Vec::new())
             } else {
                 self.ready_items(lane, run, n, "", "[]")
             };
         }
-        let which = if late { "IN" } else { "NOT IN" };
+        let which = if late > 0 { "IN" } else { "NOT IN" };
         self.ready_items(
             lane,
             run,
@@ -3763,7 +3768,7 @@ impl Sched {
         lane: &str,
         run: &str,
         n: usize,
-        late: bool,
+        late: u8,
     ) -> Res<(Vec<Candidate>, Option<Views>)> {
         let Some(plan) = self.runs.get(run).map(|r| r.plan.clone()) else {
             return Ok((Vec::new(), None));

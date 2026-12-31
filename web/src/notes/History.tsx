@@ -29,7 +29,7 @@ export function NoteHistory({target}: {target: string}) {
             {!list.data && !list.error && <Loading />}
             {list.data && !versions.length && <p>No earlier version yet. Fusion keeps one as you write, at most every ten minutes.</p>}
             {!!versions.length && (
-              <div className="fu-versions">
+              <div className="fu-noteversions">
                 <ul aria-label="Versions">
                   {versions.map(v => (
                     <li key={v.id}><button type="button" aria-pressed={v.id === at} onClick={() => setPicked(v.id)} title={dateTime(v.at)}><b>{ago(v.at)}</b><span>{plural(v.words, 'word')}</span></button></li>

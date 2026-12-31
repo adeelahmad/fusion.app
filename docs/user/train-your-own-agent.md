@@ -38,6 +38,8 @@ Press **Esc** on the keyboard to stop at once, whatever app you're in.
 
 - **A password:** you type it yourself, then press **I've typed it**. Or press **Use a saved login** on that step first and pick one from
   [your password manager](passwords.md): Fusion types it where it belongs, after you say yes. The step keeps where the login is, never the password.
+- **A switch:** it's left the way you left it. If "turn on" is done when it's on already, it stays on.
+- **A press that did nothing:** if the last button or a field shows no change, Fusion says **Not sure it's done**, and where to look.
 - **A button that isn't where it was:** Fusion shows what's there instead and what it thinks you mean. Pick the right one, and it uses
   that from then on.
 
@@ -69,9 +71,13 @@ AI app does only tasks you've saved; letting it try new ones by itself has [a sw
 Your agent learns from the tasks you show it, from the ones that went through, and from what you put right. It also practises on an
 invented computer, so it knows something before your first task.
 
-- It learns at night by itself, like Fusion's other models, or press **Teach it now**. It takes from minutes to a few hours, and
-  the page says how far it is.
-- **Before and after** says how many next steps it gets right, on tasks it never saw.
+- It learns at night by itself, like Fusion's other models, or press **Teach it now**, even before your first
+  task. It takes a few hours. The page says how far it is and about how long is left, and when you pause Fusion it stops and
+  carries on from there later.
+- **Before and after** says how many next steps it gets right, on tasks it never saw. In our own test, a small model
+  that had only practised went from 25% to 58% (9 to 21 of 36 steps), in about four and a half hours on a computer without a graphics
+  chip. That was measured before Fusion's way of asking changed (30 December 2026), so an agent taught before then has to be taught again.
+  So check what it does: a task you recorded is surer.
 - A better one waits for your OK: **Use it**. **Go back to the one before** undoes that.
 
 To learn, it keeps the words that were on your screen at each step. You can turn that off when you save a task, read all of it

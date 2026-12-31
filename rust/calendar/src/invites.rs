@@ -45,6 +45,8 @@ pub struct Invite {
     /// The letter: its row in the Inbox, and whom it's from.
     pub letter: i64,
     pub from: String,
+    /// The address the first letter came from: beside whoever runs the event, only it may change it.
+    pub by: String,
 }
 
 #[derive(Default, Serialize, Deserialize)]
@@ -130,8 +132,28 @@ fn written(all: &ICalendar, events: &[ICalendarComponent]) -> String {
     out.to_string()
 }
 
+/// Whether a letter from `address` may change what's kept: it's from whoever runs the event, or from the address that
+/// asked first. A guest knows the event's number too, and mustn't call it off for everyone.
+fn may(v: &Invite, address: &str) -> bool {
+    let runs = read::calendars(&v.ics)
+        .iter()
+        .flat_map(|c| &c.components)
+        .find_map(|c| c.property(&ICalendarProperty::Organizer))
+        .map(|o| read::guest(o).email.to_lowercase())
+        .unwrap_or_default();
+    let is = |a: &str| !a.is_empty() && a.eq_ignore_ascii_case(address.trim());
+    // (kept before the address was, and with nobody who runs it: as it was)
+    (runs.is_empty() && v.by.is_empty()) || is(&runs) || is(&v.by)
+}
+
 /// Takes in what a letter asks. `sure`: it's on the calendar by itself.
-pub fn take(all: &mut Vec<Invite>, raw: &str, sure: bool, letter: i64, from: &str) -> usize {
+pub fn take(
+    all: &mut Vec<Invite>,
+    raw: &str,
+    sure: bool,
+    letter: i64,
+    from: (&str, &str),
+) -> usize {
     let mut n = 0;
     for cal in read::calendars(raw) {
         for a in asked(&cal) {
@@ -150,6 +172,12 @@ pub fn take(all: &mut Vec<Invite>, raw: &str, sure: bool, letter: i64, from: &st
             let (seq, when) = (sequence(a.event), stamp(a.event));
             let one = a.event.is_recurrence_override();
             let known = all.iter().position(|v| v.uid == uid);
+            if known.is_some_and(|k| !may(&all[k], from.1)) {
+                fusion_reads::logs::warning(
+                    "calendars: an email tried to change an event that somebody else runs, and was left out",
+                );
+                continue;
+            }
             n += 1;
             let Some(k) = known else {
                 all.push(Invite {
@@ -161,7 +189,8 @@ pub fn take(all: &mut Vec<Invite>, raw: &str, sure: bool, letter: i64, from: &st
                     state: if sure { "kept" } else { "found" }.into(),
                     off: off && !one,
                     letter,
-                    from: from.into(),
+                    from: from.0.into(),
+                    by: from.1.into(),
                 });
                 continue;
             };
@@ -337,7 +366,7 @@ pub fn look(
                     &text,
                     i(at(r, "relevant")) == Some(1),
                     id,
-                    &at(r, "sender").to_str(),
+                    (&at(r, "sender").to_str(), &at(r, "address").to_str()),
                 );
             }
         }

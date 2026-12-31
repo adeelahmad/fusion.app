@@ -147,7 +147,7 @@ def signs_in(app, home):
 
 def until_free(app):
     end = time.time() + 10
-    while time.time() < end and app.api("GET", "/api/routines/run")[1]["state"] not in ("off", "done", "failed", "stopped"):
+    while time.time() < end and app.api("GET", "/api/routines/run")[1]["state"] not in ("off", "done", "unsure", "failed", "stopped"):
         time.sleep(0.1)
 
 
@@ -180,6 +180,36 @@ def shots(app, folder, scene):
     finally:
         web.terminate()
         web.wait(timeout=30)
+
+
+SWITCH = [
+    {"do": "open", "app": "System Settings"},
+    {"do": "press", "on": on("row", "Displays", "", "SystemSettings")},
+    {"do": "press", "on": on("switch", "Night Shift", "", "SystemSettings")},
+]
+
+
+def a_switch(app, page, at):
+    """A task that turns something on, shown and done twice: it's still on."""
+    def turned():
+        r = record(app, SWITCH, "Night Shift")
+        app.api("DELETE", "/api/routines/record")
+        return r["lines"][-1]["turned"]
+    page.goto(f"{at}/train-agent")
+    (base.WORK / "does.json").write_text(json.dumps(SWITCH))
+    page.get_by_label("What are you going to do?").fill("Turn on Night Shift")
+    page.get_by_role("button", name="Record", exact=True).click()
+    page.get_by_role("heading", name="Recording what you press and type").wait_for()
+    page.wait_for_timeout(3000)
+    page.get_by_role("button", name="Stop", exact=True).click()
+    page.get_by_role("heading", name="Is this what you did?").wait_for()
+    page.get_by_role("button", name="Save", exact=True).click()
+    for _ in range(2):
+        page.get_by_role("button", name="Do it: Turn on Night Shift").click()
+        page.get_by_role("heading", name="Done: Turn on Night Shift").wait_for()
+        page.get_by_role("button", name="OK", exact=True).click()
+    # (somebody pressing the switch now turns it off: so it was on)
+    check(turned() is False, "a task that turns something on leaves it on, done once or twice")
 
 
 def pressed(app, folder):
@@ -240,11 +270,20 @@ def pressed(app, folder):
         page.wait_for_timeout(3000)
         shot("canvas")
         check(True, "from Record to the canvas, all by pressing")
+        a_switch(app, page, at)
     shots(app, folder, scene)
 
 
 def taught(app):
     """The real thing: the model is downloaded, learns on this computer, and is judged before and after."""
+    # (a task it finds its own way with downloads the model)
+    st, r = app.api("POST", "/api/routines/try", {"goal": "Open Notes"})
+    check(st == 200, f"it tries a task by itself ({st} {r if st != 200 else ''})")
+    end = time.time() + 1800
+    while time.time() < end and app.api("GET", "/api/routines/run")[1].get("state") in ("doing", "asking", "missing", "secret"):
+        time.sleep(5)
+    print(f"  it said: {json.dumps(app.api('GET', '/api/routines/run')[1])[:600]}", flush=True)
+    app.api("DELETE", "/api/routines/run")
     began = time.time()
     st, r = app.api("POST", "/api/learning/agent/run", {})
     check(st == 200, f"teaching starts ({st} {r if st != 200 else ''})")
@@ -254,7 +293,7 @@ def taught(app):
         last = (v.get("runs") or [{}])[0]
         print(f"  {int(time.time() - began)} s: {json.dumps(last)[:400]}", flush=True)
         if last.get("state") not in (None, "queued", "running", "training", "scoring", "paused"):
-            check(last["state"] not in ("failed", "error"), f"it learned: {json.dumps(last)[:900]}")
+            check(last["state"] in ("waiting", "switched", "kept"), f"it learned: {json.dumps(last)[:900]}")
             return
 
 
@@ -345,7 +384,7 @@ def main():
         app.stop()
     log = (base.WORK / "app.log").read_text(errors="replace")
     check("panicked" not in log, "nothing panicked")
-    if os.environ.get("KEEP") != "1":
+    if os.environ.get("KEEP") != "1" and not a.teach:  # (what took hours to teach stays)
         shutil.rmtree(base.WORK, ignore_errors=True)
     if base.FAILS:
         raise SystemExit(f"{len(base.FAILS)} of {len(base.FAILS) + len(base.PASSED)} checks failed")

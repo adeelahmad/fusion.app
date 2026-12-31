@@ -214,14 +214,21 @@ pub fn connect(home: &Path, ask: &Ask, s: Service) -> Result<(Account, Found)> {
     if start.is_empty() {
         return said("Give the server's address.");
     }
-    let found = Client::new(&start, auth(home, user, &secret)?)?.find(s)?;
+    let look = |at: &str| Client::new(at, auth(home, user, &secret)?)?.find(s);
+    // (a server at home often has no https, and nobody types the http://)
+    let plain = format!("http://{start}");
+    let bare = !start.contains("://") && url::Url::parse(&plain).is_ok_and(|u| crate::near(&u));
+    let (found, url) = match look(&start) {
+        Err(Error::Offline(_)) if bare => (look(&plain)?, plain.as_str()),
+        got => (got?, ask.url.trim()),
+    };
     let a = keep(
         home,
         known,
         Account {
             kind: ask.kind.clone(),
             user: user.into(),
-            url: ask.url.trim().into(),
+            url: url.into(),
             mail: if password.is_empty() {
                 ask.mail.clone()
             } else {

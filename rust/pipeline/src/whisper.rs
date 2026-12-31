@@ -232,8 +232,8 @@ thread_local! {
     static DOUBTS: std::cell::RefCell<Option<Vec<Unsure>>> = const { std::cell::RefCell::new(None) };
 }
 
-/// Runs a transcription on this thread and gives, besides what it gives, the words it wasn't sure of. Only Whisper
-/// says how sure it is.
+/// Runs a transcription on this thread and gives, besides what it gives, the words it wasn't sure of: Whisper and
+/// Parakeet say how sure they are.
 pub fn with_doubts<T>(f: impl FnOnce() -> T) -> (T, Vec<Unsure>) {
     DOUBTS.with(|d| *d.borrow_mut() = Some(Vec::new()));
     let out = f();
@@ -243,10 +243,34 @@ pub fn with_doubts<T>(f: impl FnOnce() -> T) -> (T, Vec<Unsure>) {
     )
 }
 
-fn doubt(words: &[(String, f32)]) {
+thread_local! {
+    /// How sure [`one_model`] was of each line it gave, while somebody on this thread asks.
+    static LINES: std::cell::RefCell<Option<Vec<f32>>> = const { std::cell::RefCell::new(None) };
+}
+
+/// Runs a transcription on this thread and gives, besides what it gives, how sure Whisper was of each line: the mean
+/// of its words' likelihoods. Another engine says nothing of it, so there may be fewer than there are lines.
+pub fn with_sureness<T>(f: impl FnOnce() -> T) -> (T, Vec<f32>) {
+    LINES.with(|l| *l.borrow_mut() = Some(Vec::new()));
+    let out = f();
+    (
+        out,
+        LINES.with(|l| l.borrow_mut().take()).unwrap_or_default(),
+    )
+}
+
+fn sureness(words: &[(String, f32)]) {
+    LINES.with(|l| {
+        if let Some(l) = l.borrow_mut().as_mut() {
+            l.push(words.iter().map(|w| w.1).sum::<f32>() / words.len().max(1) as f32);
+        }
+    });
+}
+
+pub(crate) fn doubt(words: &[(String, f32)], under: f32) {
     DOUBTS.with(|d| {
         if let Some(d) = d.borrow_mut().as_mut() {
-            d.extend(fusion_reads::unsure::doubtful(words));
+            d.extend(fusion_reads::unsure::doubtful(words, under));
         }
     });
 }
@@ -403,7 +427,9 @@ pub(crate) fn one_model(
                 // (past it: times, languages and the like)
                 .filter(|t| t.token_id() < eot)
                 .filter_map(|t| Some((t.to_bytes().ok()?, t.token_probability())));
-            doubt(&words_of(tokens));
+            let words = words_of(tokens);
+            doubt(&words, fusion_reads::unsure::DOUBT);
+            sureness(&words);
             out.push((Some(t0), Some(t1), text));
         }
     }
@@ -478,11 +504,11 @@ mod tests {
             ]
         );
         let (got, d) = with_doubts(|| {
-            doubt(&[("quay.".to_string(), 0.3)]);
+            doubt(&[("quay.".to_string(), 0.3)], 0.45);
             7
         });
         assert_eq!((got, d.len()), (7, 1));
-        doubt(&[("quay.".to_string(), 0.3)]); // nobody asked
+        doubt(&[("quay.".to_string(), 0.3)], 0.45); // nobody asked
         assert!(with_doubts(|| ()).1.is_empty());
     }
 

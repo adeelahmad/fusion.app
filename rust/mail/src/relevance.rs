@@ -158,6 +158,17 @@ pub fn meaningful(a: &Attachment) -> Option<&'static str> {
         "mp3", "m4a", "wav", "ogg", "opus", "flac", "aac", "amr", "aiff",
     ];
     const VIDEO: [&str; 8] = ["mp4", "mov", "m4v", "mkv", "webm", "avi", "3gp", "mpg"];
+    // (a forwarded email is as good as what's in it)
+    if mime == "message/rfc822" || ext == "eml" {
+        return crate::parse::parse(&a.data)
+            .ok()
+            .filter(|e| {
+                e.attachments
+                    .iter()
+                    .any(|x| !x.name.ends_with(".eml") && meaningful(x).is_some())
+            })
+            .map(|_| "an email with a file in it");
+    }
     if mime == "application/pdf" || ext == "pdf" {
         return Some("a PDF");
     }
@@ -303,7 +314,12 @@ pub fn judge(email: &Email, known: &Known, own: &str) -> Verdict {
             "bulk mail (a list or newsletter) with nothing attached and no one you know in it"
                 .into()
         } else {
-            "nothing attached, and no one or nothing you know in it".into()
+            if email.attachments.is_empty() {
+                "nothing attached, and no one or nothing you know in it".into()
+            } else {
+                "no document, recording or video attached, and no one or nothing you know in it"
+                    .into()
+            }
         });
     }
     Verdict { relevant, reasons }

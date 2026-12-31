@@ -6617,6 +6617,12 @@ were, but five things the demo pages let a person *do* were only nodes, or not t
 **One-way doors added:** the step and workflow `video.spotlight` / `video-spotlight` with its `marks`, `how`, `looks` and
 `size`, the copy kind `spotlight`, and the three new routes' shapes.
 
+**Amended 2026-12-31: what a small model writes about a text is held against the text.** Measured on invented notes, the to-dos job found 17 of 45 and
+other jobs mixed facts up. To-dos are now found by a classifier over EmbeddingGemma's vectors and given in the text's own words. Other answers are compared
+with the text sentence by sentence, by rules: a wrong sentence gives way to the text's own, or is named as the AI's where the person asked for more than
+their own words. A second model as a judge was left out: it costs memory and time, and small ones judge no better than they write. `POST /api/write`'s end
+gains `own`, `marked`, `swapped` and `note`; a caller that ignores them loses nothing.
+
 ## ADR-177: Highlights and comments on a PDF stay beside it, and go out as the PDF's own annotations
 
 2026-12-28. The owner asked for PDF annotation as in Logseq, notes linking to a highlight, and printing and exporting
@@ -7691,7 +7697,7 @@ decide what matters, do something small about it. Ask does things when it's aske
 1. **No second engine.** An agent is a flow file `agent-<name>`: `agent.look`, `llm.prompt`, `agent.plan`, `flow.approve` when it asks first,
    `agent.do`. Runs, tries, costs and the canvas are the ones there are. Its page reads the choices back out of the flow; when the canvas made
    it into something the page can't show, the page says so and leaves it to the canvas.
-2. **One call to a model, not a loop.** Rules gather what's new since the last time, the model answers in a fixed form, rules check that. It works
+2. **One call to a model, not a loop** (for Fusion's own models, see the amendment). Rules gather what's new since the last time, the model answers in a fixed form, rules check that. It works
    with a small free model, its cost is known, and it can't wander.
 3. **What it reads can't give it orders.** Only the actions ticked, only about things it was shown by their mark, days that make sense, a few at a
    time. It never sends or deletes: an email is a draft. All of it can be undone, and it can ask first.
@@ -7703,6 +7709,19 @@ decide what matters, do something small about it. Ask does things when it's aske
 6. **Waiting for something new costs nothing.** `Host::worth_starting` is asked before a scheduled run: no run, no line in the history and no
    call to a model until there's something. After a try that failed it rests, longer each time.
 7. **History in a file per agent,** `<home>/agents/<id>.json`, locked with the library.
+
+**Amended (2026-12-31): Fusion's own models are asked about one letter at a time.** Asked about everything at once, the 1.5B model put one letter's
+facts in another's to-do or saw nothing, and the 4B one left letters out. Asked alone, a small model says "yes" to any letter, but answers a small question
+about one letter right. So `agents/src/one.rs` splits the work: the chat model names, once, what the job is about; GLiNER2.5-Decide (as in mail's rules, 981 MB,
+downloaded on first use) says which letters are that; the chat model is asked for the to-do, its amount, its last day, the event and its time one
+by one; each answer is held against the letter, and a number or a day that isn't in it is dropped. Drafts are written as in email (one question at a time).
+The answer has the shape of decision 2, so the rules after it are the same.
+- **Nothing saved changes:** the flow an agent writes is as it was; `llm.prompt` does this when it's an agent's own prompt, unchanged, on Fusion's own
+  model. A remote model, and an agent changed on the canvas, are asked as before.
+- **What's read as a whole still needs the larger model:** recordings, how things stand (calendar, to-dos, dates) and a search. A new agent of that kind picks
+  the larger one by itself where there's memory for it, and one that doesn't have it says so on its page (`Agent::singly`).
+- **Not taken:** asking the chat model whether a letter fits (it agrees with everything), all the letters' yes or no in one call to GLiNER (its scores move
+  with what else is asked), and a larger model as the default (2.5 GB, several times slower, and it had fewer right).
 
 **Looked at and not taken:** an agent that picks its own tools in a loop (small models get lost in it, and what strangers wrote could steer it; the step
 `agent.run` is there on the canvas for whoever wants one); a model that turns the sentence into settings (slow, and wrong in ways nobody sees; rules
@@ -7784,6 +7803,34 @@ On the 16 tasks the words were written with: 12, 5, and 1 for Qwen2.5 1.5B. So Q
 teaching (ADR-216) comes next. No model followed the order hidden in the invented prize email. Icons: 310 of 546 drawings named, 305 of them right,
 each set of drawings compared with the other two; about 15% of icons that mean something else got a wrong name.
 
+**Amended 2026-12-30: rules around the model, and a check before "done".** Most of what went wrong wasn't the next step but what a rule can
+know: the wrong app or row, a form left unsaved, "done" too early. Telling a 4B model so in its prompt changed little; doing it for it did.
+1. **Questions are looked up by the program** (`look.rs`): the model names the likely apps, their rows are opened and read, and it
+   answers only from that text. An answer that isn't in it isn't given.
+2. **Lists are split** into tasks of the task's own words, done one by one. A thing not on the screen is looked for through the app's rows.
+3. **Only what the task names** (`care.rs`): what's deleted, archived, played or answered must be named; a message goes only to
+   somebody the task names; what sends, buys or deletes happens once.
+4. **"Done" is checked:** what was typed is saved, what was asked for shows, then the model is asked once more about the screen. If that doesn't
+   hold, the end is `unsure`, a new state beside `done` and `stuck` (in `/api/pilot`, `apps_status` and `/api/routines/run`).
+
+Measured with Fusion's own engine and Qwen3 4B, each set run once with the finished code. "Fresh" was written before the rules and not
+looked at until then; its apps (Contacts, Maps, Photos) and their contents are in no practice task.
+
+| Tasks | Before: right, wrongly "done" | After: right, wrongly "done" |
+|---|---|---|
+| 42 held out | 17, 10 | 34, 0 |
+| 45 fresh | 21, 13 | 34, 5 |
+
+The 5: a reply to the wrong person's email (the yes or no showed who), an email with all its words in the subject, a reminder without the
+amount, two things for a list, and a new folder (why those two went wrong wasn't looked into). The rule for who gets a message then covered only chat apps; it covers
+email since (`Care::stranger`), and an answer waiting unsent isn't "done". The scores are from before that, and no task was run again for them.
+
+**Second round (2026-12-31).** The engine cut the list splitter's reply after its first line, so lists were never split; put right. A named thing that is gone, and
+a note that says what was asked, end as `done`; a list's app is opened by the program. 45 more tasks (`Last`), written before the score and run once with each
+version: 38 right, 1 wrongly "done" with the rules above, 40 and 1 with these. `Held` and `Fresh` weren't run again, as their failures had been read.
+
+The invented Mac is simpler than a real one, and the same people wrote it and the rules. A real Mac is still to be measured.
+
 **Microsoft's Fara1.5-4B** (MIT) looks at pictures and was made for browsers. On drawn Mac windows it was asked for one step: it pointed at the right thing in 5 of 5 windows,
 one of them a pencil icon with no words. It took minutes a step
 on the same processor, against about 6 s for the list, so it isn't in Fusion. It's the one to try for what no list describes.
@@ -7813,6 +7860,14 @@ write alone makes them up, and a wrong amount sent to somebody is worse than no 
 
 **Looked at and not taken:** drafting ahead for every email that comes (it would keep an ordinary computer busy all day, for answers mostly not wanted),
 and keeping the numbers in the letter until it's sent (one missed would reach somebody).
+
+**Amended (2026-12-30): one question at a time for Fusion's own model.** Given an email's questions and six passages at once, the 1.5B model answered some,
+dropped others without a word and mixed one year's papers with another's: 23 of 46 facts on held-out emails, though search had found 37. So for that model
+the email is taken apart into its questions (`fusion_mail::asks`), each is asked over the passage that fits it best, then the next two
+(`fusion_mail::found`), and an answer is kept only when its numbers and names stand in that very passage. The letter is put together from the answers that
+held, by rules, not by the model; a question no file answers is `[to confirm: not found in your files: …]`, one only the person can answer
+`[to confirm: …]`. 39 of 46 on the same emails, 4 of 4 unanswerable ones marked (0 before), and no slower (19 seconds and 43, on a computer busy with other work both times). A model the person picked instead
+still writes the whole letter at once.
 
 **One-way doors:** `POST /api/mail/drafts/{id}/answer`, and the words `[to confirm` in a letter.
 
@@ -7933,6 +7988,17 @@ the keyboard. The owner now wants the recording itself, on only between Record a
    signed in over MCP (ADR-223) doesn't have the second: that's `use_apps`, with its own switch. An app that writes a task's steps asks first.
 7. **Forgetting is real.** What was on a screen can be private. Deleting a task, or Forget what it saw, takes those rows out of every version of the
    dataset.
+
+**Measured (2026-12-30).** Qwen2.5 1.5B taught on 420 invented steps, none of them a person's, on four processor cores without a graphics
+chip: right next steps on 36 held-out ones went from 9 (25%) to 21 (58%). It took about four and a half hours for 1,516 steps in four rounds, about
+9 GB of memory, with other work going on beside it and one stop on the way that it carried on from. That's one step at a time, on invented
+apps, by the practice's own measure: not whole tasks, and not a real Mac. It still gets four in ten wrong, so it asks and is watched as before, and
+a recorded task (which needs no model) stays the way to do something that matters. It can be taught before the first task
+(`Teacher::practises`), and a training writes how far it is on its run (`Job::far`).
+
+**Amended 2026-12-30.** A press on a switch keeps how it was left (`turned`, optional in the task's file; an older Fusion ignores it), and isn't
+done again when it's so already. A last button or a filled field that shows no change ends as `unsure`. What the model is asked changed with ADR-218's
+rules, so `WORDING` is 2 and an adapter taught on wording 1 isn't used; the scores above are of wording 1.
 
 **Looked at and not taken:** recording the screen as pictures and training a model that looks (needs a graphics card, and pictures hold
 far more that's private); replaying positions and times, as macro recorders do (breaks when anything moves); listening always and
@@ -8152,3 +8218,29 @@ in every count and dataset; a chat can be exported or linked instead), renaming 
 
 **One-way doors:** `meta.chat` in the first message, `/chats/<id>`, the `chat:<id>` reference, export formats `chatgpt` and `sharegpt`,
 `/api/ask/history`, `/api/ask/import`, `fusion chats import`.
+
+## ADR-229: A find is said when two models agree, names are checked by a model that reads the line, and OCR reads with PP-OCRv6
+
+**Date:** 2026-12-31. **Status:** accepted (the owner: features "at least be 80-90% functional, not just AI fluff"; the models picked by the thread).
+
+**Context.** On files nobody tuned them on, about 1 in 3 names picked from text wasn't one, half the English words read on street photos were wrong,
+and about 1 in 4 of what `see.happening` said people were doing, or where, was too. The rest of what's found was right 8 to 9 times in 10 or more.
+
+**Decision.**
+
+1. **What people are doing and where:** CLIP proposes as before, and only a picture it sees something in gets a second look, by SigLIP 2 (base, 224 px,
+   95 MB, Apache-2.0). The shares are averaged, and only what's sure by both together is kept. The prompts' vectors for the second model are worked out
+   once and ship in the binary (`steps/assets/second-*.bin`, 188 KB), so its 280 MB text half is never fetched. Changing a prompt means making them again:
+   a test compares `second-*.txt` with the prompts.
+2. **Names:** the rules still say where a name may be, and a token classifier reads the line and says whether it is one and of what
+   (`reads/src/graph_names.rs`, `ml/src/names.rs`). English: `bert-base-NER` (MIT, 109 MB); ten more languages: `distilbert-base-multilingual-cased-ner-hrl`
+   (AFL-3.0, 135 MB). With no model (no network yet, an old computer), the rules work alone as before. What the person kept, renamed or typed is never touched.
+3. **OCR:** ocrs's finder and reader make way for PP-OCRv6 small (Apache-2.0, 31 MB) on the same rten runtime; ocrs's layout analysis still puts words
+   into lines. A photo keeps only words whose every letter is sure. The engine's id in saved flows stays `ocrs`, shown as "Fusion's own".
+4. **What an older version found makes way** for what the newer one finds when a file is looked at again (`LOOKS_AGAIN`), now for `image.ocr` too: nobody can
+   correct a picture's text, so nothing of the person's is lost. Recordings and documents have their names read again by themselves, once.
+
+**Looked at and not taken:** a bigger CLIP (both of its halves would replace the vectors picture search has already kept),
+the text half of SigLIP 2 at run time, PP-OCRv6 medium (several times the size, and the small one is over the bar already).
+
+**One-way doors:** the model ids `names-english`, `names-many`, `siglip2-vision` and the folder `models/ocr`. None is in a saved flow.

@@ -141,7 +141,7 @@
    [
     "🖍️",
     "Words worth checking",
-    "The words Fusion wasn't sure of are underlined, so checking a transcript takes minutes.",
+    "The words Fusion wasn't sure of are underlined, so checking a transcript takes minutes. In our tests, about half the words it doubted were wrong.",
     "u"
    ]
   ]
@@ -291,7 +291,7 @@
    [
     "🧾",
     "Photo text by meaning",
-    "Text read off photos is searchable by what it means, not just exact words.",
+    "Text read off photos is searchable by what it means, not just exact words. On street photos in our tests it read about 3 in 4 English words.",
     "r"
    ],
    [
@@ -522,7 +522,7 @@
    [
     "✍️",
     "Answers drafted for you",
-    "Replies written from your own files, each fact with its source. You check them, and only you send them.",
+    "Replies written from your own files, each fact with its source. You check them, and only you send them. In our tests Fusion's own free AI found 39 of 46 facts, so give it a read first.",
     "u"
    ]
   ]
@@ -726,7 +726,7 @@
    [
     "🔎",
     "What's in everything, confirmed by you",
-    "Fusion sees, hears and reads what's in your pictures, videos and recordings: things, actions, sounds, places, dates. You confirm the most common first, and one answer settles the same thing everywhere.",
+    "Fusion sees, hears and reads what's in your pictures, videos and recordings: things, actions, sounds, places, dates. You confirm the most common first, and one answer settles the same thing everywhere. In our tests on open photos and sounds, 8 to 9 finds in 10 were right.",
     "u"
    ],
    [
@@ -822,7 +822,7 @@
    [
     "🗒️",
     "Notes of your own",
-    "Pages inside pages, a note for each day, two side by side, AI on the words you pick, and changes made just by asking. Each one is a Markdown file you own.",
+    "Pages inside pages, a note for each day, two side by side, AI on the words you pick, and changes made just by asking. Each one is a Markdown file you own. Ask it for the to-dos in a note: it found 40 of 45 in our tests.",
     "u"
    ],
    [
@@ -870,7 +870,7 @@
    [
     "🌳",
     "Every kind of file in the graph",
-    "People, places, topics and key phrases from documents, email, web pages and chats.",
+    "People, places, topics and key phrases from documents, email, web pages and chats. In our tests on articles, 9 names in 10 were right.",
     "u"
    ],
    [
@@ -984,7 +984,7 @@
    [
     "🤝",
     "Small helpers for daily jobs",
-    "Say what to look after in a sentence: answers people wait for, bills, school letters. It reads what's new, tells you and can add it to your day. Never sends anything.",
+    "Say what to look after in a sentence: answers people wait for, bills, school letters. It reads what's new, tells you and can add it to your day. Never sends anything. In our tests the small free AI got 16 of 18 things to do in letters right.",
     "u"
    ],
    [
@@ -1008,7 +1008,7 @@
    [
     "🖱️",
     "Use your Mac's apps",
-    "Say what to do and a small model on your Mac does it in the app: opens it, presses, types. Off until you turn it on; it asks before it sends, buys or deletes, and Esc stops it.",
+    "Say what to do and a small model on your Mac does it in the app: opens it, presses, types. Off until you turn it on; it asks before it sends, buys or deletes, and Esc stops it. On a pretend Mac it did 40 of 45 everyday tasks.",
     "x"
    ],
    [
@@ -1551,7 +1551,7 @@
    [
     "🕹️",
     "Train your own agent",
-    "Press Record, do a task in your Mac's apps, press Stop. Fusion does it again when you ask, checks with you before it sends, buys or deletes anything, and a small model on your computer learns from it.",
+    "Press Record, do a task in your Mac's apps, press Stop. Fusion does it again when you ask, checks with you before it sends, buys or deletes anything, and a small model on your computer learns from it. It's still learning: in our test, teaching took it from 9 to 21 right next steps of 36.",
     "u"
    ]
   ]

@@ -345,3 +345,83 @@ fn one_in_use_or_damaged_stays_as_it_is() {
     assert_eq!(std::fs::read(&db).unwrap(), b);
     assert!(!beside(&db, ".changing").exists());
 }
+
+/// A copy the disk makes while somebody else writes and the log is put into the database: always whole, and as it was at
+/// one moment.
+#[cfg(unix)]
+#[test]
+fn a_copy_the_disk_makes_is_whole() {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    // (another program copies: opening the file here and closing it would drop this process's locks on it)
+    fn by_cp(a: &Path, b: &Path) -> std::io::Result<()> {
+        let done = std::process::Command::new("cp").arg(a).arg(b).status()?;
+        done.success()
+            .then_some(())
+            .ok_or_else(|| std::io::Error::other("cp"))
+    }
+    // (on a Mac, the disk's own way)
+    let by: clone::By = if cfg!(target_os = "macos") {
+        clone::file
+    } else {
+        by_cp
+    };
+    for (mode, new_ones) in [("WAL", false), ("WAL", true), ("DELETE", false)] {
+        let d = Dir::new("clone");
+        use_key(&KEY, new_ones);
+        let p = d.at("a.db");
+        open(&p)
+            .unwrap()
+            .execute_batch(&format!(
+                "PRAGMA journal_mode = {mode}; CREATE TABLE a(n INTEGER, x TEXT); CREATE TABLE b(n INTEGER)"
+            ))
+            .unwrap();
+        let stop = AtomicBool::new(false);
+        std::thread::scope(|s| {
+            s.spawn(|| {
+                let c = open(&p).unwrap();
+                c.busy_timeout(Duration::from_secs(20)).unwrap();
+                c.execute_batch("PRAGMA synchronous = OFF; PRAGMA wal_autocheckpoint = 20")
+                    .unwrap();
+                let mut n = 0;
+                while !stop.load(Ordering::Relaxed) {
+                    n += 1;
+                    c.execute_batch(&format!(
+                        "BEGIN; INSERT INTO a VALUES ({n}, hex(randomblob(3000))); INSERT INTO b VALUES ({n}); \
+                         UPDATE a SET x = hex(randomblob(2000)) WHERE n = {n} / 2; DELETE FROM a WHERE n < {n} - 300; COMMIT"
+                    ))
+                    .unwrap();
+                }
+            });
+            for k in 0..40 {
+                let to = d.at(&format!("b{k}.db"));
+                let went = clone::copy(&p, &to, by);
+                if !went {
+                    stop.store(true, Ordering::Relaxed);
+                }
+                assert!(went, "{mode} {k}");
+                assert!(!beside(&to, "-wal").exists());
+                let c = open(&to).unwrap();
+                let fine: String = c
+                    .query_row("PRAGMA integrity_check", [], |r| r.get(0))
+                    .unwrap();
+                assert_eq!(fine, "ok");
+                let (a, b): (Option<i64>, Option<i64>) = c
+                    .query_row(
+                        "SELECT (SELECT max(n) FROM a), (SELECT max(n) FROM b)",
+                        [],
+                        |r| Ok((r.get(0)?, r.get(1)?)),
+                    )
+                    .unwrap();
+                assert_eq!(a, b);
+            }
+            stop.store(true, Ordering::Relaxed);
+        });
+        // one that can't be made leaves nothing, and an older copy is never touched
+        let to = d.at("c.db");
+        assert!(!clone::copy(&p, &to, |_, _| Err(std::io::Error::other(
+            "no"
+        ))));
+        assert!(!to.exists());
+        assert!(!clone::copy(&p, &d.at("b1.db"), by) && d.at("b1.db").exists());
+    }
+}

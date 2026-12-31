@@ -219,6 +219,37 @@ fn answer(api: &Arc<Api>, route: &str, req: &Request) -> Done<Value> {
         "POST /api/mail/accounts" => {
             let b = body(req)?;
             let mut s = settings::load(&home);
+            // (typed again, after a wrong password or server: the same account, put right)
+            let known = s.accounts.iter().position(|a| {
+                b.get("id").is_none()
+                    && b.get("user").and_then(Value::as_str).is_some_and(|u| {
+                        a.user.trim().eq_ignore_ascii_case(u.trim()) && u.contains('@')
+                    })
+            });
+            if let Some(k) = known {
+                let was = s.accounts[k].clone();
+                let mut a = apply(&was, &b)?;
+                // (a server that's named without its port has the usual one)
+                if b.get("port").is_none() && a.host != was.host {
+                    a.port = 0;
+                }
+                let problems = a.problems();
+                if !problems.is_empty() {
+                    return Err(Failure::bad(problems.join("; ")));
+                }
+                let secret = secret_in(&b)?.flatten();
+                let test = secret.as_deref().map(|p| {
+                    watch::test(&a, p).unwrap_or_else(|e| json!({"ok": false, "error": e}))
+                });
+                if let Some(p) = &secret {
+                    keep_secret(&home, &a.id, Some(p))?;
+                }
+                s.accounts[k] = a.clone();
+                save(&home, &s)?;
+                return Ok(
+                    json!({"account": shown(&home, &a, &watch::statuses()), "test": test, "known": true}),
+                );
+            }
             let taken: Vec<String> = s.accounts.iter().map(|a| a.id.clone()).collect();
             let mut a = apply(&Account::default(), &b)?;
             a.id = match b.get("id").and_then(Value::as_str).map(str::trim) {

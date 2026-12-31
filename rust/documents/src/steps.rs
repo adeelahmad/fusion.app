@@ -6,7 +6,7 @@
 //! - `doc.text` (extract): the text, page by page (or section by section), kept for search.
 //! - `doc.render` (derive): each page drawn as a picture (PDFs drawn by hayro; other documents made into a PDF
 //!   first), for the picture nodes.
-//! - `doc.ocr` (extract): the text of pages that have none (scans), read by OCR (`image.ocr`'s ocrs models).
+//! - `doc.ocr` (extract): the text of pages that have none (scans), read by OCR (`image.ocr`'s models).
 //! - `doc.split` (derive): pages, sections or chunks of a size, for models, embeddings and datasets.
 //! - `doc.to_pdf` (derive): a searchable PDF/A-3a of any document (anytopdf-pdf).
 
@@ -570,8 +570,9 @@ impl ReadPages {
                                       "title": "Shortest line",
                                       "description": "Lines with fewer letters or digits than this are dropped (stray marks)."},
                         "engine": {"type": "string", "enum": ["ocrs", "apple"], "default": "ocrs", "title": "Reader",
-                                   "description": "ocrs (printed text), or Apple's (on a Mac: nothing to download, \
-                                                   handwriting too; another computer reads with ocrs)."},
+                                   "x-names": {"ocrs": "Fusion's own", "apple": "Apple's"},
+                                   "description": "Fusion's own (printed text), or Apple's (on a Mac: nothing to download, \
+                                                   handwriting too; another computer reads with Fusion's own)."},
                         "scripts": {"type": "string", "default": "auto", "title": "Scripts",
                                     "description": "Besides Latin letters, the scripts lines are also read in: \
                                                     auto (Arabic script, such as Urdu, the script of the document's \

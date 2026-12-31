@@ -14,7 +14,7 @@ use ort::value::Tensor;
 use tokenizers::Tokenizer;
 
 use crate::laya::{Kind, Question, parts, row, soft, together};
-use crate::{MlError, Model, Result};
+use crate::{MlError, Result};
 
 pub const MODEL_NAME: &str = "gliner2.5-decide";
 const ID: &str = "mp-gliner-decide";
@@ -63,7 +63,7 @@ fn load() -> Result<Loaded> {
     let onnx = fusion_litert::to_onnx(part("model.tflite")?, 0)?;
     let mut file = File::open(&path).map_err(bad)?;
     drop(bytes);
-    let session = crate::session(Model::Bytes(&onnx), crate::vision::threads())?;
+    let session = crate::session_of(onnx, crate::vision::threads())?;
     let pad = row(&mut file, table, PAD, WIDTH)?;
     Ok(Loaded {
         words,

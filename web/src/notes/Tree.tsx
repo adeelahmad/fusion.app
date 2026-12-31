@@ -1,7 +1,7 @@
 // The notes as a tree, down the side of every page of the Notes place (and on its front page where there's no room
 // for a side): starred ones, the ones changed last, then all of them, each opening onto what's inside. A note is dragged
 // onto another to go in it, or to the line between two; "Move to…" does the same without dragging.
-import {ReactNode, useEffect, useId, useState} from 'react';
+import {ReactNode, useEffect, useId, useRef, useState} from 'react';
 import {ActionButton} from '@react-spectrum/s2/ActionButton';
 import {Button} from '@react-spectrum/s2/Button';
 import {ButtonGroup} from '@react-spectrum/s2/ButtonGroup';
@@ -266,9 +266,35 @@ function Branch({n, way, deep, up}: {n: Note; way: Way; deep: number; up: string
   );
 }
 
+const FEW = 80;
+
+/** Notes in the tree, a few at a time as it's scrolled: thousands drawn at once hold the whole page up for seconds.
+ * The note that's open is always there. */
+function Branches({id, notes, way, deep, up}: {id?: string; notes: Note[]; way: Way; deep: number; up: string}) {
+  let [upTo, setUpTo] = useState(FEW);
+  let end = useRef<HTMLLIElement>(null);
+  let left = notes.length - upTo;
+  useEffect(() => {
+    if (left <= 0 || !end.current) {
+      return;
+    }
+    let seen = new IntersectionObserver(es => es.some(e => e.isIntersecting) && setUpTo(n => n + FEW), {rootMargin: '300px'});
+    seen.observe(end.current);
+    return () => seen.disconnect();
+  }, [upTo, left > 0]);
+  let here = left > 0 ? notes.slice(upTo).find(n => n.ref === way.current) : undefined;
+  return (
+    <ul id={id}>
+      {notes.slice(0, upTo).map(n => <Branch key={n.ref} n={n} way={way} deep={deep} up={up} />)}
+      {here && <Branch key={here.ref} n={here} way={way} deep={deep} up={up} />}
+      {left > 0 && <li ref={end}><button type="button" className="fu-link fu-treemore" onClick={() => setUpTo(n => n + FEW)}>{`Show more (${left.toLocaleString()})`}</button></li>}
+    </ul>
+  );
+}
+
 function Under({id, n, way, deep}: {id: string; n: Note; way: Way; deep: number}) {
   let res = useNotes<{notes: Note[]}>(`/api/my-notes?under=${n.ref}`);
-  return <ul id={id}>{(res.data?.notes || []).map(x => <Branch key={x.ref} n={x} way={way} deep={deep} up={n.ref} />)}</ul>;
+  return <Branches id={id} notes={res.data?.notes || []} way={way} deep={deep} up={n.ref} />;
 }
 
 function Part({id, label, children, first = true, end}: {id: string; label: string; children: ReactNode; first?: boolean; end?: ReactNode}) {
@@ -316,7 +342,7 @@ export function NoteTree({whole}: {whole?: boolean}) {
       {!!d?.starred.length && !whole && <Part id="starred" label="Starred">{flat(d.starred)}</Part>}
       {!!d?.recent.length && !whole && d.count > 6 && <Part id="recent" label="Changed last" first={false}>{flat(d.recent.slice(0, 6))}</Part>}
       <Part id="all" label="Notes" end={<ActionButton isQuiet size="XS" aria-label="New note" onPress={() => void newNote()}><Add /></ActionButton>}>
-        <ul>{(d?.notes || []).map(n => <Branch key={n.ref} n={n} way={way} deep={0} up="" />)}</ul>
+        <Branches notes={d?.notes || []} way={way} deep={0} up="" />
         {d && !d.notes.length && <p className="fu-sideempty">Nothing here yet. Press + to write your first note.</p>}
       </Part>
       {dialogs}

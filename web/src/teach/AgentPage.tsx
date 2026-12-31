@@ -27,10 +27,10 @@ type Step =
   | {do: 'menu'; path: string[]}
   | {do: 'scroll'; on?: Target; way: 'up' | 'down'}
   | {do: 'wait'; seconds: number};
-interface Line {n: number; step: Step; said?: string; problem?: string | null}
+interface Line {n: number; step: Step; said?: string; problem?: string | null; turned?: boolean | null}
 interface Recording {state: 'off' | 'on' | 'check'; goal?: string; seconds?: number; said?: string[]; note?: string; tried?: boolean; lines?: Line[]}
 interface Run {
-  state: 'off' | 'doing' | 'asking' | 'missing' | 'secret' | 'login' | 'done' | 'failed' | 'stopped'; id?: string; title?: string; steps?: string[];
+  state: 'off' | 'doing' | 'asking' | 'missing' | 'secret' | 'login' | 'done' | 'unsure' | 'failed' | 'stopped'; id?: string; title?: string; steps?: string[];
   at?: number; done?: number; of?: number; said?: string; question?: string; why?: string; app?: string; window?: string;
   there?: Target[]; guess?: number | null; tried?: boolean; answer?: string;
 }
@@ -190,7 +190,7 @@ function Check({r, reload}: {r: Recording; reload: () => void}) {
   let save = async (canvas: boolean) => {
     setBusy(true);
     try {
-      let t = await post<Whole>('/api/routines', {title: title.trim(), goal: r.goal || title.trim(), learn, last, steps: lines.map(({n, step}) => ({n, step}))});
+      let t = await post<Whole>('/api/routines', {title: title.trim(), goal: r.goal || title.trim(), learn, last, steps: lines.map(({n, step, turned}) => ({n, step, turned}))});
       if (canvas) {
         let {flow} = await post<{flow: string}>(at(t.id, '/workflow'), {each: true});
         navigate(`/workflows/${encodeURIComponent(flow)}/edit`);
@@ -270,14 +270,14 @@ function Doing({r, reload}: {r: Run; reload: () => void}) {
     await post('/api/routines/run/answer', b).then(reload, failed);
     setBusy(false);
   };
-  let over = r.state === 'done' || r.state === 'failed' || r.state === 'stopped';
-  let head = r.state === 'done' ? `Done: ${r.title}` : r.state === 'failed' ? `It couldn’t finish: ${r.title}` : r.state === 'stopped' ? `Stopped: ${r.title}`
+  let over = ['done', 'unsure', 'failed', 'stopped'].includes(r.state);
+  let head = r.state === 'done' ? `Done: ${r.title}` : r.state === 'unsure' ? `Not sure it’s done: ${r.title}` : r.state === 'failed' ? `It couldn’t finish: ${r.title}` : r.state === 'stopped' ? `Stopped: ${r.title}`
     : r.state === 'asking' ? r.question || 'Go on?' : r.state === 'missing' ? 'Which one is it?' : r.state === 'secret' ? 'Your turn: type the password' : r.state === 'login' ? 'Signing in' : `Doing: ${r.title}`;
   return (
     <section className="fu-judge fu-showit" aria-label="What it’s doing">
       <header><h2 aria-live="polite">{head}</h2></header>
       {r.answer && <p className="fu-agentsaid">{r.answer}</p>}
-      {r.state === 'failed' && <p className="fu-modelnote" data-bad>{r.why}</p>}
+      {(r.state === 'failed' || r.state === 'unsure') && <p className="fu-modelnote" data-bad>{r.why}</p>}
       {r.state === 'secret' && <p>Fusion doesn’t see or keep it. Type it in {r.app || 'the app'}, then press the button here.</p>}
       {r.state === 'login' && <Signing />}
       {r.state === 'missing' && (
@@ -327,7 +327,7 @@ function OneTask({t, busy, reload, start}: {t: Task; busy: boolean; reload: () =
     setWhole(w);
     reload();
   }, failed);
-  let ended = t.ran === 'done' ? 'went through' : t.ran === 'failed' ? 'couldn’t finish' : 'was stopped';
+  let ended = t.ran === 'done' ? 'went through' : t.ran === 'unsure' ? 'may not have worked' : t.ran === 'failed' ? 'couldn’t finish' : 'was stopped';
   return (
     <Row icon="automate" title={t.title} end={
       <Act main={!open} disabled={busy || t.problems > 0} label={`Do it: ${t.title}`} onPress={() => (t.blanks.length ? setOpen(open === 'fill' ? '' : 'fill') : run({}))}>Do it</Act>
@@ -344,7 +344,7 @@ function OneTask({t, busy, reload, start}: {t: Task; busy: boolean; reload: () =
       <button type="button" className="fu-link" aria-expanded={open === 'steps'} aria-label={`Steps of ${t.title}`} onClick={() => setOpen(open === 'steps' ? '' : 'steps')}>{open === 'steps' ? 'Close' : 'Steps and more'}</button>
       {open === 'steps' && whole && (
         <div className="fu-taskopen">
-          <Steps lines={whole.lines} onChange={(l, filled) => change({steps: l.map(({n, step}) => ({n, step})), ...(filled && {last: filled})})} />
+          <Steps lines={whole.lines} onChange={(l, filled) => change({steps: l.map(({n, step, turned}) => ({n, step, turned})), ...(filled && {last: filled})})} />
           <div className="fu-modelacts">
             <Act onPress={() => post<{flow: string}>(at(t.id, '/workflow'), {each: true}).then(r => navigate(`/workflows/${encodeURIComponent(r.flow)}/edit`), failed)}>Open on the canvas</Act>
             <Act label={`Delete ${t.title}`} onPress={() => setSure(true)}>Delete</Act>
@@ -388,7 +388,7 @@ function Learned({a, reload}: {a: Agent; reload: () => void}) {
   return (
     <section className="fu-judge fu-modelresult fu-showit" aria-label="Your agent">
       <header><h2>{going ? 'Your agent is learning' : a.waiting != null ? 'Your agent got better. Use it?' : a.in_use ? 'Your agent is taught' : 'Your agent hasn’t been taught yet'}</h2></header>
-      <p>{a.lessons.all ? `It has ${plural(a.lessons.all, 'step')} to learn from${a.lessons.corrected ? `, ${a.lessons.corrected} you put right` : ''}. ` : 'It learns from the tasks you show it. '}It practises on an invented computer too. Teaching happens on this computer, and takes from minutes to a few hours.</p>
+      <p>{a.lessons.all ? `It has ${plural(a.lessons.all, 'step')} to learn from${a.lessons.corrected ? `, ${a.lessons.corrected} you put right` : ''}. ` : 'It learns from the tasks you show it. '}It practises on an invented computer too. Teaching happens on this computer and takes a few hours. Pausing Fusion stops it, and it carries on from there.</p>
       {before != null && after != null && (
         <div className="fu-gauges" role="group" aria-label="Right next steps, on tasks it never saw">
           <div className="fu-gauge"><em>Before</em><span aria-hidden><i style={{width: share(before)}} /></span><b>{share(before)}</b></div>
@@ -399,7 +399,7 @@ function Learned({a, reload}: {a: Agent; reload: () => void}) {
       {r && <p role="status">{`${STATE[r.state] ?? r.state}${r.note ? `: ${r.note}` : ''}`}</p>}
       <div className="fu-modelacts">
         {a.waiting != null && <><Act main disabled={busy} onPress={() => act(`/api/learning/runs/${a.waiting}/switch`)}>Use it</Act><Act disabled={busy} onPress={() => act(`/api/learning/runs/${a.waiting}/keep`)}>Keep what’s in use</Act></>}
-        {!going && a.waiting == null && <Act main={!a.in_use} disabled={busy || !a.lessons.all} onPress={() => act('/api/learning/agent/run')}>Teach it now</Act>}
+        {!going && a.waiting == null && <Act main={!a.in_use} disabled={busy} onPress={() => act('/api/learning/agent/run')}>Teach it now</Act>}
         {a.can_roll_back && <Act disabled={busy} onPress={() => act('/api/learning/agent/rollback')}>Go back to the one before</Act>}
         {a.lessons.all > 0 && <Act disabled={busy || going} onPress={() => setSure(true)}>Forget what it saw</Act>}
         {a.lessons.all > 0 && link(`/datasets/${a.dataset}`, 'See what it learns from')}
@@ -424,7 +424,7 @@ export default function AgentPage() {
   let d = view.data;
   let recording = now?.recording ?? d?.recording;
   let run = now?.run ?? d?.run;
-  let busy = !!run && !['off', 'done', 'failed', 'stopped'].includes(run.state);
+  let busy = !!run && !['off', 'done', 'unsure', 'failed', 'stopped'].includes(run.state);
   let quick = recording?.state === 'on' || busy;
   let look = async () => {
     let [r, p] = await Promise.all([get<Recording>('/api/routines/record'), get<Run>('/api/routines/run')]);

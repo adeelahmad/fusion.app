@@ -152,6 +152,17 @@ impl Spot {
             Spot::Web(page) => sites.iter().any(|s| fits(s, page)),
         }
     }
+
+    /// Whether these addresses don't fit only because the page came without https.
+    pub fn only_wants_https(&self, sites: &[Site]) -> bool {
+        let Spot::Web(page) = self else {
+            return false;
+        };
+        let mut safe = page.clone();
+        page.scheme() == "http"
+            && safe.set_scheme("https").is_ok()
+            && sites.iter().any(|s| fits(s, &safe))
+    }
 }
 
 fn loopback(u: &Url) -> bool {

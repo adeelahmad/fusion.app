@@ -272,7 +272,8 @@ fn entry(cell: ElementRef<'_>, look: &Look) -> Option<Asked> {
             }
             Node::Element(_) => {
                 if let Some(e) = ElementRef::wrap(n) {
-                    for x in std::iter::once(e).chain(e.descendent_elements()) {
+                    // (`e` itself comes first)
+                    for x in e.descendent_elements() {
                         let to = x.attr("href").or_else(|| x.attr("src")).unwrap_or_default();
                         if to.starts_with("http") {
                             if chat.is_empty() {
@@ -280,8 +281,11 @@ fn entry(cell: ElementRef<'_>, look: &Look) -> Option<Asked> {
                             }
                         } else if !to.is_empty() {
                             let name = md::decode(to.rsplit('/').next().unwrap_or(to));
-                            let what = look.name(&name);
-                            files.push(Attached { name, what });
+                            // (a picture and the link around it are one file)
+                            if !files.iter().any(|f: &Attached| f.name == name) {
+                                let what = look.name(&name);
+                                files.push(Attached { name, what });
+                            }
                         }
                     }
                     words = e.text().collect();

@@ -197,3 +197,12 @@ fn spread_evenly() {
     assert_eq!(s.len(), 48);
     assert!(s[0] < 5 && s[47] > 140, "{s:?}");
 }
+
+#[test]
+fn how_long_is_left() {
+    let left = |done, took, left| super::time_left(done, Duration::from_secs(took), left);
+    assert_eq!(left(2, 20, 100), "");
+    assert_eq!(left(10, 100, 3), ", about a minute left at most");
+    assert_eq!(left(10, 100, 60), ", about 10 minutes left at most");
+    assert_eq!(left(10, 100, 1516), ", about 4 hours left at most");
+}

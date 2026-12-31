@@ -91,6 +91,18 @@ pub const MODELS: &[Model] = &[
         licence_url: "https://huggingface.co/openai/clip-vit-base-patch32",
     },
     Model {
+        id: "siglip2-vision",
+        what: "a second look at what people are doing and where they are (SigLIP 2's picture half)",
+        file: "siglip2-base-patch16-224-vision_quantized.onnx",
+        source: Source::Download {
+            url: "https://huggingface.co/onnx-community/siglip2-base-patch16-224-ONNX/resolve/dedd1e35000301332db9d8d769b3c0f9d5af72ad/onnx/vision_model_quantized.onnx",
+            size: 94_553_333,
+            sha256: "5f2b401c1a4fc095702a5d45348e17ad46c4f87064085365b43c6e8eaa5c0070",
+        },
+        licence: "Apache-2.0 (Google's SigLIP 2, onnx-community's ONNX export, quantized)",
+        licence_url: "https://huggingface.co/google/siglip2-base-patch16-224",
+    },
+    Model {
         id: "clip-text",
         what: "search words and tags as CLIP reads them (CLIP's text half)",
         file: "clip-text_model_quantized.onnx",
@@ -864,6 +876,54 @@ pub const MODELS: &[Model] = &[
         },
         licence: "Apache-2.0 (Convai Innovations' Laya, converted by Google)",
         licence_url: "https://huggingface.co/litert-community/MediaPipe-DecisionMaker-Laya",
+    },
+    Model {
+        id: "names-english",
+        what: "which words of an English text are names, and of what (the graph)",
+        file: "bert-base-ner-int8.onnx",
+        source: Source::Download {
+            url: "https://huggingface.co/Xenova/bert-base-NER/resolve/8e892123e8b7c2c0c2bd1dcb598b7d244c4e53aa/onnx/model_quantized.onnx",
+            size: 108_952_255,
+            sha256: "caaee70a5518ec7f9e46e5308fcc9263a8c227703a9ce46cf61c69a552349648",
+        },
+        licence: "MIT (David Lim's bert-base-NER, Xenova's ONNX export, quantized)",
+        licence_url: "https://huggingface.co/dslim/bert-base-NER",
+    },
+    Model {
+        id: "names-english-words",
+        what: "the English names model's word list",
+        file: "bert-base-ner-tokenizer.json",
+        source: Source::Download {
+            url: "https://huggingface.co/Xenova/bert-base-NER/resolve/8e892123e8b7c2c0c2bd1dcb598b7d244c4e53aa/tokenizer.json",
+            size: 668_923,
+            sha256: "343989712a36cd8b253efeaf8baf6a08b9d2583f78e395e83832e8ee9f8d8ee1",
+        },
+        licence: "MIT (David Lim's bert-base-NER, Xenova's ONNX export, quantized)",
+        licence_url: "https://huggingface.co/dslim/bert-base-NER",
+    },
+    Model {
+        id: "names-many",
+        what: "which words of a German, French, Spanish, Italian, Portuguese, Dutch, Latvian, Turkish, Arabic or Chinese text are names (the graph)",
+        file: "distilbert-ner-hrl-int8.onnx",
+        source: Source::Download {
+            url: "https://huggingface.co/Xenova/distilbert-base-multilingual-cased-ner-hrl/resolve/c2a4dbf593c57f47004c5bc2d3770d311aee9c43/onnx/model_quantized.onnx",
+            size: 135_359_829,
+            sha256: "24a0b98f4dd4cd92842f5a541272f86f760225a64a29928eddef14bdb2edb986",
+        },
+        licence: "AFL-3.0 (Davlan's multilingual NER, Xenova's ONNX export, quantized)",
+        licence_url: "https://huggingface.co/Davlan/distilbert-base-multilingual-cased-ner-hrl",
+    },
+    Model {
+        id: "names-many-words",
+        what: "the other languages' names model's word list",
+        file: "distilbert-ner-hrl-tokenizer.json",
+        source: Source::Download {
+            url: "https://huggingface.co/Xenova/distilbert-base-multilingual-cased-ner-hrl/resolve/c2a4dbf593c57f47004c5bc2d3770d311aee9c43/tokenizer.json",
+            size: 2_919_362,
+            sha256: "bf1b59b7b11c95f194f51708d918eea378e09d05f84c0e1656dc5180e8117088",
+        },
+        licence: "AFL-3.0 (Davlan's multilingual NER, Xenova's ONNX export, quantized)",
+        licence_url: "https://huggingface.co/Davlan/distilbert-base-multilingual-cased-ner-hrl",
     },
     Model {
         id: "mp-gliner-decide",

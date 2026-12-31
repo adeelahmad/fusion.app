@@ -7,10 +7,11 @@
 //! it did as a fact of producer [`GRAPH_PRODUCER`]; [`graph_stale`] lists what hasn't been read yet.
 
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use fusion_catalogue::Store;
 use fusion_config::Result;
-use fusion_reads::db;
+use fusion_reads::{db, graph_names};
 use pycompat::{Dict, Py};
 
 use crate::model::{self, Ref, Source};
@@ -18,7 +19,11 @@ use crate::read::resolve;
 use crate::schema;
 
 /// The producer of the fact that says a resource's names were read into the graph.
-pub const GRAPH_PRODUCER: &str = "graph.document@1";
+pub const GRAPH_PRODUCER: &str = "graph.document@2";
+/// What an earlier version found: read again once, and its fact goes.
+const GRAPH_BEFORE: &str = "graph.document@1";
+/// Said in that fact when the names model couldn't be had: the document is read again once it's here.
+const BY_RULES: &str = "names_by_rules";
 /// The kinds of resource read for names: documents, mail and web pages.
 pub const GRAPH_KINDS: &str = "'document', 'email', 'webpage'";
 /// Pieces of text in one answer, at most.
@@ -190,14 +195,20 @@ pub fn graph_stale(st: &Store, limit: i64) -> Result<Vec<i64>> {
     if !here.has(5) {
         return Ok(Vec::new());
     }
+    // (while the names model can't be had, what an older Fusion read is left as it is)
+    let also = if graph_names::away() {
+        GRAPH_BEFORE
+    } else {
+        GRAPH_PRODUCER
+    };
     Ok(db::rows(
         st,
         &format!(
             "SELECT r.id FROM resources r WHERE r.kind IN ({GRAPH_KINDS}) AND EXISTS (SELECT 1 FROM resource_text t \
              WHERE t.resource_id = r.id AND t.kind IN ('page', 'body', 'subject', 'cell', 'ocr')) AND NOT EXISTS \
-             (SELECT 1 FROM resource_facts f WHERE f.resource_id = r.id AND f.producer = ?) ORDER BY r.id LIMIT ?"
+             (SELECT 1 FROM resource_facts f WHERE f.resource_id = r.id AND f.producer IN (?, ?)) ORDER BY r.id LIMIT ?"
         ),
-        &[s(GRAPH_PRODUCER), int(limit.max(1))],
+        &[s(GRAPH_PRODUCER), s(also), int(limit.max(1))],
     )?
     .into_iter()
     .filter_map(|r| r.first().and_then(db::i))
@@ -212,9 +223,17 @@ pub fn graph_one(
 ) -> Result<(i64, i64)> {
     schema::ensure(st)?;
     let (names, people) = fusion_reads::graph_build::build_resource(st, resource_id, ctx)?;
+    db::exec(
+        st,
+        "DELETE FROM resource_facts WHERE resource_id = ? AND producer = ?",
+        &[int(resource_id), s(GRAPH_BEFORE)],
+    )?;
     let mut data = Dict::new();
     db::set(&mut data, "names_found", int(names));
     db::set(&mut data, "people_found", int(people));
+    if graph_names::away() {
+        db::set(&mut data, BY_RULES, int(1));
+    }
     model::write_facts(
         st,
         resource_id,
@@ -228,7 +247,20 @@ pub fn graph_one(
 
 /// Up to `limit` documents' names read into the graph: `{read, names, people, left}`.
 pub fn graph_backfill(st: &Store, limit: i64) -> Result<Py> {
-    let ids = graph_stale(st, limit)?;
+    static ASKED: AtomicBool = AtomicBool::new(false);
+    let ids = if graph_names::go_on() {
+        if graph_names::here() && schema::here(st)?.has(5) && !ASKED.swap(true, Ordering::Relaxed) {
+            db::exec(
+                st,
+                "DELETE FROM resource_facts WHERE producer = ? AND data LIKE ?",
+                &[s(GRAPH_PRODUCER), s(format!("%\"{BY_RULES}\"%"))],
+            )?;
+            db::commit(st)?;
+        }
+        graph_stale(st, limit)?
+    } else {
+        Vec::new() // (the names model is on its way)
+    };
     let (mut names, mut people) = (0, 0);
     if !ids.is_empty() {
         let ctx = fusion_reads::graph_build::context(st, None)?;

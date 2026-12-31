@@ -4,7 +4,7 @@ fixture's home and videos made with ffmpeg (invented content only):
 
 - a video with no audio stream and one with a silent sound track are each catalogued as a video resource;
 - the built-in flow `video-frames` keeps their keyframes (GET /api/resources/x<id>/frames), and, when the OCR models
-  are in FUSION_TEST_OCRS_DIR, the text on screen is searchable;
+  are in FUSION_TEST_OCR_DIR, the text on screen is searchable;
 - the watcher needs a transcription model (FUSION_TEST_WHISPER), as on a real install;
 - a video already in the archive (from before video-frames existed) is backfilled by running the flow over everything.
 
@@ -103,7 +103,7 @@ def main():
         st, dry = app.api("POST", "/api/flows/video-frames/runs", {"scope": {"by": "all"}, "dry_run": True})
         taken = (dry or {}).get("preview", {}).get("taken", 0) if isinstance(dry, dict) else 0
         check(st == 200 and taken >= len(want), f"a backfill over the whole archive takes in the videos ({st}: {taken})")
-        if (home / "models/ocrs").is_dir():
+        if (home / "models/ocr").is_dir():
             def found(q):
                 st, v = app.api("GET", f"/api/resources/search?q={q}")
                 return [h for h in (v.get("hits", v.get("results", [])) if st == 200 else []) if h.get("text_kind") == "ocr"]
@@ -111,7 +111,7 @@ def main():
                 hits = until(f"'{q}' on screen", lambda: found(q), lambda h: len(h) >= 1, 180)
                 check(len(hits) >= 1, f"the text on screen is searchable: '{q}' ({len(hits)})")
         else:
-            print("skip OCR: FUSION_TEST_OCRS_DIR or the font isn't here")
+            print("skip OCR: FUSION_TEST_OCR_DIR or the font isn't here")
     finally:
         app.stop()
     print(f"\n{len(base.PASSED)} passed, {len(base.FAILS)} failed")

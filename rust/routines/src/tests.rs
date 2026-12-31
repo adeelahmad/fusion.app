@@ -8,7 +8,7 @@ use crate::blocks;
 use crate::heard::{Heard, Key, steps};
 use crate::lesson::{From, Lesson, left};
 use crate::practice;
-use crate::routine::{Line, Routine, blanks_in, fill};
+use crate::routine::{Line, Routine, blanks_in, fill, turned};
 
 const MAIL: &str = "com.apple.mail";
 const FUSION: &str = "local.pytts.desktop";
@@ -236,7 +236,11 @@ fn routine() -> Routine {
         steps: all
             .into_iter()
             .enumerate()
-            .map(|(n, step)| Line { n: n + 1, step })
+            .map(|(n, step)| Line {
+                n: n + 1,
+                step,
+                turned: None,
+            })
             .collect(),
         ..Routine::default()
     }
@@ -344,6 +348,7 @@ fn a_lesson_asks_and_marks() {
         task: r.goal.clone(),
         did: Vec::new(),
         changed: Vec::new(),
+        effects: Vec::new(),
         screen: screen.clone(),
         step,
         left: String::new(),
@@ -436,6 +441,11 @@ fn recorded(desk: &Shared, does: Vec<Step>) -> (Listener, Vec<Line>) {
         .enumerate()
         .map(|(n, s)| Line {
             n: n + 1,
+            turned: l
+                .screens
+                .range(..=s.from)
+                .next_back()
+                .and_then(|x| turned(&s.step, x.1)),
             step: s.step,
         })
         .collect();
@@ -553,7 +563,11 @@ fn a_thing_that_is_called_otherwise_is_shown_once() {
     let mut lines: Vec<Line> = email()
         .into_iter()
         .enumerate()
-        .map(|(n, step)| Line { n: n + 1, step })
+        .map(|(n, step)| Line {
+            n: n + 1,
+            step,
+            turned: None,
+        })
         .collect();
     if let Step::Press { on, .. } = &mut lines[1].step {
         on.name = "Compose".into(); // (what it was called before an update)
@@ -654,4 +668,90 @@ fn practice_is_right() {
     let tasks: Vec<&str> = learn.iter().map(|l| l.task.as_str()).collect();
     assert!(held.iter().all(|l| !tasks.contains(&l.task.as_str())));
     assert_eq!(learn, practice::to_learn(1, 700), "the same each time");
+}
+
+#[test]
+fn a_switch_is_left_as_it_was_shown() {
+    let d = desk();
+    let settings = |role, name| on("SystemSettings", role, name);
+    let app = d.0.lock().unwrap().is_on("Night Shift");
+    assert!(!app);
+    let (_, lines) = recorded(
+        &d,
+        vec![
+            Step::Open {
+                app: "System Settings".into(),
+            },
+            Step::press(settings(Role::Row, "Displays")),
+            Step::press(settings(Role::Switch, "Night Shift")),
+        ],
+    );
+    assert_eq!(lines.last().and_then(|l| l.turned), Some(true), "{lines:?}");
+    // (it's on now: doing the task again leaves it on, and turns it on when it's off)
+    for _ in 0..2 {
+        let (_, now, _) = done_again(&d, &lines, vec![]);
+        assert_eq!(now.state, State::Done);
+        assert!(d.0.lock().unwrap().is_on("Night Shift"));
+    }
+    let last = lines.last().map(|l| l.step.clone()).unwrap();
+    d.clone().act(&last).unwrap();
+    assert!(!d.0.lock().unwrap().is_on("Night Shift"));
+    let (_, now, _) = done_again(&d, &lines, vec![]);
+    assert_eq!(now.state, State::Done);
+    assert!(d.0.lock().unwrap().is_on("Night Shift"));
+}
+
+/// An app that takes no notice of what's pressed or typed.
+struct Deaf(Shared);
+impl Desk for Deaf {
+    fn look(&mut self) -> Result<Screen, String> {
+        self.0.look()
+    }
+    fn act(&mut self, step: &Step) -> Result<(), String> {
+        match step {
+            Step::Open { .. } => self.0.act(step),
+            _ => Ok(()),
+        }
+    }
+    fn type_secret(&mut self, _: &Target, _: &str) -> Result<(), String> {
+        Ok(())
+    }
+    fn place(&mut self, on: &Target) -> fusion_pilot::desk::Place {
+        self.0.place(on)
+    }
+    fn apps(&mut self) -> Vec<String> {
+        self.0.apps()
+    }
+}
+
+#[test]
+fn a_press_that_did_nothing_isnt_called_done() {
+    let lines: Vec<Line> = [
+        Step::Open { app: "Mail".into() },
+        Step::press(on("Mail", Role::Button, "New Message")),
+    ]
+    .into_iter()
+    .enumerate()
+    .map(|(n, step)| Line {
+        n: n + 1,
+        step,
+        turned: None,
+    })
+    .collect();
+    let task = play::Task {
+        goal: "Start an email",
+        lines: &lines,
+        routine: "",
+        now: 0,
+        own: &[FUSION],
+        patience: 1,
+    };
+    let p = Playing::new(lines.len());
+    let went = play::play(&task, &mut Deaf(desk()), &p, &mut Says(Vec::new()));
+    assert!(
+        matches!(p.now().state, State::Unsure { .. }),
+        "{:?}",
+        p.now()
+    );
+    assert!(!went.whole && went.lessons.is_empty());
 }

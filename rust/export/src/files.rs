@@ -235,6 +235,11 @@ fn tamed(p: &Path) -> PathBuf {
         .collect()
 }
 
+/// How many files the vault holds that can't be exported: it has a passphrase of its own, and is locked.
+pub fn in_shut_vault(h: &Here, st: &Store) -> Go<usize> {
+    Ok(vault::list(h, st)?["hidden"].as_array().map_or(0, Vec::len))
+}
+
 pub fn plan(c: &mut Ctx) -> Go<()> {
     let home = c.home.clone();
     let real = fusion_config::homeplace::real(&home).unwrap_or_else(|_| home.clone());
@@ -270,7 +275,26 @@ pub fn plan(c: &mut Ctx) -> Go<()> {
         }
     }
     let on = PARTS.iter().any(|p| p.id == "files" && c.want.has(p));
+    // (Fusion knows nothing of what's in a locked vault, so it's said here or nowhere)
+    let shut = if on {
+        in_shut_vault(&c.here, &c.st)?
+    } else {
+        0
+    };
+    if shut > 0 {
+        c.out.miss(
+            format!("Your private vault ({shut} in it)"),
+            "The vault was locked. Open it in Settings › Backups, then export again.",
+        );
+    }
     for f in found(&c.here, &c.st)? {
+        if shut > 0
+            && [&home, &real]
+                .iter()
+                .any(|h| f.path.starts_with(vault::root(h)))
+        {
+            continue;
+        }
         let refs = [
             f.media.map(|m| format!("m{m}")),
             f.resource.map(|r| format!("x{r}")),

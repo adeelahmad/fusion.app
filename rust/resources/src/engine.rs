@@ -213,6 +213,32 @@ fn producer_of(c: &Commit) -> String {
     format!("{}@{}", c.step, c.version)
 }
 
+/// The steps whose newer version takes the place of what an older one found. Not every step: a person may have named a
+/// face or corrected a text that an older version of another one found.
+const LOOKS_AGAIN: [&str; 3] = ["image.detect", "image.ocr", "see.happening"];
+
+/// What earlier versions of a step found in a resource goes when a newer one has looked again: kept beside it, the
+/// same thing would be there twice, and what the newer one no longer sees would stay. Files they made stay, and so does
+/// what other steps' results hang off.
+fn drop_older(db: &mut Db, rid: i64, step: &str, version: u32) -> Result<()> {
+    if !LOOKS_AGAIN.contains(&step) {
+        return Ok(());
+    }
+    for v in 1..version {
+        let producer = s(format!("{step}@{v}"));
+        db.execute(
+            "DELETE FROM derivatives WHERE resource_id = ? AND producer = ? AND file IS NULL AND NOT EXISTS \
+             (SELECT 1 FROM derivatives c WHERE c.parent_id = derivatives.id)",
+            &[int(rid), producer.clone()],
+        )?;
+        db.execute(
+            "DELETE FROM resource_facts WHERE resource_id = ? AND producer = ?",
+            &[int(rid), producer],
+        )?;
+    }
+    Ok(())
+}
+
 fn exists(db: &Db, rid: i64) -> Result<bool> {
     Ok(db
         .first("SELECT 1 FROM resources WHERE id = ?", &[int(rid)])?
@@ -514,6 +540,9 @@ impl CatalogueOutputs {
         let producer = producer_of(c);
         let folder = self.folder_of(c);
         let now = fusion_catalogue::clock::time();
+        if !none && c.shard.is_empty() {
+            drop_older(db, rid, &c.step, c.version)?;
+        }
         // derivatives, then their parents (by their keys in these outputs)
         let mut made: Vec<(String, String, i64)> = Vec::new();
         for (i, d) in outputs.derivatives.iter().enumerate().filter(|_| !none) {

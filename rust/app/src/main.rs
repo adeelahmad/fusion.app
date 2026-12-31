@@ -298,6 +298,19 @@ fn run() -> ExitCode {
     layout_models_dir();
     // local embeddings (rag.py's fastembed) in this process, for the models fusion-ml runs
     fusion_reads::rag::set_local_embed(fusion_ml::textembed::fastembed);
+    // which of the words the graph picks out are names, and of what
+    fusion_reads::graph_names::set_model(|texts, tag| {
+        use fusion_reads::graph_names::Missing;
+        let read = || fusion_ml::names::read(texts, tag).map_err(|e| Missing::Away(e.0));
+        if fusion_ml::fetch::is_not_waiting() {
+            return read(); // (a step waits its own way)
+        }
+        // no recording waits minutes for a download that may never come
+        match fusion_ml::fetch::not_waiting(read) {
+            (Err(_), Some(_)) => Err(Missing::Coming),
+            (r, _) => r,
+        }
+    });
     // Fusion's own chat model (the `fusion` AI provider, and what AI uses with nothing set up): its loopback server
     fusion_reads::llm::set_builtin(local_ai::server);
     // the catalogue extensions this binary has (ADR-025), so a salvage keeps their tables; nothing is opened here
@@ -1296,6 +1309,7 @@ fn start_services(alone: bool) {
     fusion_reads::api::add_handler(synced::route);
     // your own AI models, taught from your files on this computer (`/api/mine…`, ADR-146)
     mine::start(fusion_reads::api::home(&api));
+    search::start();
     ask_model::start(fusion_reads::api::home(&api)); // Ask's own model, taught its calls (ADR-183)
     fusion_reads::api::add_handler(mine::route);
     // a photo library out of iCloud Photos (`/api/photos…`, ADR-151)
@@ -1513,7 +1527,9 @@ fn ask_routes(env: &Env, host: &str) -> axum::Router<original::Original> {
             sent::read_links_with(ask.clone());
             everything::set_up(ask.clone(), env);
             // every app action as the assistant's tools, under its permission mode (ADR-126)
-            ask.set_assist(assistant::shared(std::path::Path::new(&home)));
+            let at = std::path::Path::new(&home);
+            fusion_steps::approve::started_again(at, &["assistant", "routines", "Using apps"]);
+            ask.set_assist(assistant::shared(at));
             let state = ask::AskState {
                 ask,
                 guard: guard::Guard::new(host, std::path::Path::new(&home)),

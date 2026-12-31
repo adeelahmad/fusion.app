@@ -85,7 +85,7 @@ text box, in a dialog, in an email you're reading. In a PDF shown by the browser
 - **Words to use**: your dictionary (type a shortcut such as `;addr`) and what you copied. Enter copies them.
 - **Things to do**: "record", "add files", "watch a folder", "new workflow", "run" and a workflow's name, "pause",
   "dark". What asks before it starts still asks.
-- **Quick answers**: a sum (`18% of 240`), a measure (`5 km in miles`) or a date (`today + 90 days`, `days until 1 jan`).
+- **Quick answers**: a sum (`18% of 240`), a measure (`5 km in miles`) or a date (`today + 90 days`, `days until 1 jan`), or the time elsewhere (`time in Tokyo`).
 
 A letter wrong is forgiven. What you opened lately is there before you type, and comes first among equals.
 

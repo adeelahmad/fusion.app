@@ -418,8 +418,8 @@ select.fu-input { padding-right: 8px; }
 .fu-defrow:last-child { border-bottom: 0; }
 .fu-defform { display: flex; flex-direction: column; gap: 12px; padding: 16px; border-top: 1px solid var(--fu-line); max-width: 640px; }
 .fu-defform label { display: flex; flex-direction: column; gap: 6px; font-weight: 600; }
-.fu-linked { display: flex; flex-direction: column; gap: 12px; padding: 14px; border-radius: 12px; border: 1px solid var(--fu-line); background: var(--fu-surface); margin: 4px 0 8px; }
-.fu-linked .fu-defform label { font-size: 0.9375rem; }
+.fu-linkform { display: flex; flex-direction: column; gap: 12px; padding: 14px; border-radius: 12px; border: 1px solid var(--fu-line); background: var(--fu-surface); margin: 4px 0 8px; }
+.fu-linkform .fu-defform label { font-size: 0.9375rem; }
 
 /* BlockSuite inside Fusion: the same font, and room to breathe */
 .fusion-notes { --affine-font-family: var(--fu-font); }

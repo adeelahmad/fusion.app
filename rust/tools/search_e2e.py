@@ -235,6 +235,9 @@ def main():
         check(st == 400 and "tab" in v["error"], f"a tab that isn't there is said: {v}")
         st, v = get(app, "/api/search/all", q="how much is the rent?", quiet=1)
         check(names(v) == ["lease.txt"] and v.get("any") is True, f"a question with no file that has every word finds files with some: {names(v)}")
+        # the file with every word may only be near the answer: those with some of them are there too
+        st, v = get(app, "/api/search/all", q="how much is the lease rent each month?", quiet=1)
+        check(names(v)[:1] == ["lease.txt"], f"the file that says most of it is first: {names(v)}")
         # said in plain words: read as operators, and never at the cost of finding nothing
         st, v = get(app, "/api/search/all", q="documents about rent", quiet=1)
         check(names(v) == ["lease.txt"] and v.get("read") == "rent type:document" and v["q"] == "documents about rent", f"documents about rent: {v.get('read')} {names(v)}")

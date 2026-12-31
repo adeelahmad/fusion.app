@@ -94,6 +94,26 @@ pub fn set_own_notes(f: OwnNotes) {
     let _ = OWN_NOTES.set(f);
 }
 
+/// The best files for a question and what each says, at most so many characters in all, as a search's answer is written
+/// from (the app's finder): `ref`, `title`, `text`, `t0`, `page`...
+type Finder = fn(&str, usize) -> Result<Vec<Value>, String>;
+static FINDER: OnceLock<Finder> = OnceLock::new();
+
+pub fn set_finder(f: Finder) {
+    let _ = FINDER.set(f);
+}
+
+pub(crate) fn can_find() -> bool {
+    FINDER.get().is_some()
+}
+
+/// Finds them off the async threads. None: nothing here can (a node's agent, a test).
+pub(crate) async fn find(question: &str, chars: usize) -> Option<Result<Vec<Value>, String>> {
+    let (f, q) = (*FINDER.get()?, question.to_string());
+    let found = tokio::task::spawn_blocking(move || f(&q, chars)).await;
+    Some(found.unwrap_or_else(|_| Err("the search stopped part way".into())))
+}
+
 pub(crate) fn own_notes(model: &str, question: &str) -> Vec<(String, String, String)> {
     OWN_NOTES
         .get()
@@ -1543,7 +1563,10 @@ impl Ask {
                         scope.as_ref().and_then(|x| x.media_id),
                         scope.as_ref().and_then(|x| x.collection_id),
                     )
-                    .unwrap_or(0);
+                    // (asked anyway, the question and its answer would be gone afterwards)
+                    .map_err(|e| {
+                        format!("Fusion couldn’t keep this chat, so it didn’t ask yet: {e}. Ask again in a minute.")
+                    })?;
                 self.db.forget_versions(chat_id)?;
                 // (another app's conversation, whose first questions weren't asked here: what it says was said)
                 if let Some(e) = body["earlier"].as_array() {
@@ -1571,7 +1594,10 @@ impl Ask {
                                   "attachments": shown_files,
                                   "sources": {"recordings": o.recordings, "web": o.web, "folders": o.folders, "dirs": o.dirs,
                                               "conversations": o.conversations, "search": o.search}});
-                let _ = cat.put_message(chat_id, None, "user", &o.question, &meta);
+                cat.put_message(chat_id, None, "user", &o.question, &meta)
+                    .map_err(|e| {
+                        format!("Fusion couldn’t keep your question, so it didn’t ask yet: {e}. Ask again in a minute.")
+                    })?;
                 if let Some(about) = about {
                     cat.about_kept(chat_id, about)?;
                 }
@@ -1814,6 +1840,14 @@ impl Ask {
                 }
             }
         }
+        // and every other file it cites
+        if let Some(cat) = &catalogue {
+            for id in research::cited_things(&st.answer) {
+                if let Some(name) = cat.thing_name(id) {
+                    st.cited.thing(id, &name);
+                }
+            }
+        }
         let used = |tag: char, n: u32| {
             st.answer.contains(&format!("[{tag}{n}]"))
                 || st.answer.contains(&format!("{tag}{n},"))
@@ -1825,6 +1859,12 @@ impl Ask {
             .iter()
             .map(|(i, n)| json!({"kind": "recording", "id": i, "name": n}))
             .collect();
+        sources.extend(
+            st.cited
+                .things
+                .iter()
+                .map(|(i, n)| json!({"kind": "document", "id": i, "name": n})),
+        );
         sources.extend(st.cited.web.iter().filter(|w| w.read || used('W', w.n)).map(|w| json!({"kind": "web", "n": w.n, "url": w.url, "title": w.title, "read": w.read})));
         sources.extend(st.cited.files.iter().filter(|f| f.read || used('F', f.n)).map(|f| json!({"kind": "file", "n": f.n, "path": f.path, "lines": f.lines, "read": f.read})));
         sources.extend(st.cited.chats.iter().filter(|c| c.read || used('C', c.n)).map(|c| json!({"kind": "conversation", "n": c.n, "id": c.id, "title": c.title, "about": c.about, "media_id": c.media_id, "collection_id": c.collection_id, "read": c.read})));
@@ -1919,8 +1959,23 @@ impl Ask {
             let meta = json!({"run_id": id, "status": kind, "sources": result["sources"], "steps": steps, "tool_calls": st.calls,
                               "deep": o.deep(), "model": st.model, "report_id": report_id, "plan": st.plan, "error": error,
                               "collection": collection});
-            if let Ok(mid) = cat.put_message(chat, row.message_id, "assistant", &content, &meta) {
-                row.message_id = Some(mid);
+            // (something else may be writing for long: an answer that took a minute isn't dropped for that)
+            for again in 0..6 {
+                match cat.put_message(chat, row.message_id, "assistant", &content, &meta) {
+                    Ok(mid) => {
+                        row.message_id = Some(mid);
+                        break;
+                    }
+                    Err(e) => fusion_reads::logs::warning(&format!(
+                        "Ask: the answer couldn't be kept in its chat ({e}){}",
+                        if again < 5 {
+                            "; Fusion tries again"
+                        } else {
+                            ""
+                        }
+                    )),
+                }
+                tokio::time::sleep(std::time::Duration::from_secs(1)).await;
             }
         }
         row.status = status.into();

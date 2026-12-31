@@ -18,7 +18,7 @@ import {ASK, type Asking, MAKE, type Making} from './asks';
 import {AskWords} from './AskWords';
 import {Contents, useHeadings} from './Contents';
 import type {Mounted, PageState} from './editor';
-import {failed, type Note} from './model';
+import {failed, nameNext, type Note} from './model';
 import {NewCollectionDialog} from '../pages/CollectionsPage';
 
 interface Page extends PageState {
@@ -100,6 +100,7 @@ export function NotesPage({target, title, height = 620, compact = false, note = 
         let n = await post<Note>('/api/my-notes', note ? {parent: target} : {});
         ask.put(n.href, '');
         await mounted.current?.flush();
+        nameNext(n.ref);
         navigate(n.href);
       } catch (err) {
         failed(err);

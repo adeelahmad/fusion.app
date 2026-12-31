@@ -13,6 +13,8 @@ shows its pages first: see [Highlight and comment on a PDF](#highlight-and-comme
   it, **Analysis** (what Fusion's nodes found) and **Details**.
 
 The names a document says go into the graph by themselves, so a person mentioned only in a letter still has a page.
+In a very long file, names and search by meaning cover the first four million characters (about 1,500 pages). Search by words
+finds all of it.
 
 ## Highlight and comment on a PDF
 

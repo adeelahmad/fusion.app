@@ -53,7 +53,7 @@ function Board({q, move}: Play) {
   return (
     <>
       <h2>{q.ask === 'person' ? `Are these all ${what}?` : `${q.question.replace(/\?$/, '')}, every time?`}</h2>
-      <p className="gm-sub">{sounds ? 'Tap to hear one. Tap again to take it out.' : 'Tap any that aren’t.'}</p>
+      <p className="gm-sub">{sounds ? 'Tap to hear one. Tap again to take it out.' : 'Tap any that don’t belong.'}</p>
       <div className={`gm-grid gm-of${all.length <= 4 ? 2 : 3}`}>
         {all.map((c, i) => <Cell key={c.find} clip={c} i={i} out={out.includes(c.find)} label={String(i + 1)} onPick={() => toggle(c.find)} />)}
       </div>

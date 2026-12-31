@@ -1,6 +1,7 @@
 // An event's whole form, and the question a change of one that repeats asks: this one, or the others too.
 // (Each form's state is outside its Dialog: a Dialog draws its children once for each of its parts.)
 import {useState} from 'react';
+import {patch} from '../api';
 import {Button} from '@react-spectrum/s2/Button';
 import {ButtonGroup} from '@react-spectrum/s2/ButtonGroup';
 import {Content, Dialog, DialogContainer, Heading} from '@react-spectrum/s2/Dialog';
@@ -78,6 +79,7 @@ export function EventForm({was, of, calendars, first, day, close, onDone}: {
   let [ends, setEnds] = useState<'never' | 'on' | 'after'>(was.count ? 'after' : was.until ? 'on' : 'never');
   let [until, setUntil] = useState(was.until || plus(start, 90));
   let [count, setCount] = useState(was.count || 10);
+  let [too, setToo] = useState(false);
   let [remind, setRemind] = useState<number[]>(was.remind || (start.length === 10 ? [] : [10]));
   let [calendar, setCalendar] = useState(was.calendar || first);
   let [free, setFree] = useState(!!was.free);
@@ -119,12 +121,18 @@ export function EventForm({was, of, calendars, first, day, close, onDone}: {
     return Object.fromEntries(Object.entries(b).filter(([k, v]) => JSON.stringify(v) !== JSON.stringify(before[k] ?? '')));
   };
 
+  let loud = async () => {
+    if (too && quiet) {
+      await patch(`/api/calendar/calendars/${quiet.id}`, {remind: true});
+    }
+  };
   let save = async (scope?: Scope, told = false) => {
     if (!ready || busy) {
       return;
     }
     let b = of ? changes() : body();
     if (of && !Object.keys(b).length) {
+      loud().catch(oops);
       close();
       return;
     }
@@ -153,6 +161,7 @@ export function EventForm({was, of, calendars, first, day, close, onDone}: {
     }
     setBusy(true);
     try {
+      await loud();
       let at = String(body().start);
       await (of ? change(of, 'until' in b || 'count' in b ? {...b, until: body().until, count: body().count} : b, scope, () => onDone(at)) : create(b, () => onDone(at)));
       close();
@@ -161,6 +170,8 @@ export function EventForm({was, of, calendars, first, day, close, onDone}: {
       setBusy(false);
     }
   };
+  // (a calendar the phone has as well: Fusion says nothing of it until it's asked to)
+  let quiet = calendars.find(c => c.id === calendar && !c.remind);
   let choices = (allDay ? DAY_REMINDS : REMINDS);
   return (
     <>
@@ -212,6 +223,7 @@ export function EventForm({was, of, calendars, first, day, close, onDone}: {
                 {choices.filter(m => !remind.includes(m)).map(m => <option key={m} value={m}>{remindOf(m, allDay)}</option>)}
               </select>}
             </fieldset>
+            {remind.length > 0 && quiet && <label className="fu-calcheck"><input type="checkbox" checked={too} onChange={e => setToo(e.target.checked)} />{`Fusion reminds me of what’s in ${quiet.name} too, not only my phone`}</label>}
             <div className="fu-paperpair">
               <label>Calendar<select value={calendar} onChange={e => setCalendar(e.target.value)}>{calendars.filter(c => c.writes).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
               <label>Meanwhile you’re<select value={free ? 'free' : 'busy'} onChange={e => setFree(e.target.value === 'free')}><option value="busy">Busy</option><option value="free">Free</option></select></label>

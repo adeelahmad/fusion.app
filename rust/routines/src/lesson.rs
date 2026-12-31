@@ -4,7 +4,7 @@
 //! A lesson keeps the screen as it was, so it can be asked again in newer words after an update. What a password
 //! field held was never read, so it isn't in one.
 
-use fusion_pilot::run::{self, Did, MOST_SHOWN};
+use fusion_pilot::run::{self, Did, MOST_SHOWN, Now};
 use fusion_pilot::screen::tidy;
 use fusion_pilot::step::{self, Said};
 use fusion_pilot::{Screen, Step};
@@ -34,6 +34,9 @@ pub struct Lesson {
     /// What the last of them changed on the screen, as fusion-pilot says it.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub changed: Vec<String>,
+    /// What each step before the last one changed ([`follows`]).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub effects: Vec<Vec<String>>,
     pub screen: Screen,
     /// None: it was finished.
     pub step: Option<Step>,
@@ -74,6 +77,20 @@ pub fn left(steps: &[Step]) -> String {
         said.push("the rest".into());
     }
     said.join(", ")
+}
+
+/// What each step changed, in the lessons of one task in the order they were done: a model is shown it for every step.
+pub fn follows(all: &mut [Lesson]) {
+    for i in 1..all.len() {
+        let mut effects = all[i - 1].effects.clone();
+        if !all[i - 1].did.is_empty() {
+            effects.push(all[i - 1].changed.clone());
+        }
+        // (one that was left out would shift the rest)
+        if all[i].did.len() == all[i - 1].did.len() + 1 {
+            all[i].effects = effects;
+        }
+    }
 }
 
 /// A step as the line a model writes for it, about a list that shows `shown`. None: what it's done to isn't in the
@@ -166,17 +183,33 @@ impl Lesson {
 
     fn asked(&self, apps: &[String]) -> (Vec<Value>, Vec<usize>) {
         let shown = self.screen.shown(&self.task, MOST_SHOWN);
+        let last = self.did.len().saturating_sub(1);
         let did: Vec<Did> = self
             .did
             .iter()
-            .map(|s| Did {
+            .enumerate()
+            .map(|(i, s)| Did {
                 step: s.clone(),
                 line: String::new(),
+                changed: if i == last {
+                    Some(self.changed.clone())
+                } else {
+                    self.effects.get(i).cloned()
+                },
             })
             .collect();
+        let now = Now {
+            task: &self.task,
+            whole: "",
+            did: &did,
+            screen: &self.screen,
+            shown: &shown,
+            hints: &run::hints(&self.task, &did, &self.screen, &shown, apps),
+            wrong: "",
+        };
         let messages = vec![
             json!({"role": "system", "content": run::system(apps)}),
-            json!({"role": "user", "content": run::prompt(&self.task, &did, &self.changed, &self.screen, &shown, "")}),
+            json!({"role": "user", "content": now.prompt()}),
         ];
         (messages, shown)
     }

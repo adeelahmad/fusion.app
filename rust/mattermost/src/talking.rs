@@ -445,7 +445,7 @@ impl Talk<'_> {
     async fn allowed(&self, p: &Post, root: &str, key: &str, text: &str) {
         let help = format!(
             "I'm Fusion on {}. Ask me a question and I answer from the library there; another question goes on from the last.\n\n\
-             - `!search words`: recordings with those words\n\
+             - `!search words`: files with those words\n\
              - `!status`: what Fusion is doing now\n\
              - `!new`: start a new conversation\n\
              - `help`: this message\n\n\

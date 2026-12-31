@@ -37,6 +37,12 @@ use crate::work::{Models, Voiceprints, number, text};
 pub const EXIT_INTERRUPTED: i32 = 130;
 /// Silero must keep at least this share of inaVAMOS's speech, else VAD is skipped.
 pub const VAD_AGREEMENT_MIN: f64 = 0.5;
+/// Where Silero hears less than this many seconds of speech in a file, a line has to be sure to be kept: a voice is
+/// heard by Silero even where the noise is six times as strong, and what Whisper makes up over waves or a machine is less
+/// sure, or the same line again and again.
+pub const HARDLY_ANY_SPEECH_S: f64 = 1.0;
+/// How sure Whisper has to be of a line, on average over its words, in such a file.
+pub const SURE_OVER_NOISE: f32 = 0.75;
 /// Files the catalogue is asked about at once (scan).
 pub const SCAN_BATCH: usize = 500;
 /// Files probed for their length (scan); the rest are estimated from their size...

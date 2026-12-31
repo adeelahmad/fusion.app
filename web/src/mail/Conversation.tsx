@@ -6,6 +6,7 @@ import {Dialog, Heading, Content, ButtonGroup, Button} from '@react-spectrum/s2'
 import {ToastQueue} from '@react-spectrum/s2/Toast';
 import {post, put, useApi} from '../api';
 import {dateTime, plural} from '../format';
+import {useEvents} from '../events';
 import {navigate} from '../router';
 import {ErrorNote, Loading} from '../components/Page';
 import {AssignPeople} from '../resources/AssignPeople';
@@ -160,6 +161,7 @@ export function Conversation({id, view, folders, me, onBack, onStep, onDone, onB
   let read = useRef<number | null>(null);
   let [filing, setFiling] = useState<Filing | null>(null);
   let head = useRef<HTMLHeadingElement>(null);
+  let box = useRef<HTMLDivElement>(null);
   let first = useRef<Set<number> | null>(null);
   let t = res.data;
   let messages = t?.messages.filter(m => !m.gone && (view === 'trash' || view === 'spam' || m.id === id || !m.places.some(p => p.role === 'trash' || p.role === 'junk'))) || [];
@@ -167,6 +169,26 @@ export function Conversation({id, view, folders, me, onBack, onStep, onDone, onB
     // (what was new when it was opened stays open once it's marked as read)
     first.current = new Set(messages.filter((m, i) => m.unread || m.id === id && i === messages.length - 1 || i === messages.length - 1).map(m => m.id));
   }
+  // (one that comes while it's open shows, unfolded, and so does what the person just sent)
+  let here = useRef<Set<number> | null>(null);
+  if (t) {
+    let ids = messages.map(m => m.id);
+    let fresh = here.current ? ids.filter(i => !here.current!.has(i)) : [];
+    fresh.forEach(i => first.current?.add(i));
+    here.current = new Set(ids);
+  }
+  useEvents(ev => {
+    if (ev.type === 'mail.changed' || ev.type === 'mail.taken' || ev.type === 'open') {
+      if (!later.current) {
+        later.current = setTimeout(() => {
+          later.current = null;
+          res.reload();
+        }, 600);
+      }
+    }
+  });
+  let later = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => clearTimeout(later.current || undefined), []);
   let changed = () => {
     res.reload();
     onChange();
@@ -177,6 +199,14 @@ export function Conversation({id, view, folders, me, onBack, onStep, onDone, onB
       head.current?.focus({preventScroll: true});
       if (messages.some(m => m.unread)) {
         act('read', [id]).then(onChange, () => {});
+      }
+      // (a long one opens at the first that's new, or the last)
+      if (messages.length > 1) {
+        let at = messages.findIndex(m => m.unread);
+        let goal = box.current?.querySelectorAll<HTMLElement>('article.fu-mailmsg')[at < 0 ? messages.length - 1 : at];
+        if (goal && goal.getBoundingClientRect().bottom > window.innerHeight) {
+          goal.scrollIntoView({block: 'start'});
+        }
       }
     }
   }, [t]);  // eslint-disable-line react-hooks/exhaustive-deps
@@ -267,7 +297,7 @@ export function Conversation({id, view, folders, me, onBack, onStep, onDone, onB
           <Tap icon="next" label="Older" hint="j" disabled={!older} onPress={() => onStep(1)} />
         </span>
       </div>
-      <div className="fu-mailread">
+      <div className="fu-mailread" ref={box}>
         <ErrorNote error={res.error} onRetry={res.reload} />
         {!t ? !res.error && <Loading label="Opening it" /> : (
           <>

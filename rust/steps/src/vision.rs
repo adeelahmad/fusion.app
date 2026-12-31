@@ -1,9 +1,9 @@
 //! Pictures (plan §11, units P10 and P11; ADR-046): `image.ocr` reads the text on a video's keyframes or on a picture
-//! with fusion-vision (ocrs, pure Rust; its two models downloaded on first use, pinned by checksum). Each picture's
+//! with fusion-vision (pure Rust; its models downloaded on first use, pinned by checksum). Each picture's
 //! lines are kept as an `ocr` derivative in ADR-044's results shape (`{"items": [{"text", "label", "box"}]}`, a box
 //! as fractions of the picture) whose parent is the keyframe it was read from, and as `ocr` text at the frame's time,
 //! so what was on screen is searchable beside what was said. The `engine` param picks Florence-2 instead (ADR-071),
-//! which also reads handwriting and text in photos.
+//! which also reads handwriting.
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -45,7 +45,7 @@ pub struct Picture {
 impl ReadText {
     fn new() -> ReadText {
         ReadText {
-            spec: StepSpec::new("image.ocr", 1, Class::Cpu)
+            spec: StepSpec::new("image.ocr", 2, Class::Cpu)
                 .title("Read text (OCR)")
                 .doc(
                     "The text on a video's keyframes (slides, documents and apps on a screen recording or a meeting) \
@@ -71,12 +71,14 @@ impl ReadText {
                                       "description": "Lines with fewer letters or digits than this are dropped (stray marks)."},
                         "engine": {"type": "string", "enum": ["ocrs", "florence-2", "apple"], "default": "ocrs",
                                    "title": "Reader",
-                                   "description": "ocrs (small and quick, printed text), Florence-2 (275 MB, slower; \
-                                                   also reads handwriting and text in photos), or Apple's (on a Mac: \
+                                   "x-names": {"ocrs": "Fusion's own", "florence-2": "Florence-2", "apple": "Apple's"},
+                                   "description": "Fusion's own (31 MB, printed text, on photos \
+                                                   too), Florence-2 (275 MB, slower; also reads \
+                                                   handwriting), or Apple's (on a Mac: \
                                                    nothing to download, quick, handwriting too; another computer reads \
-                                                   with ocrs)"},
+                                                   with Fusion's own)"},
                         "scripts": {"type": "string", "default": "auto", "title": "Scripts",
-                                    "description": "Besides Latin letters, the scripts lines are also read in (ocrs only): \
+                                    "description": "Besides Latin letters, the scripts lines are also read in (Fusion's own reader only): \
                                                     auto (Arabic script, such as Urdu, the script of the file's \
                                                     language, and Gurmukhi Punjabi where a few lines tried have \
                                                     it), latin (Latin only), all, or names separated by commas: \

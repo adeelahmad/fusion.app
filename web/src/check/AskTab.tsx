@@ -17,7 +17,7 @@ function OneAsk({ask, n, set, drop}: {ask: Ask; n: number; set: (a: Ask) => void
   let answers = (to: Ask['answers']) => set({...ask, answers: to});
   let word = ask.kind === 'score' ? 'Step' : 'Answer';
   return (
-    <li className="fu-ask">
+    <li className="fu-checkask">
       <div className="fu-askhead">
         <Pills label={`Kind of question ${n + 1}`} value={ask.kind} options={KINDS} onChange={k => set({...newAsk(k as Kind, ask.name, ask.ask), id: ask.id})} />
         {drop && <Act icon="close" onPress={drop}>Remove</Act>}

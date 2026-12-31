@@ -509,10 +509,10 @@ pub fn answer(
 }
 
 /// Whether the request's item still waits in its run (true when there's no runner to ask, and for a request
-/// that no flow item waits on: item 0, such as a pool asking to start a rented machine).
+/// that no flow item waits on: item 0, such as a pool asking to start a rented machine, until its time is up).
 fn item_open(a: &Approval) -> bool {
     if a.item <= 0 {
-        return true;
+        return a.deadline.is_none_or(|t| now() < t);
     }
     let Some(runner) = fusion_flow::runner() else {
         return true;
@@ -526,6 +526,22 @@ fn item_open(a: &Approval) -> bool {
             fusion_flow::ItemState::parse(&i.state).is_some_and(|s| !s.is_terminal())
         }),
         Err(_) => true,
+    }
+}
+
+/// Withdraws what these parts of Fusion asked before it was started again: what waited for the answer is gone, and a
+/// yes would do nothing.
+pub fn started_again(home: &Path, flows: &[&str]) {
+    let Ok(pending) = list(home, Some(State::Pending), usize::MAX) else {
+        return;
+    };
+    for a in pending {
+        if a.item <= 0
+            && flows.contains(&a.flow.as_str())
+            && let Ok(Some(gone)) = withdraw(home, a.id)
+        {
+            settled(&gone);
+        }
     }
 }
 
@@ -674,7 +690,7 @@ impl Approve {
                         "title": {"type": "string", "default": "",
                                   "description": "the question (empty: \"Go on with <flow> for <file>?\"); {file} and {flow} are filled in"},
                         "message": {"type": "string", "default": "",
-                                    "description": "more for the person to read; {file}, {flow} and {value} are filled in"},
+                                    "description": "more for the person to read; {file}, {flow} and {value} are filled in. With {value} and no value, nobody is asked"},
                         "people": {"type": "integer", "title": "People who must approve", "default": 1, "minimum": 1, "maximum": MOST_PEOPLE,
                                    "description": "how many have to approve before it goes on; as many saying no reject it"},
                         "who": {"type": "array", "title": "Who can answer", "items": {"type": "string"}, "default": [],
@@ -726,6 +742,14 @@ fn fill(template: &str, file: &str, flow: &str, value: &Value) -> String {
         .replace("{value}", &value_text(value))
 }
 
+/// The question is about a value, and there is none (an agent that found nothing to do): nobody is asked.
+fn nothing_to_ask(params: &Value, value: &Value) -> bool {
+    value.is_null()
+        && params["message"]
+            .as_str()
+            .is_some_and(|m| m.contains("{value}"))
+}
+
 /// The value kept with a request: cut when it's long.
 fn context_of(v: &Value) -> Value {
     let text = v.to_string();
@@ -764,6 +788,9 @@ impl Step for Approve {
             .with_kind("host"));
         };
         let value = inputs.get("value").cloned().unwrap_or(Value::Null);
+        if nothing_to_ask(ctx.params, &value) {
+            return Ok(StepOutputs::default());
+        }
         let kept = ctx
             .checkpoint
             .load()
@@ -1144,6 +1171,41 @@ mod tests {
         );
         let done = answer(&h, a.id, true, "you", "app", None).unwrap();
         assert_eq!(done.state, State::Approved);
+        let _ = std::fs::remove_dir_all(&h);
+    }
+
+    #[test]
+    fn a_question_about_nothing_isnt_asked() {
+        let p = json!({"title": "Bills", "message": "{value}"});
+        assert!(nothing_to_ask(&p, &Value::Null));
+        assert!(!nothing_to_ask(&p, &json!("Add a to-do")));
+        assert!(!nothing_to_ask(
+            &json!({"message": "Print it?"}),
+            &Value::Null
+        ));
+    }
+
+    #[test]
+    fn a_yes_that_nothing_waits_for_isnt_taken() {
+        let h = home("gone");
+        let make = |flow: &str, run: &str, left: f64| {
+            let ask = Ask {
+                flow: flow.into(),
+                run: run.into(),
+                ..ask(0, Some(left))
+            };
+            request(None, &h, ask).unwrap().id
+        };
+        let (late, before, pool) = (
+            make("assistant", "q1", 0.001),
+            make("assistant", "q2", 600.0),
+            make("pool", "q3", 600.0),
+        );
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        assert!(answer(&h, late, true, "you", "app", None).is_err());
+        started_again(&h, &["assistant"]);
+        assert!(answer(&h, before, true, "you", "app", None).is_err());
+        assert!(answer(&h, pool, true, "you", "app", None).is_ok());
         let _ = std::fs::remove_dir_all(&h);
     }
 

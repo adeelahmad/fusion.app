@@ -6,7 +6,7 @@ the model got two pictures and the text read on them; each pair's actions are ke
 "cmd+s" is found by search, at that frame's time.
 
 Run after `cargo build --release` in rust/app, with the OCR models and a whisper file (see video_import_e2e.py):
-    TMPDIR=$HOME/scratch/tmp FUSION_TEST_OCRS_DIR=... FUSION_TEST_WHISPER=... python3 -I rust/tools/video_actions_e2e.py
+    TMPDIR=$HOME/scratch/tmp FUSION_TEST_OCR_DIR=... FUSION_TEST_WHISPER=... python3 -I rust/tools/video_actions_e2e.py
 Its work is VIDEO_ACTIONS_E2E_WORK, else PARITY_FIXTURES/video-actions-e2e, removed at the end unless KEEP=1."""
 import http.server
 import json
@@ -63,9 +63,9 @@ class Model(http.server.BaseHTTPRequestHandler):
 def main():
     if not base.RUST.is_file():
         raise SystemExit(f"build the app first: {base.RUST}")
-    whisper, ocrs = os.environ.get("FUSION_TEST_WHISPER"), os.environ.get("FUSION_TEST_OCRS_DIR")
+    whisper, ocrs = os.environ.get("FUSION_TEST_WHISPER"), os.environ.get("FUSION_TEST_OCR_DIR")
     if not (whisper and ocrs and base.FONT.is_file()):
-        raise SystemExit("needs FUSION_TEST_WHISPER, FUSION_TEST_OCRS_DIR and the Carlito font")
+        raise SystemExit("needs FUSION_TEST_WHISPER, FUSION_TEST_OCR_DIR and the Carlito font")
     if base.WORK.exists():
         shutil.rmtree(base.WORK)
     base.WORK.mkdir(parents=True)

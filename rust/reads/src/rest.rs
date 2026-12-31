@@ -59,6 +59,8 @@ struct State {
     how: Option<(How, Instant)>,
     ease: Ease,
     asked: Option<Instant>,
+    /// Answers being written that a person waits for.
+    answers: usize,
     next: u64,
     settle: Option<Instant>,
     /// The work begun: what it is, and whether it's standing still.
@@ -69,6 +71,7 @@ static STATE: Mutex<State> = Mutex::new(State {
     how: None,
     ease: Ease::Full,
     asked: None,
+    answers: 0,
     next: 0,
     settle: None,
     work: BTreeMap::new(),
@@ -141,6 +144,42 @@ pub fn asked() {
     lock().asked = Some(Instant::now());
 }
 
+/// Somebody waits for an answer Fusion's own model is writing, until this is dropped: it needs the whole processor, so
+/// background work stands still between two items meanwhile.
+#[derive(Debug)]
+pub struct Answering(());
+
+pub fn answering() -> Answering {
+    lock().answers += 1;
+    Answering(())
+}
+
+impl Drop for Answering {
+    fn drop(&mut self) {
+        let mut st = lock();
+        st.answers = st.answers.saturating_sub(1);
+        drop(st);
+        CHANGED.notify_all();
+    }
+}
+
+/// Stands still while such an answer is written, `most` at the longest: for work with many small pieces, whoever began
+/// it.
+pub fn after_answers(most: Duration) {
+    let until = Instant::now() + most;
+    let mut st = lock();
+    while st.answers > 0 {
+        let left = until.saturating_duration_since(Instant::now());
+        if left.is_zero() {
+            return;
+        }
+        st = CHANGED
+            .wait_timeout(st, left)
+            .unwrap_or_else(PoisonError::into_inner)
+            .0;
+    }
+}
+
 /// Whether they did within `time`.
 pub fn asked_within(time: Duration) -> bool {
     lock().asked.is_some_and(|t| t.elapsed() < time)
@@ -151,7 +190,7 @@ impl State {
         self.how.is_some()
             || match kind {
                 Kind::Asked => false,
-                Kind::Own => self.ease >= Ease::Still,
+                Kind::Own => self.ease >= Ease::Still || self.answers > 0,
                 Kind::Steady => self.ease == Ease::Stop,
             }
     }
@@ -328,6 +367,21 @@ mod tests {
         assert!(held());
         assert!(state().is_none(), "the person didn't pause it");
         assert!(!wait_own(stop));
+        // so does somebody waiting for an answer, on a computer with nothing else to do
+        set_ease(Ease::Full);
+        let two = (answering(), answering());
+        drop(two.0);
+        assert_eq!(
+            [&own, &asked, &backup].map(Work::held),
+            [true, false, false]
+        );
+        let t = Instant::now();
+        after_answers(Duration::from_millis(50));
+        assert!(t.elapsed() >= Duration::from_millis(50));
+        drop(two.1);
+        after_answers(Duration::from_secs(60));
+        assert!(!own.held());
+        set_ease(Ease::Still);
         // it carries on by itself once the computer is free
         let t = std::thread::spawn(move || own.hold_unless(&|| false));
         std::thread::sleep(Duration::from_millis(100));

@@ -92,7 +92,18 @@ pub(crate) fn title(id: &str) -> &'static str {
 
 /// The picture of a clip, by its call.
 fn shown(clip: &Value) -> Option<String> {
-    clip["image"].as_str().and_then(picture_call)
+    let call = clip["image"].as_str().and_then(picture_call)?;
+    // (what's asked about, close to: in a crowd it has to be clear whose face it is)
+    let at: Vec<String> = list(clip, "box")
+        .iter()
+        .filter_map(Value::as_f64)
+        .map(|n| format!("{:.4}", n.clamp(0.0, 1.0)))
+        .collect();
+    Some(if at.len() == 4 {
+        format!("{call}&near={}", at.join(","))
+    } else {
+        call
+    })
 }
 
 /// Where it was found: a file's name, or what it is.
@@ -812,6 +823,14 @@ mod tests {
         assert_eq!(body(&card.left).1["answer"], "no");
         assert_eq!(body(&card.up).1["answer"], "unsure");
         assert!(card.picture.as_ref().unwrap().starts_with("picture?id=x3"));
+        // a photo of theirs, and which face in it is asked about
+        assert_eq!(
+            shown(
+                &json!({"image": "/api/gallery/small/x177?side=1280", "box": [0.1488, 0.1385, 0.05, 0.0918]})
+            )
+            .as_deref(),
+            Some("photosmall?ref=x177&side=1600&small=1&near=0.1488,0.1385,0.0500,0.0918")
+        );
 
         let p = game("who");
         let Block::Keys(k) = &p.blocks[1] else {

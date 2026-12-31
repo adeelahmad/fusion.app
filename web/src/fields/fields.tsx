@@ -543,7 +543,7 @@ export function LinkEditor({r, from, onChanged, onClose}: {r: RelationRow; from:
   let reads = r.two_way ? `${from} ${r.type} ${r.other_name} (two-way)` : r.outgoing ? `${from} ${r.type} ${r.other_name}`
     : r.seen_as ? `${from} ${r.seen_as} ${r.other_name}` : `${r.other_name} ${r.type} ${from}`;
   return (
-    <div className="fu-linked">
+    <div className="fu-linkform">
       <div className={style({display: 'flex', alignItems: 'center', gap: 8})}>
         <b className={style({flexGrow: 1})}>{reads}</b>
         <button type="button" className="fu-iconbtn" aria-label="Close" title="Close" onClick={onClose}><Icon name="close" /></button>

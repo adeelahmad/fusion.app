@@ -4,7 +4,6 @@ import {Button} from '@react-spectrum/s2/Button';
 import {ButtonGroup} from '@react-spectrum/s2/ButtonGroup';
 import {Content} from '@react-spectrum/s2/Content';
 import {Dialog} from '@react-spectrum/s2/Dialog';
-import {Form} from '@react-spectrum/s2/Form';
 import {Heading} from '@react-spectrum/s2/Heading';
 import {Picker, PickerItem} from '@react-spectrum/s2/Picker';
 import {SegmentedControl, SegmentedControlItem} from '@react-spectrum/s2/SegmentedControl';
@@ -15,6 +14,7 @@ import {Collection, post, useApi} from '../api';
 import {ErrorNote} from '../components/Page';
 import {plural} from '../format';
 import {navigate} from '../router';
+import {EnterForm} from '../ui/EnterForm';
 
 export function AddTo({refs, title, not, onDone}: {refs: () => Promise<string[]>; title: string; /** The collection they're in already. */ not?: number; onDone?: () => void}) {
   let cols = useApi<Collection[]>('/api/collections');
@@ -32,7 +32,7 @@ export function AddTo({refs, title, not, onDone}: {refs: () => Promise<string[]>
           <Heading slot="title">Add to a collection</Heading>
           <Content>
             <p style={{marginTop: 0}}>{title}</p>
-            <Form onSubmit={e => e.preventDefault()}>
+            <EnterForm>
               {rows.length > 0 && (
                 <SegmentedControl aria-label="Which collection" selectedKey={mode} onSelectionChange={k => setMode(k as 'old' | 'new')}>
                   <SegmentedControlItem id="old">A collection you have</SegmentedControlItem>
@@ -44,7 +44,7 @@ export function AddTo({refs, title, not, onDone}: {refs: () => Promise<string[]>
                   {c => <PickerItem id={c.id} textValue={c.name}>{c.name}</PickerItem>}
                 </Picker>
               ) : <TextField label="Name" value={name} onChange={setName} isRequired autoFocus />}
-            </Form>
+            </EnterForm>
             <ErrorNote error={error} />
           </Content>
           <ButtonGroup>

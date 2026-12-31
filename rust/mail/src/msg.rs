@@ -159,7 +159,7 @@ pub fn parse(raw: &[u8]) -> Result<Email, NotEmail> {
             let html = stream(&mut f, "/__substg1.0_10130102")
                 .map(|b| eight_bit(&b))
                 .or_else(|| text(&mut f, "", "1013"))?;
-            Some(mail_parser::decoders::html::html_to_text(&html))
+            Some(crate::html::to_text(&html))
         })
         .unwrap_or_default()
         .replace("\r\n", "\n")

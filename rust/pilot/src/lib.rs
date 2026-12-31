@@ -2,9 +2,11 @@
 //! read as text through Accessibility, a small model on this computer writes one step at a time, and rules in code
 //! ask before anything is sent, bought or deleted. No large model, and no picture of the screen, is needed.
 
+mod care;
 pub mod desk;
 pub mod eyes;
 pub mod guard;
+mod look;
 #[cfg(target_os = "macos")]
 pub mod mac;
 pub mod run;

@@ -124,7 +124,8 @@ struct Gate {
     sent: Arc<AtomicU64>,
     /// Packs on their way, for a remote.
     flight: Arc<Flight>,
-    packs_read: AtomicU64,
+    /// The packs whose contents a check read back.
+    packs_read: Mutex<HashSet<Id>>,
     /// The folder, when it's on a disk here.
     here: Option<PathBuf>,
     /// What Fusion does by itself stands still here while Fusion is paused.
@@ -267,6 +268,14 @@ fn stopped() -> Box<RusticError> {
     RusticError::new(ErrorKind::Backend, "stopped")
 }
 
+impl Gate {
+    fn read_back(&self) -> MutexGuard<'_, HashSet<Id>> {
+        self.packs_read
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
 impl ReadBackend for Gate {
     fn location(&self) -> String {
         self.inner.location()
@@ -278,9 +287,6 @@ impl ReadBackend for Gate {
     fn read_full(&self, tpe: FileType, id: &Id) -> RusticResult<Bytes> {
         self.pass()?;
         self.landed_one(tpe, id)?;
-        if tpe == FileType::Pack {
-            self.packs_read.fetch_add(1, Ordering::Relaxed);
-        }
         self.inner.read_full(tpe, id)
     }
     fn read_partial(
@@ -293,6 +299,10 @@ impl ReadBackend for Gate {
     ) -> RusticResult<Bytes> {
         self.pass()?;
         self.landed_one(tpe, id)?;
+        // (a check reads a pack's contents piece by piece; the folders' packs may come from the cache)
+        if tpe == FileType::Pack && !cacheable {
+            self.read_back().insert(*id);
+        }
         self.inner.read_partial(tpe, id, cacheable, offset, length)
     }
     fn warmup_path(&self, tpe: FileType, id: &Id) -> String {
@@ -501,7 +511,7 @@ impl<'a> Place<'a> {
                 work,
                 sent: Arc::default(),
                 flight: Arc::default(),
-                packs_read: AtomicU64::new(0),
+                packs_read: Mutex::default(),
                 here: (!t.remote).then(|| PathBuf::from(&t.where_)),
             }),
             served,
@@ -1987,7 +1997,7 @@ fn check(h: &Here, place: &Place, key: &PlaceKey, look: &Look, log: Log) -> Resu
         .gate
         .list_with_size(FileType::Pack)
         .map_err(|e| place.say(&e))?;
-    let before = place.gate.packs_read.load(Ordering::Relaxed);
+    place.gate.read_back().clear();
     let opts = CheckOptions::default()
         .read_data(true)
         .read_data_subset(look.part)
@@ -1998,7 +2008,7 @@ fn check(h: &Here, place: &Place, key: &PlaceKey, look: &Look, log: Log) -> Resu
     let mut seen = Seen {
         backup: newest.name.clone(),
         packs: packs.len(),
-        read: place.gate.packs_read.load(Ordering::Relaxed) - before,
+        read: n64(place.gate.read_back().len()).unsigned_abs(),
         damaged: 0,
         missing: 0,
         lost: 0,
@@ -2735,6 +2745,45 @@ mod tests {
         assert_eq!((Lab::n(&r, "files"), Lab::n(&r, "skipped")), (0, 8));
     }
 
+    /// Fusion stopped while a restored catalogue went in place: the next start does what's left, and undoes nothing.
+    #[test]
+    fn a_restore_stopped_going_in_place_goes_on() {
+        let lab = Lab::new("halfway");
+        let h = home(&lab.dir, "clean");
+        let staging = h.home.join(BK::PENDING);
+        let from = staging.join("catalogue");
+        let so = offsite::sonic_folder(&h);
+        for p in [
+            from.join("catalog.db"),
+            from.join("prints/1.bin"),
+            from.join("sonic/part"),
+            // (this one went in before it stopped)
+            so.join("state.db"),
+        ] {
+            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+            std::fs::write(p, "back").unwrap();
+        }
+        let files = ["catalog.db", "prints/1.bin", "sonic/state.db", "sonic/part"];
+        let files: Vec<String> = files.iter().map(|f| format!("catalogue/{f}")).collect();
+        BK::write_pending(&staging, "b", "m", "t", &files).unwrap();
+        BK::apply_pending(&h, &quiet).unwrap().unwrap();
+        let db = offsite::catalogue(&h).unwrap();
+        for p in [
+            db.clone(),
+            offsite::prints_folder(&db).join("1.bin"),
+            so.join("state.db"),
+            so.join("restore/part"),
+        ] {
+            assert_eq!(
+                std::fs::read(&p).ok(),
+                Some(b"back".into()),
+                "{}",
+                p.display()
+            );
+        }
+        assert!(!staging.exists());
+    }
+
     /// Locking what Fusion made sends nothing again, and it comes back readable anywhere, and locked at home.
     #[test]
     fn what_is_locked_goes_in_as_itself() {
@@ -2871,7 +2920,9 @@ mod tests {
     fn damage_is_found_and_sent_again() {
         let lab = Lab::new("damage");
         lab.take().unwrap();
-        assert!(verify(&lab.h, &lab.dest, true, &quiet, &For::default()).is_ok());
+        let seen = verify(&lab.h, &lab.dest, true, &quiet, &For::default()).unwrap();
+        assert!(Lab::n(&seen, "checked") > 0, "{seen:?}");
+        assert_eq!(Lab::n(&seen, "checked"), Lab::n(&seen, "pieces"));
         let big = |lab: &Lab| {
             lab.packs()
                 .into_iter()
@@ -3111,7 +3162,7 @@ mod tests {
             broken: Arc::default(),
             sent: Arc::default(),
             flight: Arc::default(),
-            packs_read: AtomicU64::new(0),
+            packs_read: Mutex::default(),
             here: None,
             work: None,
         }

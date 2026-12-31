@@ -26,7 +26,7 @@ MB = 1 << 20
 GB = 1 << 30
 # invented files, as large as the real ones and empty (they take no room): where, how large
 FILES = {
-    "models/music-3b/model.safetensors": 6.1 * GB, "models/docling/layout.onnx": 0.17 * GB, "models/ocrs/text.rten": 0.012 * GB,
+    "models/music-3b/model.safetensors": 6.1 * GB, "models/docling/layout.onnx": 0.17 * GB, "models/ocr/reader.onnx": 0.031 * GB,
     "models/clip-vit.onnx": 0.6 * GB, "models/fastembed/gemma.onnx": 1.2 * GB, "models/owlv2-base.onnx": 0.62 * GB,
     "models/real_esrgan_x4.onnx": 0.07 * GB, "models/vitpose-b.onnx": 0.34 * GB, "models/clap-htsat.onnx": 0.6 * GB,
     "models/face_detection_yunet.onnx": 0.04 * GB, "models/gliner-large.onnx": 0.9 * GB, "models/sensevoice/model.onnx": 0.9 * GB,

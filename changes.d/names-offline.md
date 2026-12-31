@@ -1,0 +1,1 @@
+- With no internet, reading new recordings and documents for names no longer waits minutes at each one for a model that can't be downloaded: simpler rules find the names, and those files are read again once the model is there.

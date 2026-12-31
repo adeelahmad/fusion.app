@@ -241,6 +241,28 @@ fn times(all: &[Invite]) -> Vec<String> {
 }
 
 #[test]
+fn only_whoever_runs_an_event_changes_it() {
+    let mut all = Vec::new();
+    let first = letter(
+        "REQUEST",
+        "UID:m\nSEQUENCE:0\nDTSTAMP:20270101T000000Z\nSUMMARY:Budget\nDTSTART:20270201T000000Z\nDTEND:20270201T010000Z\nORGANIZER;CN=Tom:mailto:Tom@example.com\n",
+    );
+    let off = letter(
+        "CANCEL",
+        "UID:m\nSEQUENCE:9\nDTSTAMP:20270103T000000Z\nSUMMARY:Budget\nDTSTART:20270201T000000Z\nORGANIZER:mailto:mallory@example.com\n",
+    );
+    take(&mut all, &first, true, 1, ("Tom", "calendar@example.net"));
+    assert_eq!(
+        take(&mut all, &off, true, 2, ("M", "mallory@example.com")),
+        0
+    );
+    assert_eq!(times(&all).len(), 1);
+    // whoever runs it, and the address that asked first, may
+    assert_eq!(take(&mut all, &off, true, 3, ("Tom", "tom@example.com")), 1);
+    assert!(times(&all).is_empty());
+}
+
+#[test]
 fn letters_invite_change_and_call_off() {
     let mut all = Vec::new();
     let first = letter(
@@ -251,17 +273,17 @@ fn letters_invite_change_and_call_off() {
         "REQUEST",
         "UID:m\nSEQUENCE:1\nDTSTAMP:20270102T000000Z\nSUMMARY:Budget\nDTSTART:20270202T000000Z\nDTEND:20270202T010000Z\n",
     );
-    take(&mut all, &first, true, 1, "Tom Baker");
-    take(&mut all, &moved, true, 2, "Tom Baker");
+    take(&mut all, &first, true, 1, ("Tom Baker", "tom@example.com"));
+    take(&mut all, &moved, true, 2, ("Tom Baker", "tom@example.com"));
     assert_eq!(times(&all), ["Budget 2027-02-02 11:00..2027-02-02 12:00"]);
     // an older letter read late changes nothing; an answer isn't an invitation
-    take(&mut all, &first, true, 3, "Tom Baker");
+    take(&mut all, &first, true, 3, ("Tom Baker", "tom@example.com"));
     take(
         &mut all,
         &first.replace("REQUEST", "REPLY"),
         true,
         4,
-        "Tom Baker",
+        ("Tom Baker", "tom@example.com"),
     );
     assert_eq!(times(&all), ["Budget 2027-02-02 11:00..2027-02-02 12:00"]);
     take(
@@ -272,7 +294,7 @@ fn letters_invite_change_and_call_off() {
         ),
         true,
         5,
-        "Tom Baker",
+        ("Tom Baker", "tom@example.com"),
     );
     assert!(times(&all).is_empty());
     assert_eq!(all.len(), 1);
@@ -282,7 +304,7 @@ fn letters_invite_change_and_call_off() {
         &first.replace("UID:m", "UID:n"),
         false,
         6,
-        "win@prizes.example",
+        ("win@prizes.example", "win@prizes.example"),
     );
     assert_eq!((all[1].state.as_str(), times(&all).len()), ("found", 0));
 }
@@ -299,7 +321,7 @@ fn one_time_of_a_series_is_called_off_in_a_letter() {
         ),
         true,
         1,
-        "Ann",
+        ("Ann", "tom@example.com"),
     );
     take(
         &mut all,
@@ -310,7 +332,7 @@ fn one_time_of_a_series_is_called_off_in_a_letter() {
         ),
         true,
         2,
-        "Ann",
+        ("Ann", "tom@example.com"),
     );
     assert_eq!(
         times(&all),
@@ -1351,7 +1373,7 @@ fn an_invitation_from_email_is_answered_by_email() {
         "REQUEST",
         "UID:p@other\nDTSTAMP:20270101T000000Z\nDTSTART:20270108T080000Z\nDTEND:20270108T090000Z\nSUMMARY:Party\nORGANIZER;CN=Grace:mailto:grace@example.com\nATTENDEE;PARTSTAT=NEEDS-ACTION:mailto:ada@example.com\nATTENDEE:mailto:tom@example.com\n",
     );
-    take(&mut all, &raw, true, 1, "Grace");
+    take(&mut all, &raw, true, 1, ("Grace", "grace@example.com"));
     crate::store::save(
         &h.0,
         crate::invites::FILE,
@@ -1369,4 +1391,16 @@ fn an_invitation_from_email_is_answered_by_email() {
         "{}",
         l.ics
     );
+}
+
+#[test]
+fn one_reminder_may_be_said_as_a_number() {
+    let at = |r: serde_json::Value| {
+        let b = json!({"title": "Dentist", "start": "2027-01-05T09:30", "remind": r});
+        Own::default().with(&b).map(|o| o.remind)
+    };
+    assert_eq!(at(json!(10)), Ok(vec![10]));
+    assert_eq!(at(json!([30, 10])), Ok(vec![10, 30]));
+    assert_eq!(at(json!([])), Ok(vec![]));
+    assert!(at(json!("ten minutes")).is_err());
 }

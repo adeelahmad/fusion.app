@@ -37,8 +37,11 @@ ALLOW = {
 # what a newer program works out again: (table, column, value) of rows it may replace; and columns that only say when
 AGAIN = {("resource_facts", "producer", b"lang.detect@1"),
          # (how far the notices have looked, which moves on with every look)
-         *(("state", "k", k) for k in (b"results_t", b"runs_t", b"members_t", b"ask_t", b"disk_t"))}
-WHEN = {("runs", "updated"), ("runs", "cursor"), ("runs", "counts")}
+         *(("state", "k", k) for k in (b"results_t", b"runs_t", b"members_t", b"ask_t", b"disk_t")),
+         # a recording read again for names (PR 448): the same names, on lines written anew
+         ("kg_evidence", "origin", b"rules"), ("kg_evidence", "origin", b"metadata")}
+WHEN = {("runs", "updated"), ("runs", "cursor"), ("runs", "counts"),
+        *(("kg_files", c) for c in ("built", "digest", "dirty")), ("kg_entities", "updated"), ("kg_relations", "updated")}
 # a run that was going on may go on and end: what that changes in it
 GOING, ENDS = (b"running", b"queued", b"waiting"), ("state", "finished", "error")
 # what the test itself writes, when the older program has the column too
@@ -107,6 +110,10 @@ def invent():
         eid, name = con.execute("SELECT id, name FROM kg_entities ORDER BY id LIMIT 1").fetchone()
         con.execute("UPDATE kg_entities SET hidden = 1 WHERE id = ?", (eid,))
         con.execute("INSERT INTO kg_reviews VALUES ('mine', ?, 0, NULL, NULL, 'you', 'not a name', ?, 1)", (name, eid))
+        # and so must a name and a link of theirs that no recording says
+        mine = [con.execute("INSERT INTO kg_entities(name, type, key, notes, kept, origin, created, updated) VALUES (?, 'Person', ?, 'Met in May', "
+                            "1, 'yours', 1, 1)", (n, n.lower())).lastrowid for n in ("Zubaida Mirza", "Omar Lodhi")]
+        con.execute("INSERT INTO kg_relations(src, dst, type, origin, created, updated) VALUES (?, ?, 'knows', 'yours', 1, 1)", mine)
     fe.check(len(rids) > 0 and have("voice_prints") and have("mail_inbox"), f"an invented archive is in the older tables ({len(rids)} resources)")
     con.close()
 
@@ -182,6 +189,7 @@ def compare(before, written=()):
 
 def main():
     env = fe.setup()
+    env["TZ"] = "Asia/Karachi"  # where the fixture's graph was made: read again elsewhere, "today" is another day
     (HOME / "config.yml").write_text((HOME / "config.yml").read_text().replace("graph_auto: false", "graph_auto: true"))
     app, bad = run(OLD, env, 5)
     app.stop()

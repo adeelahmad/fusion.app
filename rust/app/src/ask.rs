@@ -395,6 +395,7 @@ async fn history(
         source: get("source"),
         starred: yes("starred"),
         own: yes("own"),
+        id: get("id").parse().ok(),
     };
     let number = |k: &str, or: usize| get(k).parse().unwrap_or(or);
     let (limit, offset) = (number("limit", 60), number("offset", 0));

@@ -891,6 +891,18 @@ pub fn tell(f: &Facts, when: When, c: &Choices) -> Briefing {
                 "That's your morning. Have a good day."
             },
         ),
+        // (looked at before the evening has come)
+        When::Evening if (12 * 60..17 * 60).contains(&f.now) => (
+            format!(
+                "Good afternoon{name}. Here's how {} has gone so far, and what's next.",
+                weekday(day)
+            ),
+            if quiet {
+                "It's a quiet day, and nothing is waiting."
+            } else {
+                "That's everything so far."
+            },
+        ),
         When::Evening => (
             format!(
                 "Good evening{name}. Here's how {} went, and what's next.",
@@ -1007,7 +1019,10 @@ impl Briefing {
             parts.push(format!("{} to do", number(n("todos"))));
         }
         if n("email") > 0 {
-            parts.push(many(n("email"), "letter", "letters"));
+            parts.push(format!(
+                "{} from people you know",
+                many(n("email"), "email", "emails")
+            ));
         }
         if parts.is_empty() {
             "A quiet one.".into()

@@ -1322,7 +1322,7 @@
   },
   {
    "kind": "image.detect",
-   "version": 1,
+   "version": 2,
    "title": "Objects",
    "group": "take-in/image",
    "role": "extract",
@@ -1506,11 +1506,11 @@
   },
   {
    "kind": "see.happening",
-   "version": 1,
+   "version": 3,
    "title": "What's happening",
    "group": "take-in/image",
    "role": "extract",
-   "doc": "Guesses what people are doing (dancing, cooking, riding a horse) and what kind of place it is (a kitchen, a beach, a street) in a picture or on a video's keyframes, with CLIP on this computer. Each guess waits on Review until you confirm it, the most common first. Most pictures get none: it says nothing when it isn't sure."
+   "doc": "Guesses what people are doing (dancing, cooking, riding a horse) and what kind of place it is (a kitchen, a beach, a street) in a picture or on a video's keyframes, with two small models on this computer that have to agree. Each guess waits on Review until you confirm it, the most common first. Most pictures get none: it says nothing when it isn't sure."
   },
   {
    "kind": "index.extra",
@@ -1786,7 +1786,7 @@
   },
   {
    "kind": "image.ocr",
-   "version": 1,
+   "version": 2,
    "title": "Read text (OCR)",
    "group": "take-in/video",
    "role": "extract",

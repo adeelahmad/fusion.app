@@ -1,4 +1,5 @@
-//! Reading text on a picture: ocrs finds the words, groups them into lines in reading order and reads each line.
+//! Reading text on a picture: [`crate::signs`] finds the pieces of text and reads each; ocrs's layout analysis puts them
+//! into lines in reading order.
 //! The engine is loaded once a process (per models folder) and shared; reading is plain CPU work, so callers run
 //! it off their async threads.
 
@@ -6,10 +7,19 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use ocrs::{ImageSource, OcrEngine, OcrEngineParams, TextItem as _};
+use image::RgbImage;
+use ocrs::{ImageSource, OcrEngine, OcrEngineParams};
+use rten_imageproc::RotatedRect;
 
 use crate::scripts::{self, Reader};
+use crate::signs::{self, Letter, Signs};
 use crate::{Result, VisionError, models};
+
+/// How sure the reader must be of every letter of a word on a photo. What it is less sure of is mostly wrong: on open
+/// street photos this keeps 95 in 100 of the words it reads right (`docs/nodes/pictures.md`).
+const SURE_ON_PHOTOS: f32 = 0.6;
+/// How sure it must be of a whole line on a page, where a missing word would leave a hole in a sentence.
+const SURE_ON_PAGES: f32 = 0.5;
 
 /// One line of text on a picture.
 #[derive(Debug, Clone, PartialEq)]
@@ -21,7 +31,9 @@ pub struct Line {
 
 /// The OCR engine with its models loaded.
 pub struct Ocr {
-    engine: OcrEngine,
+    signs: Signs,
+    /// ocrs with no models: only its layout analysis is used.
+    order: OcrEngine,
 }
 
 static LOADED: Mutex<Option<(PathBuf, Arc<Ocr>)>> = Mutex::new(None);
@@ -62,29 +74,33 @@ impl Ocr {
         {
             return Ok(o.clone());
         }
-        let (det, rec) = models::ensure(dir, download)?;
-        let o = Arc::new(Ocr::load(&det, &rec)?);
+        let [finder, reader, letters] = models::ensure(dir, download)?;
+        let o = Arc::new(Ocr::load(&finder, &reader, &letters)?);
         *slot = Some((dir.to_path_buf(), o.clone()));
         Ok(o)
     }
 
-    /// The engine over two model files.
-    pub fn load(detection: &Path, recognition: &Path) -> Result<Ocr> {
-        let model = |p: &Path| {
-            rten::Model::load_file(p).map_err(|e| {
-                VisionError(format!(
-                    "the text-reading model {} couldn't be loaded: {e}",
-                    p.display()
-                ))
-            })
-        };
-        let engine = OcrEngine::new(OcrEngineParams {
-            detection_model: Some(model(detection)?),
-            recognition_model: Some(model(recognition)?),
-            ..Default::default()
+    /// The engine over its model files.
+    pub fn load(finder: &Path, reader: &Path, letters: &Path) -> Result<Ocr> {
+        let order = OcrEngine::new(OcrEngineParams::default())
+            .map_err(|e| VisionError(format!("the text reader couldn't start: {e}")))?;
+        Ok(Ocr {
+            signs: Signs::load(finder, reader, letters)?,
+            order,
         })
-        .map_err(|e| VisionError(format!("the text reader couldn't start: {e}")))?;
-        Ok(Ocr { engine })
+    }
+
+    /// The pieces of text found, in lines in reading order.
+    fn lines(&self, pieces: &[RotatedRect]) -> Result<Vec<Vec<RotatedRect>>> {
+        let failed = |e: String| VisionError(format!("putting the text in order failed: {e}"));
+        // (the layout analysis takes a picture and doesn't look at it)
+        let blank =
+            ImageSource::from_bytes(&[0u8; 3], (1, 1)).map_err(|e| failed(e.to_string()))?;
+        let blank = self
+            .order
+            .prepare_input(blank)
+            .map_err(|e| failed(e.to_string()))?;
+        Ok(self.order.find_text_lines(&blank, pieces))
     }
 
     /// The lines of text on an image file (JPEG or PNG), in reading order; blank lines are left out.
@@ -115,25 +131,36 @@ impl Ocr {
                 ))
             })?
             .into_rgb8();
-        self.read_rgb_in(img.as_raw(), img.dimensions(), scripts)
+        self.read_with(&img, scripts, |l| signs::words(l, SURE_ON_PHOTOS))
     }
 
-    /// The lines of text on an RGB picture: ocrs finds them and reads them in Latin letters; each line is also read
-    /// by every recogniser in `scripts`, and the surest reading in its own script replaces ocrs's
-    /// ([`scripts::best`]).
+    /// The lines of text on a page (an RGB picture), each also read by every recogniser in `scripts`: the surest
+    /// reading in its own script replaces the Latin one ([`scripts::best`]).
     pub fn read_rgb_in(
         &self,
         rgb: &[u8],
         (w, h): (u32, u32),
         scripts: &[Reader],
     ) -> Result<Vec<Line>> {
-        let src = ImageSource::from_bytes(rgb, (w, h))
-            .map_err(|e| VisionError(format!("the picture couldn't be used: {e}")))?;
-        let failed = |e: ocrs::OcrError| VisionError(format!("reading the text failed: {e}"));
-        let input = self.engine.prepare_input(src).map_err(failed)?;
-        let words = self.engine.detect_words(&input).map_err(failed)?;
-        let lines = self.engine.find_text_lines(&input, &words);
-        let read = self.engine.recognize_text(&input, &lines).map_err(failed)?;
+        let img = RgbImage::from_raw(w, h, rgb.to_vec())
+            .ok_or_else(|| VisionError("the picture's pixels don't match its size".into()))?;
+        self.read_with(&img, scripts, |l| {
+            if signs::sure(l) < SURE_ON_PAGES {
+                return String::new();
+            }
+            signs::words(l, 0.0)
+        })
+    }
+
+    /// The lines of text on a picture. `kept`: what of a line's letters is said, by how sure the reader is.
+    fn read_with(
+        &self,
+        img: &RgbImage,
+        scripts: &[Reader],
+        kept: impl Fn(&[Letter]) -> String,
+    ) -> Result<Vec<Line>> {
+        let (rgb, (w, h)) = (img.as_raw().as_slice(), img.dimensions());
+        let lines = self.lines(&self.signs.find(img)?)?;
         let boxes: Vec<Option<[u32; 4]>> = lines.iter().map(|l| line_box(l, (w, h))).collect();
         let scripts = worth_reading(scripts, &boxes, |r, b| {
             r.recognizer
@@ -168,21 +195,26 @@ impl Ocr {
                 });
                 continue;
             }
-            let Some(l) = read.get(k).and_then(Option::as_ref) else {
+            let mut text = Vec::new();
+            let mut said = Vec::new();
+            for piece in &lines[k] {
+                let t = kept(&self.signs.read(img, piece)?);
+                if !t.is_empty() {
+                    text.push(t);
+                    said.push(*piece);
+                }
+            }
+            let Some(r) = rten_imageproc::bounding_rect(said.iter()) else {
                 continue;
             };
-            let text = l.to_string().trim().to_string();
-            if text.is_empty() {
-                continue;
-            }
-            let r = l.bounding_rect();
+            let r = r.integral_bounding_rect();
             found.push(Found {
-                text,
+                text: text.join(" "),
                 at: [r.left(), r.top(), r.width(), r.height()],
                 script: None,
             });
         }
-        // (a picture with Latin text only keeps ocrs's lines as they are)
+        // (a picture with Latin text only keeps its lines as they are)
         if found.iter().any(|f| f.script.is_some()) {
             found = whole_lines(found, |at| read_in(at.map(|v| v.max(0) as u32)));
         }
@@ -215,7 +247,7 @@ fn worth_reading<'a>(
         .collect()
 }
 
-/// A line found on a picture: its text, its box in pixels, and the script it was read in (`None`: Latin, by ocrs).
+/// A line found on a picture: its text, its box in pixels, and the script it was read in (`None`: Latin).
 #[derive(Debug, Clone, PartialEq)]
 struct Found {
     text: String,
@@ -229,7 +261,7 @@ fn shared_span(a: i32, a_len: i32, b: i32, b_len: i32) -> f64 {
     f64::from(both.max(0)) / f64::from(a_len.min(b_len).max(1))
 }
 
-/// ocrs finds words by the shapes of Latin ones. In other scripts it can find the vowel signs above or below a line
+/// In other scripts the finder can find the vowel signs above or below a line
 /// as a line of their own, or one line twice; and a line can come after the one under it. So, on a picture with
 /// another script: two boxes over the same line are read again as one, small boxes inside such a line go, and a
 /// line goes before the ones it stands over. Columns stay as they are (their lines don't share any width).
@@ -331,7 +363,7 @@ pub fn fraction(x: i32, y: i32, bw: i32, bh: i32, w: u32, h: u32) -> [f64; 4] {
 mod tests {
     use super::*;
 
-    /// Real models on rendered lines: `FUSION_TEST_OCR_MODELS` is a models folder with `ocrs/` and
+    /// Real models on rendered lines: `FUSION_TEST_OCR_MODELS` is a models folder with `ocr/` and
     /// `ocr-scripts/`, `FUSION_TEST_OCR_PICTURES` a folder with naskh.png, nastaliq.png, hindi.png, punjabi.png and mixed.png.
     #[test]
     #[ignore = "needs the real models and pictures"]
@@ -355,7 +387,7 @@ mod tests {
                 .collect::<Vec<_>>()
                 .join("\n")
         };
-        // Urdu in Naskh, Hindi, and Latin above Urdu; ocrs alone can't read the Urdu
+        // Urdu in Naskh, Hindi, and Latin above Urdu; the first reader has no Urdu
         let naskh = read("naskh", &recs);
         assert!(naskh.contains("بارش") && naskh.contains("نے"), "{naskh}");
         assert!(!read("naskh", &[]).contains("بارش"));

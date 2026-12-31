@@ -23,6 +23,8 @@ pub fn steps() -> Vec<Arc<dyn Step>> {
 
 /// The most dates kept of one file: a year's bank statement says enough of them.
 const MOST: usize = 300;
+/// A longer text is read in pieces of this many characters.
+const PIECE: usize = 8000;
 
 type Pattern = LazyLock<Option<Regex>>;
 
@@ -55,6 +57,11 @@ pattern!(
 pattern!(
     NUMBERS,
     r"\b(\d{1,2})([/.])(\d{1,2})([/.])((?:1[89]|20)\d\d)\b"
+);
+// 21JAN27, as tickets and bookings write it
+pattern!(
+    TICKET,
+    r"(?i)\b(\d{1,2})(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)(\d\d)\b"
 );
 pattern!(
     CLOCK,
@@ -207,7 +214,25 @@ pub fn dates(text: &str, from: Option<Day>) -> Vec<Date> {
         a_month(m).then_some(())?;
         Some((format!("{:04}-{:02}", number(c, 2)?, month_of(m)?), 0.8))
     });
-    find(&CLOCK, &|c| Some((clock(c)?, 0.9)));
+    find(&TICKET, &|c| {
+        let y = number(c, 3).map(|y| 2000 + y);
+        Some((day(y, month_of(c.get(2)?.as_str())?, number(c, 1)?)?, 0.9))
+    });
+    find(&CLOCK, &|c| {
+        // (1:30 h in a recipe is how long, not when)
+        let after = text.get(c.get(0)?.end()..)?;
+        // (02:45.8 is how far a player has got)
+        let mut next = after.chars();
+        let part = next.next() == Some('.') && next.next().is_some_and(|x| x.is_ascii_digit());
+        (!part).then_some(())?;
+        let after = after.trim_start();
+        let long = after
+            .split(|x: char| !x.is_alphanumeric())
+            .next()
+            .is_some_and(|w| ["h", "hr", "hrs", "hours", "min", "mins", "minutes"].contains(&w));
+        (!long).then_some(())?;
+        Some((clock(c)?, 0.9))
+    });
     if let Some(from) = from {
         find(&NEAR, &|c| Some((near(c, from)?.text(), 0.6)));
     }
@@ -315,8 +340,13 @@ pub fn of_file(st: &Store, resource: i64, media: Option<i64>) -> fusion_config::
     )? {
         let text = db::at(&r, "text").to_str();
         let place = json!({"page": db::i(db::at(&r, "page")), "t0": fusion_reads::py::number(db::at(&r, "t0"))});
-        for d in dates(&text, None) {
-            keep(&mut out, &d, &text, &place);
+        for part in fusion_reads::text::pieces(&text, PIECE) {
+            if out.len() >= MOST {
+                return Ok(out);
+            }
+            for d in dates(part, None) {
+                keep(&mut out, &d, part, &place);
+            }
         }
     }
     Ok(out)
@@ -418,7 +448,11 @@ mod tests {
                 vec!["2024-06-07", "2024-06-17", "2024-06-19"],
             ),
             ("the day before yesterday", vec!["2024-06-10"]),
+            ("MEL 21JAN27 23:15 -> DOH", vec!["2027-01-21", "23:15"]),
             // none of these is a date
+            ("prove 1:30 h, or 2:15 hours", vec![]),
+            ("40mar27", vec![]),
+            ("00:19.1 of 02:45.8", vec![]),
             ("you may 2 times", vec![]),
             ("version 1.2.3, 45.60, ratio 16:9", vec![]),
             ("they march 10 miles", vec![]),

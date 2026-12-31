@@ -648,6 +648,21 @@ async fn failures_are_classified() -> Result<()> {
         llm::llm_failure(&e, "llm:main").class,
         FailureClass::RateLimited { retry_after_s: 3 }
     );
+    // Fusion's own model while it's fetched or loaded: looked at again soon, and no try is used up
+    let e = fusion_reads::llm::LlmError {
+        message: format!(
+            "fusion is busy (503): it is getting ready; {}",
+            fusion_reads::llm::COMES_BY_ITSELF
+        ),
+        status: 503,
+        retry_after: Some(20.0),
+        retryable: true,
+        ..Default::default()
+    };
+    assert_eq!(
+        llm::llm_failure(&e, "llm:main").class,
+        FailureClass::Pending { retry_after_s: 5 }
+    );
     let e = fusion_reads::llm::LlmError::new("cancelled");
     assert_eq!(
         llm::llm_failure(&e, "llm:main").class,

@@ -439,6 +439,8 @@ impl MessageSink for Catalogue {
         }
         let (id, verdict) = take(&self.api, &self.account, m).map_err(|e| anyhow::anyhow!(e))?;
         if let Some(row) = row_at(&self.api, &m.path) {
+            // (told of first: a rule that asks a model can take a while)
+            tell(&self.api, &self.account);
             came(&self.api, row, &m.mailbox, &self.account);
         }
         let note = match id {
@@ -464,9 +466,34 @@ fn came(api: &Arc<Api>, row: i64, mailbox: &str, account: &Account) {
     let place = match crate::rules::arrived(api, row, mailbox, account) {
         Ruled::Stays => mailbox,
         Ruled::Away => "",
-        Ruled::Asking => return,
+        Ruled::Asking => return unless_slow(api, row, mailbox, account),
     };
     crate::important::arrived(api, row, place, account);
+}
+
+/// How long a notice waits for a rule's model.
+const ASKS_FOR: Duration = Duration::from_secs(10);
+
+/// A message that waits for a rule's model is told of after the rule, which may put it away; but a model that has to load,
+/// or can't, doesn't keep an important message from the person for long. (Each is told of once.)
+fn unless_slow(api: &Arc<Api>, row: i64, mailbox: &str, account: &Account) {
+    let (api, mailbox, account) = (api.clone(), mailbox.to_string(), account.clone());
+    let waits = std::thread::Builder::new()
+        .name("mail notice".into())
+        .spawn(move || {
+            std::thread::sleep(ASKS_FOR);
+            if crate::rules::asking(&api, row) {
+                crate::important::arrived(&api, row, &mailbox, &account);
+            }
+        });
+    if let Err(e) = waits {
+        fusion_reads::logs::warning(&format!("mail: a notice waits for a rule: {e}"));
+    }
+}
+
+/// Tells the open pages, and what reads mail as it comes (the calendar's invitations), that there's a new message.
+fn tell(api: &Api, account: &Account) {
+    crate::hands::changed(api, &account.id);
 }
 
 /// The Inbox's row of the message kept in this file.
@@ -476,13 +503,13 @@ fn row_at(api: &Api, path: &Path) -> Option<i64> {
     Some(known.0)
 }
 
-/// Whether the message was brought here in the last hour.
+/// Whether another folder brought the message a moment ago. Longer, and one moved back to the inbox would be told as new.
 fn came_just_now(api: &Api, row: i64) -> bool {
     api.store()
         .and_then(|st| inbox::row(&st, row))
         .ok()
         .and_then(|r| fusion_reads::py::number(fusion_reads::db::at(&r, "at")))
-        .is_some_and(|at| now() - at < 3600.0)
+        .is_some_and(|at| now() - at < 120.0)
 }
 
 /// The Inbox's row of this message, when it came before in another file.

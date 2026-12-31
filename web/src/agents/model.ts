@@ -13,10 +13,13 @@ export interface AgentRow {
   state: 'on' | 'off' | 'working' | 'waiting' | 'stuck'; error: {run: string; at: number; error: string | null} | null;
   waits: string | null; looked: number | null; last: Time | null;
 }
-export interface AgentOne extends AgentRow {times: Time[]; note: string; no_ai: string}
+export interface AgentOne extends AgentRow {times: Time[]; note: string; no_ai: string; better: string | null}
 export interface Kind {id: string; name: string; about: string}
-export interface Kinds {looks: Kind[]; may: Kind[]; brings: string[]}
+export interface Kinds {looks: Kind[]; may: Kind[]; brings: string[]; singly: string[]; ais: {id: string; label: string}[]; better: string | null}
 export interface Agents extends Kinds {agents: AgentRow[]; starters: {id: string; about: string; agent: Agent}[]; no_ai: string}
+
+/** Whether its job is done a letter at a time, which the small AI does well; the rest needs the larger one. */
+export const singly = (a: Agent, k: Kinds) => !a.search.trim() && a.looks.every(l => k.singly.includes(l));
 
 const UNITS = {m: 'minute', h: 'hour', d: 'day'};
 
@@ -33,7 +36,7 @@ export function whenWords(s: Starts): string {
 }
 
 export const BLANK: Agent = {
-  title: '', about: '', starts: {when: 'time', at: '08:00', days: [], every: 6, unit: 'h'}, looks: ['email', 'calendar', 'todos'], search: '', may: ['tell'], check: false, endpoint: ''
+  title: '', about: '', starts: {when: 'time', at: '08:00', days: [], every: 6, unit: 'h'}, looks: ['email'], search: '', may: ['tell'], check: false, endpoint: ''
 };
 
 /** What was started on the list's page, for the page that finishes it. */

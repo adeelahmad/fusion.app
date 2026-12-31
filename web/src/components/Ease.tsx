@@ -68,7 +68,7 @@ const goOn = (minutes: number) => tell(post<EaseStatus>('/api/ease/go-on', {minu
   minutes ? 'Working at full speed for an hour.' : 'Fusion slows down again when this computer is busy.');
 
 /** Too hot, or the battery or memory nearly gone: going on anyway isn't offered. */
-const canGoOn = (s: EaseStatus) => s.level !== 'full' && s.level !== 'stop' && s.why !== 'recording';
+const canGoOn = (s: EaseStatus) => s.level !== 'full' && s.level !== 'stop' && s.why !== 'recording' && s.why !== 'answering';
 
 /** Across the top of every page while background work waits for the computer (not while it's paused by hand). */
 export function EaseBanner() {

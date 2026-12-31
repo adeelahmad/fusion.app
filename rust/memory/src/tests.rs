@@ -163,6 +163,28 @@ fn waiting_work_starts_when_other_work_gives_its_room_back() {
 }
 
 #[test]
+fn a_run_started_while_everything_is_in_use_still_gets_enough() {
+    let held = Arc::new(AtomicU64::new(0));
+    let b = budget(9000, held.clone());
+    assert_eq!(b.share(4000 * MIB), Some(9000 * MIB));
+    // a model at work and one nobody uses: the second goes, and what's then free is what the run gets
+    let busy = b.admit("writing", 5000 * MIB, Duration::ZERO).ok();
+    let idle = Arc::new(Mutex::new(None));
+    let i = idle.clone();
+    let lease = b.admit("pictures", 3000 * MIB, Duration::ZERO).ok();
+    *idle.lock().unwrap() = lease.map(|l| l.keep(move || i.lock().unwrap().take().is_some()));
+    assert_eq!(b.share(4000 * MIB), Some(4000 * MIB));
+    assert!(idle.lock().unwrap().is_none());
+    // everything at work: enough for its models all the same, never more than two thirds of a small limit
+    held.store(8000 * MIB, Ordering::SeqCst);
+    std::thread::sleep(MEASURE_EVERY);
+    assert_eq!(b.share(4000 * MIB), Some(4000 * MIB));
+    assert_eq!(b.share(8000 * MIB), Some(6000 * MIB));
+    assert_eq!(budget(0, held).share(4000 * MIB), None);
+    drop(busy);
+}
+
+#[test]
 fn unload_idle_lets_unused_models_go() {
     let b = budget(1000, Arc::new(AtomicU64::new(0)));
     let cache: &'static Cache = Box::leak(Box::new(Cache {
